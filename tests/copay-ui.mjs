@@ -94,6 +94,11 @@ try{
   await f.locator('[data-tab="ledger"]').click();await f.getByLabel(`${personName} 납부자`,{exact:true}).waitFor();assert.equal(await f.getByLabel(`${personName} 납부자`,{exact:true}).inputValue(),'보호자');
   await f.locator('[data-tab="overview"]').click();
   await f.locator('.copay-person-button').filter({hasText:personName}).click();
+  // The recipient's monthly history starts from the month being worked on and shows this month's copay record.
+  await page.getByRole('button',{name:'월별 현황',exact:true}).click();
+  const history=page.getByRole('region',{name:'월별 서비스 현황'});
+  await history.getByRole('rowheader',{name:month,exact:true}).waitFor();
+  assert.doesNotMatch(await history.getByRole('button',{name:new RegExp(`^${month} 본인부담금`)}).innerText(),/자료 없음/);
   await page.getByRole('button',{name:'이력·관리',exact:true}).click();
   await page.getByText('계약해지·복구·명부 관리',{exact:true}).click();
   await page.getByRole('button',{name:'수급자 삭제',exact:true}).click();

@@ -13,6 +13,7 @@ import { createRecipientServiceMonthStore } from './recipient-service-months.mjs
 import {visitDesignId} from './visit-work-link.mjs';
 import {roundingValue} from './recipient-service-rounding.mjs';
 import { createServiceRoundingStore } from './recipient-service-rounding.mjs';
+import { createRecipientMonthHistoryStore } from './recipient-month-history.mjs';
 import { createTaskMapStore } from './work-task-map.mjs';
 import { readFileSync } from 'node:fs';
 import { newWorkId, workError } from './work-tasks.mjs';
@@ -142,6 +143,7 @@ function createWorkStore(transaction, canEdit) {
     ...createServiceRoundingStore(transaction,task,event),
     ...createServicePauseStore(transaction,event),
     ...createVisitStore(transaction, task, event),
+    ...createRecipientMonthHistoryStore(transaction),
     ...createTaskMapStore(transaction, related, visitHooks),
     ...createStaffRecordStore(transaction),
     ...createRecurrenceStore(transaction, async (q, row, actor) => {
