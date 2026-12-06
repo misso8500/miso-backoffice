@@ -14,12 +14,12 @@ import { prepareEmploymentBody, prepareEmploymentDraftRows, sameEmploymentDraft 
 import { prepareRecipientBody, prepareDraftRows, sameDraft, visibleCareNumber } from "../recipient-drafts.mjs";
 import { normalizeWorkConditions } from "../work-conditions.mjs";
 import { AuthError, handleAuthRequest } from "../auth.mjs";
-import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { loadEnv } from "../load-env.mjs";
+import { ensureSchema } from "./schema-version.mjs";
 
 const { Pool } = pg;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -43,7 +43,7 @@ const pool = new Pool({
       : undefined
 });
 
-await pool.query(readFileSync(join(__dirname, "schema.sql"), "utf8"));
+await ensureSchema(pool);
 
 const sendJson = (response, statusCode, payload) => {
   response.writeHead(statusCode, {
