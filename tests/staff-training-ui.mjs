@@ -81,11 +81,24 @@ try{
    await account.getByRole('button',{name:'닫기',exact:true}).click();await account.waitFor({state:'hidden'});
    await table.getByRole('button',{name:`${worker} 교육 계정 보기`}).click();
    await account.getByText('sky01',{exact:true}).waitFor();assert.equal(await account.getByLabel('열람 비밀번호').count(),0,'asked only once');
+   // A second training site is added next to the first; one can be edited or deleted on its own.
+   await account.getByRole('button',{name:'계정 추가',exact:true}).click();
+   await account.getByLabel('교육 사이트').fill('자살예방교육');await account.getByLabel('아이디').fill('sky-life');await account.getByLabel('비밀번호',{exact:true}).fill('life-99');
+   await account.getByRole('button',{name:'암호화해 저장',exact:true}).click();
+   const accounts=account.getByRole('list',{name:'교육 계정 목록'});await accounts.getByText('sky-life',{exact:true}).waitFor();
+   assert.equal(await accounts.getByRole('listitem').count(),2);
+   await table.getByText('외 1').waitFor();
+   await accounts.getByRole('button',{name:'교육 사이트 계정 수정'}).click();
+   assert.equal(await account.getByLabel('비밀번호',{exact:true}).inputValue(),'','the stored password is not prefilled');
+   await account.getByLabel('아이디').fill('sky02');await account.getByRole('button',{name:'암호화해 저장',exact:true}).click();
+   await accounts.getByText('sky02',{exact:true}).waitFor();await accounts.getByText('pw-1234',{exact:true}).waitFor();
+   await accounts.getByRole('button',{name:'교육 사이트 계정 삭제'}).click();
+   await accounts.getByText('sky02',{exact:true}).waitFor({state:'detached'});assert.equal(await accounts.getByRole('listitem').count(),1);
    await account.getByRole('button',{name:'닫기',exact:true}).click();
   }
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`horizontal overflow ${viewport.width}`);
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: December targets, Drive certificate preview, batched completions, center session, encrypted account with one-time unlock, desktop/mobile');
+ console.log('PASS: December targets, Drive certificate preview, batched completions, center session, several encrypted accounts with one-time unlock, desktop/mobile');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}

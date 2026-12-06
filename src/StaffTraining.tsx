@@ -14,7 +14,7 @@ type Entry = { date: string; method: Method; note?: string; sessionId?: string }
 type Worker = {
   key: string; profileId: string | null; name: string; birthDate: string; jobTitle: string; months: string[]; december: boolean;
   required: Record<string, boolean | null>; record: { version: number; items: Record<string, Entry> };
-  credential: { saved: boolean; site: string; updatedAt?: string };
+  credential: { saved: boolean; sites: string[]; updatedAt?: string };
 };
 type Session = { id: string; date: string; title: string; instructor: string; itemIds: string[]; workerKeys: string[] };
 type YearData = { year: number; items: Item[]; version: number; customized: boolean; workers: Worker[]; sessions: Session[]; credentialsEnabled: boolean };
@@ -181,7 +181,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
             })}
             <td className="training-account">
               {!data.credentialsEnabled ? <small>보관 설정 필요</small> : worker.credential.saved
-                ? <div className="training-account-row"><span title={worker.credential.site || '교육 사이트'}>{worker.credential.site || '교육 사이트'}<small>아이디·비밀번호 ••••</small></span><button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 보기`} onClick={() => setAccount({ worker, mode: 'view' })}><KeyRound size={14} />보기</button></div>
+                ? <div className="training-account-row"><span title={worker.credential.sites.join(', ')}>{worker.credential.sites[0] || '교육 사이트'}{worker.credential.sites.length > 1 && <b> 외 {worker.credential.sites.length - 1}</b>}<small>계정 {worker.credential.sites.length}개 · ••••</small></span><button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 보기`} onClick={() => setAccount({ worker, mode: 'view' })}><KeyRound size={14} />보기</button></div>
                 : <button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 등록`} onClick={() => setAccount({ worker, mode: 'edit' })}>등록</button>}
             </td>
           </tr>;
@@ -218,7 +218,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
     </Modal>
     <Modal label="교육 계정" open={Boolean(account)} onClose={() => setAccount(null)}>
       {account && <AccountDialog worker={account.worker} initialMode={account.mode} onClose={() => setAccount(null)}
-        onSaved={credential => { setData(old => old && { ...old, workers: old.workers.map(w => w.key === account.worker.key ? { ...w, credential } : w) }); setAccount(null); setNotice(`${account.worker.name} 교육 계정을 ${credential.saved ? '저장' : '삭제'}했습니다.`); }} />}
+        onSaved={(credential, message) => { setData(old => old && { ...old, workers: old.workers.map(w => w.key === account.worker.key ? { ...w, credential } : w) }); setNotice(`${account.worker.name} ${message}`); }} />}
     </Modal>
   </section>;
 }
@@ -334,18 +334,23 @@ function ItemsEditor({ year, data, onClose, onSaved }: { year: number; data: Yea
   </form>;
 }
 
-function AccountDialog({ worker, initialMode, onClose, onSaved }: { worker: Worker; initialMode: 'view' | 'edit'; onClose: () => void; onSaved: (credential: Worker['credential']) => void }) {
-  const [mode, setMode] = useState<'view' | 'unlock' | 'edit'>(initialMode === 'view' && !(unlock && unlock.expiresAt > Date.now()) ? 'unlock' : initialMode);
-  const [password, setPassword] = useState(''), [shown, setShown] = useState<{ site: string; loginId: string; password: string } | null>(null);
-  const [form, setForm] = useState({ site: worker.credential.site, loginId: '', password: '' });
+type Account = { id: string; site: string; loginId: string; password: string };
+// Several training-site logins per caregiver. Adding needs no viewing password; seeing, editing or
+// deleting the saved ones does (asked once, then remembered for this page).
+function AccountDialog({ worker, initialMode, onClose, onSaved }: { worker: Worker; initialMode: 'view' | 'edit'; onClose: () => void; onSaved: (credential: Worker['credential'], message: string) => void }) {
+  const unlocked = () => Boolean(unlock && unlock.expiresAt > Date.now());
+  const [mode, setMode] = useState<'list' | 'unlock' | 'form'>(initialMode === 'edit' ? 'form' : unlocked() ? 'list' : 'unlock');
+  const [password, setPassword] = useState(''), [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [form, setForm] = useState<{ id: string | null; site: string; loginId: string; password: string }>({ id: null, site: '', loginId: '', password: '' });
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const count = worker.credential.sites.length;
   async function reveal() {
     setBusy(true); setError('');
-    try { setShown(await requestJson(`/api/work/training/credentials/${worker.key}`, { headers: { 'X-Training-Unlock': unlock?.token ?? '' } })); setMode('view'); }
+    try { setAccounts((await requestJson<{ accounts: Account[] }>(`/api/work/training/credentials/${worker.key}`, { headers: { 'X-Training-Unlock': unlock?.token ?? '' } })).accounts); setMode('list'); }
     catch (cause) { if (/다시 입력/.test(failure(cause, ''))) { unlock = null; setMode('unlock'); } setError(failure(cause, '교육 계정을 불러오지 못했습니다.')); }
     finally { setBusy(false); }
   }
-  useEffect(() => { if (mode === 'view' && !shown && worker.credential.saved) void reveal(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (mode === 'list' && !accounts && count) void reveal(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   async function submitUnlock() {
     setBusy(true); setError('');
     try {
@@ -354,36 +359,50 @@ function AccountDialog({ worker, initialMode, onClose, onSaved }: { worker: Work
       setBusy(false); await reveal();
     } catch (cause) { setError(failure(cause, '비밀번호를 확인하지 못했습니다.')); setBusy(false); }
   }
-  async function save(clear = false) {
-    if (clear && !window.confirm(`${worker.name} 교육 계정을 삭제할까요?`)) return;
+  async function change(body: object, message: string) {
     setBusy(true); setError('');
     try {
-      const result = await requestJson<{ credential: Worker['credential'] }>(`/api/work/training/credentials/${worker.key}`, { method: 'PUT', body: JSON.stringify(clear ? { clear: true } : form) });
-      onSaved(result.credential);
-    } catch (cause) { setError(failure(cause, '교육 계정을 저장하지 못했습니다.')); }
-    finally { setBusy(false); }
+      const result = await requestJson<{ credential: Worker['credential'] }>(`/api/work/training/credentials/${worker.key}`, { method: 'PUT', body: JSON.stringify(body) });
+      onSaved(result.credential, message);
+      setBusy(false);
+      if (!result.credential.saved) onClose();
+      else if (unlocked()) await reveal();
+      else onClose();
+    } catch (cause) { setError(failure(cause, '교육 계정을 저장하지 못했습니다.')); setBusy(false); }
   }
+  const openForm = (account?: Account) => { setForm(account ? { id: account.id, site: account.site, loginId: account.loginId, password: '' } : { id: null, site: '', loginId: '', password: '' }); setError(''); setMode('form'); };
   return <div className="training-form">
-    <header><h2>{worker.name} 교육 계정</h2><small>근로자가 법정의무교육 수강을 위해 제공한 계정입니다. 암호화해 보관하며, 열람 기록이 남습니다.</small></header>
+    <header><h2>{worker.name} 교육 계정</h2><small>근로자가 법정의무교육 수강을 위해 제공한 계정입니다. 교육 사이트별로 여러 개 보관할 수 있고, 암호화해 보관하며 열람 기록이 남습니다.</small></header>
     {mode === 'unlock' && <form onSubmit={event => { event.preventDefault(); void submitUnlock(); }} className="training-unlock">
+      <p className="training-account-count">보관된 계정 {count}개</p>
       <label>열람 비밀번호<input type="password" autoFocus autoComplete="off" value={password} onChange={event => { setPassword(event.target.value); setError(''); }} /></label>
-      <small>처음 한 번만 입력합니다. 이 창을 닫지 않는 동안(최대 8시간) 다시 묻지 않습니다.</small>
-      <div className="training-actions"><button type="button" className="secondary-button" onClick={onClose}>닫기</button><button type="submit" className="primary-button" disabled={busy || !password}>{busy ? '확인 중…' : '확인'}</button></div>
+      <small>처음 한 번만 입력합니다. 이 화면을 새로 열기 전까지(최대 8시간) 다시 묻지 않습니다. 계정 추가는 비밀번호 없이 할 수 있습니다.</small>
+      <div className="training-actions"><button type="button" className="secondary-button training-add-account" onClick={() => openForm()}><Plus size={16} />계정 추가</button><button type="button" className="secondary-button" onClick={onClose}>닫기</button><button type="submit" className="primary-button" disabled={busy || !password}>{busy ? '확인 중…' : '확인'}</button></div>
     </form>}
-    {mode === 'view' && <>
-      {shown ? <dl className="training-credential">
-        <dt>교육 사이트</dt><dd>{shown.site || '—'}</dd>
-        <dt>아이디</dt><dd><code>{shown.loginId}</code></dd>
-        <dt>비밀번호</dt><dd><code>{shown.password}</code></dd>
-      </dl> : busy && <p role="status">불러오는 중…</p>}
-      <div className="training-actions"><button type="button" className="danger-button" disabled={busy} onClick={() => void save(true)}>삭제</button><button type="button" className="secondary-button" disabled={busy} onClick={() => setMode('edit')}>수정</button><button type="button" className="primary-button" onClick={onClose}>닫기</button></div>
+    {mode === 'list' && <>
+      {accounts ? <ul className="training-accounts" aria-label="교육 계정 목록">{accounts.map(account => <li key={account.id}>
+        <dl className="training-credential">
+          <dt>교육 사이트</dt><dd>{account.site || '—'}</dd>
+          <dt>아이디</dt><dd><code>{account.loginId}</code></dd>
+          <dt>비밀번호</dt><dd><code>{account.password}</code></dd>
+        </dl>
+        <div className="training-account-actions">
+          <button type="button" className="secondary-button" disabled={busy} aria-label={`${account.site} 계정 수정`} onClick={() => openForm(account)}>수정</button>
+          <button type="button" className="training-remove" disabled={busy} aria-label={`${account.site} 계정 삭제`} onClick={() => { if (window.confirm(`${account.site} 계정을 삭제할까요?`)) void change({ remove: account.id }, `${account.site} 교육 계정을 삭제했습니다.`); }}><Trash2 size={16} aria-hidden="true" /></button>
+        </div>
+      </li>)}</ul> : busy && <p role="status">불러오는 중…</p>}
+      <div className="training-actions"><button type="button" className="secondary-button training-add-account" disabled={busy} onClick={() => openForm()}><Plus size={16} />계정 추가</button><button type="button" className="primary-button" onClick={onClose}>닫기</button></div>
     </>}
-    {mode === 'edit' && <form onSubmit={event => { event.preventDefault(); void save(); }}>
-      <label>교육 사이트<input value={form.site} maxLength={100} onChange={event => setForm(old => ({ ...old, site: event.target.value }))} placeholder="예: 노인보호전문기관 교육 사이트" /></label>
+    {mode === 'form' && <form onSubmit={event => { event.preventDefault(); const { id, ...values } = form; void change(id ? { update: { id, ...values } } : { add: values }, `${form.site} 교육 계정을 ${id ? '수정' : '추가'}했습니다.`); }}>
+      <h3 className="training-form-title">{form.id ? '계정 수정' : count ? `계정 추가 (${count + 1}번째)` : '계정 등록'}</h3>
+      <label>교육 사이트<input required value={form.site} maxLength={100} onChange={event => setForm(old => ({ ...old, site: event.target.value }))} placeholder="예: 노인보호전문기관 교육 사이트" /></label>
       <label>아이디<input required autoComplete="off" value={form.loginId} maxLength={100} onChange={event => setForm(old => ({ ...old, loginId: event.target.value }))} /></label>
-      <label>비밀번호<input required type="password" autoComplete="new-password" value={form.password} maxLength={200} onChange={event => setForm(old => ({ ...old, password: event.target.value }))} /></label>
-      {worker.credential.saved && <small>저장하면 기존 계정을 바꿉니다.</small>}
-      <div className="training-actions"><button type="button" className="secondary-button" disabled={busy} onClick={onClose}>닫기</button><button type="submit" className="primary-button" disabled={busy}>{busy ? '저장 중…' : '암호화해 저장'}</button></div>
+      <label>비밀번호<input required={!form.id} type="password" autoComplete="new-password" value={form.password} maxLength={200} placeholder={form.id ? '바꾸지 않으려면 비워 두세요' : undefined} onChange={event => setForm(old => ({ ...old, password: event.target.value }))} /></label>
+      <div className="training-actions">
+        {(accounts || count > 0) && <button type="button" className="secondary-button" disabled={busy} onClick={() => { setError(''); setMode(accounts ? 'list' : 'unlock'); }}>목록으로</button>}
+        <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>닫기</button>
+        <button type="submit" className="primary-button" disabled={busy}>{busy ? '저장 중…' : '암호화해 저장'}</button>
+      </div>
     </form>}
     {error && <p role="alert" className="work-day-error">{error}</p>}
   </div>;

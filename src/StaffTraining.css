@@ -110,6 +110,16 @@
 .training-credential { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; padding: 14px; border-radius: 10px; background: var(--surface-tint); font-size: var(--text-body); }
 .training-credential dt { color: var(--text-secondary); }
 .training-credential dd { margin: 0; color: var(--text-strong); word-break: break-all; }
+.training-account span b { font-weight: 600; color: var(--text-accent); }
+.training-accounts { display: grid; gap: 10px; max-height: 52dvh; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.training-accounts li { display: flex; align-items: flex-start; gap: 10px; }
+.training-accounts .training-credential { flex: 1; min-width: 0; }
+.training-account-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.training-account-actions .secondary-button { min-height: 32px; padding: 4px 12px; font-size: var(--text-small); }
+.training-add-account { margin-right: auto; }
+.training-account-count { margin: 0; font-size: var(--text-small); color: var(--text-secondary); }
+.training-form-title { margin: 0; font-size: var(--text-emphasis); color: var(--text-strong); }
+.training-form form { display: grid; gap: 14px; }
 .training-credential code { font-size: var(--text-emphasis); user-select: all; }
 
 @media (max-width: 720px) {
