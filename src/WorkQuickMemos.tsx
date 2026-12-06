@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { moveWorkCalendar } from '../shared/work-calendar.mjs';
 import { fixedWorkAssignees } from '../shared/work-assignees.mjs';
 import PageHeading from './PageHeading';
@@ -22,7 +22,7 @@ function insertMemo(page: MemoPage | null, memo: Memo): MemoPage {
 
 const endpoint = '/api/work/quick-memos';
 const stamps = fixedWorkAssignees.map(person => ({ id: person.id, label: person.order === 0 ? '센터장' : person.name }));
-const time = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const time = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const errorText = (error: unknown) => error instanceof Error ? error.message : '메모 요청을 처리하지 못했습니다.';
 
 export default function WorkQuickMemos({ active, month, onMonthChange, draft, setDraft, request, onBusy }: {
@@ -221,6 +221,7 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
     </p>}
     {loadError && <p className="work-board-message" role="alert">{loadError} <button type="button" className="secondary-button" onClick={() => void load(before)}>다시 불러오기</button></p>}
     {!open && !loadError && active && <p className="work-board-message" role="status">포스트잇을 불러오는 중입니다.</p>}
+    {open && !before && <p className="work-board-count">{month === thisMonth ? '남은 할 일' : '그달에 남은 할 일'} <strong>{open.items.length}{open.next ? '개 이상' : '개'}</strong></p>}
     <ul className="work-memo-list">
       {month === thisMonth && <li className="work-note is-composer">
         <form className="work-note-form" onSubmit={add}>
@@ -234,9 +235,12 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
             }}/>
           <label className="work-note-name"><span>관련자</span><input placeholder="이름 (선택)" value={draft.relatedName} maxLength={80}
             onChange={event => setDraft({ ...draft, relatedName: event.target.value })}/></label>
-          <button type="submit" className="primary-button work-note-action" disabled={pending || !draft.title.trim() || Boolean(failed && !matches(draft, failed))}>
-            <Plus size={15} aria-hidden="true"/> 붙이기
-          </button>
+          <div className="work-note-submit">
+            <button type="submit" className="primary-button work-note-action" disabled={pending || !draft.title.trim() || Boolean(failed && !matches(draft, failed))}>
+              <Plus size={16} aria-hidden="true"/>붙이기
+            </button>
+            <small>Enter로 붙이기</small>
+          </div>
         </form>
       </li>}
       {saving && <li className="work-note" key={saving.id} aria-busy="true">
@@ -250,13 +254,13 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
           disabled={pending} aria-expanded={stampNote === memo.id} onClick={event => {
             completionButton.current = event.currentTarget;
             setStampNote(stampNote === memo.id ? null : memo.id);
-          }}>완료</button>
-          {memo.canDelete && <button type="button" className="secondary-button work-note-action" aria-label={`${memo.title} 삭제`}
+          }}><Check size={16} aria-hidden="true"/>완료</button>
+          {memo.canDelete && <button type="button" className="work-note-delete" aria-label={`${memo.title} 삭제`}
             disabled={pending} onClick={() => remove(memo)}>삭제</button>}
         </div>
         {stampNote === memo.id && <div className="work-memo-stamps" role="group" aria-label={`${memo.title} 완료 도장`}
           onKeyDown={event => { if (event.key === 'Escape' && !pending) { event.preventDefault(); dismissStamps(); } }}>
-          <div className="work-stamp-heading"><strong>수행자 도장</strong><button type="button" disabled={pending} onClick={dismissStamps} aria-label="도장 선택 닫기">×</button></div>
+          <div className="work-stamp-heading"><strong>수행자 도장</strong><button type="button" disabled={pending} onClick={dismissStamps} aria-label="도장 선택 닫기"><X size={18} aria-hidden="true"/></button></div>
           <div className="work-stamp-choices">{stamps.map((person, index) =>
             <button key={person.id} ref={index === 0 ? firstStamp : null} type="button" className="work-memo-stamp" disabled={pending}
               aria-label={`${person.label} 도장 찍기`} onClick={() => complete(memo, person)}>{person.label}</button>)}</div>
