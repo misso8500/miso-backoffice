@@ -133,3 +133,19 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: monthly visits sh
  await store.resumeService('crossmonth',{pauseId:crossPause.id,version:1,returnedDate:'2026-10-01'},b);assert.equal((await store.visitMonth('2026-09')).rows.find(row=>row.recipientId==='crossmonth').task.onHold,true);
  await assert.rejects(store.complete(cross.id,(await store.visitMonth('2026-09')).rows.find(row=>row.recipientId==='crossmonth').task.version,a),{status:409});
 });
+
+test('a saved rounding updates its visit row immediately and keeps the new versions', async () => {
+ const {applySavedRounding} = await import('../shared/work-visits.mjs');
+ const row = {recipientId:'r1',name:'김미소',rounding:{status:'unplanned',date:'',plannedDate:'',version:1,taskVersion:null},plannedDates:[],visitedDates:[],task:null,servicePause:null};
+ const planned = applySavedRounding(row,{recipientId:'r1',rounding:{status:'coordinating',date:'2026-09-10',plannedDate:'2026-09-10',version:2,taskVersion:1},task:{id:'t1',version:1,status:'open'}});
+ assert.deepEqual(planned.plannedDates,['2026-09-10']);
+ assert.equal(planned.rounding.version,2);assert.equal(planned.task.version,1);assert.equal(planned.name,'김미소');
+ const moved = applySavedRounding({...planned,task:{...planned.task,onHold:false}},{recipientId:'r1',rounding:{...planned.rounding,date:'2026-09-12',plannedDate:'2026-09-12',version:3,taskVersion:2},task:{id:'t1',version:2,status:'open'}});
+ assert.deepEqual(moved.plannedDates,['2026-09-12'],'a moved plan replaces the old date');
+ assert.equal(moved.task.onHold,false,'fields only the month view knows are kept');
+ const visited = applySavedRounding(moved,{recipientId:'r1',rounding:{status:'visited',date:'2026-09-12',plannedDate:'2026-09-12',version:4,taskVersion:3},task:{id:'t1',version:3,status:'open'}});
+ assert.deepEqual(visited.visitedDates,['2026-09-12']);
+ const undone = applySavedRounding(visited,{recipientId:'r1',rounding:{status:'coordinating',date:'2026-09-12',plannedDate:'2026-09-12',version:5,taskVersion:4},task:{id:'t1',version:4,status:'open'}});
+ assert.deepEqual(undone.visitedDates,[],'reopening removes the visit date it had added');
+ assert.equal(applySavedRounding(row,{recipientId:'other',rounding:{},task:null}),row,'responses for another person are ignored');
+});

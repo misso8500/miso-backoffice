@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Check,ChevronLeft,ChevronRight,Plus,X} from 'lucide-react';
 import {requestJson} from './storage';
 import {loadWorkContext,workToday,type WorkContext,type WorkTask} from './lib/work-tasks';
-import {visitAssigneeIds} from '../shared/work-visits.mjs';
+import {visitAssigneeIds,applySavedRounding} from '../shared/work-visits.mjs';
 import {monthDays} from '../shared/staff-records.mjs';
 import {moveWorkCalendar} from '../shared/work-calendar.mjs';
 import {emptyRounding,type Rounding} from './RecipientRoundingCells';
@@ -14,6 +14,7 @@ import './NavigationTabs.css';
 
 type VisitRow={rounding:Rounding;plannedDates:string[];visitedDates:string[];servicePause:ServicePause|null;lastServicePause:ServicePause|null;recipientId:string;name:string;enabled:boolean;eligible:boolean;serviceStartDate:string;serviceEndDate:string;task:WorkTask|null};
 type VisitMonth={month:string;dueDate:string;rows:VisitRow[]};
+type SavedRounding={month:string;recipientId:string;rounding:Rounding;task:WorkTask|null};
 const failure=(cause:unknown)=>cause instanceof Error?cause.message:'요청을 처리하지 못했습니다.';
 const completed=(row:VisitRow)=>row.rounding.status==='visited'||row.task?.status==='done'||Boolean(row.visitedDates.length);
 const held=(row:VisitRow)=>Boolean(row.servicePause||row.task?.onHold);
@@ -34,19 +35,20 @@ export default function WorkVisits({onBusy,onDirty,initialRecipient}:{initialRec
  useEffect(()=>{onBusy(busy);return()=>onBusy(false);},[busy,onBusy]);
  useEffect(()=>{onDirty?.(dirty);return()=>onDirty?.(false);},[dirty,onDirty]);
  useEffect(()=>{const warn=(event:BeforeUnloadEvent)=>{if(dirty){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
- async function load(){const run=++generation.current;setLoading(true);setError('');try{const [value,ctx]=await Promise.all([requestJson<VisitMonth>(path),loadWorkContext()]);if(run===generation.current){setData(value);setContext(ctx);}}catch(cause){if(run===generation.current)setError(failure(cause));}finally{if(run===generation.current)setLoading(false);}}
+ async function load(background=false){const run=++generation.current;if(!background){setLoading(true);setError('');}try{const [value,ctx]=await Promise.all([requestJson<VisitMonth>(path,undefined,background),loadWorkContext()]);if(run===generation.current){setData(value);setContext(ctx);}}catch(cause){if(run===generation.current)setError(background?`저장은 완료했지만 최신 목록을 다시 불러오지 못했습니다. ${failure(cause)}`:failure(cause));}finally{if(run===generation.current&&!background)setLoading(false);}}
  useEffect(()=>{setData(null);setAdding(false);setDate('');setEditorOpen(false);setRecipientId('');setDirty(false);void load();return()=>{generation.current++;};},[month]);
  function canLeave(){return !busy&&(!dirty||window.confirm('저장하지 않은 라운딩 입력을 닫고 이동할까요?'));}
  function changeMonth(value:string){if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value)||value===month||!canLeave())return;setMonth(value);setNotice('');}
  function selectPerson(row:VisitRow){if(!canLeave())return;setRecipientId(row.recipientId);setDraft({plannedStartTime:row.rounding.plannedStartTime||'',plannedEndTime:row.rounding.plannedEndTime||'',date:row.rounding.date||date,assigneeId:owner(row)||(assignee==='all'?'':assignee)});setDirty(false);setAdding(false);setEditorOpen(true);}
  function selectDate(value:string){if(!canLeave())return;setDate(value);setRecipientId('');setDirty(false);setAdding(false);setAddQuery('');setAddStartTime('');setAddEndTime('');setAddAssignee(assignee==='all'?'':assignee);setEditorOpen(true);}
  function closeDetail(){if(!canLeave())return;setEditorOpen(false);setDirty(false);setAdding(false);calendar.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({preventScroll:true});}
- async function act(operation:()=>Promise<void>){if(lock.current)return false;lock.current=true;setBusy(true);setError('');setNotice('');try{await operation();setDirty(false);await load();return true;}catch(cause){setError(failure(cause));return false;}finally{lock.current=false;setBusy(false);}}
- async function save(row:VisitRow,visited=false){if(visited&&!window.confirm(`${row.name}님의 ${draft.date} 실제 방문을 완료로 기록할까요? 센터업무와 방문요양 서비스 관리에도 반영됩니다.`))return;await act(async()=>{await requestJson(`/api/work/service-rounding?month=${month}`,{method:'PUT',body:JSON.stringify({...row.rounding,...draft,recipientId:row.recipientId,status:visited?'visited':'coordinating',confirmComplete:visited})});setNotice(visited?'실제 방문과 연결된 할일 완료를 저장했습니다.':'방문 계획을 저장했습니다. 방문요양 서비스 관리에서도 확인할 수 있습니다.');});}
+ async function act(operation:()=>Promise<void>,{background=false}:{background?:boolean}={}){if(lock.current)return false;lock.current=true;setBusy(true);setError('');setNotice('');try{await operation();setDirty(false);if(background)void load(true);else await load();return true;}catch(cause){setError(failure(cause));return false;}finally{lock.current=false;setBusy(false);}}
+ function applySaved(saved:SavedRounding){if(saved.month!==month)return;generation.current++;setData(current=>current&&{...current,rows:current.rows.map(row=>applySavedRounding(row,saved))});}
+ async function save(row:VisitRow,visited=false){if(visited&&!window.confirm(`${row.name}님의 ${draft.date} 실제 방문을 완료로 기록할까요? 센터업무와 방문요양 서비스 관리에도 반영됩니다.`))return;await act(async()=>{applySaved(await requestJson<SavedRounding>(`/api/work/service-rounding?month=${month}`,{method:'PUT',body:JSON.stringify({...row.rounding,...draft,recipientId:row.recipientId,status:visited?'visited':'coordinating',confirmComplete:visited})}));setNotice(visited?'실제 방문과 연결된 할일 완료를 저장했습니다.':'방문 계획을 저장했습니다. 방문요양 서비스 관리에서도 확인할 수 있습니다.');},{background:true});}
  async function addPerson(row:VisitRow){
   const assigneeId=addAssignee||owner(row);
   if(!date||!assigneeId||busy||held(row)||row.task?.status==='cancelled')return;
-  await act(async()=>{await requestJson(`/api/work/service-rounding?month=${month}`,{method:'PUT',body:JSON.stringify({...row.rounding,recipientId:row.recipientId,status:'coordinating',date,assigneeId,plannedStartTime:addStartTime,plannedEndTime:addEndTime})});setNotice(`${date} 방문 계획에 ${row.name}님을 추가했습니다.`);});
+  await act(async()=>{applySaved(await requestJson<SavedRounding>(`/api/work/service-rounding?month=${month}`,{method:'PUT',body:JSON.stringify({...row.rounding,recipientId:row.recipientId,status:'coordinating',date,assigneeId,plannedStartTime:addStartTime,plannedEndTime:addEndTime})}));setNotice(`${date} 방문 계획에 ${row.name}님을 추가했습니다.`);},{background:true});
  }
  useEffect(()=>{if(editorOpen)detail.current?.focus({preventScroll:true});},[editorOpen,date]);
  async function serviceAction(row:VisitRow,action:'pause'|'resume',body:Record<string,unknown>){return act(async()=>{await requestJson(`/api/work/recipient-services/${encodeURIComponent(row.recipientId)}/${action}`,{method:'POST',body:JSON.stringify(body)});setNotice(action==='pause'?'서비스 일시정지와 라운딩 보류를 반영했습니다.':'복귀를 반영했습니다. 완료 기록은 유지합니다.');});}
