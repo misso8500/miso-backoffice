@@ -584,77 +584,98 @@
 .work-hub form.work-capture { background: var(--surface-tint); border-color: #d8deeb; }
 .work-hub .work-records-section { margin: 0 0 24px; }
 
-.work-quick-memos { margin: 24px 0 32px; color: #39333f; }
-.work-board-month, .work-board-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.work-board-month { color: #57505e; font-variant-numeric: tabular-nums; font-size: var(--text-emphasis, 15px); }
-.work-board-month strong { padding: 0 6px; }
+.work-quick-memos { margin: 24px 0 32px; color: var(--text-strong); }
+.work-board-month, .work-board-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.work-board-month { color: var(--text-neutral); font-variant-numeric: tabular-nums; font-size: var(--text-emphasis, 15px); }
+.work-board-month strong { padding: 0 4px; font-weight: 600; }
 .work-hub .work-board-month .secondary-button { display: inline-grid; place-items: center; width: auto; flex: 0 0 auto; min-width: 40px; min-height: 40px; padding: 0 8px; }
 .work-board-surface {
-  min-height: 310px;
-  padding: clamp(14px, 3vw, 28px);
+  min-height: 240px;
+  padding: clamp(16px, 3vw, 24px);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--surface-tint);
 }
-.work-memo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: clamp(12px, 2vw, 20px); margin: 0; padding: 0; list-style: none; }
+.work-board-count { margin: 0 0 16px; color: var(--text-neutral); font-size: var(--text-body, 14px); }
+.work-board-count strong { color: var(--text-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+.work-memo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .work-note {
   position: relative;
   min-width: 0;
-  aspect-ratio: 1;
+  min-height: 176px;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-rows: 1fr auto auto;
   align-items: start;
   gap: 8px;
-  padding: 14px;
+  padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 12px;
   background: var(--surface);
-  color: #39333f;
+  color: var(--text-strong);
 }
-.work-note-copy { min-height: 0; overflow: auto; overflow-wrap: anywhere; }
-.work-note-copy strong { display: block; line-height: 1.55; }
-.work-note-related { display: block; margin-top: 8px; font-size: var(--text-body, 14px); color: #62566a; }
-.work-note small { font-size: var(--text-small, 13px); color: #6b6375; overflow-wrap: anywhere; }
-.work-note.is-composer { display: block; background: var(--surface-tint); border-color: #cbbddc; }
-.work-note-form { display: grid; gap: 9px; grid-template-rows: minmax(0, 1fr) auto auto; height: 100%; }
+.work-note-copy { min-width: 0; overflow-wrap: anywhere; }
+.work-note-copy strong { display: block; font-weight: 600; line-height: 1.55; }
+.work-note-related { display: block; margin-top: 4px; font-size: var(--text-small, 13px); color: var(--text-neutral); }
+.work-note small { font-size: var(--text-small, 13px); color: var(--text-quiet); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.work-note.is-composer { display: block; background: var(--surface); border-color: var(--line-strong); }
+.work-note-form { display: grid; gap: 8px; grid-template-rows: 1fr auto auto; height: 100%; }
 .work-hub .work-note-form textarea, .work-hub .work-note-form input {
   display: block;
   width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 3px;
+  padding: 4px;
   border: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   background: transparent;
-  color: #39333f;
+  color: var(--text-strong);
   font: inherit;
 }
-.work-note-form textarea { resize: none; line-height: 1.6; }
-.work-note-form textarea::placeholder, .work-note-form input::placeholder { color: #746b73; opacity: 1; }
-.work-hub .work-note-form textarea:focus-visible, .work-hub .work-note-form input:focus-visible { outline: 1px solid #8b74ad; outline-offset: 1px; }
-.work-note-name { display: flex; align-items: center; gap: 6px; padding-top: 5px; border-top: 1px solid var(--line); font-size: var(--text-body, 14px); color: #62566a; }
-.work-note-name span { flex-shrink: 0; font-weight: 650; }
-.work-hub .work-note-name input { flex: 1; min-height: 30px; }
-.work-note-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.work-hub .work-note-form textarea { min-height: 72px; resize: none; line-height: 1.6; }
+.work-note-form textarea::placeholder, .work-note-form input::placeholder { color: var(--text-quiet); opacity: 1; }
+.work-hub .work-note-form textarea:focus-visible, .work-hub .work-note-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.work-note-name { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--text-small, 13px); color: var(--text-neutral); }
+.work-note-name span { flex-shrink: 0; font-weight: 600; }
+.work-hub .work-note-name input { flex: 1; min-height: 32px; }
+.work-note-submit { display: flex; align-items: center; gap: 12px; }
+.work-note-actions { display: flex; align-items: center; gap: 8px; }
 .work-hub .work-note .work-note-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   justify-self: start;
-  gap: 6px;
+  gap: 4px;
   width: auto;
   min-height: 40px;
   padding: 0 12px;
-  border-radius: 9px;
+  border-radius: 8px;
   font-size: var(--text-body, 14px);
 }
-.work-memo-stamps { position: absolute; z-index: 1; inset: 0; display: grid; align-content: center; gap: 10px; background: var(--surface); padding: 12px; border-radius: inherit; }
+.work-note-delete {
+  min-height: 40px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-quiet);
+  font: inherit;
+  font-size: var(--text-small, 13px);
+  cursor: pointer;
+  transition: color .15s ease, background-color .15s ease;
+}
+.work-note-delete:hover:not(:disabled) { background: var(--surface-tint-strong); color: var(--danger-text); }
+.work-note-delete:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.work-note-delete:disabled { cursor: default; opacity: .5; }
+.work-memo-stamps { position: absolute; z-index: 1; inset: 0; display: grid; align-content: center; gap: 12px; background: var(--surface); padding: 16px; border-radius: inherit; }
 .work-stamp-heading, .work-stamp-choices { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.work-stamp-heading button { min-width: 40px; min-height: 40px; border: 0; background: transparent; color: #63404a; font-size: var(--text-heading); cursor: pointer; }
+.work-stamp-heading strong { font-weight: 600; }
+.work-stamp-heading button { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--text-neutral); cursor: pointer; }
+.work-stamp-heading button:hover:not(:disabled) { background: var(--surface-tint-strong); }
 .work-memo-stamp {
   display: inline-grid;
   place-items: center;
-  width: clamp(43px, 25%, 66px);
+  width: clamp(44px, 25%, 64px);
   aspect-ratio: 1;
   padding: 0;
   border: 3px double #a13349;
@@ -662,30 +683,24 @@
   background: #fff8f5;
   color: #91263e;
   font-size: clamp(11px, 2vw, 14px);
-  font-weight: 800;
+  font-weight: 700;
   white-space: nowrap;
 }
-button.work-memo-stamp { cursor: pointer; }
+button.work-memo-stamp { cursor: pointer; transition: background-color .15s ease, transform .15s ease; }
 button.work-memo-stamp:hover:not(:disabled) { background: #f8e4e8; }
+button.work-memo-stamp:active:not(:disabled) { transform: scale(.96); }
 .work-memo-stamp.is-applied { justify-self: end; transform: rotate(-10deg); }
-.work-note.is-finished { background: #eae0f7; border-color: #cdbbe4; }
-.work-board-message { width: fit-content; max-width: 100%; margin: 10px 0; color: #5c5364; }
-.work-board-pages:not(:empty) { margin-top: 14px; }
-.work-quick-memos details { margin-top: 22px; }
+.work-note.is-finished { background: var(--surface-selected); border-color: var(--line-strong); }
+.work-board-message { width: fit-content; max-width: 100%; margin: 12px 0; color: var(--text-neutral); }
+.work-board-pages:not(:empty) { margin-top: 16px; }
+.work-quick-memos details { margin-top: 24px; }
 .work-quick-memos details ul { margin-top: 12px; }
-.work-quick-memos summary { width: fit-content; padding: 6px 2px; color: #5e5069; cursor: pointer; font-weight: 650; font-size: var(--text-emphasis, 15px); }
+.work-quick-memos summary { width: fit-content; padding: 8px 4px; color: var(--text-neutral); cursor: pointer; font-weight: 600; font-size: var(--text-emphasis, 15px); }
+.work-quick-memos summary:hover { color: var(--text-strong); }
 @media (max-width: 500px) {
-  .work-memo-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .work-note { padding: 10px; gap: 4px; font-size: var(--text-body, 14px); }
-  .work-note small, .work-note-related { font-size: var(--text-caption, 12px); }
-  .work-note-form { gap: 4px; }
-  .work-note-name { font-size: var(--text-caption, 12px); }
-  .work-hub .work-note-name input { min-height: 24px; }
-  .work-memo-stamps { padding: 5px; gap: 3px; }
-  .work-memo-stamp { width: 40px; font-size: var(--text-caption, 12px); }
-}
-@media (max-width: 360px) {
-  .work-memo-list { grid-template-columns: minmax(0, 1fr); }
+  .work-memo-list { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .work-note { min-height: 136px; padding: 12px 16px; }
+  .work-hub .work-note-form textarea { min-height: 56px; }
 }
 
 .work-day-record-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -94,8 +94,7 @@ try {
     await board.getByText('관련자 · 김테스트', { exact: true }).waitFor();
     assert.equal(await board.locator('.work-stamp-choices button').count(), 0);
     for (const card of await board.locator('.work-note').all()) {
-      const note = await card.boundingBox();
-      assert(Math.abs(note.width - note.height) < 2, 'composer and posted notes are square');
+      assert(await card.evaluate(note => note.scrollHeight <= note.clientHeight + 1 && note.scrollWidth <= note.clientWidth + 1), 'note text fits inside its card');
     }
     await page.screenshot({ path: `/private/tmp/miso-board-${viewport.width}.png` });
     await complete.click();

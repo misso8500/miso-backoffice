@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 // docs/ui-style-conventions.md: screen CSS uses color and type tokens from styles.css :root.
 // Older hard-coded values are being retired; this keeps their number from growing.
 // When you replace some, lower the limits below to the new counts.
-const LIMITS = { hexColors: 781, pixelFontSizes: 30 };
+const LIMITS = { hexColors: 766, pixelFontSizes: 30 };
 
 const dir = new URL('../src/', import.meta.url);
 const screenCss = readdirSync(dir).filter(name => name.endsWith('.css') && !/paper|print/i.test(name));
