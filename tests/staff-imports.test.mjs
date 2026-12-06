@@ -18,12 +18,17 @@ function sheet(month, cells) {
   ];
 }
 
+test('each 롱텀케어 break rule', () => {
+  assert.deepEqual([['1200', '1800'], ['1000', '1400'], ['0900', '1630']].map(([s, e]) => recognizedHours(s, e)), [5, 4, 6.5]);
+  assert.deepEqual([['0900', '1730'], ['0900', '1230'], ['0900', '1800']].map(([s, e]) => recognizedHours(s, e, 'from9')), [8.5, 3.5, 8]);
+});
+
 test('recognized hours leave out the part of the day inside the 12:00–13:00 lunch hour', () => {
-  assert.equal(recognizedHours('0900', '1800'), 8);
-  assert.equal(recognizedHours('1200', '1800'), 5);
-  assert.equal(recognizedHours('1300', '1800'), 5);
-  assert.equal(recognizedHours('0800', '1200'), 4);
-  assert.equal(recognizedHours('0630', '1800'), 10.5);
+  assert.equal(recognizedHours('0900', '1800', 'lunch'), 8);
+  assert.equal(recognizedHours('1200', '1800', 'lunch'), 5);
+  assert.equal(recognizedHours('1300', '1800', 'lunch'), 5);
+  assert.equal(recognizedHours('0800', '1200', 'lunch'), 4);
+  assert.equal(recognizedHours('0630', '1800', 'lunch'), 10.5);
 });
 
 test('롱텀케어 work history becomes one attendance entry per day and keeps the sheet totals', () => {
