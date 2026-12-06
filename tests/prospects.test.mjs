@@ -74,8 +74,8 @@ test('prospect API dispatch rejects unauthorized, malformed and unsupported requ
 
 test('SQLite reopening preserves the prospect record and consultation history',async t=>{
  const {mkdtempSync,rmSync}=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
- const dir=mkdtempSync(join(tmpdir(),'miso-prospect-persistence-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const path=join(dir,'data.sqlite');
- let db=new DatabaseSync(path);t.after(()=>{if(db.isOpen)db.close();});
+ const dir=mkdtempSync(join(tmpdir(),'miso-prospect-persistence-'));const path=join(dir,'data.sqlite');
+ let db=new DatabaseSync(path);t.after(()=>{if(db.isOpen)db.close();rmSync(dir,{recursive:true,force:true});});
  db.exec('CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,is_draft INTEGER);CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,contract_start_date TEXT,contract_end_date TEXT,is_draft INTEGER,enabled INTEGER);');
  let store=createSqliteWorkStore(db,()=>true);const actor=await store.members({id:'persistent-user',email:'persist@example.com',name:'작성자'},['persist@example.com']);
  let saved=await store.saveProspect(null,{name:'보존할 고객',phone:'010-1111-1111',contactName:'',contactRelation:'',contactPhone:'',address:'',source:'소개',needs:'상담 필요',stage:'consulting',stageReason:'',ownerId:'',receivedDate:recurrenceToday(),nextAction:'',nextDate:'',linkedRecipientId:'',archived:false,version:0,requestId:randomUUID()},actor);
