@@ -52,7 +52,7 @@ try{
     employmentReads++;
     return route.continue();
   });
-  await selectTab(employmentTab, '요양보호사, 사회복지사');
+  await selectTab(employmentTab, '직원');
   const employmentSearch = page.getByPlaceholder('이름, 주민번호, 전화번호 검색');
   await employmentSearch.fill('명부 재방문');
   await page.getByText('검색 결과가 없습니다.', { exact: true }).waitFor();
@@ -68,7 +68,7 @@ try{
   assert.equal(await recipientSearch.inputValue(), '김확인');
   assert.equal(await page.locator('.recipient-directory-row').count(), 2);
   assert.equal(reads, 0);
-  await selectTab(employmentTab, '요양보호사, 사회복지사');
+  await selectTab(employmentTab, '직원');
   assert.equal(await employmentSearch.inputValue(), '명부 재방문');
   assert.equal(employmentReads, 1);
   await page.unroute('**/api/employment-contracts');
