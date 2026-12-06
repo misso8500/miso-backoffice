@@ -129,3 +129,18 @@ nav.recipient-detail-tabs { gap:4px;padding:12px 18px;border-bottom:1px solid #e
 @media (prefers-reduced-motion: reduce) {
   .directory-side-panel { animation: none; }
 }
+
+/* 월별 서비스 현황 (수급자 상세) */
+.recipient-month-history .month-history-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap; }
+.recipient-month-history .month-history-heading h3 { margin:0; }
+.recipient-month-history .month-history-heading label { display:flex;align-items:center;gap:8px;font-size:var(--text-small, 13px);color:var(--muted); }
+.recipient-month-history .month-history-help { margin:6px 0 12px;font-size:var(--text-small, 13px);color:var(--muted); }
+.month-history-scroll { overflow-x:auto; }
+.month-history-table { width:100%;min-width:640px;border-collapse:collapse;font-size:var(--text-small, 13px); }
+.month-history-table th,.month-history-table td { padding:0;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle; }
+.month-history-table thead th { padding:8px 10px;color:var(--muted);font-weight:600;font-size:var(--text-caption, 12px);white-space:nowrap; }
+.month-history-table tbody th { padding:8px 10px;font-weight:600;white-space:nowrap; }
+.month-history-table tr[aria-busy] { opacity:.6; }
+.month-history-link { display:block;width:100%;min-height:40px;padding:8px 10px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer; }
+.month-history-link:hover,.month-history-link:focus-visible { background:var(--accent-soft); }
+.month-history-link.is-muted { color:var(--muted); }

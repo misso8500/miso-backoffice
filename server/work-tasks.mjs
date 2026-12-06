@@ -187,6 +187,12 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       if(request.method!=='GET')throw workError(405,'지원하지 않는 요청입니다.');
       sendJson(response,200,await store.serviceWorkers());return true;
     }
+    const historyRoute=/^\/api\/work\/recipients\/([^/]+)\/months$/.exec(path);
+    if(historyRoute){
+      if(request.method!=='GET')throw workError(405,'지원하지 않는 요청입니다.');
+      const params=new URL(request.url,'http://localhost').searchParams;
+      sendJson(response,200,await store.recipientMonthHistory(decodeURIComponent(historyRoute[1]),params.get('to'),Number(params.get('count')??6)));return true;
+    }
     if(path==='/api/work/service-month') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.recipientServiceMonth(month));
