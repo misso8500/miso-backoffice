@@ -141,6 +141,20 @@ function createWorkStore(transaction, canEdit) {
     ...createStaffDirectoryStore(transaction),
     ...createRecipientServiceMonthStore(transaction),
     ...createServiceRoundingStore(transaction,task,event),
+    // Selection, caregiver matching and rounding edits made on the service screen are saved
+    // together: one request, one transaction. Any failure (validation, version conflict)
+    // rolls back every row, so nothing is half-saved.
+    saveServiceMonthChanges(month,body,current){
+      const roundings=body?.roundings??[];
+      if(!body||!Array.isArray(roundings)||roundings.length>1000||roundings.some(item=>!item||typeof item.recipientId!=='string')||new Set(roundings.map(item=>item.recipientId)).size!==roundings.length)throw workError(400,'저장할 라운딩 변경 내용을 확인해 주세요.');
+      if(body.recipientIds===undefined&&!roundings.length)throw workError(400,'저장할 변경 내용이 없습니다.');
+      return transaction(async q=>{
+        const inner=fn=>fn(q),months=createRecipientServiceMonthStore(inner),rounding=createServiceRoundingStore(inner,task,event);
+        // Completing a visit writes execution records and has its own confirm step, so it is not batched.
+        for(const item of roundings)await rounding.saveServiceRounding(month,item.recipientId,{...item,confirmComplete:false},current);
+        return body.recipientIds===undefined?months.recipientServiceMonth(month):months.saveRecipientServiceMonth(month,body,current);
+      });
+    },
     ...createServicePauseStore(transaction,event),
     ...createVisitStore(transaction, task, event),
     ...createRecipientMonthHistoryStore(transaction),
