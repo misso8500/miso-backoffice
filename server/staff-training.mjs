@@ -10,13 +10,15 @@ import { credentialsConfigured, decryptCredential, encryptCredential, issueUnloc
 export const defaultTrainingItems = [
   { id: 'elder-rights', name: '노인인권교육', basis: '노인복지법 제6조의3', cycle: '연 1회', required: true, centerAllowed: false, keywords: ['노인인권'] },
   { id: 'elder-abuse-report', name: '노인학대 신고의무자 교육', basis: '노인복지법 제39조의6', cycle: '연 1시간 이상', required: true, centerAllowed: false, keywords: ['노인학대'] },
-  { id: 'disability-abuse-report', name: '장애인학대 신고의무자 교육', basis: '장애인복지법 제59조의4', cycle: '연 1시간 이상', required: true, centerAllowed: false, keywords: ['장애인학대'] },
+  { id: 'disability-abuse-report', name: '장애인학대 신고의무자 교육', basis: '장애인복지법 제59조의4 (장기요양요원 신고의무자)', cycle: '연 1시간 이상', required: true, centerAllowed: false, keywords: ['장애인학대'] },
+  { id: 'suicide-prevention', name: '자살예방교육', basis: '자살예방법 제17조 (노인복지시설 의무, 2024.7.12 시행)', cycle: '연 1회', required: true, centerAllowed: true, keywords: ['자살예방', '생명지킴이', '게이트키퍼'] },
   { id: 'sexual-harassment', name: '직장 내 성희롱 예방교육', basis: '남녀고용평등법 제13조', cycle: '연 1회', required: true, centerAllowed: true, keywords: ['성희롱'] },
   { id: 'privacy', name: '개인정보보호교육', basis: '개인정보 보호법 제28조', cycle: '연 1회', required: true, centerAllowed: true, keywords: ['개인정보'] },
   { id: 'disability-awareness', name: '장애인 인식개선교육', basis: '장애인고용촉진법 제5조의2', cycle: '연 1회', required: true, centerAllowed: true, keywords: ['장애인인식', '인식개선'] },
   { id: 'workplace-harassment', name: '직장 내 괴롭힘 예방교육', basis: '근로기준법 제76조의2 (권장)', cycle: '연 1회', required: false, centerAllowed: true, keywords: ['괴롭힘'] },
   { id: 'retirement-pension', name: '퇴직연금교육', basis: '근로자퇴직급여 보장법 제32조 (퇴직연금 가입 시)', cycle: '연 1회', required: false, centerAllowed: true, keywords: ['퇴직연금'] },
   { id: 'human-trafficking', name: '인신매매 신고의무자 교육', basis: '인신매매방지법 (대상 기관 여부 확인)', cycle: '연 1시간 이상', required: false, centerAllowed: false, keywords: ['인신매매'] },
+  { id: 'child-abuse-report', name: '아동학대 신고의무자 교육', basis: '아동학대처벌법 제10조 (요양보호사는 신고의무자 아님)', cycle: '연 1시간 이상', required: false, centerAllowed: false, keywords: ['아동학대'] },
   { id: 'safety', name: '산업안전보건교육', basis: '산업안전보건법 제29조 (상시 5인 이상)', cycle: '정기교육', required: false, centerAllowed: true, keywords: ['산업안전', '안전보건'] },
   { id: 'refresher', name: '요양보호사 보수교육', basis: '노인장기요양보험법 시행령 제11조의2', cycle: '2년마다 8시간', required: 'birthYear', centerAllowed: false, keywords: ['보수교육'] }
 ];
