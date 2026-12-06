@@ -21,19 +21,19 @@ nav.app-navigation-tabs > button {
   box-shadow: none;
 }
 nav.app-navigation-tabs > button:hover:not(:disabled) {
-  background: #eee5f5;
+  background: var(--surface-selected);
 }
 nav.app-navigation-tabs > button[aria-current="page"]:hover:not(:disabled),
 nav.app-navigation-tabs > button[aria-pressed="true"]:hover:not(:disabled),
 nav.app-navigation-tabs > button[aria-current="page"],
 nav.app-navigation-tabs > button[aria-pressed="true"] {
-  background: #76549b;
+  background: var(--accent-deep);
   border-color: #76549b;
   color: white;
   box-shadow: 0 2px 6px #5c38732b;
 }
 nav.app-navigation-tabs > button:focus-visible {
-  outline: 3px solid #b7a0d5;
+  outline: 3px solid var(--line-accent);
   outline-offset: 2px;
 }
 nav.app-navigation-tabs > button:disabled {
@@ -67,7 +67,7 @@ nav.app-navigation-tabs > button:disabled {
   box-shadow: 0 4px 18px #5d397c1b;
 }
 .main-content .app-navigation-bar > strong {
-  color: #45394e;
+  color: var(--text-strong);
   font-size: var(--text-emphasis, 15px);
   flex-shrink: 0;
 }

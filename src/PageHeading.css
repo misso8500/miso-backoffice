@@ -19,7 +19,7 @@
 .workspace-page-heading > div:first-child { min-width: 0; flex: 1 1 320px; }
 .page-heading.workspace-page-heading h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: var(--text-display);
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.7px;
@@ -48,14 +48,14 @@
   font-weight: 650;
   line-height: 1.5;
 }
-.page-heading.workspace-page-heading :is(.primary-button, .primary) { border: 1px solid #6f5a9f; background: #6f5a9f; color: #fff; box-shadow: none; }
-.page-heading.workspace-page-heading :is(.secondary-button, button:not(.primary-button, .primary)) { border: 1px solid #e1d9eb; background: #fff; color: #6f5a9f; box-shadow: none; }
+.page-heading.workspace-page-heading :is(.primary-button, .primary) { border: 1px solid var(--accent-strong); background: var(--accent-strong); color: var(--on-accent); box-shadow: none; }
+.page-heading.workspace-page-heading :is(.secondary-button, button:not(.primary-button, .primary)) { border: 1px solid var(--line); background: var(--surface); color: var(--accent-strong); box-shadow: none; }
 .page-heading.workspace-page-heading :is(.primary-button, .primary):hover:not(:disabled) { background: #604b8d; border-color: #604b8d; }
-.page-heading.workspace-page-heading :is(.secondary-button, button:not(.primary-button, .primary)):hover:not(:disabled) { background: #f0eaf8; }
+.page-heading.workspace-page-heading :is(.secondary-button, button:not(.primary-button, .primary)):hover:not(:disabled) { background: var(--accent-soft); }
 @media(max-width:620px) {
   .page-heading.workspace-page-heading { flex-direction: column; align-items: stretch; gap: 16px; padding-bottom: 18px; margin-bottom: 20px; }
   .workspace-page-heading > div:first-child { flex: 0 1 auto; }
-  .page-heading.workspace-page-heading h1 { font-size: 24px; letter-spacing: -0.5px; }
+  .page-heading.workspace-page-heading h1 { font-size: var(--text-heading); letter-spacing: -0.5px; }
   .workspace-page-heading-actions { justify-content: flex-start; }
   .workspace-page-heading-actions > .heading-actions { width: 100%; }
 }
