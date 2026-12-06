@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronLeft, ChevronRight, FileText, KeyRound, RefreshCw, Settings, Users } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, FileText, KeyRound, Plus, RefreshCw, Settings, Trash2, Users } from 'lucide-react';
 import PageHeading from './PageHeading';
 import DocumentImageContent from './DocumentImageContent';
 import { requestJson } from './storage';
@@ -124,6 +124,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
 
   return <section className="staff-training" aria-label="법정의무교육">
     <PageHeading title="법정의무교육" description="12월에 서비스를 제공한 요양보호사는 그해 법정의무교육을 수료해야 합니다. 수료 내역과 Drive 수료증을 함께 확인합니다.">
+      <button type="button" className="secondary-button" disabled={certificateLoading} onClick={() => void loadCertificates()}><RefreshCw size={16} />{certificateLoading ? 'Drive 확인 중…' : 'Drive 수료증 다시 확인'}</button>
       <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => setDialog('session')}><Users size={16} />센터 대면 교육 기록</button>
       <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => setDialog('items')}><Settings size={16} />교육 항목</button>
     </PageHeading>
@@ -140,7 +141,6 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
         <span className="is-done">모두 수료 <strong>{completeCount}</strong>명</span>
         <span className="is-missing">미수료 <strong>{targets.length - completeCount}</strong>명</span>
       </div>
-      <button type="button" className="secondary-button" disabled={certificateLoading} onClick={() => void loadCertificates()}><RefreshCw size={16} />{certificateLoading ? 'Drive 확인 중…' : 'Drive 수료증 다시 확인'}</button>
     </div>
     {data && !data.customized && <p className="training-guidance">기본 교육 항목을 사용 중입니다. 항목과 근거는 매년 바뀔 수 있으니 보건복지부·공단 공지와 대조한 뒤 ‘교육 항목’에서 확정해 주세요.</p>}
     {error && <p role="alert" className="work-day-error">{error}</p>}
@@ -158,7 +158,6 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
         <caption className="sr-only">{year}년 요양보호사 법정의무교육 이수 현황</caption>
         <thead><tr>
           <th scope="col" className="training-name-col">요양보호사</th>
-          <th scope="col">수료</th>
           {items.map(item => <th scope="col" key={item.id} className={item.required === false ? 'is-optional' : ''} title={`${item.basis} · ${item.cycle}`}>
             <span>{item.name}</span><small>{item.required === true ? '필수' : item.required === 'birthYear' ? '출생연도 대상' : '선택'}{item.centerAllowed ? ' · 센터 인정' : ''}</small>
           </th>)}
@@ -167,15 +166,14 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
         <tbody>{workers.map(worker => {
           const progress = status(worker), found = certificates?.workers[worker.key];
           return <tr key={worker.key}>
-            <th scope="row" className="training-name-col"><strong>{worker.name}</strong><small>{worker.birthDate ? `${worker.birthDate.slice(0, 4)}년생 · ` : ''}{worker.december ? '12월 근무' : `${worker.months.length}개월 근무`}{!worker.profileId ? ' · 직원 기초정보 미연결' : ''}</small></th>
-            <td><span className={`training-progress${progress.due && progress.done === progress.due ? ' is-done' : ''}`}>{progress.done}/{progress.due}</span></td>
+            <th scope="row" className="training-name-col"><div className="training-name"><strong>{worker.name}</strong><span className={`training-progress${progress.due && progress.done === progress.due ? ' is-done' : ''}`} title="필수 수료 / 대상">{progress.done}/{progress.due}</span></div><small>{worker.birthDate ? `${worker.birthDate.slice(0, 4)}년생 · ` : ''}{worker.december ? '12월 근무' : `${worker.months.length}개월 근무`}{!worker.profileId ? ' · 직원 기초정보 미연결' : ''}</small></th>
             {items.map(item => {
               const entry = entryOf(worker, item.id), required = worker.required[item.id], unsaved = Boolean(pending[worker.key] && item.id in pending[worker.key]);
               const files = found?.items[item.id] ?? [];
               const label = entry ? `수료 ${entry.date} ${methodLabels[entry.method]}` : required === true ? '미수료' : required === null ? '생년 확인 필요' : required === false && item.required === 'birthYear' ? '올해 대상 아님' : '선택';
               return <td key={item.id} className={`training-cell${entry ? ' is-done' : required === true ? ' is-missing' : ' is-optional'}${unsaved ? ' is-pending' : ''}`}>
                 <button type="button" className="training-cell-button" disabled={busy} aria-label={`${worker.name} ${item.name}: ${label}${unsaved ? ' 저장 전' : ''}. 수료 내역 입력`} onClick={() => setEditing({ worker, item })}>
-                  {entry ? <><Check size={14} aria-hidden="true" /><span>{entry.date.slice(5).replace('-', '.')}</span><small>{methodLabels[entry.method]}</small></> : <span>{label}</span>}
+                  {entry ? <><Check size={14} aria-hidden="true" /><span>{entry.date.slice(5).replace('-', '.')}</span><small>{methodLabels[entry.method]}</small></> : <span aria-hidden={label === '선택' ? true : undefined}>{label === '선택' ? '—' : label}</span>}
                   {unsaved && <small className="training-pending-label">저장 전</small>}
                 </button>
                 {files.length > 0 && <button type="button" className="training-certificate" aria-label={`${worker.name} ${item.name} 수료증 미리보기 (${files.length}개)`} onClick={() => void openCertificate(`${worker.name} · ${item.name}`, found!.profileId, files, 0)}><FileText size={14} aria-hidden="true" />수료증</button>}
@@ -183,7 +181,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
             })}
             <td className="training-account">
               {!data.credentialsEnabled ? <small>보관 설정 필요</small> : worker.credential.saved
-                ? <><span>{worker.credential.site || '교육 사이트'}<small>아이디·비밀번호 ••••</small></span><button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 보기`} onClick={() => setAccount({ worker, mode: 'view' })}><KeyRound size={14} />보기</button></>
+                ? <div className="training-account-row"><span title={worker.credential.site || '교육 사이트'}>{worker.credential.site || '교육 사이트'}<small>아이디·비밀번호 ••••</small></span><button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 보기`} onClick={() => setAccount({ worker, mode: 'view' })}><KeyRound size={14} />보기</button></div>
                 : <button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 등록`} onClick={() => setAccount({ worker, mode: 'edit' })}>등록</button>}
             </td>
           </tr>;
@@ -246,12 +244,12 @@ function EntryEditor({ year, worker, item, entry, files, onPreview, onApply, onC
         : <small>{worker.profileId ? `직원 Drive 폴더에서 찾지 못했습니다. 파일 이름에 ‘${year}’, 교육명, ‘수료’를 넣어 두면 자동으로 연결됩니다.` : '직원 기초정보에 연결되지 않아 Drive 폴더를 찾을 수 없습니다.'}</small>}
     </section>
     {error && <p role="alert" className="work-day-error">{error}</p>}
+    <small className="training-save-hint">적용한 내용은 상단의 ‘한 번에 저장’으로 저장됩니다.</small>
     <div className="training-actions">
       {entry && <button type="button" className="danger-button" onClick={() => onApply(null)}>수료 취소</button>}
       <button type="button" className="secondary-button" onClick={onClose}>닫기</button>
       <button type="submit" className="primary-button">수료 처리</button>
     </div>
-    <small className="training-save-hint">적용한 내용은 상단의 ‘한 번에 저장’으로 저장됩니다.</small>
   </form>;
 }
 
@@ -319,17 +317,18 @@ function ItemsEditor({ year, data, onClose, onSaved }: { year: number; data: Yea
   return <form className="training-form" onSubmit={event => { event.preventDefault(); void save(); }}>
     <header><h2>{year}년 교육 항목</h2><small>연도별로 저장됩니다. ‘Drive 키워드’는 수료증 파일 이름에서 찾을 단어입니다(쉼표로 구분).</small></header>
     <div className="training-items-scroll"><table className="training-items">
-      <thead><tr><th scope="col">교육명</th><th scope="col">근거·주기</th><th scope="col">대상</th><th scope="col">센터 대면 인정</th><th scope="col">Drive 키워드</th><th scope="col"><span className="sr-only">삭제</span></th></tr></thead>
+      <colgroup><col className="col-name" /><col className="col-basis" /><col className="col-target" /><col className="col-center" /><col className="col-keywords" /><col className="col-remove" /></colgroup>
+      <thead><tr><th scope="col">교육명</th><th scope="col">근거 · 주기</th><th scope="col">대상</th><th scope="col">센터 인정</th><th scope="col">Drive 키워드</th><th scope="col"><span className="sr-only">삭제</span></th></tr></thead>
       <tbody>{items.map((item, index) => <tr key={item.id}>
         <td><input aria-label="교육명" value={item.name} maxLength={60} required onChange={event => update(index, { name: event.target.value })} /></td>
-        <td><input aria-label={`${item.name} 근거`} value={item.basis} maxLength={120} onChange={event => update(index, { basis: event.target.value })} /><input aria-label={`${item.name} 주기`} value={item.cycle} maxLength={40} onChange={event => update(index, { cycle: event.target.value })} /></td>
+        <td><input aria-label={`${item.name} 근거`} value={item.basis} maxLength={120} onChange={event => update(index, { basis: event.target.value })} /><input className="training-items-cycle" aria-label={`${item.name} 주기`} value={item.cycle} maxLength={40} onChange={event => update(index, { cycle: event.target.value })} /></td>
         <td><select aria-label={`${item.name} 대상`} value={String(item.required)} onChange={event => update(index, { required: event.target.value === 'birthYear' ? 'birthYear' : event.target.value === 'true' })}><option value="true">필수</option><option value="false">선택</option><option value="birthYear">출생연도 짝·홀 대상</option></select></td>
-        <td><input type="checkbox" aria-label={`${item.name} 센터 대면 인정`} checked={item.centerAllowed} onChange={event => update(index, { centerAllowed: event.target.checked })} /></td>
+        <td className="training-items-center"><input type="checkbox" aria-label={`${item.name} 센터 대면 인정`} checked={item.centerAllowed} onChange={event => update(index, { centerAllowed: event.target.checked })} /></td>
         <td><input aria-label={`${item.name} Drive 키워드`} value={item.keywords.join(', ')} onChange={event => update(index, { keywords: event.target.value.split(',').map(v => v.trim()).filter(Boolean) })} /></td>
-        <td><button type="button" className="secondary-button" aria-label={`${item.name} 삭제`} disabled={items.length === 1} onClick={() => setItems(old => old.filter((_, i) => i !== index))}>삭제</button></td>
+        <td><button type="button" className="training-remove" aria-label={`${item.name} 삭제`} disabled={items.length === 1} onClick={() => setItems(old => old.filter((_, i) => i !== index))}><Trash2 size={16} aria-hidden="true" /></button></td>
       </tr>)}</tbody>
     </table></div>
-    <button type="button" className="secondary-button" onClick={() => setItems(old => [...old, { id: `custom-${Date.now().toString(36)}`, name: '', basis: '', cycle: '연 1회', required: false, centerAllowed: true, keywords: [] }])}>항목 추가</button>
+    <button type="button" className="secondary-button training-add" onClick={() => setItems(old => [...old, { id: `custom-${Date.now().toString(36)}`, name: '', basis: '', cycle: '연 1회', required: false, centerAllowed: true, keywords: [] }])}><Plus size={16} />항목 추가</button>
     {error && <p role="alert" className="work-day-error">{error}</p>}
     <div className="training-actions"><button type="button" className="secondary-button" disabled={busy} onClick={onClose}>닫기</button><button type="submit" className="primary-button" disabled={busy}>{busy ? '저장 중…' : '항목 저장'}</button></div>
   </form>;
