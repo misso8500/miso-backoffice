@@ -171,6 +171,32 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }
+    const trainingPath=/^\/api\/work\/training\/(\d{4})(?:\/(items|records|certificates|sessions)(?:\/([A-Za-z0-9-]+))?)?$/.exec(path);
+    if(trainingPath){
+      const [,year,part,id]=trainingPath;
+      if(!part&&request.method==='GET')sendJson(response,200,await store.staffTrainingYear(year));
+      else if(part==='items'&&request.method==='PUT')sendJson(response,200,await store.saveStaffTrainingItems(year,await readWorkBody(request),current));
+      else if(part==='records'&&request.method==='PUT')sendJson(response,200,await store.saveStaffTrainingRecords(year,await readWorkBody(request,400000),current));
+      else if(part==='certificates'&&request.method==='GET')sendJson(response,200,await store.staffTrainingCertificates(year));
+      else if(part==='sessions'&&!id&&request.method==='POST')sendJson(response,200,await store.createStaffTrainingSession(year,await readWorkBody(request,200000),current));
+      else if(part==='sessions'&&id&&request.method==='DELETE')sendJson(response,200,await store.deleteStaffTrainingSession(year,id,current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
+    if(path==='/api/work/training/unlock'){
+      if(request.method!=='POST')throw workError(405,'지원하지 않는 요청입니다.');
+      response.setHeader('Cache-Control','no-store');
+      sendJson(response,200,await store.unlockStaffTrainingCredentials(await readWorkBody(request,2000),current));return true;
+    }
+    const credentialPath=/^\/api\/work\/training\/credentials\/((?:profile|contract):[\w:-]{1,100})$/.exec(path);
+    if(credentialPath){
+      response.setHeader('Cache-Control','no-store');
+      const key=decodeURIComponent(credentialPath[1]);
+      if(request.method==='GET')sendJson(response,200,await store.staffTrainingCredential(key,request.headers['x-training-unlock'],current));
+      else if(request.method==='PUT')sendJson(response,200,await store.saveStaffTrainingCredential(key,await readWorkBody(request,4000),current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
     if(path==='/api/work/rfid') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.rfidMonth(month));
