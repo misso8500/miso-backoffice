@@ -1,6 +1,10 @@
 import {sendInstitutionFile} from './institution-resources.mjs';
 import { randomUUID } from 'node:crypto';
 import { canManageCategories } from './work-recurrence.mjs';
+import { recurrenceToday } from '../shared/work-recurrence.mjs';
+
+// Last day each store generated recurring tasks on (see handleWorkTasks).
+const recurringEnsured = new WeakMap();
 
 export const workCategories = ['unclassified', 'recipient', 'service', 'staff', 'operations', 'rights'];
 export const workError = (status, message) => Object.assign(new Error(message), { status });
@@ -271,7 +275,13 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
     }
     const categoryRoute = /^\/api\/work\/categories(?:\/([^/]+))?$/.exec(path);
     const recurrenceRoute = /^\/api\/work\/recurrences(?:\/([^/]+))?$/.exec(path);
-    if ((path === '/api/work/context' || path === '/api/work/tasks') && request.method === 'GET') await store.ensureRecurring();
+    // Recurring tasks are generated once per day per server instance, not on every read:
+    // the check locks every rule, so running it on each page load made reads slow. Saving a
+    // rule still generates its tasks immediately.
+    if ((path === '/api/work/context' || path === '/api/work/tasks') && request.method === 'GET') {
+      const today = recurrenceToday();
+      if (recurringEnsured.get(store) !== today) { await store.ensureRecurring(today); recurringEnsured.set(store, today); }
+    }
     if (categoryRoute) {
       if (request.method === 'GET' && !categoryRoute[1]) sendJson(response, 200, { categories: await store.categories(), canManage: canManageCategories(current) });
       else if (request.method === 'POST' && !categoryRoute[1] || ['PUT','DELETE'].includes(request.method) && categoryRoute[1]) sendJson(response, 200, await store.categoryChange(categoryRoute[1] ?? null, await readWorkBody(request), current, request.method === 'DELETE'));

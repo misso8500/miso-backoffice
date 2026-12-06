@@ -59,3 +59,7 @@
 .work-hub .work-capture-options { margin: 0; }
 .work-capture-options-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 12px 0; }
 @media(max-width:760px) { .work-capture-options-fields { grid-template-columns: 1fr; } }
+
+/* 이 달의 할 일 옆의 '업무 지도·설계' 진입 버튼과, 설정 화면의 돌아가기 버튼 */
+.work-primary-tabs > button { display: inline-flex; align-items: center; gap: 6px; }
+.work-primary-tabs > .work-setup-button { margin-left: 6px; border-color: var(--line-accent); background: var(--surface); color: var(--accent-strong); }

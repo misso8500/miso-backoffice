@@ -101,7 +101,7 @@ try{
   // Planning must be visible in the actual map and design-generated daily checklist.
   await page.getByRole('button',{name:'센터 업무',exact:true}).click();
   await page.getByRole('button',{name:'센터업무(할일)',exact:true}).click();
-  await page.getByRole('button',{name:'업무전체지도',exact:true}).click();
+  await page.getByRole('button',{name:'업무 지도·설계',exact:true}).click();
   await page.getByRole('region',{name:'업무전체지도',exact:true}).getByLabel('조회 월',{exact:true}).fill('2026-09');
   await page.getByText('사회복지사 방문 업무',{exact:true}).waitFor();
   const linkedDay = await call('work/day?date=2026-09-20&assignee=all');
