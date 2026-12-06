@@ -19,7 +19,7 @@ try {
  await page.route('**/api/work/**',async route=>{
  const url=new URL(route.request().url());let value;
  if(url.pathname.includes('/calendar')) value={plans:[],deadlines:[],unplanned:[{id:'task',title:'날짜 없는 할 일'}]};
- else if(url.pathname.includes('/workspace/')){const body=route.request().postDataJSON();for(const kind of ['attendance','journal'])documents[kind]={...documents[kind],payload:body[kind].payload,version:documents[kind].version+1};saves++;value={};}
+ else if(route.request().method()==='PUT'&&url.pathname.includes('/attendance/')){const body=route.request().postDataJSON();documents.attendance={...documents.attendance,payload:body.payload,version:documents.attendance.version+1};saves++;value=documents.attendance;}
  else {const kind=url.pathname.includes('/attendance/')?'attendance':'journal';await new Promise(resolve=>setTimeout(resolve,kind==='attendance'?500:900));value={document:documents[kind],executions:[],leaveDates:[],sourceHash:'test',sourceChanged:false};}
  await route.fulfill({json:value});
  });
@@ -34,15 +34,14 @@ try {
  await page.getByRole('button',{name:'근무기록 작성 닫기',exact:true}).click();
  await first.click();
  assert.equal(await page.getByLabel('근태 비고·연차 사유',{exact:true}).inputValue(),'보존할 기록');
- await page.getByRole('button',{name:'검토 완료',exact:true}).click();
- await page.locator('.record-editor-actions').getByRole('button',{name:'함께 저장',exact:true}).click();
- await page.getByText('근무기록을 저장했습니다.',{exact:false}).waitFor();
- assert.equal(saves,1);assert.equal(documents.attendance.payload.rows[0].note,'보존할 기록');assert.equal(documents.journal.payload.rows[0].reviewed,true);
+ await page.locator('.record-editor-actions').getByRole('button',{name:'달력 초안 저장',exact:true}).click();
+ await page.getByText('달력 초안을 저장했습니다.',{exact:false}).waitFor();
+ assert.equal(saves,1);assert.equal(documents.attendance.payload.rows[0].note,'보존할 기록');
  await page.getByRole('button',{name:/날짜 미지정 할 일/}).click();await page.getByText('날짜 없는 할 일',{exact:true}).waitFor({state:'visible'});
  const toggle=page.getByRole('button',{name:/월 근무기록/});await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'false');await toggle.click();
  await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,350)));
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),`horizontal overflow ${width}`);
- assert.deepEqual(errors,[]);console.log(`PASS ${width}px: loading indicator, accordion, date editor, close/reopen preserves edits, review and save, no overflow`);
+ assert.deepEqual(errors,[]);console.log(`PASS ${width}px: loading indicator, accordion, date editor, close/reopen preserves edits, draft save, no overflow`);
  await page.close();
  }
 }finally{await browser?.close();await server.close();}
