@@ -29,6 +29,8 @@ try{
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/staff-records-ui.html`);
   const context=await call(token,'work/context');const staff=context.assignees[index];staffTargets.set(token,staff.id);
   await page.getByLabel('기록 대상 직원',{exact:true}).selectOption(staff.id);await page.getByLabel('서류 성명',{exact:true}).fill(`테스트 직원 ${token}`);await page.getByLabel('기관명',{exact:true}).fill('테스트 기관');await page.getByRole('button',{name:'기본정보 저장',exact:true}).click();
+  await page.locator('.work-operation-status.is-busy').getByText('처리 중',{exact:true}).waitFor();
+  await page.locator('.work-operation-status.is-success').getByText('완료',{exact:true}).waitFor();
   await page.getByRole('button',{name:'출근부',exact:true}).waitFor();
   await call(token,'work/executions','POST',{requestId:randomUUID(),date:'2026-09-01',assigneeId:staff.id,period:'morning',content:'수급자 서류 확인',category:'operations',related:[]});
   const longText='오후 업무 내용을 확인하고 서류를 정리합니다. '.repeat(85);
