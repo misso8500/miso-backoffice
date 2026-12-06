@@ -1,4 +1,5 @@
 import PageHeading from './PageHeading';
+import { useServiceMonth } from './lib/service-month';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, X } from 'lucide-react';
 import { requestJson } from './storage';
@@ -90,7 +91,7 @@ function RfidWorkspace({ row, month, onSaved, onBusy }: { row: RfidRecipient; mo
 }
 
 export default function WorkRfid({ onBusy }: { onBusy: (busy: boolean) => void }) {
-  const [month, setMonth] = useState(workToday().slice(0, 7)), [data, setData] = useState<Month | null>(null);
+  const [month, setMonth] = useServiceMonth(), [data, setData] = useState<Month | null>(null);
   const [selected, setSelected] = useState(''), [query, setQuery] = useState(''), [filter, setFilter] = useState('all');
   const [visited, setVisited] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);

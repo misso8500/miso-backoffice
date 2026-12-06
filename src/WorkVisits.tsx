@@ -1,4 +1,5 @@
 import PageHeading from './PageHeading';
+import { useServiceMonth } from './lib/service-month';
 import ServicePauseControls,{type ServicePause} from './ServicePauseControls';
 import {useEffect,useRef,useState} from 'react';
 import {Check,ChevronLeft,ChevronRight,Plus,X} from 'lucide-react';
@@ -23,7 +24,7 @@ const planTime=(row:VisitRow)=>row.rounding.plannedStartTime&&row.rounding.plann
 const status=(row:VisitRow)=>completed(row)?'방문 완료':held(row)?'일시정지·보류':row.task?.status==='cancelled'?'취소됨':row.plannedDates.length?'방문 계획':'미계획';
 
 export default function WorkVisits({onBusy,onDirty,initialRecipient}:{initialRecipient?:{id:string;name:string};onBusy:(busy:boolean)=>void;onDirty?:(dirty:boolean)=>void}){
- const [month,setMonth]=useState(workToday().slice(0,7)),[data,setData]=useState<VisitMonth|null>(null),[context,setContext]=useState<WorkContext|null>(null);
+ const [month,setMonth]=useServiceMonth(),[data,setData]=useState<VisitMonth|null>(null),[context,setContext]=useState<WorkContext|null>(null);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [assignee,setAssignee]=useState('all'),[query,setQuery]=useState(initialRecipient?.name||''),[date,setDate]=useState(''),[editorOpen,setEditorOpen]=useState(false);
  const [recipientId,setRecipientId]=useState(''),[draft,setDraft]=useState({date:'',assigneeId:'',plannedStartTime:'',plannedEndTime:''}),[dirty,setDirty]=useState(false);

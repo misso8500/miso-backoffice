@@ -5,6 +5,7 @@ import {requestJson} from './storage';
 import './copay-management.css';
 import pageHeadingCss from './PageHeading.css?raw';
 import { useEffect, useRef } from 'react';
+import { getServiceMonth, setServiceMonth } from './lib/service-month';
 import type { CopayRecipientRequest } from './lib/copay-recipient';
 import recipientLinkCss from './copay-recipient.css?raw';
 
@@ -38,7 +39,9 @@ type CopayFrameWindow = Window & {copayStart?: (
   api: typeof requestJson,
   onDirty: (dirty: boolean)=>void,
   onBusy: (busy: boolean)=>void,
-  onRecipient: (row: CopayRecipientRequest)=>void
+  onRecipient: (row: CopayRecipientRequest)=>void,
+  initialMonth?: string,
+  onMonth?: (month: string)=>void
 )=>void; copayRefreshRecipients?: ()=>void };
 
 export default function CopayManagement({onDirty,onBusy,onRecipient,recipientRevision=0,active=true}:{onDirty:(dirty:boolean)=>void;onBusy:(busy:boolean)=>void;onRecipient:(row:CopayRecipientRequest)=>void;recipientRevision?:number;active?:boolean}) {
@@ -52,6 +55,6 @@ export default function CopayManagement({onDirty,onBusy,onRecipient,recipientRev
     className="copay-management-frame"
     title="본인부담금 관리"
     srcDoc={documentHtml}
-    onLoad={event=>(event.currentTarget.contentWindow as CopayFrameWindow|null)?.copayStart?.(requestJson,onDirty,onBusy,row=>recipientHandler.current(row))}
+    onLoad={event=>(event.currentTarget.contentWindow as CopayFrameWindow|null)?.copayStart?.(requestJson,onDirty,onBusy,row=>recipientHandler.current(row),getServiceMonth(),setServiceMonth)}
   />;
 }

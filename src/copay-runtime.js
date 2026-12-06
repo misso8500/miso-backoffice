@@ -26,7 +26,7 @@ async function copayRun(action){
   finally{copayBusy=false;window.copayOnBusy?.(false);$('.shell').inert=false;document.querySelectorAll('dialog').forEach(d=>d.inert=false);copayDirty();}
 }
 function copayAccept(data){
-  copayState=data;copayMonths.set(data.month,data);period=data.month;
+  copayState=data;copayMonths.set(data.month,data);period=data.month;window.copayOnMonth?.(data.month);
   source.splice(0,source.length,...data.rows);loaded.clear();if(data.rows.length)loaded.add(data.month);
   payments.clear();familyDeductions.clear();statementReviewed.clear();receiptReviewed.clear();recipientCodes.clear();
   for(const row of data.rows){
@@ -127,8 +127,9 @@ applyImport=async function(){
     selected.clear();query='';statusFilter='all';page=1;copayAccept(data);$('#import-dialog').close();notify('종합현황을 저장했습니다. 수납대장에서 이어서 입력하세요.');
   });
 };
-window.copayStart=function(api,onDirty,onBusy,onRecipient){
-  copayApi=api;window.copayOnDirty=onDirty;window.copayOnBusy=onBusy;window.copayOnRecipient=onRecipient;
+window.copayStart=function(api,onDirty,onBusy,onRecipient,initialMonth,onMonth){
+  copayApi=api;window.copayOnDirty=onDirty;window.copayOnBusy=onBusy;window.copayOnRecipient=onRecipient;window.copayOnMonth=onMonth;
+  if(typeof initialMonth==='string'&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(initialMonth))period=initialMonth;
   const status=document.createElement('p');status.id='copay-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');$('.tabs').before(status);
   $('.pill').textContent='월별 수납 · 문서 관리';$('.footnote').textContent='수납 입력은 변경 전체 저장 후 반영됩니다. 기관 정보와 문서 확인 상태도 해당 월의 자료로 저장됩니다.';
   render();void copayLoad(period);
