@@ -1,13 +1,12 @@
-import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { loadEnv } from "../load-env.mjs";
+import { ensureSchema } from "./schema-version.mjs";
 
-const { Client } = pg;
+const { Pool } = pg;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = join(__dirname, "../..");
-const schemaPath = join(__dirname, "schema.sql");
 
 loadEnv(rootDir);
 
@@ -18,8 +17,9 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-const client = new Client({
+const pool = new Pool({
   connectionString: databaseUrl,
+  max: 1,
   ssl:
     process.env.PGSSLMODE === "require" || databaseUrl.includes("sslmode=require")
       ? { rejectUnauthorized: false }
@@ -27,9 +27,9 @@ const client = new Client({
 });
 
 try {
-  await client.connect();
-  await client.query(readFileSync(schemaPath, "utf8"));
+  // Always re-apply here: this is the explicit repair/initialize command.
+  await ensureSchema(pool, { force: true });
   console.log("Supabase schema initialized.");
 } finally {
-  await client.end();
+  await pool.end();
 }

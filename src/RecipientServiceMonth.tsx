@@ -1,4 +1,5 @@
 import { Search } from 'lucide-react';
+import { useServiceMonth } from './lib/service-month';
 import {CompactServiceWorkerCell,matchKey,type WorkerMatch,type ServiceWorker} from './ServiceWorkerMatching';
 import './NavigationTabs.css';
 import PageHeading from './PageHeading';
@@ -15,19 +16,23 @@ type Row={id:string;name:string;operationalName:string;careGrade?:string;service
 type Data={month:string;version:number;updatedAt:string|null;rows:Row[];assignees?:{id:string;name:string}[]};
 export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,connectionContracts,onManageStaff}:{connectionContracts?:EmploymentContract[];onManageStaff?:()=>void;initialRecipient?:{id:string;name:string};onDirty:(value:boolean)=>void;onBusy:(value:boolean)=>void}) {
  const compact=connectionContracts!==undefined;
- const [month,setMonth]=useState(workToday().slice(0,7)),[data,setData]=useState<Data|null>(null),[draft,setDraft]=useState<Set<string>>(new Set());
+ const [month,setMonth]=useServiceMonth(),[data,setData]=useState<Data|null>(null),[draft,setDraft]=useState<Set<string>>(new Set());
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[query,setQuery]=useState(initialRecipient?.name||''),[filter,setFilter]=useState('all');
  const [yearBase,setYearBase]=useState(Number(workToday().slice(0,4))-2);
  const [workerOptions,setWorkerOptions]=useState<ServiceWorker[]>([]),[workerLoading,setWorkerLoading]=useState(true),[workerError,setWorkerError]=useState(''),[workerDraft,setWorkerDraft]=useState<Record<string,WorkerMatch[]>>({});
  const generation=useRef(0),lock=useRef(false);
  const [editingCount,setEditingCount]=useState(0);
+ // Rounding status, date and assignee edits wait here and are saved with the other changes in one request.
+ const [roundingDraft,setRoundingDraft]=useState<Record<string,Rounding>>({});
  const onEditing=useCallback((active:boolean)=>setEditingCount(n=>Math.max(0,n+(active?1:-1))),[]);
  const rows=data?.month===month?data.rows:[];
  const workerChanges=rows.filter(r=>draft.has(r.id)&&matchKey(workerDraft[r.id]||[])!==matchKey(r.workers||[]));
  const invalidMatches=rows.some(r=>draft.has(r.id)&&(workerDraft[r.id]||[]).some(item=>!item.workerId));
- const changes=rows.filter(r=>r.checked!==draft.has(r.id)||workerChanges.includes(r)).length,dirty=changes>0||editingCount>0;
+ const selectionChanges=rows.filter(r=>r.checked!==draft.has(r.id)||workerChanges.includes(r)).length;
+ const roundingChanges=rows.filter(r=>roundingDraft[r.id]).length;
+ const changes=rows.filter(r=>r.checked!==draft.has(r.id)||workerChanges.includes(r)||roundingDraft[r.id]).length,dirty=changes>0||editingCount>0;
  const path=`/api/work/service-month?month=${month}`;
- function accept(value:Data){setData(value);setWorkerDraft(Object.fromEntries(value.rows.map(r=>[r.id,r.workers||[]])));setDraft(new Set(value.rows.filter(r=>r.checked).map(r=>r.id)));}
+ function accept(value:Data){setData(value);setWorkerDraft(Object.fromEntries(value.rows.map(r=>[r.id,r.workers||[]])));setDraft(new Set(value.rows.filter(r=>r.checked).map(r=>r.id)));setRoundingDraft({});}
  useWorkCacheUpdates<Data>(path,value=>{if(!dirty&&!busy)accept(value);});
  async function loadWorkers(){setWorkerLoading(true);setWorkerError('');try{const result=await requestJson<{workers:ServiceWorker[]}>('/api/work/service-workers');setWorkerOptions(result.workers);}catch(cause){setWorkerError(cause instanceof Error?cause.message:'근로자 명부를 불러오지 못했습니다.');}finally{setWorkerLoading(false);}}
  useEffect(()=>{if(compact)void loadWorkers();},[compact]);
@@ -36,7 +41,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
  useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
  async function load(force=false){const current=++generation.current;setLoading(true);setError('');setNotice('');try{const value=await requestJson<Data>(path,force?{cache:'reload'}:undefined);if(current===generation.current)accept(value);}catch(e){if(current===generation.current)setError(e instanceof Error?e.message:'목록을 불러오지 못했습니다.');}finally{if(current===generation.current)setLoading(false);}}
  useEffect(()=>{void load();return()=>{generation.current++;};},[month]);
- function move(next:string){if(next===month||busy)return;if(dirty&&!window.confirm('적용하지 않은 수급자 선택·매칭 변경을 버리고 이동할까요?'))return;setMonth(next);setNotice('');setQuery(initialRecipient?.name||'');}
+ function move(next:string){if(next===month||busy)return;if(dirty&&!window.confirm('적용하지 않은 수급자 선택·매칭·라운딩 변경을 버리고 이동할까요?'))return;setMonth(next);setNotice('');setQuery(initialRecipient?.name||'');}
  const matched = (row: Row) => row.checked && row.workers?.some(worker => worker.workerId);
  const visible = rows.filter(row =>
    (compact ? (filter === 'all' || (filter === 'checked') === draft.has(row.id)) : matched(row)) &&
@@ -95,7 +100,14 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
    setNotice(`수급자 ${suggestions.size}명의 요양보호사 연결을 채웠습니다. 확인 후 적용하세요.`);
  }
  function toggle(id:string,checked:boolean){setDraft(old=>{const next=new Set(old);if(checked)next.add(id);else next.delete(id);return next;});if(!checked)setWorkerDraft(previous=>({...previous,[id]:rows.find(r=>r.id===id)?.workers||[]}));setNotice('');}
- async function apply(){if(lock.current||!data||!changes||invalidMatches)return;lock.current=true;setBusy(true);setError('');setNotice('');try{const value=await requestJson<Data>(path,{method:'PUT',body:JSON.stringify({version:data.version,recipientIds:[...draft],workerAssignments:workerChanges.map(r=>({recipientId:r.id,workers:workerDraft[r.id]}))})});accept(value);setNotice(`${month} 수급자 ${value.rows.filter(r=>r.checked).length}명의 선택과 요양보호사 매칭을 적용했습니다.`);}catch(e){setError(e instanceof Error?e.message:'적용하지 못했습니다. 변경 내용은 유지됩니다.');}finally{lock.current=false;setBusy(false);}}
+ async function apply(){if(lock.current||!data||!changes||invalidMatches)return;lock.current=true;setBusy(true);setError('');setNotice('');try{
+  const roundings=rows.filter(r=>roundingDraft[r.id]).map(r=>({...roundingDraft[r.id],recipientId:r.id}));
+  const value=await requestJson<Data>(path,{method:'PUT',body:JSON.stringify({version:data.version,...(selectionChanges?{recipientIds:[...draft],workerAssignments:workerChanges.map(r=>({recipientId:r.id,workers:workerDraft[r.id]}))}:{}),roundings})});
+  accept(value);setNotice(selectionChanges?`${month} 수급자 ${value.rows.filter(r=>r.checked).length}명의 선택과 요양보호사 매칭${roundings.length?`, 라운딩 ${roundings.length}명 변경을 한 번에`:'을'} 적용했습니다.`:`라운딩 ${roundings.length}명의 변경을 한 번에 저장했습니다.`);}catch(e){setError(e instanceof Error?e.message:'적용하지 못했습니다. 변경 내용은 유지됩니다.');}finally{lock.current=false;setBusy(false);}}
+ function stageRounding(row:Row,value:Rounding){
+  const saved=row.rounding??emptyRounding,same=(['status','date','assigneeId'] as const).every(key=>value[key]===saved[key]);
+  setError('');setNotice('');setRoundingDraft(({[row.id]:_,...rest})=>same?rest:{...rest,[row.id]:value});return true;
+ }
  async function saveRounding(row:Row,rounding:Rounding,confirmComplete=false){if(lock.current)return false;lock.current=true;setBusy(true);setError('');setNotice('');try{const saved=await requestJson<{rounding:Rounding}>(`/api/work/service-rounding?month=${month}`,{method:'PUT',body:JSON.stringify({...rounding,recipientId:row.id,confirmComplete})});setData(previous=>previous?{...previous,rows:previous.rows.map(r=>r.id===row.id?{...r,rounding:saved.rounding}:r)}:previous);setNotice(confirmComplete?`${row.name} 방문완료를 센터업무 할일과 수행 기록에 반영했습니다.`:`${row.name} 라운딩 정보를 저장했습니다.`);return true;}catch(e){setError(e instanceof Error?e.message:'라운딩 정보를 저장하지 못했습니다.');return false;}finally{lock.current=false;setBusy(false);}}
  return <section className={`recipient-service-month${compact?' staff-compact-month':''}`} aria-label={compact?"월별 서비스 배정":"방문요양 서비스 관리"}>{!compact&&<PageHeading title="방문요양 서비스 관리" description="요양보호사가 연결된 월별 수급자의 서비스 현황과 라운딩을 관리합니다."><button type="button" className="secondary-button" disabled={busy||loading} onClick={()=>{if(!dirty||window.confirm('수정 중인 내용을 닫고 최신 목록을 불러올까요?'))void load(true);}}>새로고침</button></PageHeading>}
  {compact?<div className="list-toolbar">
@@ -147,8 +159,8 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
        busy={busy} available={!workerLoading&&!workerError}
        onChange={value=>{setWorkerDraft(previous=>({...previous,[row.id]:value}));setNotice('');}}/>
      </> : <td>{row.serviceStartDate || '미입력'} ~ {row.serviceEndDate || '미입력'}</td>}
-     <RecipientRoundingCells key={`${month}:${row.id}`} name={row.name} value={row.rounding ?? emptyRounding} assignees={data?.assignees ?? []}
-      ownerOnly={compact} busy={busy} serverError={error} onEditing={onEditing} onSave={(value,confirmed)=>saveRounding(row,value,confirmed)}/>
+     <RecipientRoundingCells key={`${month}:${row.id}`} name={row.name} value={roundingDraft[row.id] ?? row.rounding ?? emptyRounding} pending={Boolean(roundingDraft[row.id])} assignees={data?.assignees ?? []}
+      ownerOnly={compact} busy={busy} serverError={error} onEditing={onEditing} onSave={(value,confirmed)=>confirmed?saveRounding(row,value,true).then(ok=>{if(ok)setRoundingDraft(({[row.id]:_,...rest})=>rest);return ok;}):Promise.resolve(stageRounding(row,value))}/>
      {!compact&&<td>{row.isDraft?'정보 입력 중':row.enabled?'활성':'비활성'}</td>}
     </tr>)}</tbody>
    </table>
@@ -156,11 +168,11 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
     ? (rows.length ? '조건에 맞는 수급자가 없습니다.' : '등록된 수급자가 없습니다.')
     : (query ? '검색 조건에 맞는 매칭 완료 수급자가 없습니다.' : '이 달에 요양보호사가 연결된 수급자가 없습니다. 서비스 매칭에서 배정을 적용하세요.')}</p>}
   </div>}
- {compact&&<footer className="service-apply">
-  <div><strong>{changes ? `${changes}명 변경됨` : '적용할 변경이 없습니다.'}</strong><small>검색으로 숨겨진 수급자의 선택도 유지됩니다. 매칭은 이 달에만 저장됩니다.</small></div>
+ {(compact||roundingChanges>0)&&<footer className="service-apply" role="region" aria-label="적용하지 않은 변경">
+  <div><strong>{changes ? `${changes}명 변경됨` : '적용할 변경이 없습니다.'}</strong><small>{compact?'검색으로 숨겨진 수급자의 선택도 유지됩니다. 매칭은 이 달에만 저장됩니다.':'라운딩 상태·일자·담당자 변경을 모아 한 번에 저장합니다. 방문완료는 확인 즉시 반영됩니다.'}</small></div>
   <button type="button" className="secondary-button" disabled={busy||!changes} onClick={()=>{if(data)accept(data);}}>변경 취소</button>
   <button type="button" className="primary-button" disabled={busy||loading||!changes||editingCount>0||invalidMatches} onClick={()=>void apply()}>
-   {busy?'적용 중…':'선택·매칭 적용'}
+   {busy?'적용 중…':compact?'선택·매칭 적용':`라운딩 ${roundingChanges}명 한 번에 저장`}
   </button>
  </footer>}
  </section>;

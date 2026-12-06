@@ -10,9 +10,11 @@ import {recipientNotDeleted} from './recipient-deletions.mjs';
 import { createRfidStore } from './work-rfid.mjs';
 import { createVisitStore } from './work-visits.mjs';
 import { createRecipientServiceMonthStore } from './recipient-service-months.mjs';
+import { createStaffTrainingStore } from './staff-training.mjs';
 import {visitDesignId} from './visit-work-link.mjs';
 import {roundingValue} from './recipient-service-rounding.mjs';
 import { createServiceRoundingStore } from './recipient-service-rounding.mjs';
+import { createRecipientMonthHistoryStore } from './recipient-month-history.mjs';
 import { createTaskMapStore } from './work-task-map.mjs';
 import { readFileSync } from 'node:fs';
 import { newWorkId, workError } from './work-tasks.mjs';
@@ -138,10 +140,26 @@ function createWorkStore(transaction, canEdit) {
     ...createCopayStore(transaction),
     ...createPayrollStore(transaction),
     ...createStaffDirectoryStore(transaction),
+    ...createStaffTrainingStore(transaction, id => createStaffDirectoryStore(transaction).staffDriveDocuments(id)),
     ...createRecipientServiceMonthStore(transaction),
     ...createServiceRoundingStore(transaction,task,event),
+    // Selection, caregiver matching and rounding edits made on the service screen are saved
+    // together: one request, one transaction. Any failure (validation, version conflict)
+    // rolls back every row, so nothing is half-saved.
+    saveServiceMonthChanges(month,body,current){
+      const roundings=body?.roundings??[];
+      if(!body||!Array.isArray(roundings)||roundings.length>1000||roundings.some(item=>!item||typeof item.recipientId!=='string')||new Set(roundings.map(item=>item.recipientId)).size!==roundings.length)throw workError(400,'저장할 라운딩 변경 내용을 확인해 주세요.');
+      if(body.recipientIds===undefined&&!roundings.length)throw workError(400,'저장할 변경 내용이 없습니다.');
+      return transaction(async q=>{
+        const inner=fn=>fn(q),months=createRecipientServiceMonthStore(inner),rounding=createServiceRoundingStore(inner,task,event);
+        // Completing a visit writes execution records and has its own confirm step, so it is not batched.
+        for(const item of roundings)await rounding.saveServiceRounding(month,item.recipientId,{...item,confirmComplete:false},current);
+        return body.recipientIds===undefined?months.recipientServiceMonth(month):months.saveRecipientServiceMonth(month,body,current);
+      });
+    },
     ...createServicePauseStore(transaction,event),
     ...createVisitStore(transaction, task, event),
+    ...createRecipientMonthHistoryStore(transaction),
     ...createTaskMapStore(transaction, related, visitHooks),
     ...createStaffRecordStore(transaction),
     ...createRecurrenceStore(transaction, async (q, row, actor) => {
@@ -250,6 +268,9 @@ export function createSqliteWorkStore(db, canEdit) {
   }
   if (!memoColumns.some(column => column.name === 'deleted_at')) {
     db.exec('ALTER TABLE work_quick_memos ADD COLUMN deleted_at TEXT');
+  }
+  if (!memoColumns.some(column => column.name === 'category')) {
+    db.exec("ALTER TABLE work_quick_memos ADD COLUMN category TEXT NOT NULL DEFAULT 'unclassified'");
   }
   db.exec(readFileSync(new URL('./prospects-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./institution-schema.sql', import.meta.url), 'utf8'));

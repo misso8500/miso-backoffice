@@ -45,6 +45,16 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly s
   assert.equal(reopened.document.records['2000-02-01'].checked, false);
   assert.equal((await store.rfidMonth('2000-03')).rows[0].document.version, 0);
   assert.equal((await store.rfidMonth('2000-02')).rows.find(r => r.id === 'b').document.version, 0);
+  // Several days entered on screen save together in one transaction and one version step.
+  const batch = await store.saveRfid('2000-02', { recipientId: 'b', version: 0, kind: 'days', days: [{ date: '2000-02-02', checked: true, note: '' }, { date: '2000-02-03', checked: false, note: ' 누락 확인 ' }] }, current);
+  assert.equal(batch.document.version, 1);
+  assert.deepEqual([batch.document.records['2000-02-02'].checked, batch.document.records['2000-02-03'].note], [true, '누락 확인']);
+  await assert.rejects(async () => store.saveRfid('2000-02', { recipientId: 'b', version: 0, kind: 'days', days: [{ date: '2000-02-04', checked: true, note: '' }] }, current), { status: 409 });
+  for (const days of [[], [{ date: '2000-02-02', checked: true, note: '' }, { date: '2000-02-02', checked: false, note: '' }], [{ date: '2000-02-30', checked: true, note: '' }], [{ date: '2000-02-05', checked: 'yes', note: '' }], 'x']) {
+    await assert.rejects(async () => store.saveRfid('2000-02', { recipientId: 'b', version: 1, kind: 'days', days }, current), { status: 400 });
+  }
+  await assert.rejects(async () => store.saveRfid('2999-02', { recipientId: 'b', version: 0, kind: 'days', days: [{ date: '2999-02-01', checked: true, note: '' }] }, current), { status: 400 });
+  assert.equal((await store.rfidMonth('2000-02')).rows.find(r => r.id === 'b').document.version, 1, 'rejected batches change nothing');
   db.prepare("UPDATE recipients SET enabled=0 WHERE id='a'").run();
   assert.equal((await store.rfidMonth('2000-02')).rows.find(r => r.id === 'a').document.records['2000-02-01'].note, '재확인 필요');
   for (const invalid of [{ ...input, settings: { ...input.settings, totalDays: 30 } }, { ...input, settings: { ...input.settings, dates: ['2000-02-30'] } }, { recipientId: 'a', version: 4, kind: 'day', date: '2000-02-30', checked: true, note: '' }, { recipientId: 'a', version: 4, kind: 'day', date: '2999-02-01', checked: true, note: '' }]) {

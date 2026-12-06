@@ -1,0 +1,170 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { classifyCertificate, createStaffTrainingStore, defaultTrainingItems, requiredFor } from '../server/staff-training.mjs';
+import { decryptCredential, encryptCredential, issueUnlockToken, verifyUnlockToken, UNLOCK_TTL_MS } from '../server/training-credentials.mjs';
+
+const env = { TRAINING_CREDENTIAL_KEY: randomBytes(32).toString('base64'), TRAINING_UNLOCK_PASSWORD: 'open-sesame' };
+const current = { me: { id: 'u1' } };
+
+function setup(drive = async () => ({ folderName: '', files: [] })) {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT);
+    CREATE TABLE staff_directory_profiles(id TEXT PRIMARY KEY,anchor_contract_id TEXT,payload TEXT,version INTEGER,updated_by TEXT,updated_at TEXT);
+    CREATE TABLE recipient_service_workers(month TEXT,recipient_id TEXT,payload TEXT,updated_by TEXT,updated_at TEXT,PRIMARY KEY(month,recipient_id));`);
+  const schema = readFileSync(new URL('../server/work-task-schema.sql', import.meta.url), 'utf8');
+  db.exec(schema.slice(schema.indexOf('-- 요양보호사 법정의무교육')));
+  db.exec(`INSERT INTO employment_contracts VALUES('c-kim','김요양','1966-03-01','요양보호사',1,0,'2026-01-01',NULL),('c-lee','이돌봄','1971-05-05','요양보호사',1,0,'2026-01-01',NULL),('c-park','박하루','','요양보호사',1,0,'2026-01-01',NULL);
+    INSERT INTO staff_directory_profiles VALUES('p-kim','c-kim','{"name":"김요양","birth":"1966-03-01","job":"요양보호사"}',1,'u1','2026-01-01');
+    INSERT INTO recipient_service_workers VALUES('2026-12','r1','[{"workerId":"c-kim","serviceType":"방문"}]','u1','x'),('2026-11','r2','[{"workerId":"c-lee","serviceType":"방문"}]','u1','x'),('2026-12','r3','[{"workerId":"staff:p-kim","serviceType":"가족"},{"workerId":"c-park","serviceType":"방문"}]','u1','x'),('2025-12','r1','[{"workerId":"c-lee","serviceType":"방문"}]','u1','x');`);
+  let pending = Promise.resolve();
+  const transaction = fn => {
+    const result = pending.then(async () => {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const value = await fn(async (sql, values = []) => {
+          const params = [];
+          const rows = db.prepare(sql.replace(/\$(\d+)/g, (_, n) => { params.push(values[Number(n) - 1]); return '?'; })).all(...params);
+          return { rows };
+        });
+        db.exec('COMMIT'); return value;
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+    });
+    pending = result.catch(() => {});
+    return result;
+  };
+  return { db, store: createStaffTrainingStore(transaction, drive, env) };
+}
+
+test('December caregivers are the training targets, merged per person', async () => {
+  const { store } = setup();
+  const year = await store.staffTrainingYear('2026');
+  assert.deepEqual(year.items.map(item => item.id), defaultTrainingItems.map(item => item.id));
+  assert.deepEqual(year.workers.map(w => [w.name, w.december, w.key]), [['김요양', true, 'profile:p-kim'], ['박하루', true, 'contract:c-park'], ['이돌봄', false, 'contract:c-lee']]);
+  assert.deepEqual(year.workers[0].months, ['2026-12'], 'contract and profile matches of one person are merged');
+  assert.equal(year.workers[0].required.refresher, true, 'born 1966: even year, refresher due in 2026');
+  assert.equal(year.workers.find(w => w.name === '이돌봄').required.refresher, false);
+  assert.equal(year.workers.find(w => w.name === '박하루').required.refresher, null, 'unknown birth year');
+  assert.equal(year.credentialsEnabled, true);
+  await assert.rejects(async () => store.staffTrainingYear('20x6'), { status: 400 });
+  assert.equal(requiredFor({ required: 'birthYear' }, '1971-01-01', 2027), true);
+});
+
+test('completion edits for several caregivers save in one transaction', async () => {
+  const { store } = setup();
+  const saved = await store.saveStaffTrainingRecords('2026', { changes: [
+    { workerKey: 'profile:p-kim', version: 0, items: { privacy: { date: '2026-03-02', method: 'online', note: ' 사이트 수료 ' } } },
+    { workerKey: 'contract:c-park', version: 0, items: { 'sexual-harassment': { date: '2026-04-01', method: 'other' } } }
+  ] }, current);
+  assert.equal(saved.saved.length, 2);
+  assert.equal(saved.saved[0].record.items.privacy.note, '사이트 수료');
+  // A stale version on one caregiver rolls back the other as well.
+  await assert.rejects(async () => store.saveStaffTrainingRecords('2026', { changes: [
+    { workerKey: 'profile:p-kim', version: 1, items: { privacy: null } },
+    { workerKey: 'contract:c-park', version: 0, items: { privacy: { date: '2026-04-01', method: 'online' } } }
+  ] }, current), { status: 409 });
+  const after = await store.staffTrainingYear('2026');
+  assert.ok(after.workers.find(w => w.key === 'profile:p-kim').record.items.privacy, 'rolled back');
+  for (const changes of [[], [{ workerKey: 'profile:p-kim', version: 1, items: { privacy: { date: '2025-12-31', method: 'online' } } }], [{ workerKey: 'profile:p-kim', version: 1, items: { privacy: { date: '2026-02-30', method: 'online' } } }], [{ workerKey: 'profile:p-kim', version: 1, items: { privacy: { date: '2026-02-03', method: 'mail' } } }], [{ workerKey: 'x', version: 0, items: {} }]]) {
+    await assert.rejects(async () => store.saveStaffTrainingRecords('2026', { changes }, current), { status: 400 });
+  }
+  await assert.rejects(async () => store.saveStaffTrainingRecords('2026', { changes: [{ workerKey: 'profile:p-kim', version: 1, items: { unknown: { date: '2026-02-03', method: 'online' } } }] }, current), { status: 400 });
+  const removed = await store.saveStaffTrainingRecords('2026', { changes: [{ workerKey: 'profile:p-kim', version: 1, items: { privacy: null } }] }, current);
+  assert.deepEqual(removed.saved[0].record.items, {});
+});
+
+test('a center session completes chosen items for attendees and can be undone', async () => {
+  const { store } = setup();
+  await store.saveStaffTrainingRecords('2026', { changes: [{ workerKey: 'contract:c-park', version: 0, items: { privacy: { date: '2026-02-01', method: 'online' } } }] }, current);
+  await assert.rejects(async () => store.createStaffTrainingSession('2026', { date: '2026-06-10', title: '상반기 교육', itemIds: ['elder-rights'], attendees: [{ workerKey: 'profile:p-kim', version: 0 }] }, current), { status: 400 }, 'only items the center may teach');
+  const created = await store.createStaffTrainingSession('2026', { date: '2026-06-10', title: '상반기 교육', instructor: '센터장', itemIds: ['sexual-harassment', 'disability-awareness'], attendees: [{ workerKey: 'profile:p-kim', version: 0 }, { workerKey: 'contract:c-park', version: 1 }] }, current);
+  assert.equal(created.saved.length, 2);
+  let year = await store.staffTrainingYear('2026');
+  const park = year.workers.find(w => w.key === 'contract:c-park');
+  assert.deepEqual([park.record.items['sexual-harassment'].method, park.record.items['sexual-harassment'].sessionId, park.record.items.privacy.method], ['center', created.session.id, 'online']);
+  assert.equal(year.sessions.length, 1);
+  await assert.rejects(async () => store.createStaffTrainingSession('2026', { date: '2026-06-11', itemIds: ['privacy'], attendees: [{ workerKey: 'profile:p-kim', version: 0 }] }, current), { status: 409 }, 'stale attendee version saves nothing');
+  assert.equal((await store.staffTrainingYear('2026')).sessions.length, 1);
+  await store.deleteStaffTrainingSession('2026', created.session.id, current);
+  year = await store.staffTrainingYear('2026');
+  const parkAfter = year.workers.find(w => w.key === 'contract:c-park');
+  assert.deepEqual(Object.keys(parkAfter.record.items), ['privacy'], 'session completions removed, manual ones kept');
+  assert.equal(year.sessions.length, 0);
+});
+
+test('item list per year can be edited with a version check', async () => {
+  const { store } = setup();
+  const items = defaultTrainingItems.map(item => item.id === 'workplace-harassment' ? { ...item, required: true } : item);
+  const saved = await store.saveStaffTrainingItems('2027', { version: 0, items: [...items, { id: 'cpr', name: '응급처치·심폐소생술', basis: '', cycle: '연 1회', required: false, centerAllowed: true }] }, current);
+  assert.equal(saved.version, 1);
+  assert.deepEqual(saved.items.at(-1).keywords, ['응급처치·심폐소생술']);
+  assert.equal((await store.staffTrainingYear('2027')).items.find(i => i.id === 'workplace-harassment').required, true);
+  assert.equal((await store.staffTrainingYear('2026')).customized, false, 'other years keep the defaults');
+  await assert.rejects(async () => store.saveStaffTrainingItems('2027', { version: 0, items }, current), { status: 409 });
+  await assert.rejects(async () => store.saveStaffTrainingItems('2027', { version: 1, items: [items[0], items[0]] }, current), { status: 400 });
+});
+
+test('certificates are found in staff Drive folders by year and item keyword', async () => {
+  const items = defaultTrainingItems;
+  assert.equal(classifyCertificate({ name: '2026 성희롱예방교육 수료증.pdf' }, items, 2026), 'sexual-harassment');
+  assert.equal(classifyCertificate({ path: '2026 법정의무교육/', name: '노인학대 신고의무자 교육.png' }, items, 2026), 'elder-abuse-report');
+  assert.equal(classifyCertificate({ name: '노인학대 회신서 2026.pdf' }, items, 2026), '', 'background checks are not training');
+  assert.equal(classifyCertificate({ name: '2025 개인정보보호교육 수료증.pdf' }, items, 2026), '', 'other years');
+  const { store } = setup(async id => { if (id === 'broken') throw new Error('x'); return { folderName: '김요양', files: [{ id: 'f1', name: '2026_개인정보보호교육_수료증.pdf', mimeType: 'application/pdf' }, { id: 'f2', name: '자격증.pdf', mimeType: 'application/pdf' }] }; });
+  const found = await store.staffTrainingCertificates('2026');
+  assert.deepEqual(Object.keys(found.workers), ['profile:p-kim'], 'only caregivers linked to a staff profile have a Drive folder');
+  assert.deepEqual(found.workers['profile:p-kim'].items.privacy.map(f => f.id), ['f1']);
+});
+
+test('training site logins are encrypted, several per caregiver, and need the viewing password once', async () => {
+  const { db, store } = setup();
+  const saved = await store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '교육 사이트', loginId: 'kim01', password: 'pw!234' } }, current);
+  assert.deepEqual([saved.credential.saved, saved.credential.sites], [true, ['교육 사이트']]);
+  await store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '노인보호전문기관', loginId: 'kim-elder', password: 'el#1' } }, current);
+  const stored = db.prepare('SELECT payload FROM staff_training_credentials').get().payload;
+  assert.doesNotMatch(stored, /kim01|pw!234|kim-elder/);
+  assert.deepEqual(decryptCredential(stored, env).accounts.map(a => a.loginId), ['kim01', 'kim-elder']);
+  const year = await store.staffTrainingYear('2026');
+  assert.deepEqual(year.workers[0].credential.sites, ['교육 사이트', '노인보호전문기관']);
+  assert.ok(!JSON.stringify(year).includes('kim01'), 'the list never carries the login');
+  await assert.rejects(async () => store.staffTrainingCredential('profile:p-kim', 'bad', current), { status: 401 });
+  await assert.rejects(async () => store.unlockStaffTrainingCredentials({ password: 'wrong' }, current), { status: 403 });
+  const { token } = await store.unlockStaffTrainingCredentials({ password: 'open-sesame' }, current);
+  let shown = await store.staffTrainingCredential('profile:p-kim', token, current);
+  assert.deepEqual(shown.accounts.map(({ site, loginId, password }) => [site, loginId, password]), [['교육 사이트', 'kim01', 'pw!234'], ['노인보호전문기관', 'kim-elder', 'el#1']]);
+  await assert.rejects(async () => store.staffTrainingCredential('profile:p-kim', token, { me: { id: 'u2' } }), { status: 401 }, 'token is bound to the user');
+  // Editing with a blank password keeps the stored one; removing one keeps the rest.
+  await store.saveStaffTrainingCredential('profile:p-kim', { update: { id: shown.accounts[0].id, site: '교육 사이트', loginId: 'kim02', password: '' } }, current);
+  await store.saveStaffTrainingCredential('profile:p-kim', { remove: shown.accounts[1].id }, current);
+  shown = await store.staffTrainingCredential('profile:p-kim', token, current);
+  assert.deepEqual(shown.accounts.map(({ loginId, password }) => [loginId, password]), [['kim02', 'pw!234']]);
+  await assert.rejects(async () => store.saveStaffTrainingCredential('profile:p-kim', { remove: 'gone' }, current), { status: 409 });
+  assert.deepEqual(db.prepare('SELECT kind FROM staff_training_credential_events ORDER BY created_at,rowid').all().map(r => r.kind), ['add', 'add', 'unlock_failed', 'unlock', 'reveal', 'update', 'remove', 'reveal']);
+  for (let i = 0; i < 4; i++) await assert.rejects(async () => store.unlockStaffTrainingCredentials({ password: 'wrong' }, current), { status: 403 });
+  await assert.rejects(async () => store.unlockStaffTrainingCredentials({ password: 'open-sesame' }, current), { status: 429 }, 'locked after 5 failures');
+  await store.saveStaffTrainingCredential('profile:p-kim', { remove: shown.accounts[0].id }, current);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM staff_training_credentials').get().n, 0, 'removing the last account removes the row');
+  await assert.rejects(async () => store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '', loginId: '', password: 'x' } }, current), { status: 400 });
+  await assert.rejects(async () => store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '사이트', loginId: 'a', password: '' } }, current), { status: 400 }, 'a new account needs a password');
+});
+
+test('a login saved in the single-account format is read as one account', async () => {
+  const { db, store } = setup();
+  db.prepare('INSERT INTO staff_training_credentials(worker_key,site,payload,updated_by,updated_at) VALUES(?,?,?,?,?)').run('profile:p-kim', '옛 사이트', encryptCredential({ loginId: 'old', password: 'old-pw' }, env), 'u1', '2026-01-01T00:00:00.000Z');
+  assert.deepEqual((await store.staffTrainingYear('2026')).workers[0].credential.sites, ['옛 사이트']);
+  const { token } = await store.unlockStaffTrainingCredentials({ password: 'open-sesame' }, current);
+  assert.deepEqual((await store.staffTrainingCredential('profile:p-kim', token, current)).accounts, [{ id: 'legacy', site: '옛 사이트', loginId: 'old', password: 'old-pw' }]);
+  await store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '새 사이트', loginId: 'new', password: 'n' } }, current);
+  assert.deepEqual((await store.staffTrainingCredential('profile:p-kim', token, current)).accounts.map(a => a.loginId), ['old', 'new']);
+});
+
+test('unlock tokens expire and credentials need the configured key', () => {
+  const now = Date.now(), { token } = issueUnlockToken('u1', env, now);
+  assert.equal(verifyUnlockToken(token, 'u1', env, now + UNLOCK_TTL_MS - 1), true);
+  assert.equal(verifyUnlockToken(token, 'u1', env, now + UNLOCK_TTL_MS + 1), false);
+  assert.equal(verifyUnlockToken(token.replace(/.$/, c => c === 'A' ? 'B' : 'A'), 'u1', env, now), false);
+  assert.throws(() => encryptCredential({ a: 1 }, {}), { status: 503 });
+  assert.throws(() => decryptCredential(encryptCredential({ a: 1 }, env), { TRAINING_CREDENTIAL_KEY: randomBytes(32).toString('base64') }), { status: 500 });
+});

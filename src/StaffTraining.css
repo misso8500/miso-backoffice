@@ -1,0 +1,132 @@
+/* 요양보호사 법정의무교육 */
+.staff-training :is(input:not([type="checkbox"]), select),
+.training-dialog :is(input:not([type="checkbox"]), select) {
+  min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: var(--surface); color: var(--text-strong); font-size: var(--text-body);
+}
+.staff-training :is(input, select):focus-visible,
+.training-dialog :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.staff-training input::placeholder, .training-dialog input::placeholder { color: var(--text-quiet); }
+.staff-training input[type="checkbox"], .training-dialog input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.staff-training { min-width: 0; }
+.training-toolbar { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: end; padding: 16px 20px; background: var(--surface-tint); border: 1px solid var(--line); border-radius: 14px; }
+.training-toolbar label { display: grid; gap: 6px; min-width: 180px; font-size: var(--text-small); color: var(--text-secondary); }
+.training-year { display: flex; align-items: center; gap: 8px; }
+.training-year strong { min-width: 72px; text-align: center; font-size: var(--text-title); color: var(--text-strong); }
+.training-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; font-size: var(--text-small); }
+.training-summary span { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text-secondary); }
+.training-summary strong { color: var(--text-strong); }
+.training-summary .is-done strong { color: var(--success-text); }
+.training-summary .is-missing strong { color: var(--danger-text); }
+.training-guidance { margin: 12px 2px; font-size: var(--text-small); line-height: 1.7; color: var(--text-tertiary); }
+.training-warning { margin: 10px 2px; font-size: var(--text-small); color: var(--warning-text); }
+.training-batch-bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); font-size: var(--text-small); }
+.training-batch-bar span { flex: 1 1 200px; color: var(--warning-text); font-weight: 600; }
+.training-table-scroll { margin-top: 14px; overflow: auto; max-height: calc(100dvh - 260px); border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.training-table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: var(--text-small); }
+.training-table th, .training-table td { border-bottom: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); vertical-align: middle; }
+.training-table thead th { position: sticky; top: 0; z-index: 2; padding: 10px; min-width: 128px; max-width: 150px; word-break: keep-all; overflow-wrap: anywhere; background: var(--surface-tint-strong); color: var(--text-strong); font-weight: 600; text-align: left; vertical-align: bottom; }
+.training-table thead th span { display: block; line-height: 1.4; }
+.training-table thead th small { display: block; margin-top: 4px; font-size: var(--text-caption); font-weight: 400; color: var(--text-tertiary); }
+.training-table thead th.is-optional { background: var(--surface-tint); color: var(--text-secondary); }
+.training-table .training-name-col { position: sticky; left: 0; z-index: 1; min-width: 172px; padding: 10px 12px; background: var(--surface); text-align: left; box-shadow: 1px 0 0 var(--line); }
+.training-table thead .training-name-col { z-index: 3; background: var(--surface-tint-strong); }
+.training-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.training-table tbody th strong { color: var(--text-strong); font-size: var(--text-body); }
+.training-table tbody tr:hover > * { background-color: var(--surface-tint); }
+.training-table tbody th small { display: block; margin-top: 3px; word-break: keep-all; font-size: var(--text-caption); font-weight: 400; color: var(--text-tertiary); }
+.training-table tbody td { padding: 4px; min-width: 128px; word-break: keep-all; }
+.training-table tbody td.training-cell { vertical-align: top; }
+.training-progress { flex: none; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--danger-text) 10%, transparent); color: var(--danger-text); font-size: var(--text-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
+.training-progress.is-done { background: color-mix(in srgb, var(--success-text) 12%, transparent); color: var(--success-text); }
+.training-cell-button { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; width: 100%; min-height: 44px; font-variant-numeric: tabular-nums; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.training-cell-button:hover, .training-cell-button:focus-visible { background: var(--accent-soft); }
+.training-cell-button small { font-size: var(--text-caption); color: var(--text-tertiary); }
+.training-cell.is-done .training-cell-button { color: var(--success-text); font-weight: 600; }
+.training-cell.is-missing .training-cell-button { color: var(--danger-text); background: color-mix(in srgb, var(--danger-text) 6%, transparent); }
+.training-cell.is-optional .training-cell-button { justify-content: center; color: var(--text-quiet); }
+.training-cell.is-pending .training-cell-button { outline: 2px dashed var(--warning-text); outline-offset: -3px; }
+.training-pending-label { flex-basis: 100%; color: var(--warning-text) !important; font-weight: 600; }
+.training-certificate { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 4px 8px; padding: 3px 8px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-tint); color: var(--text-accent); font-size: var(--text-caption); cursor: pointer; }
+.training-certificate:hover, .training-certificate:focus-visible { background: var(--surface-selected); }
+.training-table .training-account { min-width: 210px; max-width: 240px; padding: 8px 10px; vertical-align: top; }
+.training-account { white-space: nowrap; }
+.training-account-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.training-account span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); }
+.training-account span small, .training-account > small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-caption); color: var(--text-tertiary); }
+.training-account button { flex: none; min-height: 32px; padding: 4px 10px; font-size: var(--text-small); }
+.training-empty { padding: 24px; color: var(--text-tertiary); }
+
+.training-dialog { width: min(560px, 94vw); max-height: 92dvh; padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); }
+.training-dialog.is-wide { width: min(980px, 96vw); }
+.training-dialog::backdrop { background: color-mix(in srgb, var(--text-strong) 35%, transparent); }
+.training-form { display: grid; gap: 14px; padding: 22px 24px; }
+.training-form header { padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+.training-form header h2 { margin: 0; font-size: var(--text-subtitle); color: var(--text-strong); }
+.training-form header small { display: block; margin-top: 6px; font-size: var(--text-small); line-height: 1.6; color: var(--text-tertiary); }
+.training-form label { display: grid; gap: 6px; font-size: var(--text-small); color: var(--text-secondary); }
+.training-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.training-form fieldset { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.training-form legend { padding: 0 6px; font-size: var(--text-small); font-weight: 600; color: var(--text-strong); }
+.training-form legend small { font-weight: 400; color: var(--text-tertiary); }
+.training-check { display: inline-flex !important; grid-template-columns: none; align-items: center; gap: 6px; margin: 4px 14px 4px 0; color: var(--text-strong) !important; }
+.training-check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.training-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.training-actions .danger-button { margin-right: auto; }
+.training-save-hint { justify-self: end; font-size: var(--text-caption); color: var(--text-tertiary); }
+.training-files { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--surface-tint); font-size: var(--text-small); }
+.training-files ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.training-files button { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+.training-files small { color: var(--text-tertiary); line-height: 1.6; }
+.training-sessions h3 { margin: 6px 0 8px; font-size: var(--text-emphasis); color: var(--text-strong); }
+.training-sessions ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.training-sessions li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: var(--text-small); }
+.training-sessions li small { display: block; margin-top: 3px; color: var(--text-tertiary); }
+.training-items-scroll { overflow: auto; max-height: 58dvh; border: 1px solid var(--line); border-radius: 10px; }
+.training-items { width: 100%; min-width: 860px; table-layout: fixed; border-collapse: collapse; font-size: var(--text-small); }
+.training-items .col-name { width: 26%; }
+.training-items .col-basis { width: 27%; }
+.training-items .col-target { width: 14%; }
+.training-items .col-center { width: 72px; }
+.training-items .col-keywords { width: auto; }
+.training-items .col-remove { width: 48px; }
+.training-items th { position: sticky; top: 0; z-index: 1; padding: 10px 8px; background: var(--surface-tint-strong); text-align: left; color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
+.training-items td { padding: 8px; border-top: 1px solid var(--line-soft); vertical-align: top; }
+.training-items tbody tr:nth-child(even) { background: var(--surface-tint); }
+.training-items .training-items-center { padding-top: 17px; text-align: center; }
+.training-items td input:not([type="checkbox"]), .training-items select { display: block; width: 100%; min-width: 0; min-height: 36px; }
+.training-items .training-items-cycle { min-height: 32px; font-size: var(--text-small); color: var(--text-secondary); }
+.training-items td input + input { margin-top: 6px; }
+.training-remove { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 8px; background: none; color: var(--text-tertiary); cursor: pointer; }
+.training-remove:hover:not(:disabled), .training-remove:focus-visible { background: color-mix(in srgb, var(--danger-text) 10%, transparent); color: var(--danger-text); }
+.training-remove:disabled { opacity: .35; cursor: default; }
+.training-add { justify-self: start; }
+.training-preview { display: grid; gap: 12px; padding: 16px; }
+.training-preview header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.training-preview header span { flex: 1; font-size: var(--text-small); color: var(--text-tertiary); }
+.training-preview footer { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.training-pdf { width: 100%; height: 72dvh; border: 1px solid var(--line); border-radius: 8px; }
+.training-unlock small { display: block; margin: 8px 0; font-size: var(--text-caption); color: var(--text-tertiary); }
+.training-credential { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; padding: 14px; border-radius: 10px; background: var(--surface-tint); font-size: var(--text-body); }
+.training-credential dt { color: var(--text-secondary); }
+.training-credential dd { margin: 0; color: var(--text-strong); word-break: break-all; }
+.training-account span b { font-weight: 600; color: var(--text-accent); }
+.training-accounts { display: grid; gap: 10px; max-height: 52dvh; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.training-accounts li { display: flex; align-items: flex-start; gap: 10px; }
+.training-accounts .training-credential { flex: 1; min-width: 0; }
+.training-account-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.training-account-actions .secondary-button { min-height: 32px; padding: 4px 12px; font-size: var(--text-small); }
+.training-add-account { margin-right: auto; }
+.training-account-count { margin: 0; font-size: var(--text-small); color: var(--text-secondary); }
+.training-form-title { margin: 0; font-size: var(--text-emphasis); color: var(--text-strong); }
+.training-form form { display: grid; gap: 14px; }
+.training-credential code { font-size: var(--text-emphasis); user-select: all; }
+
+@media (max-width: 720px) {
+  .training-toolbar label { flex: 1 1 100%; }
+  .training-toolbar label :is(input, select) { width: 100%; }
+  .training-table .training-name-col { min-width: 132px; }
+  .training-name { flex-wrap: wrap; justify-content: flex-start; }
+  .training-summary { margin-left: 0; }
+  .training-table-scroll { max-height: none; }
+}

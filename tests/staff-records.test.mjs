@@ -42,10 +42,11 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: staff documents, 
  const execution=await store.recordManual({requestId:randomUUID(),date:'2026-09-01',assigneeId:profile.staffId,period:'morning',content:'실제 업무',category:'operations',related:[]},a);
  await store.recordManual({requestId:randomUUID(),date:'2026-09-01',assigneeId:a.assignees[1].id,period:'morning',content:'다른 직원 업무',category:'operations',related:[]},b);
  let attendance=await store.recordMonth('attendance','2026-09',a);
- assert.equal(attendance.document.payload.rows[0].kind,'pending');assert.equal(attendance.executions.length,1);
+ // A new attendance month opens as a draft from the evidence: weekdays 출근, weekends 휴무.
+ assert.deepEqual([attendance.document.payload.rows[0].kind,attendance.document.payload.rows[4].kind],['work','off']);assert.equal(attendance.executions.length,1);assert.deepEqual(attendance.visits,[]);
  assert.equal((await store.recordMonth('attendance','2026-09',b)).executions[0].content,'다른 직원 업무');
  await assert.rejects(store.saveRecordMonth('attendance','2026-09',{action:'confirm',version:0,payload:attendance.document.payload,sourceHash:attendance.sourceHash},a),{status:400});
- const payload=structuredClone(attendance.document.payload);payload.rows.forEach(row=>{row.kind='off';row.reviewed=true;});Object.assign(payload.rows[0],{kind:'work',start:'09:00',end:'18:00',hours:8});Object.assign(payload.rows[9],{kind:'leave',leaveDays:1});
+ const payload=structuredClone(attendance.document.payload);payload.rows.forEach(row=>{Object.assign(row,{kind:'off',start:'',end:'',hours:0,reviewed:true});});Object.assign(payload.rows[0],{kind:'work',start:'09:00',end:'18:00',hours:8});Object.assign(payload.rows[9],{kind:'leave',leaveDays:1});
  const confirmed=await store.saveRecordMonth('attendance','2026-09',{action:'confirm',version:0,payload,sourceHash:attendance.sourceHash},a);
  assert.equal(confirmed.status,'confirmed');assert.equal((await store.recordMonth('attendance','2026-09',a)).sourceChanged,false);
  assert.equal((await store.leaveLedger('2026',a)).totals.used,3);assert.equal((await store.leaveLedger('2026',a)).totals.planned,0);
@@ -81,7 +82,7 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: staff documents, 
  // Unified writes must roll back attendance and generated leave drafts when journal validation fails.
  let unifiedAttendance=await store.recordMonth('attendance','2026-08',a),unifiedJournal=await store.recordMonth('journal','2026-08',a);
  const combined=structuredClone(unifiedJournal.document.payload);
- combined.rows.forEach(row=>{row.kind='off';row.reviewed=true;});
+ combined.rows.forEach(row=>{Object.assign(row,{kind:'off',start:'',end:'',hours:0,reviewed:true});});
  Object.assign(combined.rows[0],{kind:'leave',leaveDays:0.5,note:'달력 연차'});
  const unifiedBody=action=>({attendance:{action,version:unifiedAttendance.document.version,payload:combined,sourceHash:unifiedAttendance.sourceHash},journal:{action,version:unifiedJournal.document.version,payload:combined,sourceHash:unifiedJournal.sourceHash}});
  await store.saveRecordWorkspace('2026-08',unifiedBody('save'),a);
@@ -115,7 +116,7 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: staff documents, 
  // An October draft survives a failed confirmation until the annual grant is registered.
  const october=await store.recordMonth('attendance','2026-10',selectedA);
  const octoberPayload=structuredClone(october.document.payload);
- octoberPayload.rows.forEach(row=>{row.kind='off';row.reviewed=true;});
+ octoberPayload.rows.forEach(row=>{Object.assign(row,{kind:'off',start:'',end:'',hours:0,reviewed:true});});
  Object.assign(octoberPayload.rows[0],{kind:'leave',leaveDays:1});
  await store.saveLeaveAccount('2026',{version:1,granted:0,openingUsed:0},selectedA);
  const octoberDraft=await store.saveRecordMonth('attendance','2026-10',{action:'save',version:0,payload:octoberPayload,sourceHash:october.sourceHash},selectedA);

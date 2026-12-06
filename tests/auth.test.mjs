@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AuthError, getPublicAuthConfig, requireGoogleUser, handleAuthRequest } from "../server/auth.mjs";
+import { AuthError, getPublicAuthConfig, requireGoogleUser, handleAuthRequest, createAuthCache } from "../server/auth.mjs";
 
 const env = {
   SUPABASE_URL: "https://test.supabase.co",
@@ -70,4 +70,43 @@ test("data, health and old user-selection routes require authentication", async 
   for (const url of ["/api/recipients", "/api/employment-contracts", "/api/health", "/api/backoffice-users/sessions/device", "/api/auth/me"]) {
     await assert.rejects(handleAuthRequest({ url, method: "GET", headers: {} }, {}, () => assert.fail("must not respond with data")), failsWith(401));
   }
+});
+
+test("verified sessions are reused briefly without another provider call", async () => {
+  let clock = 1_000_000, calls = 0;
+  const cache = createAuthCache({ ttl: 60_000, now: () => clock });
+  const counting = async () => { calls++; return new Response(JSON.stringify(googleUser)); };
+  const first = await requireGoogleUser(request, env, counting, cache);
+  assert.deepEqual(await requireGoogleUser(request, env, counting, cache), first);
+  assert.equal(calls, 1);
+  clock += 60_000;
+  await requireGoogleUser(request, env, counting, cache);
+  assert.equal(calls, 2, "expired entries are verified again");
+  await requireGoogleUser({ headers: { authorization: "Bearer other-token" } }, env, counting, cache);
+  assert.equal(calls, 3, "each token is verified on its own");
+});
+
+test("cached sessions still respect the current allowlist and token expiry", async () => {
+  let clock = 1_000_000;
+  const cache = createAuthCache({ now: () => clock });
+  await requireGoogleUser(request, env, fetchUser(), cache);
+  await assert.rejects(requireGoogleUser(request, { ...env, AUTH_ALLOWED_EMAILS: "two@example.com" }, () => assert.fail("must not fetch"), cache), failsWith(403));
+
+  const expiring = `h.${Buffer.from(JSON.stringify({ exp: (clock + 5_000) / 1000 })).toString("base64url")}.s`;
+  const expiringRequest = { headers: { authorization: `Bearer ${expiring}` } };
+  let calls = 0;
+  const counting = async () => { calls++; return new Response(JSON.stringify(googleUser)); };
+  await requireGoogleUser(expiringRequest, env, counting, cache);
+  clock += 5_000;
+  await requireGoogleUser(expiringRequest, env, counting, cache);
+  assert.equal(calls, 2, "a token is never cached past its own expiry");
+});
+
+test("failed verifications are never cached", async () => {
+  const cache = createAuthCache();
+  await assert.rejects(requireGoogleUser(request, env, fetchUser({}, 401), cache), failsWith(401));
+  await assert.rejects(requireGoogleUser(request, env, fetchUser({ ...googleUser, identities: [] }), cache), failsWith(403));
+  let calls = 0;
+  await requireGoogleUser(request, env, async () => { calls++; return new Response(JSON.stringify(googleUser)); }, cache);
+  assert.equal(calls, 1);
 });

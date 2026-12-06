@@ -1,14 +1,26 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
+
+// In the top-tab layout only one group's menu is open at a time, shown as a dropdown under its tab.
+export const TopNavigationContext = createContext<{ openGroup: string | null; setOpenGroup: (title: string | null) => void } | null>(null);
 
 export default function SidebarGroup({ title, active = false, children }: {
   title: string; active?: boolean; children: ReactNode;
 }) {
-  const [open, setOpen] = useState(active);
-  const panelId = useId();
-  useEffect(() => { if (active) setOpen(true); }, [active]);
-  return <div className="sidebar-group">
-    <button type="button" className="sidebar-group-toggle" aria-expanded={open} aria-controls={panelId} onClick={()=>setOpen(value=>!value)}><span>{title}</span><ChevronDown size={15} aria-hidden="true"/></button>
-    <div id={panelId} className="sidebar-group-items" hidden={!open}>{children}</div>
+  const top = useContext(TopNavigationContext);
+  const [sideOpen, setSideOpen] = useState(active);
+  const panelId = useId(), panel = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (active) setSideOpen(true); }, [active]);
+  const open = top ? top.openGroup === title : sideOpen;
+  const toggle = () => {
+    if (!top) { setSideOpen(value => !value); return; }
+    // A group with a single screen behaves as a plain tab.
+    const items = panel.current?.querySelectorAll<HTMLButtonElement>(':scope > button') ?? [];
+    if (items.length === 1) { top.setOpenGroup(null); items[0].click(); return; }
+    top.setOpenGroup(open ? null : title);
+  };
+  return <div className={`sidebar-group${active ? ' is-current' : ''}`}>
+    <button type="button" className="sidebar-group-toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}><span>{title}</span><ChevronDown size={15} aria-hidden="true"/></button>
+    <div id={panelId} ref={panel} className="sidebar-group-items" hidden={!open} onClick={top ? event => { if ((event.target as HTMLElement).closest('button')) top.setOpenGroup(null); } : undefined}>{children}</div>
   </div>;
 }

@@ -24,7 +24,9 @@ try{
  const ids=[randomUUID(),randomUUID(),randomUUID()];
  await call('recipients/bulk-drafts','POST',{rows:ids.map((id,index)=>({id,name:index<2?'김확인':'정보 보완 대상'}))});
  const currentMonth=recurrenceToday().slice(0,7),monthEnd=new Date(Date.UTC(Number(currentMonth.slice(0,4)),Number(currentMonth.slice(5)),0)).toISOString().slice(0,10);
- const db=new DatabaseSync(dbPath);try{for(const [index,id]of ids.slice(0,2).entries())db.prepare("UPDATE recipients SET is_draft=0,long_term_care_number=?,operational_name=?,birth_date='1940-01-01',care_grade='3등급',phone=?,address=?,representative_name='김보호',representative_relation='자녀',representative_phone='010-3333-3333',medical_history='방문 시 보행 유의',caregiver_requirements='오전 근무 조건',service_start_date='2026-01-01',service_end_date='2027-12-31',contract_registered_date='2026-01-01',contract_expired_date='2027-12-31' WHERE id=?").run(index?'L0987654321':'1234567890','김확인 / '+index,index?'010-2222-2222':'010-1111-1111','광주 테스트 주소 '+index,id);db.prepare("UPDATE recipients SET service_start_date=?,service_end_date='2028-12-31',contract_expired_date='2028-12-31' WHERE id=?").run(currentMonth+'-01',ids[1]);db.prepare("UPDATE recipients SET service_end_date=?,contract_expired_date=? WHERE id='recipient-003'").run(monthEnd,monthEnd);}finally{db.close();}
+ const db=new DatabaseSync(dbPath);try{for(const [index,id]of ids.slice(0,2).entries())db.prepare("UPDATE recipients SET is_draft=0,long_term_care_number=?,operational_name=?,birth_date='1940-01-01',care_grade='3등급',phone=?,address=?,representative_name='김보호',representative_relation='자녀',representative_phone='010-3333-3333',medical_history='방문 시 보행 유의',caregiver_requirements='오전 근무 조건',service_start_date='2026-01-01',service_end_date='2027-12-31',contract_registered_date='2026-01-01',contract_expired_date='2027-12-31' WHERE id=?").run(index?'L0987654321':'1234567890','김확인 / '+index,index?'010-2222-2222':'010-1111-1111','광주 테스트 주소 '+index,id);db.prepare("UPDATE recipients SET service_start_date=?,service_end_date='2028-12-31',contract_expired_date='2028-12-31' WHERE id=?").run(currentMonth+'-01',ids[1]);db.prepare("UPDATE recipients SET service_end_date=?,contract_expired_date=? WHERE id='recipient-003'").run(monthEnd,monthEnd);
+ // The seeded end date of recipient-001 (2026-12-31) would tie with this month's end in December; keep it clearly later.
+ const laterEnd=`${Number(currentMonth.slice(0,4))+1}-06-30`;db.prepare("UPDATE recipients SET service_end_date=?,contract_expired_date=? WHERE id='recipient-001'").run(laterEnd,laterEnd);}finally{db.close();}
  const month=recurrenceToday().slice(0,7);await call('work/service-month?month='+month,'PUT',{version:0,recipientIds:ids.slice(0,2)});
  server=await createServer({server:{host:'127.0.0.1',port:0,proxy:{'/api':`http://127.0.0.1:${port}`}},logLevel:'error'});await server.listen();
  browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
@@ -52,7 +54,7 @@ try{
     employmentReads++;
     return route.continue();
   });
-  await selectTab(employmentTab, '요양보호사, 사회복지사');
+  await selectTab(employmentTab, '직원');
   const employmentSearch = page.getByPlaceholder('이름, 주민번호, 전화번호 검색');
   await employmentSearch.fill('명부 재방문');
   await page.getByText('검색 결과가 없습니다.', { exact: true }).waitFor();
@@ -68,7 +70,7 @@ try{
   assert.equal(await recipientSearch.inputValue(), '김확인');
   assert.equal(await page.locator('.recipient-directory-row').count(), 2);
   assert.equal(reads, 0);
-  await selectTab(employmentTab, '요양보호사, 사회복지사');
+  await selectTab(employmentTab, '직원');
   assert.equal(await employmentSearch.inputValue(), '명부 재방문');
   assert.equal(employmentReads, 1);
   await page.unroute('**/api/employment-contracts');

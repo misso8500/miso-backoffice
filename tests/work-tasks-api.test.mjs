@@ -268,7 +268,7 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.equal((await record('work/records/profile','PUT',profile,'b')).status,409);
     assert.equal((await record('work/records/profile','PUT',{...profile,staffId:second,name:'직원 B'},'a',second)).status,200);
     const draft=(await record('work/records/attendance/2000-10')).data;
-    draft.document.payload.rows.forEach(row=>{row.kind='off';row.reviewed=true;});
+    draft.document.payload.rows.forEach(row=>Object.assign(row,{kind:'off',start:'',end:'',hours:0,reviewed:true}));
     Object.assign(draft.document.payload.rows[0],{kind:'work',start:'09:00',end:'18:00',hours:8});
     const body={action:'confirm',version:0,payload:draft.document.payload,sourceHash:draft.sourceHash};
     const confirmed=await record('work/records/attendance/2000-10','PUT',body);assert.equal(confirmed.status,200,JSON.stringify(confirmed.data));
@@ -300,7 +300,11 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     const created = await call(path, 'POST', body);
     assert.equal(created.status, 200);
     assert.equal((await call(path, 'POST', body)).data.id, created.data.id);
-    const shared = (await call(path, 'GET', undefined, 'b')).data.items[0];
+    const board = (await call(path, 'GET', undefined, 'b')).data;
+    assert(board.categories.some(item => item.id === 'staff' && item.name === '인력 관리' && item.active), 'the board lists work categories');
+    assert.equal((await call(path, 'POST', { title: '구분 확인', category: 'invented', requestId: randomUUID() })).status, 400);
+    const shared = board.items[0];
+    assert.equal(shared.category, 'unclassified');
     assert.equal(shared.canDelete, false);
     assert.equal((await call(path)).data.items[0].canDelete, true);
     assert.equal((await call(`${path}/${shared.id}`, 'DELETE', undefined, 'b')).status, 403);

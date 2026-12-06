@@ -28,7 +28,7 @@ try {
       return route.fulfill({json:data});
     });
     await page.goto(server.resolvedUrls.local[0]+'tests/fixtures/work-detail-ui.html');
-    await page.getByRole('button', { name: '업무전체지도', exact: true }).click();
+    await page.getByRole('button', { name: '업무 지도·설계', exact: true }).click();
     await page.locator('.traffic-root').waitFor();
     const fold=page.locator('.traffic-fold-toggle').first();await fold.click();assert.equal(await fold.getAttribute('aria-expanded'),'false');await fold.click();
     const initialReads=reads;
@@ -45,7 +45,7 @@ try {
     assert.equal(await page.locator('.traffic-reference-list input:checked').count(),2);
     await page.locator('.traffic-action-start .primary-button').click();
     await page.locator('.traffic-action-execution').waitFor();
-    await page.getByRole('button', { name: '업무연관설계(태스크맵)', exact: true }).click();await page.locator('.bau-designer').waitFor();
+    await page.getByRole('button', { name: '월간·사건형 업무 설계', exact: true }).click();await page.locator('.bau-designer').waitFor();
     assert.equal(await page.locator('.traffic-action-start').count(),0,'design view does not create occurrences');
     await page.locator('.bau-designer > fieldset > label input[maxlength="200"]').fill('New payroll');
     await page.locator('.bau-design-step input[maxlength="200"]').fill('New step');

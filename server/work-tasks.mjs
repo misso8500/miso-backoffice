@@ -1,6 +1,10 @@
 import {sendInstitutionFile} from './institution-resources.mjs';
 import { randomUUID } from 'node:crypto';
 import { canManageCategories } from './work-recurrence.mjs';
+import { recurrenceToday } from '../shared/work-recurrence.mjs';
+
+// Last day each store generated recurring tasks on (see handleWorkTasks).
+const recurringEnsured = new WeakMap();
 
 export const workCategories = ['unclassified', 'recipient', 'service', 'staff', 'operations', 'rights'];
 export const workError = (status, message) => Object.assign(new Error(message), { status });
@@ -57,14 +61,15 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       const [, id, action] = memoPath;
       if (!id && request.method === 'GET') {
         const params = new URL(request.url, 'http://localhost').searchParams;
-        sendJson(response, 200, await store.quickMemos(params.get('closed') === '1', params.get('before'), params.get('month'), current.me.id));
+        const page = await store.quickMemos(params.get('closed') === '1', params.get('before'), params.get('month'), current.me.id);
+        sendJson(response, 200, { ...page, categories: (await store.categories()).map(row => ({ id: row.id, name: row.name, active: Boolean(row.active) })) });
       } else if (id && !action && request.method === 'DELETE') {
         sendJson(response, 200, await store.deleteQuickMemo(id, current));
       } else if ((!id || action) && request.method === 'POST') {
         const body = await readWorkBody(request, 4096);
         sendJson(response, 200, id
           ? await store.closeQuickMemo(id, body, current, action === 'convert')
-          : await store.createQuickMemo(body, current).then(memo => ({ ...memo, canDelete: !memo.closedAt })));
+          : await store.createQuickMemo(body, current, (await store.categories()).filter(row => row.active).map(row => row.id)).then(memo => ({ ...memo, canDelete: !memo.closedAt })));
       } else throw workError(405, '지원하지 않는 메모 요청입니다.');
       return true;
     }
@@ -171,6 +176,32 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }
+    const trainingPath=/^\/api\/work\/training\/(\d{4})(?:\/(items|records|certificates|sessions)(?:\/([A-Za-z0-9-]+))?)?$/.exec(path);
+    if(trainingPath){
+      const [,year,part,id]=trainingPath;
+      if(!part&&request.method==='GET')sendJson(response,200,await store.staffTrainingYear(year));
+      else if(part==='items'&&request.method==='PUT')sendJson(response,200,await store.saveStaffTrainingItems(year,await readWorkBody(request),current));
+      else if(part==='records'&&request.method==='PUT')sendJson(response,200,await store.saveStaffTrainingRecords(year,await readWorkBody(request,400000),current));
+      else if(part==='certificates'&&request.method==='GET')sendJson(response,200,await store.staffTrainingCertificates(year));
+      else if(part==='sessions'&&!id&&request.method==='POST')sendJson(response,200,await store.createStaffTrainingSession(year,await readWorkBody(request,200000),current));
+      else if(part==='sessions'&&id&&request.method==='DELETE')sendJson(response,200,await store.deleteStaffTrainingSession(year,id,current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
+    if(path==='/api/work/training/unlock'){
+      if(request.method!=='POST')throw workError(405,'지원하지 않는 요청입니다.');
+      response.setHeader('Cache-Control','no-store');
+      sendJson(response,200,await store.unlockStaffTrainingCredentials(await readWorkBody(request,2000),current));return true;
+    }
+    const credentialPath=/^\/api\/work\/training\/credentials\/((?:profile|contract):[\w:-]{1,100})$/.exec(path);
+    if(credentialPath){
+      response.setHeader('Cache-Control','no-store');
+      const key=decodeURIComponent(credentialPath[1]);
+      if(request.method==='GET')sendJson(response,200,await store.staffTrainingCredential(key,request.headers['x-training-unlock'],current));
+      else if(request.method==='PUT')sendJson(response,200,await store.saveStaffTrainingCredential(key,await readWorkBody(request,4000),current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
     if(path==='/api/work/rfid') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.rfidMonth(month));
@@ -187,10 +218,16 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       if(request.method!=='GET')throw workError(405,'지원하지 않는 요청입니다.');
       sendJson(response,200,await store.serviceWorkers());return true;
     }
+    const historyRoute=/^\/api\/work\/recipients\/([^/]+)\/months$/.exec(path);
+    if(historyRoute){
+      if(request.method!=='GET')throw workError(405,'지원하지 않는 요청입니다.');
+      const params=new URL(request.url,'http://localhost').searchParams;
+      sendJson(response,200,await store.recipientMonthHistory(decodeURIComponent(historyRoute[1]),params.get('to'),Number(params.get('count')??6)));return true;
+    }
     if(path==='/api/work/service-month') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.recipientServiceMonth(month));
-      else if(request.method==='PUT')sendJson(response,200,await store.saveRecipientServiceMonth(month,await readWorkBody(request,400000),current));
+      else if(request.method==='PUT')sendJson(response,200,await store.saveServiceMonthChanges(month,await readWorkBody(request,400000),current));
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }
@@ -239,7 +276,13 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
     }
     const categoryRoute = /^\/api\/work\/categories(?:\/([^/]+))?$/.exec(path);
     const recurrenceRoute = /^\/api\/work\/recurrences(?:\/([^/]+))?$/.exec(path);
-    if ((path === '/api/work/context' || path === '/api/work/tasks') && request.method === 'GET') await store.ensureRecurring();
+    // Recurring tasks are generated once per day per server instance, not on every read:
+    // the check locks every rule, so running it on each page load made reads slow. Saving a
+    // rule still generates its tasks immediately.
+    if ((path === '/api/work/context' || path === '/api/work/tasks') && request.method === 'GET') {
+      const today = recurrenceToday();
+      if (recurringEnsured.get(store) !== today) { await store.ensureRecurring(today); recurringEnsured.set(store, today); }
+    }
     if (categoryRoute) {
       if (request.method === 'GET' && !categoryRoute[1]) sendJson(response, 200, { categories: await store.categories(), canManage: canManageCategories(current) });
       else if (request.method === 'POST' && !categoryRoute[1] || ['PUT','DELETE'].includes(request.method) && categoryRoute[1]) sendJson(response, 200, await store.categoryChange(categoryRoute[1] ?? null, await readWorkBody(request), current, request.method === 'DELETE'));
