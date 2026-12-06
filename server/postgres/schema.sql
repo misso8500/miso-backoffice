@@ -579,3 +579,53 @@ CREATE TABLE IF NOT EXISTS staff_directory_discarded_contracts (
 );
 ALTER TABLE staff_directory_discarded_contracts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE staff_directory_discarded_contracts FROM anon, authenticated;
+
+-- 요양보호사 법정의무교육 (docs/staff-training.md)
+CREATE TABLE IF NOT EXISTS staff_training_years (
+  year INTEGER PRIMARY KEY,
+  payload TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE staff_training_years ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON staff_training_years FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS staff_training_records (
+  year INTEGER NOT NULL,
+  worker_key TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(year,worker_key)
+);
+ALTER TABLE staff_training_records ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON staff_training_records FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS staff_training_sessions (
+  id TEXT PRIMARY KEY,
+  year INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+ALTER TABLE staff_training_sessions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON staff_training_sessions FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS staff_training_credentials (
+  worker_key TEXT PRIMARY KEY,
+  site TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE staff_training_credentials ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON staff_training_credentials FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS staff_training_credential_events (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  worker_key TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+ALTER TABLE staff_training_credential_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON staff_training_credential_events FROM anon, authenticated;
+CREATE INDEX IF NOT EXISTS staff_training_events_user_idx ON staff_training_credential_events(user_id,kind,created_at);

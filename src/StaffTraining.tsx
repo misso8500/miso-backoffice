@@ -1,0 +1,391 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Check, ChevronLeft, ChevronRight, FileText, KeyRound, RefreshCw, Settings, Users } from 'lucide-react';
+import PageHeading from './PageHeading';
+import DocumentImageContent from './DocumentImageContent';
+import { requestJson } from './storage';
+import { requestDocument } from './RecipientDocuments';
+import { isDialogBackdropClick } from './lib/modal';
+import './StaffTraining.css';
+
+type Required = boolean | 'birthYear';
+type Item = { id: string; name: string; basis: string; cycle: string; required: Required; centerAllowed: boolean; keywords: string[] };
+type Method = 'online' | 'center' | 'other';
+type Entry = { date: string; method: Method; note?: string; sessionId?: string };
+type Worker = {
+  key: string; profileId: string | null; name: string; birthDate: string; jobTitle: string; months: string[]; december: boolean;
+  required: Record<string, boolean | null>; record: { version: number; items: Record<string, Entry> };
+  credential: { saved: boolean; site: string; updatedAt?: string };
+};
+type Session = { id: string; date: string; title: string; instructor: string; itemIds: string[]; workerKeys: string[] };
+type YearData = { year: number; items: Item[]; version: number; customized: boolean; workers: Worker[]; sessions: Session[]; credentialsEnabled: boolean };
+type CertificateFile = { id: string; name: string; path: string; mimeType: string };
+type Certificates = { workers: Record<string, { profileId: string; folderName: string; items: Record<string, CertificateFile[]> }>; errors: { workerKey: string; name: string; message: string }[] };
+
+const methodLabels: Record<Method, string> = { online: '온라인', center: '센터 대면', other: '기타' };
+const failure = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+// The unlock token lives only in memory: the viewing password is asked once per page session.
+let unlock: { token: string; expiresAt: number } | null = null;
+
+function Modal({ label, open, onClose, children, wide }: { label: string; open: boolean; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open && !ref.current?.open) ref.current?.showModal();
+    if (!open && ref.current?.open) ref.current.close();
+  }, [open]);
+  return <dialog ref={ref} className={`training-dialog${wide ? ' is-wide' : ''}`} aria-label={label}
+    onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (isDialogBackdropClick(event)) onClose(); }}>
+    {open && children}
+  </dialog>;
+}
+
+export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: boolean) => void; onBusy: (busy: boolean) => void }) {
+  const [year, setYear] = useState(() => Number(today().slice(0, 4)));
+  const [data, setData] = useState<YearData | null>(null);
+  const [certificates, setCertificates] = useState<Certificates | null>(null), [certificateError, setCertificateError] = useState(''), [certificateLoading, setCertificateLoading] = useState(false);
+  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [scope, setScope] = useState<'december' | 'all'>('december'), [query, setQuery] = useState('');
+  // Completion edits wait here (worker key → item id → entry, null = remove) and are saved together.
+  const [pending, setPending] = useState<Record<string, Record<string, Entry | null>>>({});
+  const [editing, setEditing] = useState<{ worker: Worker; item: Item } | null>(null);
+  const [preview, setPreview] = useState<{ title: string; profileId: string; files: CertificateFile[]; index: number; url: string } | null>(null), [previewError, setPreviewError] = useState('');
+  const [dialog, setDialog] = useState<'session' | 'items' | null>(null);
+  const [account, setAccount] = useState<{ worker: Worker; mode: 'view' | 'edit' } | null>(null);
+  const urls = useRef<string[]>([]);
+  const pendingCount = Object.values(pending).reduce((sum, items) => sum + Object.keys(items).length, 0);
+  useEffect(() => { onDirty(pendingCount > 0); return () => onDirty(false); }, [pendingCount, onDirty]);
+  useEffect(() => { onBusy(busy); return () => onBusy(false); }, [busy, onBusy]);
+  useEffect(() => () => urls.current.forEach(url => URL.revokeObjectURL(url)), []);
+
+  async function load(target = year) {
+    setLoading(true); setError('');
+    try { setData(await requestJson<YearData>(`/api/work/training/${target}`)); setPending({}); }
+    catch (cause) { setError(failure(cause, '법정의무교육 현황을 불러오지 못했습니다.')); }
+    finally { setLoading(false); }
+  }
+  // Drive folders are read after the table is on screen, so the list never waits for Drive.
+  async function loadCertificates(target = year) {
+    setCertificateLoading(true); setCertificateError('');
+    try { setCertificates(await requestJson<Certificates>(`/api/work/training/${target}/certificates`, undefined, true)); }
+    catch (cause) { setCertificateError(failure(cause, 'Drive 수료증을 확인하지 못했습니다.')); }
+    finally { setCertificateLoading(false); }
+  }
+  useEffect(() => { setData(null); setCertificates(null); void load(year); void loadCertificates(year); }, [year]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function moveYear(step: number) {
+    if (busy || (pendingCount && !window.confirm('저장하지 않은 수료 내역을 버리고 이동할까요?'))) return;
+    setYear(value => value + step); setNotice('');
+  }
+  const entryOf = (worker: Worker, itemId: string) => {
+    const change = pending[worker.key];
+    return change && itemId in change ? change[itemId] : worker.record.items[itemId] ?? null;
+  };
+  function stage(worker: Worker, itemId: string, entry: Entry | null) {
+    setNotice('');
+    setPending(old => {
+      const saved = worker.record.items[itemId] ?? null, next = { ...(old[worker.key] ?? {}) };
+      const same = JSON.stringify(saved && { date: saved.date, method: saved.method, note: saved.note ?? '' }) === JSON.stringify(entry && { date: entry.date, method: entry.method, note: entry.note ?? '' });
+      if (same) delete next[itemId]; else next[itemId] = entry;
+      const copy = { ...old };
+      if (Object.keys(next).length) copy[worker.key] = next; else delete copy[worker.key];
+      return copy;
+    });
+  }
+  async function saveAll() {
+    if (!data || !pendingCount || busy) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const changes = Object.entries(pending).map(([workerKey, items]) => ({ workerKey, version: data.workers.find(w => w.key === workerKey)?.record.version ?? 0, items }));
+      const result = await requestJson<{ saved: { workerKey: string; record: Worker['record'] }[] }>(`/api/work/training/${year}/records`, { method: 'PUT', body: JSON.stringify({ changes }) });
+      const byKey = new Map(result.saved.map(item => [item.workerKey, item.record]));
+      setData(old => old && { ...old, workers: old.workers.map(w => byKey.has(w.key) ? { ...w, record: byKey.get(w.key)! } : w) });
+      setPending({}); setNotice(`${changes.length}명의 수료 내역 ${pendingCount}건을 한 번에 저장했습니다.`);
+    } catch (cause) { setError(failure(cause, '수료 내역을 저장하지 못했습니다. 입력은 유지됩니다.')); }
+    finally { setBusy(false); }
+  }
+  async function openCertificate(title: string, profileId: string, files: CertificateFile[], index: number) {
+    setPreviewError('');
+    try {
+      const blob = await (await requestDocument(`/api/work/staff-directory/${encodeURIComponent(profileId)}/documents/${encodeURIComponent(files[index].id)}`)).blob();
+      const url = URL.createObjectURL(blob); urls.current.push(url);
+      setPreview({ title, profileId, files, index, url });
+    } catch (cause) { setPreviewError(failure(cause, '수료증을 열지 못했습니다.')); }
+  }
+
+  const items = data?.items ?? [];
+  const workers = useMemo(() => (data?.workers ?? []).filter(w => (scope === 'all' || w.december) && w.name.includes(query.trim())), [data, scope, query]);
+  const status = (worker: Worker) => {
+    const due = items.filter(item => worker.required[item.id] === true);
+    const done = due.filter(item => entryOf(worker, item.id));
+    return { due: due.length, done: done.length };
+  };
+  const targets = (data?.workers ?? []).filter(w => w.december);
+  const completeCount = targets.filter(w => { const s = status(w); return s.due === s.done; }).length;
+
+  return <section className="staff-training" aria-label="법정의무교육">
+    <PageHeading title="법정의무교육" description="12월에 서비스를 제공한 요양보호사는 그해 법정의무교육을 수료해야 합니다. 수료 내역과 Drive 수료증을 함께 확인합니다.">
+      <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => setDialog('session')}><Users size={16} />센터 대면 교육 기록</button>
+      <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => setDialog('items')}><Settings size={16} />교육 항목</button>
+    </PageHeading>
+    <div className="training-toolbar">
+      <div className="training-year">
+        <button type="button" className="secondary-button" aria-label="이전 연도" disabled={busy || loading} onClick={() => moveYear(-1)}><ChevronLeft size={18} /></button>
+        <strong aria-live="polite">{year}년</strong>
+        <button type="button" className="secondary-button" aria-label="다음 연도" disabled={busy || loading} onClick={() => moveYear(1)}><ChevronRight size={18} /></button>
+      </div>
+      <label>대상<select value={scope} onChange={event => setScope(event.target.value as typeof scope)}><option value="december">12월 근무자 (수료 대상)</option><option value="all">올해 서비스 제공 전체</option></select></label>
+      <label>이름 검색<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="요양보호사 이름" /></label>
+      <div className="training-summary" aria-label="수료 현황 요약">
+        <span>수료 대상 <strong>{targets.length}</strong>명</span>
+        <span className="is-done">모두 수료 <strong>{completeCount}</strong>명</span>
+        <span className="is-missing">미수료 <strong>{targets.length - completeCount}</strong>명</span>
+      </div>
+      <button type="button" className="secondary-button" disabled={certificateLoading} onClick={() => void loadCertificates()}><RefreshCw size={16} />{certificateLoading ? 'Drive 확인 중…' : 'Drive 수료증 다시 확인'}</button>
+    </div>
+    {data && !data.customized && <p className="training-guidance">기본 교육 항목을 사용 중입니다. 항목과 근거는 매년 바뀔 수 있으니 보건복지부·공단 공지와 대조한 뒤 ‘교육 항목’에서 확정해 주세요.</p>}
+    {error && <p role="alert" className="work-day-error">{error}</p>}
+    {notice && <p role="status" className="work-notice">{notice}</p>}
+    {certificateError && <p role="alert" className="training-warning">{certificateError}</p>}
+    {certificates?.errors.length ? <p className="training-warning">Drive 폴더를 확인하지 못한 직원: {certificates.errors.map(e => e.name).join(', ')}</p> : null}
+    {previewError && <p role="alert" className="work-day-error">{previewError}</p>}
+    {pendingCount > 0 && <div className="training-batch-bar" role="region" aria-label="저장하지 않은 수료 내역">
+      <span>저장하지 않은 수료 내역 {pendingCount}건</span>
+      <button type="button" className="secondary-button" disabled={busy} onClick={() => { if (window.confirm('저장하지 않은 수료 내역을 모두 취소할까요?')) setPending({}); }}>모두 취소</button>
+      <button type="button" className="primary-button" disabled={busy} onClick={() => void saveAll()}>{busy ? '저장 중…' : `${pendingCount}건 한 번에 저장`}</button>
+    </div>}
+    {loading && !data ? <p role="status">법정의무교육 현황을 불러오는 중입니다.</p> : data && <div className="training-table-scroll">
+      <table className="training-table">
+        <caption className="sr-only">{year}년 요양보호사 법정의무교육 이수 현황</caption>
+        <thead><tr>
+          <th scope="col" className="training-name-col">요양보호사</th>
+          <th scope="col">수료</th>
+          {items.map(item => <th scope="col" key={item.id} className={item.required === false ? 'is-optional' : ''} title={`${item.basis} · ${item.cycle}`}>
+            <span>{item.name}</span><small>{item.required === true ? '필수' : item.required === 'birthYear' ? '출생연도 대상' : '선택'}{item.centerAllowed ? ' · 센터 인정' : ''}</small>
+          </th>)}
+          <th scope="col">교육 계정</th>
+        </tr></thead>
+        <tbody>{workers.map(worker => {
+          const progress = status(worker), found = certificates?.workers[worker.key];
+          return <tr key={worker.key}>
+            <th scope="row" className="training-name-col"><strong>{worker.name}</strong><small>{worker.birthDate ? `${worker.birthDate.slice(0, 4)}년생 · ` : ''}{worker.december ? '12월 근무' : `${worker.months.length}개월 근무`}{!worker.profileId ? ' · 직원 기초정보 미연결' : ''}</small></th>
+            <td><span className={`training-progress${progress.due && progress.done === progress.due ? ' is-done' : ''}`}>{progress.done}/{progress.due}</span></td>
+            {items.map(item => {
+              const entry = entryOf(worker, item.id), required = worker.required[item.id], unsaved = Boolean(pending[worker.key] && item.id in pending[worker.key]);
+              const files = found?.items[item.id] ?? [];
+              const label = entry ? `수료 ${entry.date} ${methodLabels[entry.method]}` : required === true ? '미수료' : required === null ? '생년 확인 필요' : required === false && item.required === 'birthYear' ? '올해 대상 아님' : '선택';
+              return <td key={item.id} className={`training-cell${entry ? ' is-done' : required === true ? ' is-missing' : ' is-optional'}${unsaved ? ' is-pending' : ''}`}>
+                <button type="button" className="training-cell-button" disabled={busy} aria-label={`${worker.name} ${item.name}: ${label}${unsaved ? ' 저장 전' : ''}. 수료 내역 입력`} onClick={() => setEditing({ worker, item })}>
+                  {entry ? <><Check size={14} aria-hidden="true" /><span>{entry.date.slice(5).replace('-', '.')}</span><small>{methodLabels[entry.method]}</small></> : <span>{label}</span>}
+                  {unsaved && <small className="training-pending-label">저장 전</small>}
+                </button>
+                {files.length > 0 && <button type="button" className="training-certificate" aria-label={`${worker.name} ${item.name} 수료증 미리보기 (${files.length}개)`} onClick={() => void openCertificate(`${worker.name} · ${item.name}`, found!.profileId, files, 0)}><FileText size={14} aria-hidden="true" />수료증</button>}
+              </td>;
+            })}
+            <td className="training-account">
+              {!data.credentialsEnabled ? <small>보관 설정 필요</small> : worker.credential.saved
+                ? <><span>{worker.credential.site || '교육 사이트'}<small>아이디·비밀번호 ••••</small></span><button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 보기`} onClick={() => setAccount({ worker, mode: 'view' })}><KeyRound size={14} />보기</button></>
+                : <button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 등록`} onClick={() => setAccount({ worker, mode: 'edit' })}>등록</button>}
+            </td>
+          </tr>;
+        })}</tbody>
+      </table>
+      {!workers.length && <p className="training-empty">{scope === 'december' ? `${year}년 12월에 서비스를 제공한 요양보호사가 없습니다. 서비스 매칭에서 12월 배정을 확인해 주세요.` : '올해 서비스를 제공한 요양보호사가 없습니다.'}</p>}
+    </div>}
+
+    <Modal label="수료 내역 입력" open={Boolean(editing)} onClose={() => setEditing(null)}>
+      {editing && <EntryEditor key={`${editing.worker.key}:${editing.item.id}`} year={year} worker={editing.worker} item={editing.item} entry={entryOf(editing.worker, editing.item.id)}
+        files={certificates?.workers[editing.worker.key]?.items[editing.item.id] ?? []}
+        onPreview={(files, index) => { const found = certificates?.workers[editing.worker.key]; if (found) void openCertificate(`${editing.worker.name} · ${editing.item.name}`, found.profileId, files, index); }}
+        onApply={entry => { stage(editing.worker, editing.item.id, entry); setEditing(null); }} onClose={() => setEditing(null)} />}
+    </Modal>
+    <Modal label="수료증 미리보기" open={Boolean(preview)} onClose={() => setPreview(null)} wide>
+      {preview && <div className="training-preview">
+        <header><strong>{preview.title}</strong><span>{preview.files[preview.index].name}</span><button type="button" className="secondary-button" autoFocus onClick={() => setPreview(null)}>닫기</button></header>
+        {preview.files[preview.index].mimeType === 'application/pdf'
+          ? <object data={preview.url} type="application/pdf" aria-label={preview.files[preview.index].name} className="training-pdf"><a href={preview.url} target="_blank" rel="noreferrer">PDF 열기</a></object>
+          : <DocumentImageContent key={preview.url} src={preview.url} alt={preview.files[preview.index].name} />}
+        {preview.files.length > 1 && <footer>
+          <button type="button" className="secondary-button" disabled={preview.index === 0} onClick={() => void openCertificate(preview.title, preview.profileId, preview.files, preview.index - 1)}>이전 파일</button>
+          <span>{preview.index + 1} / {preview.files.length}</span>
+          <button type="button" className="secondary-button" disabled={preview.index === preview.files.length - 1} onClick={() => void openCertificate(preview.title, preview.profileId, preview.files, preview.index + 1)}>다음 파일</button>
+        </footer>}
+      </div>}
+    </Modal>
+    <Modal label="센터 대면 교육 기록" open={dialog === 'session'} onClose={() => setDialog(null)} wide>
+      {data && <SessionEditor year={year} data={data} pendingKeys={Object.keys(pending)} onClose={() => setDialog(null)}
+        onSaved={message => { setDialog(null); setNotice(message); void load(); }} />}
+    </Modal>
+    <Modal label="교육 항목" open={dialog === 'items'} onClose={() => setDialog(null)} wide>
+      {data && <ItemsEditor year={year} data={data} onClose={() => setDialog(null)} onSaved={message => { setDialog(null); setNotice(message); void load(); void loadCertificates(); }} />}
+    </Modal>
+    <Modal label="교육 계정" open={Boolean(account)} onClose={() => setAccount(null)}>
+      {account && <AccountDialog worker={account.worker} initialMode={account.mode} onClose={() => setAccount(null)}
+        onSaved={credential => { setData(old => old && { ...old, workers: old.workers.map(w => w.key === account.worker.key ? { ...w, credential } : w) }); setAccount(null); setNotice(`${account.worker.name} 교육 계정을 ${credential.saved ? '저장' : '삭제'}했습니다.`); }} />}
+    </Modal>
+  </section>;
+}
+
+function EntryEditor({ year, worker, item, entry, files, onPreview, onApply, onClose }: { year: number; worker: Worker; item: Item; entry: Entry | null; files: CertificateFile[]; onPreview: (files: CertificateFile[], index: number) => void; onApply: (entry: Entry | null) => void; onClose: () => void }) {
+  const [date, setDate] = useState(entry?.date ?? ''), [method, setMethod] = useState<Method>(entry?.method ?? 'online'), [note, setNote] = useState(entry?.note ?? ''), [error, setError] = useState('');
+  function apply() {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !date.startsWith(String(year))) { setError(`${year}년 안의 수료일을 입력해 주세요.`); return; }
+    if (method === 'center' && !item.centerAllowed) { setError('이 항목은 센터 대면 교육으로 인정하지 않습니다. 교육 항목 설정을 확인해 주세요.'); return; }
+    onApply({ date, method, note: note.trim(), ...(entry?.sessionId && method === 'center' ? { sessionId: entry.sessionId } : {}) });
+  }
+  return <form className="training-form" onSubmit={event => { event.preventDefault(); apply(); }}>
+    <header><h2>{worker.name} · {item.name}</h2><small>{item.basis}{item.cycle ? ` · ${item.cycle}` : ''}</small></header>
+    {entry?.sessionId && <p className="training-guidance">센터 대면 교육 기록으로 입력된 수료입니다. 교육 기록을 삭제하면 함께 지워집니다.</p>}
+    <label>수료일<input type="date" required min={`${year}-01-01`} max={`${year}-12-31`} value={date} onChange={event => { setDate(event.target.value); setError(''); }} /></label>
+    <label>이수 방법<select value={method} onChange={event => setMethod(event.target.value as Method)}>
+      <option value="online">온라인</option>{item.centerAllowed && <option value="center">센터 대면</option>}<option value="other">기타 (외부 집합교육 등)</option>
+    </select></label>
+    <label>비고<input value={note} maxLength={500} onChange={event => setNote(event.target.value)} placeholder="교육기관, 수료번호 등" /></label>
+    <section className="training-files" aria-label="Drive 수료증">
+      <strong>Drive 수료증</strong>
+      {files.length ? <ul>{files.map((file, index) => <li key={file.id}><button type="button" className="secondary-button" onClick={() => onPreview(files, index)}><FileText size={14} />{file.path}{file.name}</button></li>)}</ul>
+        : <small>{worker.profileId ? `직원 Drive 폴더에서 찾지 못했습니다. 파일 이름에 ‘${year}’, 교육명, ‘수료’를 넣어 두면 자동으로 연결됩니다.` : '직원 기초정보에 연결되지 않아 Drive 폴더를 찾을 수 없습니다.'}</small>}
+    </section>
+    {error && <p role="alert" className="work-day-error">{error}</p>}
+    <div className="training-actions">
+      {entry && <button type="button" className="danger-button" onClick={() => onApply(null)}>수료 취소</button>}
+      <button type="button" className="secondary-button" onClick={onClose}>닫기</button>
+      <button type="submit" className="primary-button">수료 처리</button>
+    </div>
+    <small className="training-save-hint">적용한 내용은 상단의 ‘한 번에 저장’으로 저장됩니다.</small>
+  </form>;
+}
+
+function SessionEditor({ year, data, pendingKeys, onClose, onSaved }: { year: number; data: YearData; pendingKeys: string[]; onClose: () => void; onSaved: (message: string) => void }) {
+  const allowed = data.items.filter(item => item.centerAllowed);
+  const [date, setDate] = useState(() => { const now = today(); return now.startsWith(String(year)) ? now : `${year}-12-01`; });
+  const [title, setTitle] = useState(''), [instructor, setInstructor] = useState('');
+  const [itemIds, setItemIds] = useState<string[]>([]), [attendees, setAttendees] = useState<string[]>(() => data.workers.filter(w => w.december).map(w => w.key));
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const toggle = (list: string[], value: string) => list.includes(value) ? list.filter(v => v !== value) : [...list, value];
+  async function save() {
+    if (!itemIds.length || !attendees.length) { setError('교육 항목과 참석자를 한 명 이상 선택해 주세요.'); return; }
+    if (attendees.some(key => pendingKeys.includes(key)) && !window.confirm('저장하지 않은 수료 내역이 있는 참석자가 있습니다. 센터 교육을 저장하면 화면을 새로 불러와 그 입력은 사라집니다. 계속할까요?')) return;
+    setBusy(true); setError('');
+    try {
+      await requestJson(`/api/work/training/${year}/sessions`, { method: 'POST', body: JSON.stringify({ date, title, instructor, itemIds, attendees: attendees.map(key => ({ workerKey: key, version: data.workers.find(w => w.key === key)?.record.version ?? 0 })) }) });
+      onSaved(`센터 대면 교육을 기록하고 참석자 ${attendees.length}명의 ${itemIds.length}개 항목을 수료 처리했습니다.`);
+    } catch (cause) { setError(failure(cause, '센터 교육을 저장하지 못했습니다.')); }
+    finally { setBusy(false); }
+  }
+  async function remove(session: Session) {
+    if (!window.confirm(`${session.date} ${session.title || '센터 교육'} 기록을 삭제할까요? 이 교육으로 입력된 수료도 함께 지워집니다.`)) return;
+    setBusy(true); setError('');
+    try { await requestJson(`/api/work/training/${year}/sessions/${session.id}`, { method: 'DELETE' }); onSaved('센터 교육 기록과 그 수료 내역을 삭제했습니다.'); }
+    catch (cause) { setError(failure(cause, '센터 교육 기록을 삭제하지 못했습니다.')); }
+    finally { setBusy(false); }
+  }
+  return <form className="training-form" onSubmit={event => { event.preventDefault(); void save(); }}>
+    <header><h2>센터 대면 교육 기록</h2><small>센터가 직접 진행한 교육으로 선택한 항목을 참석자 모두 수료 처리합니다. 요청 1건으로 함께 저장됩니다.</small></header>
+    <div className="training-form-row">
+      <label>교육일<input type="date" required min={`${year}-01-01`} max={`${year}-12-31`} value={date} onChange={event => setDate(event.target.value)} /></label>
+      <label>교육명<input value={title} maxLength={100} onChange={event => setTitle(event.target.value)} placeholder="예: 하반기 법정의무교육" /></label>
+      <label>강사<input value={instructor} maxLength={60} onChange={event => setInstructor(event.target.value)} /></label>
+    </div>
+    <fieldset><legend>인정 항목 <small>센터 대면 교육으로 인정하는 항목만 표시</small></legend>
+      {allowed.length ? allowed.map(item => <label key={item.id} className="training-check"><input type="checkbox" checked={itemIds.includes(item.id)} onChange={() => setItemIds(old => toggle(old, item.id))} />{item.name}</label>)
+        : <small>센터 대면 교육으로 인정하는 항목이 없습니다. ‘교육 항목’에서 지정해 주세요.</small>}
+    </fieldset>
+    <fieldset><legend>참석자 <small>{attendees.length}명 선택</small></legend>
+      <div className="training-check-grid">{data.workers.map(worker => <label key={worker.key} className="training-check"><input type="checkbox" checked={attendees.includes(worker.key)} onChange={() => setAttendees(old => toggle(old, worker.key))} />{worker.name}{!worker.december && <small> (12월 미근무)</small>}</label>)}</div>
+    </fieldset>
+    {error && <p role="alert" className="work-day-error">{error}</p>}
+    <div className="training-actions"><button type="button" className="secondary-button" disabled={busy} onClick={onClose}>닫기</button><button type="submit" className="primary-button" disabled={busy}>{busy ? '저장 중…' : '교육 기록 저장'}</button></div>
+    {data.sessions.length > 0 && <section className="training-sessions" aria-label="기록된 센터 교육">
+      <h3>{year}년 센터 교육 기록</h3>
+      <ul>{data.sessions.map(session => <li key={session.id}>
+        <span><strong>{session.date}</strong> {session.title || '센터 교육'}{session.instructor ? ` · ${session.instructor}` : ''}<small>{session.itemIds.map(id => data.items.find(item => item.id === id)?.name ?? id).join(', ')} · 참석 {session.workerKeys.length}명</small></span>
+        <button type="button" className="danger-button" disabled={busy} onClick={() => void remove(session)}>삭제</button>
+      </li>)}</ul>
+    </section>}
+  </form>;
+}
+
+function ItemsEditor({ year, data, onClose, onSaved }: { year: number; data: YearData; onClose: () => void; onSaved: (message: string) => void }) {
+  const [items, setItems] = useState<Item[]>(data.items), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const update = (index: number, change: Partial<Item>) => setItems(old => old.map((item, i) => i === index ? { ...item, ...change } : item));
+  async function save() {
+    setBusy(true); setError('');
+    try {
+      await requestJson(`/api/work/training/${year}/items`, { method: 'PUT', body: JSON.stringify({ version: data.version, items: items.map(item => ({ ...item, keywords: item.keywords.length ? item.keywords : [item.name] })) }) });
+      onSaved(`${year}년 교육 항목을 저장했습니다.`);
+    } catch (cause) { setError(failure(cause, '교육 항목을 저장하지 못했습니다.')); }
+    finally { setBusy(false); }
+  }
+  return <form className="training-form" onSubmit={event => { event.preventDefault(); void save(); }}>
+    <header><h2>{year}년 교육 항목</h2><small>연도별로 저장됩니다. ‘Drive 키워드’는 수료증 파일 이름에서 찾을 단어입니다(쉼표로 구분).</small></header>
+    <div className="training-items-scroll"><table className="training-items">
+      <thead><tr><th scope="col">교육명</th><th scope="col">근거·주기</th><th scope="col">대상</th><th scope="col">센터 대면 인정</th><th scope="col">Drive 키워드</th><th scope="col"><span className="sr-only">삭제</span></th></tr></thead>
+      <tbody>{items.map((item, index) => <tr key={item.id}>
+        <td><input aria-label="교육명" value={item.name} maxLength={60} required onChange={event => update(index, { name: event.target.value })} /></td>
+        <td><input aria-label={`${item.name} 근거`} value={item.basis} maxLength={120} onChange={event => update(index, { basis: event.target.value })} /><input aria-label={`${item.name} 주기`} value={item.cycle} maxLength={40} onChange={event => update(index, { cycle: event.target.value })} /></td>
+        <td><select aria-label={`${item.name} 대상`} value={String(item.required)} onChange={event => update(index, { required: event.target.value === 'birthYear' ? 'birthYear' : event.target.value === 'true' })}><option value="true">필수</option><option value="false">선택</option><option value="birthYear">출생연도 짝·홀 대상</option></select></td>
+        <td><input type="checkbox" aria-label={`${item.name} 센터 대면 인정`} checked={item.centerAllowed} onChange={event => update(index, { centerAllowed: event.target.checked })} /></td>
+        <td><input aria-label={`${item.name} Drive 키워드`} value={item.keywords.join(', ')} onChange={event => update(index, { keywords: event.target.value.split(',').map(v => v.trim()).filter(Boolean) })} /></td>
+        <td><button type="button" className="secondary-button" aria-label={`${item.name} 삭제`} disabled={items.length === 1} onClick={() => setItems(old => old.filter((_, i) => i !== index))}>삭제</button></td>
+      </tr>)}</tbody>
+    </table></div>
+    <button type="button" className="secondary-button" onClick={() => setItems(old => [...old, { id: `custom-${Date.now().toString(36)}`, name: '', basis: '', cycle: '연 1회', required: false, centerAllowed: true, keywords: [] }])}>항목 추가</button>
+    {error && <p role="alert" className="work-day-error">{error}</p>}
+    <div className="training-actions"><button type="button" className="secondary-button" disabled={busy} onClick={onClose}>닫기</button><button type="submit" className="primary-button" disabled={busy}>{busy ? '저장 중…' : '항목 저장'}</button></div>
+  </form>;
+}
+
+function AccountDialog({ worker, initialMode, onClose, onSaved }: { worker: Worker; initialMode: 'view' | 'edit'; onClose: () => void; onSaved: (credential: Worker['credential']) => void }) {
+  const [mode, setMode] = useState<'view' | 'unlock' | 'edit'>(initialMode === 'view' && !(unlock && unlock.expiresAt > Date.now()) ? 'unlock' : initialMode);
+  const [password, setPassword] = useState(''), [shown, setShown] = useState<{ site: string; loginId: string; password: string } | null>(null);
+  const [form, setForm] = useState({ site: worker.credential.site, loginId: '', password: '' });
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  async function reveal() {
+    setBusy(true); setError('');
+    try { setShown(await requestJson(`/api/work/training/credentials/${worker.key}`, { headers: { 'X-Training-Unlock': unlock?.token ?? '' } })); setMode('view'); }
+    catch (cause) { if (/다시 입력/.test(failure(cause, ''))) { unlock = null; setMode('unlock'); } setError(failure(cause, '교육 계정을 불러오지 못했습니다.')); }
+    finally { setBusy(false); }
+  }
+  useEffect(() => { if (mode === 'view' && !shown && worker.credential.saved) void reveal(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  async function submitUnlock() {
+    setBusy(true); setError('');
+    try {
+      const result = await requestJson<{ token: string; expiresAt: string }>('/api/work/training/unlock', { method: 'POST', body: JSON.stringify({ password }) });
+      unlock = { token: result.token, expiresAt: Date.parse(result.expiresAt) }; setPassword('');
+      setBusy(false); await reveal();
+    } catch (cause) { setError(failure(cause, '비밀번호를 확인하지 못했습니다.')); setBusy(false); }
+  }
+  async function save(clear = false) {
+    if (clear && !window.confirm(`${worker.name} 교육 계정을 삭제할까요?`)) return;
+    setBusy(true); setError('');
+    try {
+      const result = await requestJson<{ credential: Worker['credential'] }>(`/api/work/training/credentials/${worker.key}`, { method: 'PUT', body: JSON.stringify(clear ? { clear: true } : form) });
+      onSaved(result.credential);
+    } catch (cause) { setError(failure(cause, '교육 계정을 저장하지 못했습니다.')); }
+    finally { setBusy(false); }
+  }
+  return <div className="training-form">
+    <header><h2>{worker.name} 교육 계정</h2><small>근로자가 법정의무교육 수강을 위해 제공한 계정입니다. 암호화해 보관하며, 열람 기록이 남습니다.</small></header>
+    {mode === 'unlock' && <form onSubmit={event => { event.preventDefault(); void submitUnlock(); }} className="training-unlock">
+      <label>열람 비밀번호<input type="password" autoFocus autoComplete="off" value={password} onChange={event => { setPassword(event.target.value); setError(''); }} /></label>
+      <small>처음 한 번만 입력합니다. 이 창을 닫지 않는 동안(최대 8시간) 다시 묻지 않습니다.</small>
+      <div className="training-actions"><button type="button" className="secondary-button" onClick={onClose}>닫기</button><button type="submit" className="primary-button" disabled={busy || !password}>{busy ? '확인 중…' : '확인'}</button></div>
+    </form>}
+    {mode === 'view' && <>
+      {shown ? <dl className="training-credential">
+        <dt>교육 사이트</dt><dd>{shown.site || '—'}</dd>
+        <dt>아이디</dt><dd><code>{shown.loginId}</code></dd>
+        <dt>비밀번호</dt><dd><code>{shown.password}</code></dd>
+      </dl> : busy && <p role="status">불러오는 중…</p>}
+      <div className="training-actions"><button type="button" className="danger-button" disabled={busy} onClick={() => void save(true)}>삭제</button><button type="button" className="secondary-button" disabled={busy} onClick={() => setMode('edit')}>수정</button><button type="button" className="primary-button" onClick={onClose}>닫기</button></div>
+    </>}
+    {mode === 'edit' && <form onSubmit={event => { event.preventDefault(); void save(); }}>
+      <label>교육 사이트<input value={form.site} maxLength={100} onChange={event => setForm(old => ({ ...old, site: event.target.value }))} placeholder="예: 노인보호전문기관 교육 사이트" /></label>
+      <label>아이디<input required autoComplete="off" value={form.loginId} maxLength={100} onChange={event => setForm(old => ({ ...old, loginId: event.target.value }))} /></label>
+      <label>비밀번호<input required type="password" autoComplete="new-password" value={form.password} maxLength={200} onChange={event => setForm(old => ({ ...old, password: event.target.value }))} /></label>
+      {worker.credential.saved && <small>저장하면 기존 계정을 바꿉니다.</small>}
+      <div className="training-actions"><button type="button" className="secondary-button" disabled={busy} onClick={onClose}>닫기</button><button type="submit" className="primary-button" disabled={busy}>{busy ? '저장 중…' : '암호화해 저장'}</button></div>
+    </form>}
+    {error && <p role="alert" className="work-day-error">{error}</p>}
+  </div>;
+}
