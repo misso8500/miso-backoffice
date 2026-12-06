@@ -1,20 +1,11 @@
-import StaffDirectory from './StaffDirectory';
-import StaffServiceConnections from './StaffServiceConnections';
 import { loadStaffProfiles, saveStaffProfile, staffDirectoryEntries, type StaffProfile } from './lib/staff-directory';
-import CarePlanImport from './CarePlanImport';
 import {getRecipientStatus} from '../shared/recipient-directory.mjs';
-import StaffCounseling from './StaffCounseling';
-import InstitutionResources from './InstitutionResources';
 import PhoneInput from './PhoneInput';
 import {formatPhoneNumberInput} from './lib/phone-input';
 import {compareRecipients,loadRecipientSort,saveRecipientSort,recipientSortFields,type RecipientSortField} from './lib/recipient-sort';
-import RecipientImport from './RecipientImport';
 import RecipientBasicInfoEditor from './RecipientBasicInfoEditor';
 import RecipientOverviewPanel from './RecipientOverviewPanel';
 import './RecipientDirectory.css';
-import ProspectManagement from './ProspectManagement';
-import WorkVisits from './WorkVisits';
-import WorkRfid from './WorkRfid';
 import WorkOperationStatus from './WorkOperationStatus';
 import './NavigationTabs.css';
 import PageHeading from './PageHeading';
@@ -23,11 +14,6 @@ import { copayRecipientPrefill, type CopayRecipientRequest } from './lib/copay-r
 import {summarizePlan} from './lib/recipient-plan-summary';
 import './dev-sidebar.css';
 import './dev-workspace.css';
-import WorkHub from './WorkHub';
-import RecipientServiceMonth from './RecipientServiceMonth';
-import Payroll from './Payroll';
-import CopayManagement from './CopayManagement';
-import StaffRecords from './StaffRecords';
 import SidebarGroup from './SidebarGroup';
 import RecipientPlanPanel from "./RecipientPlanPanel";
 import RecipientList, { type RecipientView } from "./RecipientList";
@@ -47,6 +33,8 @@ import {
   useMemo,
   useState,
   useRef,
+  lazy,
+  Suspense,
   type SetStateAction,
   type FormEvent
 } from "react";
@@ -96,6 +84,22 @@ import type {
   Recipient,
   RecipientInput
 } from "./types";
+
+// Screens load on first visit so the first page only downloads what it shows.
+const StaffDirectory = lazy(() => import('./StaffDirectory'));
+const StaffServiceConnections = lazy(() => import('./StaffServiceConnections'));
+const CarePlanImport = lazy(() => import('./CarePlanImport'));
+const StaffCounseling = lazy(() => import('./StaffCounseling'));
+const InstitutionResources = lazy(() => import('./InstitutionResources'));
+const RecipientImport = lazy(() => import('./RecipientImport'));
+const ProspectManagement = lazy(() => import('./ProspectManagement'));
+const WorkVisits = lazy(() => import('./WorkVisits'));
+const WorkRfid = lazy(() => import('./WorkRfid'));
+const WorkHub = lazy(() => import('./WorkHub'));
+const RecipientServiceMonth = lazy(() => import('./RecipientServiceMonth'));
+const Payroll = lazy(() => import('./Payroll'));
+const CopayManagement = lazy(() => import('./CopayManagement'));
+const StaffRecords = lazy(() => import('./StaffRecords'));
 
 type RecipientFormState = {
   name: string;
@@ -440,11 +444,6 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     window.addEventListener('beforeunload',warn);
     return()=>window.removeEventListener('beforeunload',warn);
   },[copayDirty,copayBusy,payrollDirty,payrollBusy]);
-  useEffect(()=>{
-    if(activeView==='copay'&&window.matchMedia('(max-width:720px)').matches){
-      document.querySelector('.copay-management-panel')?.scrollIntoView({block:'start'});
-    }
-  },[activeView]);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [selectedRecipientId, setSelectedRecipientId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -1643,11 +1642,12 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       {import.meta.env.DEV && <div className="development-indicator" role="note" aria-label="개발 환경">DEV · 개발 환경</div>}
 
       <main className="main-content">
+        <Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}>
         <WorkOperationStatus compact={activeView === "work"}/>
         {activeView !== 'work' && activeView !== 'records' && <div className="app-navigation-bar" role="region" aria-label="현재 화면"><strong>{{recipients:'수급자 기초정보',employmentContracts:'근로계약서',recipientServices:'방문요양 서비스 관리',copay:'본인부담금 관리',visits:'라운딩',rfid:'RFID 확인',prospects:'잠재고객 관리',institution:'기관 연락처·공문 서식',staffCounseling:'직원 상담일지',payroll:'급여대장',staffDirectory:'직원 기초정보',staffServiceConnections:'서비스 매칭'}[activeView]}</strong></div>}
         {copayLinkBusy && <p className="copay-link-status" role="status">수급자 기초정보를 확인하고 있습니다.</p>}
         {(copayLinkError || copayPendingLink) && !copayRecipientPicker && <div className="error-banner" role="alert">{copayLinkError || '수급자 정보는 저장되었습니다. 종합현황 연결을 확인하고 있습니다.'}{copayPendingLink ? <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>void retryCopayRecipientLink()}>종합현황 연결 다시 시도</button> : <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>setCopayLinkError('')}>알림 닫기</button>}</div>}
-        {copayOpened && <section className="copay-management-panel" hidden={activeView!=="copay"}><CopayManagement onDirty={setCopayDirty} onBusy={setCopayBusy} onRecipient={row=>void openCopayRecipient(row)} recipientRevision={copayRecipientRevision} active={activeView==='copay'}/></section>}
+        {copayOpened && <section className="copay-management-panel" hidden={activeView!=="copay"}><Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}><CopayManagement onDirty={setCopayDirty} onBusy={setCopayBusy} onRecipient={row=>void openCopayRecipient(row)} recipientRevision={copayRecipientRevision} active={activeView==='copay'}/></Suspense></section>}
         {activeView === "staffDirectory" ? <StaffDirectory key={staffDirectoryRefresh} contracts={employmentContracts}
           loading={isEmploymentLoading} error={employmentErrorMessage} onReload={() => void fetchEmploymentContracts()}
           onOpenContract={contract => setSelectedEmploymentContractId(contract.id)} onCreateContract={openStaffContract} /> :
@@ -1913,6 +1913,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
             </section>
           </section>
         )}
+        </Suspense>
       </main>
 
       {isEmploymentGridOpen && <BasicEntryGrid mode="employment" existingContracts={employmentContracts}
@@ -1923,8 +1924,8 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           showNotification(`${saved.length}건의 기본 정보를 저장했습니다. 이름을 눌러 상세 정보를 보완해 주세요.`);
         }} />}
 
-      {isCarePlanImportOpen&&<CarePlanImport onClose={()=>setIsCarePlanImportOpen(false)} onApplied={()=>{setRecipientAttention('all');setSelectedStatus('전체');setSearchQuery('');setSelectedAssignedUserId('all');setShowEnabledOnly(false);void fetchRecipients();}} onFollowup={()=>{setIsCarePlanImportOpen(false);setIsRecipientImportOpen(true);}} onView={()=>{setIsCarePlanImportOpen(false);setRecipientView('plan');}}/>}
-      {isRecipientImportOpen&&<RecipientImport onClose={()=>setIsRecipientImportOpen(false)} onApplied={result=>{setIsRecipientImportOpen(false);setRecipientAttention('all');setSelectedStatus('전체');setSearchQuery('');setSelectedAssignedUserId('all');setShowEnabledOnly(false);void fetchRecipients();showNotification(`신규 ${result.created}명 등록 · ${result.updated}명 업데이트를 완료했습니다.`);}}/>}
+      {isCarePlanImportOpen&&<Suspense fallback={null}><CarePlanImport onClose={()=>setIsCarePlanImportOpen(false)} onApplied={()=>{setRecipientAttention('all');setSelectedStatus('전체');setSearchQuery('');setSelectedAssignedUserId('all');setShowEnabledOnly(false);void fetchRecipients();}} onFollowup={()=>{setIsCarePlanImportOpen(false);setIsRecipientImportOpen(true);}} onView={()=>{setIsCarePlanImportOpen(false);setRecipientView('plan');}}/></Suspense>}
+      {isRecipientImportOpen&&<Suspense fallback={null}><RecipientImport onClose={()=>setIsRecipientImportOpen(false)} onApplied={result=>{setIsRecipientImportOpen(false);setRecipientAttention('all');setSelectedStatus('전체');setSearchQuery('');setSelectedAssignedUserId('all');setShowEnabledOnly(false);void fetchRecipients();showNotification(`신규 ${result.created}명 등록 · ${result.updated}명 업데이트를 완료했습니다.`);}}/></Suspense>}
 
       {isRecipientGridOpen && <BasicEntryGrid existing={recipients}
         onClose={() => setIsRecipientGridOpen(false)} onSaved={(saved) => {

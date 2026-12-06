@@ -45,6 +45,8 @@ export default function CopayManagement({onDirty,onBusy,onRecipient,recipientRev
   const frame=useRef<HTMLIFrameElement>(null),recipientHandler=useRef(onRecipient);
   recipientHandler.current=onRecipient;
   useEffect(()=>{if(active)(frame.current?.contentWindow as CopayFrameWindow|null)?.copayRefreshRecipients?.();},[recipientRevision,active]);
+  // On phones, bring the panel to the top once it is actually on screen (this screen loads lazily).
+  useEffect(()=>{if(active&&window.matchMedia('(max-width:720px)').matches)frame.current?.closest('.copay-management-panel')?.scrollIntoView({block:'start'});},[active]);
   return <iframe
     ref={frame}
     className="copay-management-frame"
