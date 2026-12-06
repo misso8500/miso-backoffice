@@ -27,7 +27,7 @@ try {
         const body = route.request().postDataJSON(), doc = structuredClone(documents.get(month) ?? blank());
         assert.equal(body.version, doc.version); saves++;
         if (body.kind === 'settings') doc.settings = body.settings;
-        else doc.records[body.date] = { checked: body.checked, note: body.note };
+        else { assert.equal(body.kind, 'days'); for (const day of body.days) doc.records[day.date] = { checked: day.checked, note: day.note }; }
         doc.version++; documents.set(month, doc);
         return route.fulfill({ json: { month, recipientId: 'a', document: doc } });
       }
@@ -55,18 +55,32 @@ try {
     await page.getByRole('button', { name: '2026-11-02 확인 전', exact: true }).click();
     const editor = page.getByRole('complementary', { name: 'RFID 업무내역 작성' });
     await editor.getByRole('heading', { name: '2026-11-02' }).waitFor();
+    // Checks and notes on several dates stay on screen and are sent once.
+    const savesBefore = saves;
     await editor.getByRole('checkbox').check();
-    await page.getByRole('button', { name: '2026-11-02 확인 완료', exact: true }).waitFor();
+    await page.getByRole('button', { name: '2026-11-02 확인 완료 저장 전', exact: true }).waitFor();
     await editor.getByRole('textbox').fill('시간 차이 확인');
+    await page.getByRole('button', { name: /^2026-11-04 / }).click();
+    await editor.getByRole('heading', { name: '2026-11-04' }).waitFor();
+    await editor.getByRole('textbox').fill('보호자 통화');
+    assert.equal(saves, savesBefore, 'nothing is sent until the batch is saved');
+    const batchBar = page.getByRole('region', { name: '저장하지 않은 RFID 변경' });
+    await batchBar.getByText('저장하지 않은 날짜 2일', { exact: false }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'RFID 다음 달' }).isDisabled(), true);
     await editor.getByRole('textbox').press('Control+Enter');
     await page.getByRole('button', { name: '2026-11-02 확인 완료 비고 있음', exact: true }).waitFor();
+    assert.equal(saves, savesBefore + 1);
     assert.equal(documents.get('2026-11').records['2026-11-02'].note, '시간 차이 확인');
+    assert.equal(documents.get('2026-11').records['2026-11-04'].note, '보호자 통화');
+    await batchBar.waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: '2026-11-02 확인 완료 비고 있음', exact: true }).click();
     failNext = true;
     await editor.getByRole('checkbox').uncheck();
+    await batchBar.getByRole('button', { name: '1일 한 번에 저장' }).click();
     await page.getByRole('alert').filter({ hasText: '다른 화면' }).waitFor();
     assert.equal(documents.get('2026-11').records['2026-11-02'].checked, true);
-    await editor.getByRole('button', { name: '비고·내역 저장' }).click();
+    await page.getByRole('button', { name: '2026-11-02 확인 전 비고 있음 저장 전', exact: true }).waitFor();
+    await editor.getByRole('button', { name: '1일 한 번에 저장' }).click();
     await page.getByRole('button', { name: '2026-11-02 확인 전 비고 있음', exact: true }).waitFor();
     await page.getByRole('button', { name: '2026-11-03 예정 없음', exact: true }).click();
     assert.equal(await editor.getByRole('checkbox').isDisabled(), true);
@@ -88,8 +102,8 @@ try {
     assert.equal(await page.locator('.rfid-calendar-grid').evaluate(el => [...el.querySelectorAll('button')].every(button => button.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1)), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), true);
     assert.deepEqual(errors, []);
-    assert.equal(saves, 4);
+    assert.equal(saves, 3, 'settings, one batch of two dates, one retry');
     await page.close();
   }
-  console.log('RFID desktop/mobile: tab, accordion, service settings, immediate checks, notes, retry, future dates and month isolation passed');
+  console.log('RFID desktop/mobile: tab, accordion, service settings, batched checks and notes, retry, future dates and month isolation passed');
 } finally { await browser?.close(); await server.close(); }
