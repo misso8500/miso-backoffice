@@ -69,12 +69,6 @@
 @media(max-width:1000px) { .staff-workspace { grid-template-columns:minmax(0,1fr); }.staff-day-editor { position:static;max-height:none; } }
 @media(max-width:620px) { .staff-card { padding:13px; }.staff-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }.staff-metrics strong { font-size:var(--text-subtitle); }.staff-toolbar { gap:7px; }.staff-profile-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
-.staff-calendar { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px; }
-.staff-calendar > strong { text-align:center;font-size:var(--text-small, 13px);padding:8px 0; }
-.staff-calendar button { display:flex;flex-direction:column;gap:6px;min-height:110px;padding:8px 4px;background:var(--surface-tint);border:1px solid var(--line);border-radius:8px;color:var(--text-strong);text-align:left;cursor:pointer; }
-.staff-calendar button[aria-pressed="true"] { border:2px solid #87629d;background:var(--accent-soft); }
-.staff-calendar button span,.staff-calendar button small { font-size:var(--text-caption, 12px); }
-@media(max-width:620px) { .staff-calendar { gap:2px; }.staff-calendar button { padding:5px 2px; }.staff-calendar button small { font-size:var(--text-caption, 12px); } }
 
 .staff-detail-heading { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px; }
 .staff-detail-heading h2 { margin:0; }
@@ -84,8 +78,6 @@
 .staff-review-button:focus-visible { outline:3px solid #b593d1;outline-offset:3px; }
 .staff-review-button:disabled { opacity:.55;cursor:default; }
 
-.staff-calendar button.is-reviewed { background:#edf8ee;border-color:#b9dbbe; }
-.staff-calendar button.is-reviewed[aria-pressed="true"] { background:#e1f2e4;border-color:#87629d; }
 
 .staff-unplanned-section summary { display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer;color:var(--text-strong);font-size:var(--text-emphasis, 15px);font-weight:700;list-style:none; }
 .staff-unplanned-section summary::-webkit-details-marker { display:none; }
