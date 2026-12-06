@@ -48,7 +48,58 @@
 .staff-preview-heading button { display:inline-flex;align-items:center;gap:6px; }
 .staff-preview-scroll { min-height:0;overflow:auto;overscroll-behavior:contain; }
 .staff-preview-modal .staff-paper-preview { margin:0;border-radius:0;min-height:100%;width:max-content;min-width:100%; }
-.staff-attendance-table .staff-weekend { background:var(--surface-tint); }
+/* 근태 색: 진한 색(--kind)은 근태 선택 칸·표본·왼쪽 띠, 옅은 색(--kind-soft)은 줄 바탕 */
+.staff-records {
+  --kind-work: #2f7a47; --kind-work-soft: #e7f4eb;
+  --kind-leave: #2c5fae; --kind-leave-soft: #e5edfa;
+  --kind-off: #686873; --kind-off-soft: #ececf0;
+  --kind-other: #865700; --kind-other-soft: #fff2d4;
+  --kind-absent: #ad3434; --kind-absent-soft: #fce7e7;
+  --kind-pending: #9c5800; --kind-pending-soft: #fffaf0;
+}
+.staff-records [data-kind="work"] { --kind: var(--kind-work); --kind-soft: var(--kind-work-soft); }
+.staff-records [data-kind="leave"] { --kind: var(--kind-leave); --kind-soft: var(--kind-leave-soft); }
+.staff-records [data-kind="off"] { --kind: var(--kind-off); --kind-soft: var(--kind-off-soft); }
+.staff-records [data-kind="other"] { --kind: var(--kind-other); --kind-soft: var(--kind-other-soft); }
+.staff-records [data-kind="absent"] { --kind: var(--kind-absent); --kind-soft: var(--kind-absent-soft); }
+.staff-records [data-kind="pending"] { --kind: var(--kind-pending); --kind-soft: var(--kind-pending-soft); }
+.staff-attendance-table tr[data-kind] > td { background:var(--kind-soft); }
+.staff-attendance-table tr[data-kind] > td:first-child { box-shadow:inset 5px 0 0 var(--kind);padding-left:16px; }
+.staff-attendance-table tr[data-kind="off"] > td { color:var(--kind-off); }
+.staff-attendance-table .staff-kind-select { background-color:var(--kind);border-color:var(--kind);color:var(--on-accent);font-weight:600; }
+.staff-attendance-table .staff-kind-select option { background:var(--surface);color:var(--text-strong);font-weight:400; }
+.staff-attendance-table tr[data-kind="pending"] .staff-kind-select { background-color:var(--surface);color:var(--kind);border:2px dashed var(--kind); }
+.staff-attendance-table .is-saturday { color:var(--kind-leave); }
+.staff-attendance-table .is-sunday { color:var(--kind-absent); }
+.staff-kind-sample { display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:12px;background:var(--kind);color:var(--on-accent);font-size:var(--text-small, 13px);font-weight:600;white-space:nowrap; }
+.staff-kind-sample[data-kind="pending"] { background:var(--surface);color:var(--kind);box-shadow:inset 0 0 0 2px var(--kind); }
+.staff-kind-legend { display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 12px;padding:0;list-style:none; }
+.staff-kind-legend li { display:inline-flex;align-items:center;gap:8px; }
+.staff-kind-legend strong { font-size:var(--text-body, 14px);font-variant-numeric:tabular-nums;color:var(--text-strong); }
+/* 업무수행일지 표: 줄 전체가 그날 기록을 엽니다 */
+.staff-month-table tr.staff-journal-row { cursor:pointer;transition:background-color .15s ease; }
+.staff-month-table tr.staff-journal-row:hover { background:var(--surface-tint-strong); }
+.staff-month-table tr.staff-journal-row.is-selected { background:var(--accent-soft); }
+.staff-month-table tr.staff-journal-row.is-selected > td:first-child { box-shadow:inset 5px 0 0 var(--accent-strong); }
+.staff-month-table tr.staff-journal-row.is-selected button { font-weight:600;color:var(--text-strong); }
+/* 사용법 */
+.staff-help-button { display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-left:auto;padding:0 16px;border:2px solid var(--accent-strong);border-radius:22px;background:var(--surface);color:var(--accent-strong);font:inherit;font-size:var(--text-emphasis, 15px);font-weight:600;cursor:pointer;transition:background-color .15s ease; }
+.staff-help-button:hover { background:var(--accent-soft); }
+.staff-help-button:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
+.staff-help-dialog { width:min(640px,calc(100vw - 32px));max-height:calc(100dvh - 48px);padding:0;border:0;border-radius:16px;box-shadow:var(--shadow);color:var(--text-strong); }
+.staff-help-dialog::backdrop { background:rgba(40, 30, 50, .45); }
+.staff-help-body { padding:24px; }
+.staff-help-body header { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px; }
+.staff-help-body h2 { margin:0;font-size:var(--text-title, 18px); }
+.staff-help-body h3 { margin:24px 0 8px;font-size:var(--text-emphasis, 15px); }
+.staff-help-body header .secondary-button { display:inline-flex;align-items:center;gap:4px; }
+.staff-help-steps { margin:0;padding-left:24px;font-size:var(--text-body, 14px);line-height:1.8; }
+.staff-help-steps li { margin-bottom:12px;padding-left:4px; }
+.staff-help-steps li::marker { font-weight:600;color:var(--accent-strong); }
+.staff-help-steps .staff-kind-sample { margin:0 2px; }
+.staff-help-tips { margin:0;padding-left:20px;color:var(--text-neutral);font-size:var(--text-small, 13px);line-height:1.8; }
+.staff-help-tips li { margin-bottom:4px; }
+@media(max-width:620px) { .staff-help-button { margin-left:0;width:100%;justify-content:center; }.staff-help-body { padding:16px; } }
 .staff-tag-issue { margin:6px 0 0;color:var(--danger-text);font-size:var(--text-caption, 12px);line-height:1.6; }
 .staff-inline-source { margin:6px 0;font-size:var(--text-caption, 12px);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere; }
 .staff-help { font-size:var(--text-caption, 12px);color:var(--text-tertiary);line-height:1.8; }.staff-warning { background:#fff7e8;border:1px solid #f0dfbc;color:#8a6a36;padding:12px;border-radius:9px;font-size:var(--text-small, 13px);line-height:1.8; }

@@ -84,6 +84,14 @@ try{
     const talk={kind:'talk-journal',worker:`테스트 직원 ${token}`,month:'2026-09',days:[{date:'2026-09-02',morning:['RFID 확인','급여대장 산출작업'],afternoon:['본인부담금 명세서 작성'],other:['확인 필요: 라운딩']}]};
     await page.getByLabel('카톡 초안 불러오기',{exact:true}).setInputFiles({name:'journal-2026-09.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(talk))});
     await page.getByText('카톡 초안으로 1일을 채우고 저장했습니다.',{exact:false}).waitFor();
+    // The whole row opens that day, not only the date button.
+    await page.locator('tr.staff-journal-row',{hasText:'2일 ('}).first().locator('td').nth(2).click();
+    assert.equal(await page.getByLabel('오전 업무',{exact:true}).inputValue(),'RFID 확인, 급여대장 산출작업');
+    await page.getByRole('button',{name:'업무수행일지 사용법',exact:true}).click();
+    await page.getByRole('dialog',{name:'업무수행일지 사용법'}).getByText('카톡 초안 불러오기',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'사용법 닫기',exact:true}).click();
+    await page.getByRole('dialog',{name:'업무수행일지 사용법'}).waitFor({state:'detached'});
+    await page.locator('tr.staff-journal-row',{hasText:'1일 ('}).first().locator('td').nth(1).click();
   }assert.equal(await page.getByLabel('오전 업무',{exact:true}).inputValue(),'수급자 서류 확인');
   await page.getByLabel('오후 업무',{exact:true}).fill(longText);await page.getByLabel('시간대 미확인 업무',{exact:true}).fill('');await page.getByRole('button',{name:'검토하고 일지 확정',exact:true}).click();await page.getByText('이달 기록을 확정했습니다.',{exact:true}).waitFor();
   const journalPages=await verifyPrint(page,page.getByRole('button',{name:'선택일 인쇄',exact:true}),'업 무 일 지',2,8);
