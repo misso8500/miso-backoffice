@@ -196,7 +196,7 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
     if(path==='/api/work/service-month') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.recipientServiceMonth(month));
-      else if(request.method==='PUT')sendJson(response,200,await store.saveRecipientServiceMonth(month,await readWorkBody(request,400000),current));
+      else if(request.method==='PUT')sendJson(response,200,await store.saveServiceMonthChanges(month,await readWorkBody(request,400000),current));
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }

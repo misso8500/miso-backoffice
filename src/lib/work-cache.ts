@@ -21,6 +21,8 @@ export function applyWorkMutation(path:string,value:any) {
   }
   if(base==='/api/work/service-month' && value?.month) {
     workCache.update(key=>key===`/api/work/service-month?month=${value.month}`,()=>value);
+    // Batched rounding edits create or move linked tasks and visit plans.
+    workCache.invalidate(key=>key.startsWith('/api/work/task-maps?')||key.startsWith('/api/work/day?')||key.startsWith('/api/work/calendar?')||key.startsWith('/api/work/tasks?'));
     return;
   }
   if(base.includes('/recurrences') && value?.rule?.id) {
