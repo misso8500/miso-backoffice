@@ -1,6 +1,5 @@
 import { loadStaffProfiles, saveStaffProfile, staffDirectoryEntries, type StaffProfile } from './lib/staff-directory';
 import {getRecipientStatus} from '../shared/recipient-directory.mjs';
-import PhoneInput from './PhoneInput';
 import {formatPhoneNumberInput} from './lib/phone-input';
 import {compareRecipients,loadRecipientSort,saveRecipientSort,recipientSortFields,type RecipientSortField} from './lib/recipient-sort';
 import RecipientBasicInfoEditor from './RecipientBasicInfoEditor';
@@ -21,7 +20,7 @@ import { dateInputError } from "./lib/date-input";
 import DateInput from "./DateInput";
 import BasicEntryGrid from "./BasicEntryGrid";
 import EmploymentConditionsDetails from "./EmploymentConditionsDetails";
-import EmploymentConditionsEditor, { createEmptyWorkCondition, type EmploymentConditionFormTerm } from "./EmploymentConditionsEditor";
+import { createEmptyWorkCondition } from "./EmploymentConditionsEditor";
 import type { AuthUser } from "./auth";
 import EmploymentContractAttachments from "./EmploymentContractAttachments";
 import { getMatchingSummary, getEmploymentContractStatus, getEmploymentCurrentYear, getWorkerKey, groupEmploymentContracts, compareEmploymentContracts, formatEmploymentPeriod, isValidEmploymentPeriod } from "./lib/employment-contracts";
@@ -40,7 +39,6 @@ import {
 } from "react";
 import {
   AlertTriangle,
-  ArrowLeft,
   Briefcase,
   ChevronRight,
   Database,
@@ -77,13 +75,16 @@ import {
 } from "./storage";
 import type {
   BackofficeUser,
-  ContractRestoreType,
   EmploymentContract,
   EmploymentContractInput,
   EmploymentWorkCondition,
   Recipient,
   RecipientInput
 } from "./types";
+import ConfirmDialog from './ConfirmDialog';
+import RecipientFormPanel from './RecipientFormPanel';
+import EmploymentContractFormPanel from './EmploymentContractFormPanel';
+import { type RecipientFormState, emptyRecipientForm, type RestoreFormState, type EmploymentContractFormState, type EmploymentContractTermFormState, createEmptyEmploymentTerm, emptyEmploymentContractForm, requiredFormFields, requiredEmploymentContractFields, createRecipientId, createEmploymentContractId, formatResidentNumberInput, formatBankAccountNumberInput, maskResidentNumber, deriveBirthDateFromResidentNumber, getEmploymentBirthDate, formatEmploymentAge, employmentContractDetailSections, formatCurrency, isRecipientEnabled, type RecipientStatus, limitDateYear, dateInputLimits } from './lib/directory-forms';
 
 // Screens load on first visit so the first page only downloads what it shows.
 const StaffDirectory = lazy(() => import('./StaffDirectory'));
@@ -100,298 +101,6 @@ const RecipientServiceMonth = lazy(() => import('./RecipientServiceMonth'));
 const Payroll = lazy(() => import('./Payroll'));
 const CopayManagement = lazy(() => import('./CopayManagement'));
 const StaffRecords = lazy(() => import('./StaffRecords'));
-
-type RecipientFormState = {
-  name: string;
-  operationalName: string;
-  birthDate: string;
-  longTermCareNumber: string;
-  careGrade: string;
-  phone: string;
-  address: string;
-  representativeName: string;
-  representativeRelation: string;
-  representativePhone: string;
-  serviceType: "방문" | "가족";
-  reductionType: "일반" | "감경" | "기초";
-  relatedPeople: string;
-  serviceStartDate: string;
-  serviceEndDate: string;
-  contractRegisteredDate: string;
-  contractExpiredDate: string;
-};
-
-const emptyRecipientForm: RecipientFormState = {
-  name: "",
-  operationalName: "",
-  birthDate: "",
-  longTermCareNumber: "",
-  careGrade: "3등급",
-  phone: "",
-  address: "",
-  representativeName: "",
-  representativeRelation: "",
-  representativePhone: "",
-  serviceType: "방문",
-  reductionType: "일반",
-  relatedPeople: "",
-  serviceStartDate: "",
-  serviceEndDate: "",
-  contractRegisteredDate: "",
-  contractExpiredDate: ""
-};
-
-type RestoreFormState = {
-  restoreType: ContractRestoreType;
-  documentsConfirmed: boolean;
-  serviceStartDate: string;
-  serviceEndDate: string;
-  contractRegisteredDate: string;
-  contractExpiredDate: string;
-  memo: string;
-};
-
-type EmploymentContractFormState = {
-  contractStartDate: string;
-  contractEndDate: string;
-  workerName: string;
-  residentRegistrationNumber: string;
-  workerPhone: string;
-  primaryBank: string;
-  bankAccountNumber: string;
-  monthlyTravelAllowance: string;
-  terms: EmploymentContractTermFormState[];
-};
-
-type EmploymentContractTermFormState = EmploymentConditionFormTerm;
-
-const createEmptyEmploymentTerm = (): EmploymentContractTermFormState => {
-  const id = `employment-term-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  return { id, wageType: "시급", wageAmount: "", nonTaxableMealAllowance: "0",
-    nonTaxableVehicleAllowance: "0", otherNonTaxablePay: "0", condition: createEmptyWorkCondition(id) };
-};
-
-const emptyEmploymentContractForm: EmploymentContractFormState = {
-  contractStartDate: "",
-  contractEndDate: "",
-  workerName: "",
-  residentRegistrationNumber: "",
-  workerPhone: "",
-  primaryBank: "",
-  bankAccountNumber: "",
-  monthlyTravelAllowance: "0",
-  terms: [createEmptyEmploymentTerm()]
-};
-
-const requiredFormFields: Array<{ key: keyof RecipientFormState; label: string }> = [
-  { key: "name", label: "수급자 이름" },
-  { key: "birthDate", label: "생년월일" },
-  { key: "longTermCareNumber", label: "장기요양인정번호" },
-  { key: "careGrade", label: "장기요양등급" },
-  { key: "address", label: "수급자 주소" },
-  { key: "representativeName", label: "대표 연락자 이름" },
-  { key: "representativeRelation", label: "대표 연락자 관계" },
-  { key: "representativePhone", label: "대표 연락자 연락처" },
-  { key: "serviceStartDate", label: "장기요양이용계약 시작일" },
-  { key: "serviceEndDate", label: "장기요양이용계약 만료일" }
-];
-
-const requiredEmploymentContractFields: Array<{
-  key: keyof EmploymentContractFormState;
-  label: string;
-}> = [
-  { key: "contractStartDate", label: "계약 시작일" },
-  { key: "contractEndDate", label: "계약 종료일" },
-  { key: "workerName", label: "근로자 이름" },
-  { key: "residentRegistrationNumber", label: "주민번호" },
-  { key: "workerPhone", label: "전화번호" },
-  { key: "primaryBank", label: "주거래 은행" },
-  { key: "bankAccountNumber", label: "계좌번호" }
-];
-
-const createRecipientId = () => {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-
-  return `recipient-${Date.now()}`;
-};
-
-const createEmploymentContractId = () => {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-
-  return `employment-contract-${Date.now()}`;
-};
-
-const formatResidentNumberInput = (value: string) => {
-  const digits = value.replace(/\D/g, "").slice(0, 13);
-
-  if (digits.length <= 6) {
-    return digits;
-  }
-
-  return `${digits.slice(0, 6)}-${digits.slice(6)}`;
-};
-
-const formatBankAccountNumberInput = (value: string) =>
-  value.replace(/[^\d-]/g, "").replace(/-{2,}/g, "-").slice(0, 32);
-
-const maskResidentNumber = (value: string) => {
-  const formatted = formatResidentNumberInput(value);
-  return formatted.length > 8 ? `${formatted.slice(0, 8)}${"*".repeat(formatted.length - 8)}` : formatted;
-};
-
-const deriveBirthDateFromResidentNumber = (residentRegistrationNumber: string) => {
-  const digits = residentRegistrationNumber.replace(/\D/g, "");
-
-  if (digits.length < 7) {
-    return null;
-  }
-
-  const yearPart = Number(digits.slice(0, 2));
-  const monthPart = Number(digits.slice(2, 4));
-  const dayPart = Number(digits.slice(4, 6));
-  const centuryCode = digits[6];
-  const century =
-    centuryCode === "9" || centuryCode === "0"
-      ? 1800
-      : centuryCode === "1" || centuryCode === "2" || centuryCode === "5" || centuryCode === "6"
-        ? 1900
-        : centuryCode === "3" || centuryCode === "4" || centuryCode === "7" || centuryCode === "8"
-          ? 2000
-          : null;
-
-  if (!century) {
-    return null;
-  }
-
-  const birthDate = new Date(century + yearPart, monthPart - 1, dayPart);
-
-  if (
-    birthDate.getFullYear() !== century + yearPart ||
-    birthDate.getMonth() !== monthPart - 1 ||
-    birthDate.getDate() !== dayPart
-  ) {
-    return null;
-  }
-
-  return [
-    birthDate.getFullYear(),
-    String(birthDate.getMonth() + 1).padStart(2, "0"),
-    String(birthDate.getDate()).padStart(2, "0")
-  ].join("-");
-};
-
-const calculateAgeFromBirthDate = (birthDate: string) => {
-  const parsedBirthDate = new Date(`${birthDate}T00:00:00`);
-
-  if (Number.isNaN(parsedBirthDate.getTime())) {
-    return null;
-  }
-
-  const today = new Date();
-  let age = today.getFullYear() - parsedBirthDate.getFullYear();
-  const hasBirthdayPassedThisYear =
-    today.getMonth() > parsedBirthDate.getMonth() ||
-    (today.getMonth() === parsedBirthDate.getMonth() &&
-      today.getDate() >= parsedBirthDate.getDate());
-
-  if (!hasBirthdayPassedThisYear) {
-    age -= 1;
-  }
-
-  return age >= 0 ? age : null;
-};
-
-const getEmploymentBirthDate = (contract: EmploymentContract) =>
-  deriveBirthDateFromResidentNumber(contract.residentRegistrationNumber) ?? contract.workerBirthDate;
-
-const formatEmploymentAge = (contract: EmploymentContract) => {
-  const birthDate = getEmploymentBirthDate(contract);
-  const age = calculateAgeFromBirthDate(birthDate);
-  return age === null ? undefined : `만 ${age}세`;
-};
-
-const employmentContractDetailSections: Array<{
-  title: string;
-  fields: Array<{ label: string; value: (contract: EmploymentContract) => string | undefined }>;
-}> = [
-  {
-    title: "개인정보",
-    fields: [
-      { label: "근로자 이름", value: (contract) => contract.workerName },
-      { label: "주민번호", value: (contract) => contract.residentRegistrationNumber },
-      { label: "생년월일", value: (contract) => getEmploymentBirthDate(contract) },
-      { label: "나이", value: (contract) => formatEmploymentAge(contract) },
-      { label: "전화번호", value: (contract) => contract.workerPhone },
-      { label: "주거래 은행", value: (contract) => contract.primaryBank },
-      { label: "계좌번호", value: (contract) => contract.bankAccountNumber }
-    ]
-  },
-  {
-    title: "계약 정보",
-    fields: [
-      { label: "계약 기간", value: formatEmploymentPeriod },
-      {
-        label: "계약 조건",
-        value: (contract) => formatContractTerms(contract)
-      }
-    ]
-  },
-  {
-    title: "시스템 정보",
-    fields: [
-      { label: "유효 상태", value: (contract) => getEmploymentContractStatus(contract).label },
-      { label: "메모", value: (contract) => contract.memo },
-      { label: "내부 ID", value: (contract) => contract.id },
-      { label: "생성일시", value: (contract) => contract.createdAt },
-      { label: "수정일시", value: (contract) => contract.updatedAt }
-    ]
-  }
-];
-
-const formatCurrency = (value: number) => `${value.toLocaleString("ko-KR")}원`;
-
-const formatContractTerms = (contract: EmploymentContract) => {
-  if (contract.isDraft && !contract.wageAmount && !contract.contractTerms.some((term) => term.wageAmount)) return "임금·근무 조건 미입력";
-  const terms =
-    contract.contractTerms.length > 0
-      ? contract.contractTerms
-      : [
-          {
-            wageType: contract.wageType as "월급" | "시급",
-            wageAmount: contract.wageAmount,
-            nonTaxableMealAllowance: contract.nonTaxableMealAllowance,
-            nonTaxableVehicleAllowance: contract.nonTaxableVehicleAllowance,
-            otherNonTaxablePay: contract.taxableExtraPay
-          }
-        ];
-
-  return terms
-    .map(
-      (term, index) =>
-        `${index + 1}. ${term.wageType} ${formatCurrency(term.wageAmount)} · 식대 ${formatCurrency(
-          term.nonTaxableMealAllowance
-        )} · 차량 ${formatCurrency(term.nonTaxableVehicleAllowance)} · 기타 ${formatCurrency(
-          term.otherNonTaxablePay
-        )}`
-    )
-    .join("\n");
-};
-
-const isRecipientEnabled = (recipient: Recipient) => recipient.enabled !== false;
-
-type RecipientStatus = "정보입력중" | "급여시작" | "급여제공중" | "급여갱신필요" | "계약종료예정" | "계약종료";
-
-
-const limitDateYear = (value: string) => {
-  const match = value.match(/^(\d{4})\d*(-.*)?$/);
-  return match ? `${match[1]}${match[2] ?? ""}` : value;
-};
-
-const dateInputLimits = { min: "1000-01-01", max: "9999-12-31" } as const;
 
 function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Promise<void> }) {
   const [recordsDirty, setRecordsDirty] = useState(false);
@@ -2072,484 +1781,27 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       )}
 
       {copayRecipientPicker && <CopayRecipientPicker row={copayRecipientPicker.row} recipients={copayRecipientPicker.recipients} busy={copayLinkBusy} error={copayLinkError} onChoose={recipient=>void chooseCopayRecipient(recipient)} onCreate={()=>beginCopayRecipientRegistration(copayRecipientPicker.row)} onClose={()=>{if(!copayLinkBusy){setCopayRecipientPicker(null);setCopayLinkError('');}}}/>}
-      {isCreatePanelOpen && (
-        <div className="detail-backdrop" role="presentation" onClick={event=>{if(event.target===event.currentTarget)(closeCreatePanel)();}}>
-          <article className="detail-panel" aria-label={editingRecipientId ? "수급자 정보 수정" : "수급자 등록"}>
-            <div className="detail-header">
-              <button type="button" className="back-button" onClick={closeCreatePanel}>
-                <ArrowLeft size={17} />
-                목록으로
-              </button>
-              <button type="button" className="icon-button" onClick={closeCreatePanel}>
-                <X size={20} />
-                <span className="sr-only">닫기</span>
-              </button>
-            </div>
+      {isCreatePanelOpen && <RecipientFormPanel closeCreatePanel={closeCreatePanel} copayRecipientOrigin={copayRecipientOrigin} editingRecipientId={editingRecipientId} formErrorMessage={formErrorMessage} formErrorRef={formErrorRef} formState={formState} handleCreateRecipient={handleCreateRecipient} isSaving={isSaving} recipients={recipients} updateFormField={updateFormField} />}
 
-            <form className="recipient-form" noValidate onSubmit={handleCreateRecipient}>
-              <div className="form-heading">
-                <span className="eyebrow">{editingRecipientId ? "Edit recipient" : "New recipient"}</span>
-                <h2>{editingRecipientId ? "수급자 정보 수정" : "수급자 등록"}</h2>
-              </div>
-              {copayRecipientOrigin && <p className="condition-review">{copayRecipientOrigin.month} 종합현황 · {copayRecipientOrigin.name} · 본인부담율 {copayRecipientOrigin.rate}에서 이동했습니다. 이름·등급·인정번호 등 원본에 있는 정보만 가져오며, 없는 항목과 감경 구분은 직접 확인해 주세요. 저장하면 이 종합현황 행과 연결합니다.</p>}
+      {isEmploymentCreatePanelOpen && <EmploymentContractFormPanel addEmploymentTerm={addEmploymentTerm} closeEmploymentCreatePanel={closeEmploymentCreatePanel} employmentFormErrorMessage={employmentFormErrorMessage} employmentFormState={employmentFormState} employmentRenewalSource={employmentRenewalSource} handleCreateEmploymentContract={handleCreateEmploymentContract} includeWorkConditions={includeWorkConditions} isEditingEmploymentContract={isEditingEmploymentContract} isEmploymentSaving={isEmploymentSaving} recipients={recipients} removeEmploymentTerm={removeEmploymentTerm} serviceConditionMode={serviceConditionMode} setIncludeWorkConditions={setIncludeWorkConditions} setShowContractIdentity={setShowContractIdentity} showContractIdentity={showContractIdentity} staffContractSource={staffContractSource} updateEmploymentCondition={updateEmploymentCondition} updateEmploymentFormField={updateEmploymentFormField} updateEmploymentTermField={updateEmploymentTermField} />}
 
-              {recipients.find((recipient) => recipient.id === editingRecipientId)?.isDraft && (
-                <p className="condition-review">정보 입력 중인 수급자입니다. 입력한 내용 임시 저장으로 나누어 저장할 수 있으며, 필수 정보를 채운 뒤 상세 정보 등록 완료를 눌러 주세요.</p>
-              )}
+      {recipientToDeactivate && <ConfirmDialog id="deactivate" title="수급자 정보 삭제"
+        description={<>{recipientToDeactivate.name} 수급자 정보를 삭제하시겠습니까? 삭제하면 수급자 명부와 서비스 대상 목록에서 제외됩니다. 기존 계약·청구·수납 이력은 보존됩니다.</>}
+        icon={<AlertTriangle size={24} />} error={deactivateErrorMessage} busy={isDeactivating}
+        cancelLabel="NO" confirmLabel="YES" busyLabel="삭제 중" confirmClassName="danger-button" confirmIcon={<Trash2 size={17} />}
+        onCancel={() => setRecipientToDeactivate(null)} onConfirm={() => void handleDeactivateRecipient()} />}
 
+      {employmentContractToDeactivate && <ConfirmDialog id="employment-deactivate" title="근로계약을 삭제 처리할까요?"
+        description={<>{employmentContractToDeactivate.workerName} 근로계약은 실제로 삭제되지 않고 비활성화 상태로 표시됩니다.</>}
+        icon={<AlertTriangle size={24} />} error={employmentDeactivateErrorMessage} busy={isEmploymentDeactivating}
+        confirmLabel="확인" busyLabel="처리 중" confirmClassName="danger-button" confirmIcon={<Trash2 size={17} />}
+        onCancel={() => setEmploymentContractToDeactivate(null)} onConfirm={() => void handleDeactivateEmploymentContract()} />}
 
-              <section className="form-section" aria-labelledby="basic-form-title">
-                <h3 id="basic-form-title">기본 정보</h3>
-                <div className="form-grid">
-                  <label>
-                    <span>수급자 이름</span>
-                    <input
-                      value={formState.name}
-                      onChange={(event) => updateFormField("name", event.target.value)}
-                      required
-                    />
-                  </label>
-                  <label>
-                    <span>업무식별명</span>
-                    <input
-                      value={formState.operationalName}
-                      onChange={(event) => updateFormField("operationalName", event.target.value)}
-                      placeholder="정성춘/3/함평군/파킨슨"
-                    />
-                  </label>
-                  <label>
-                    <span>생년월일</span>
-                    <DateInput
-                      {...dateInputLimits}
-                      value={formState.birthDate}
-                      onChange={(event) => updateFormField("birthDate", event.target.value)}
-                      required />
-                  </label>
-                  <label>
-                    <span>장기요양인정번호</span>
-                    <input
-                      value={formState.longTermCareNumber}
-                      onChange={(event) =>
-                        updateFormField("longTermCareNumber", event.target.value)
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    <span>장기요양등급</span>
-                    <select
-                      value={formState.careGrade}
-                      onChange={(event) => updateFormField("careGrade", event.target.value)}
-                      required
-                    >
-                      <option value="">등급 선택 / 미등록</option>
-                      <option>1등급</option>
-                      <option>2등급</option>
-                      <option>3등급</option>
-                      <option>4등급</option>
-                      <option>5등급</option>
-                      <option>인지지원등급</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>수급자 연락처</span>
-                    <PhoneInput
-                      value={formState.phone}
-                      onChange={(event) =>
-                        updateFormField("phone", formatPhoneNumberInput(event.target.value))
-                      }
-                    />
-                  </label>
-                  <label className="wide-field">
-                    <span>수급자 주소</span>
-                    <input
-                      value={formState.address}
-                      onChange={(event) => updateFormField("address", event.target.value)}
-                      required
-                    />
-                  </label>
-                </div>
-              </section>
-
-              <section className="form-section" aria-labelledby="representative-form-title">
-                <h3 id="representative-form-title">대표 연락자</h3>
-                <div className="form-grid">
-                  <label>
-                    <span>이름</span>
-                    <input
-                      value={formState.representativeName}
-                      onChange={(event) =>
-                        updateFormField("representativeName", event.target.value)
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    <span>관계</span>
-                    <input
-                      value={formState.representativeRelation}
-                      onChange={(event) =>
-                        updateFormField("representativeRelation", event.target.value)
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    <span>연락처</span>
-                    <PhoneInput
-                      value={formState.representativePhone}
-                      onChange={(event) =>
-                        updateFormField(
-                          "representativePhone",
-                          formatPhoneNumberInput(event.target.value)
-                        )
-                      }
-                      required
-                    />
-                  </label>
-                </div>
-              </section>
-
-              <section className="form-section" aria-labelledby="contract-form-title">
-                <h3 id="contract-form-title">장기요양이용계약</h3>
-                <div className="form-grid">
-                  <label>
-                    <span>서비스 구분</span>
-                    <select value={formState.serviceType} onChange={(event) => updateFormField("serviceType", event.target.value as RecipientFormState["serviceType"])}>
-                      <option>방문</option>
-                      <option>가족</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>감경여부</span>
-                    <select value={formState.reductionType} onChange={(event) => updateFormField("reductionType", event.target.value as RecipientFormState["reductionType"])}>
-                      <option>일반</option>
-                      <option>감경</option>
-                      <option>기초</option>
-                    </select>
-                  </label>
-                  <p className="wide-field condition-review">병력·건강 메모와 구인조건은 수급자 상세의 ‘계획 작성·변경’에서 수정합니다. 적용일과 사유를 함께 남겨 이전 내용을 보관합니다.</p>
-                  <label className="wide-field">
-                    <span>수급자 관련 지인</span>
-                    <textarea value={formState.relatedPeople} onChange={(event) => updateFormField("relatedPeople", event.target.value)} placeholder="예: 홍길동(이웃) 010-0000-0000" />
-                  </label>
-                  <label>
-                    <span>장기요양이용계약 시작일</span>
-                    <DateInput
-                      {...dateInputLimits}
-                      value={formState.serviceStartDate}
-                      onChange={(event) => updateFormField("serviceStartDate", event.target.value)}
-                      required />
-                  </label>
-                  <label>
-                    <span>장기요양이용계약 만료일</span>
-                    <DateInput
-                      {...dateInputLimits}
-                      value={formState.serviceEndDate}
-                      onChange={(event) => updateFormField("serviceEndDate", event.target.value)}
-                      required />
-                  </label>
-                </div>
-              </section>
-
-              {formErrorMessage && <div ref={formErrorRef} tabIndex={-1} className="form-error" role="alert"><AlertTriangle size={18} />{formErrorMessage}</div>}
-              <div className="form-actions">
-                <button type="button" className="secondary-button" onClick={closeCreatePanel}>
-                  취소
-                </button>
-                {(!editingRecipientId || recipients.find((recipient) => recipient.id === editingRecipientId)?.isDraft) && (
-                  <button type="button" className="secondary-button" disabled={isSaving}
-                    onClick={() => void handleCreateRecipient(undefined, true)}><Save size={16} /> 입력한 내용 임시 저장</button>
-                )}
-                <button type="submit" className="primary-button" disabled={isSaving}>
-                  <Save size={18} />
-                  {isSaving ? "저장 중" : recipients.find((recipient) => recipient.id === editingRecipientId)?.isDraft ? "상세 정보 등록 완료" : editingRecipientId ? "수정 저장" : "저장"}
-                </button>
-              </div>
-            </form>
-          </article>
-        </div>
-      )}
-
-      {isEmploymentCreatePanelOpen && (
-        <div className="detail-backdrop directory-side-backdrop" role="presentation" onClick={event=>{if(event.target===event.currentTarget)(closeEmploymentCreatePanel)();}}>
-          <article className="recipient-overview-dialog directory-side-panel" aria-label={isEditingEmploymentContract ? "근로계약 수정" : employmentRenewalSource ? "추가/갱신계약 작성" : "근로계약 등록"}>
-            <header className="recipient-overview-header">
-              <div><small>{serviceConditionMode ? "서비스 매칭" : "근로계약서"}</small>
-                <h2>{isEditingEmploymentContract ? "근로계약 수정" : employmentRenewalSource ? "추가/갱신계약 작성" : "근로계약 등록"}</h2></div>
-              <button type="button" className="icon-button" onClick={closeEmploymentCreatePanel} aria-label="닫기"><X size={20} /></button>
-            </header>
-            <form className="staff-overview-form directory-contract-form" onSubmit={handleCreateEmploymentContract}>
-              <div className="recipient-overview-body">
-              {employmentRenewalSource?.isDraft && <p className="condition-review">정보 입력 중인 계약입니다. 임시 저장으로 나누어 보완하고, 필수 정보와 근무 조건을 채운 뒤 상세 정보 등록 완료를 눌러 주세요.</p>}
-
-              {employmentRenewalSource && (
-                <p>{employmentRenewalSource.workerName}님의 {formatEmploymentPeriod(employmentRenewalSource)} 계약 정보를 불러왔습니다.
-                  {isEditingEmploymentContract ? employmentRenewalSource.isDraft ? "아는 만큼 입력한 뒤 임시 저장할 수 있습니다." : "내용을 수정한 뒤 저장하세요." : "내용을 확인하고 새 계약 기간을 입력하세요."}</p>
-              )}
-
-              {employmentFormErrorMessage && (
-                <div className="form-error" role="alert">
-                  <AlertTriangle size={18} />
-                  {employmentFormErrorMessage}
-                </div>
-              )}
-
-              {serviceConditionMode && <button type="button" className="secondary-button" aria-expanded={showContractIdentity}
-                onClick={() => setShowContractIdentity(value => !value)}>{showContractIdentity ? '근로자 정보 접기' : '근로자 정보 보기'}</button>}
-              <section className="form-section recipient-overview-card" hidden={serviceConditionMode && !showContractIdentity} aria-labelledby="worker-form-title">
-                <h3 id="worker-form-title">근로자 정보</h3>
-                <div className="form-grid">
-                  <label>
-                    <span>근로자 이름</span>
-                    <input
-                      value={employmentFormState.workerName}
-                      onChange={(event) =>
-                        updateEmploymentFormField("workerName", event.target.value)
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    <span>연락처</span>
-                    <input
-                      value={employmentFormState.workerPhone}
-                      onChange={(event) =>
-                        updateEmploymentFormField(
-                          "workerPhone",
-                          formatPhoneNumberInput(event.target.value)
-                        )
-                      }
-                      required
-                    />
-                  </label>
-                  <label className="wide-field">
-                    <span>주민번호</span>
-                    <input
-                      value={employmentFormState.residentRegistrationNumber}
-                      onChange={(event) =>
-                        updateEmploymentFormField(
-                          "residentRegistrationNumber",
-                          formatResidentNumberInput(event.target.value)
-                        )
-                      }
-                      required
-                    />
-                  </label>
-                  <div className="computed-field-row">
-                    <div>
-                      <span>생년월일</span>
-                      <strong>
-                        {deriveBirthDateFromResidentNumber(
-                          employmentFormState.residentRegistrationNumber
-                        ) || staffContractSource?.birth || employmentRenewalSource?.workerBirthDate || "자동계산"}
-                      </strong>
-                    </div>
-                    <div>
-                      <span>나이</span>
-                      <strong>
-                        {(() => {
-                          const birthDate = deriveBirthDateFromResidentNumber(
-                            employmentFormState.residentRegistrationNumber
-                          ) || staffContractSource?.birth || employmentRenewalSource?.workerBirthDate;
-                          const age = birthDate ? calculateAgeFromBirthDate(birthDate) : null;
-                          return age === null ? "자동계산" : `만 ${age}세`;
-                        })()}
-                      </strong>
-                    </div>
-                  </div>
-                  <label>
-                    <span>주거래 은행</span>
-                    <input
-                      value={employmentFormState.primaryBank}
-                      onChange={(event) =>
-                        updateEmploymentFormField("primaryBank", event.target.value)
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    <span>계좌번호</span>
-                    <input
-                      value={employmentFormState.bankAccountNumber}
-                      onChange={(event) =>
-                        updateEmploymentFormField(
-                          "bankAccountNumber",
-                          formatBankAccountNumberInput(event.target.value)
-                        )
-                      }
-                      required
-                    />
-                  </label>
-                </div>
-              </section>
-
-              <section className="form-section recipient-overview-card" aria-labelledby="employment-period-title">
-                <h3 id="employment-period-title">계약 기간</h3>
-                <div className="form-grid">
-                  <label><span>계약 시작일</span>
-                    <DateInput {...dateInputLimits} required value={employmentFormState.contractStartDate}
-                      onChange={(event) => updateEmploymentFormField("contractStartDate", limitDateYear(event.target.value))} />
-                  </label>
-                  <label><span>계약 종료일</span>
-                    <DateInput {...dateInputLimits} min={employmentFormState.contractStartDate || dateInputLimits.min}
-                      required value={employmentFormState.contractEndDate}
-                      onChange={(event) => updateEmploymentFormField("contractEndDate", limitDateYear(event.target.value))} />
-                  </label>
-                </div>
-                {employmentFormState.contractStartDate && employmentFormState.contractEndDate &&
-                  <p>{formatEmploymentPeriod(employmentFormState)}</p>}
-              </section>
-
-              <EmploymentConditionsEditor detailed={includeWorkConditions} onEnable={() => setIncludeWorkConditions(true)}
-                terms={employmentFormState.terms} recipients={recipients}
-                startDate={employmentFormState.contractStartDate} endDate={employmentFormState.contractEndDate}
-                monthlyTravelAllowance={employmentFormState.monthlyTravelAllowance}
-                onTravelChange={(value) => updateEmploymentFormField("monthlyTravelAllowance", value)}
-                onAdd={addEmploymentTerm} onRemove={removeEmploymentTerm}
-                onTermChange={updateEmploymentTermField} onConditionChange={updateEmploymentCondition} />
-
-              </div>
-              <div className="form-actions recipient-overview-save-host staff-overview-footer">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={closeEmploymentCreatePanel}
-                >
-                  취소
-                </button>
-                {(!isEditingEmploymentContract || employmentRenewalSource?.isDraft) && (
-                  <button type="button" className="secondary-button" disabled={isEmploymentSaving}
-                    onClick={() => void handleCreateEmploymentContract(undefined, true)}><Save size={16} /> 입력한 내용 임시 저장</button>
-                )}
-                <button type="submit" className="primary-button" disabled={isEmploymentSaving}>
-                  <Save size={18} />
-                  {isEmploymentSaving ? "저장 중" : employmentRenewalSource?.isDraft ? "상세 정보 등록 완료" : "저장"}
-                </button>
-              </div>
-            </form>
-          </article>
-        </div>
-      )}
-
-      {recipientToDeactivate && (
-        <div className="alert-backdrop" role="presentation" onClick={event=>{if(event.target===event.currentTarget)(()=>setRecipientToDeactivate(null))();}}>
-          <section
-            className="alert-dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="deactivate-title"
-            aria-describedby="deactivate-description"
-          >
-            <div className="alert-icon">
-              <AlertTriangle size={24} />
-            </div>
-            <div>
-              <h2 id="deactivate-title">수급자 정보 삭제</h2>
-              <p id="deactivate-description">
-                {recipientToDeactivate.name} 수급자 정보를 삭제하시겠습니까? 삭제하면 수급자 명부와 서비스 대상 목록에서 제외됩니다. 기존 계약·청구·수납 이력은 보존됩니다.
-              </p>
-            </div>
-
-            {deactivateErrorMessage && (
-              <div className="form-error" role="alert">
-                <AlertTriangle size={18} />
-                {deactivateErrorMessage}
-              </div>
-            )}
-
-            <div className="alert-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setRecipientToDeactivate(null)}
-                disabled={isDeactivating}
-              >
-                NO
-              </button>
-              <button
-                type="button"
-                className="danger-button"
-                onClick={() => void handleDeactivateRecipient()}
-                disabled={isDeactivating}
-              >
-                <Trash2 size={17} />
-                {isDeactivating ? "삭제 중" : "YES"}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {employmentContractToDeactivate && (
-        <div className="alert-backdrop" role="presentation" onClick={event=>{if(event.target===event.currentTarget)(()=>setEmploymentContractToDeactivate(null))();}}>
-          <section
-            className="alert-dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="employment-deactivate-title"
-            aria-describedby="employment-deactivate-description"
-          >
-            <div className="alert-icon">
-              <AlertTriangle size={24} />
-            </div>
-            <div>
-              <h2 id="employment-deactivate-title">근로계약을 삭제 처리할까요?</h2>
-              <p id="employment-deactivate-description">
-                {employmentContractToDeactivate.workerName} 근로계약은 실제로 삭제되지 않고
-                비활성화 상태로 표시됩니다.
-              </p>
-            </div>
-
-            {employmentDeactivateErrorMessage && (
-              <div className="form-error" role="alert">
-                <AlertTriangle size={18} />
-                {employmentDeactivateErrorMessage}
-              </div>
-            )}
-
-            <div className="alert-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setEmploymentContractToDeactivate(null)}
-                disabled={isEmploymentDeactivating}
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                className="danger-button"
-                onClick={() => void handleDeactivateEmploymentContract()}
-                disabled={isEmploymentDeactivating}
-              >
-                <Trash2 size={17} />
-                {isEmploymentDeactivating ? "처리 중" : "확인"}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {recipientToTerminate && (
-        <div className="alert-backdrop" role="presentation" onClick={event=>{if(event.target===event.currentTarget)(closeTerminateDialog)();}}>
-          <section
-            className="alert-dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="terminate-title"
-            aria-describedby="terminate-description"
-          >
-            <div className="alert-icon warning-icon">
-              <FileX2 size={24} />
-            </div>
-            <div>
-              <h2 id="terminate-title">계약해지 처리</h2>
-              <p id="terminate-description">
-                {recipientToTerminate.name} 수급자의 장기요양이용계약 만료일을 기록하고 비활성화합니다.
-              </p>
-            </div>
-
+      {recipientToTerminate && <ConfirmDialog id="terminate" title="계약해지 처리"
+        description={<>{recipientToTerminate.name} 수급자의 장기요양이용계약 만료일을 기록하고 비활성화합니다.</>}
+        icon={<FileX2 size={24} />} iconClassName="warning-icon" error={terminationErrorMessage} busy={isTerminating}
+        confirmLabel="확인" busyLabel="처리 중" confirmClassName="warning-button" confirmIcon={<FileX2 size={17} />}
+        onCancel={closeTerminateDialog} onConfirm={() => void handleTerminateContract()}>
             <label className="alert-field">
               <span>장기요양이용계약 만료일</span>
               <DateInput
@@ -2561,57 +1813,13 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
                   setTerminationErrorMessage(null);
                 }} />
             </label>
+      </ConfirmDialog>}
 
-            {terminationErrorMessage && (
-              <div className="form-error" role="alert">
-                <AlertTriangle size={18} />
-                {terminationErrorMessage}
-              </div>
-            )}
-
-            <div className="alert-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={closeTerminateDialog}
-                disabled={isTerminating}
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                className="warning-button"
-                onClick={() => void handleTerminateContract()}
-                disabled={isTerminating}
-              >
-                <FileX2 size={17} />
-                {isTerminating ? "처리 중" : "확인"}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {recipientToRestore && restoreFormState && (
-        <div className="alert-backdrop" role="presentation" onClick={event=>{if(event.target===event.currentTarget)(closeRestoreDialog)();}}>
-          <section
-            className="alert-dialog restore-dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="restore-title"
-            aria-describedby="restore-description"
-          >
-            <div className="alert-icon restore-icon">
-              <RotateCcw size={24} />
-            </div>
-            <div>
-              <h2 id="restore-title">계약복구</h2>
-              <p id="restore-description">
-                {recipientToRestore.name} 수급자의 복구 상황을 선택하고 급여 제공 내용을
-                확인합니다.
-              </p>
-            </div>
-
+      {recipientToRestore && restoreFormState && <ConfirmDialog id="restore" title="계약복구" className="restore-dialog"
+        description={<>{recipientToRestore.name} 수급자의 복구 상황을 선택하고 급여 제공 내용을 확인합니다.</>}
+        icon={<RotateCcw size={24} />} iconClassName="restore-icon" error={restoreErrorMessage} busy={isRestoring}
+        confirmLabel="복구" busyLabel="복구 중" confirmClassName="restore-button" confirmIcon={<RotateCcw size={17} />}
+        onCancel={closeRestoreDialog} onConfirm={() => void handleRestoreRecipient()}>
             <div className="restore-options" role="radiogroup" aria-label="계약복구 유형">
               <label>
                 <input
@@ -2682,36 +1890,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
                 placeholder="복구 사유나 확인 내용을 입력"
               />
             </label>
-
-            {restoreErrorMessage && (
-              <div className="form-error" role="alert">
-                <AlertTriangle size={18} />
-                {restoreErrorMessage}
-              </div>
-            )}
-
-            <div className="alert-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={closeRestoreDialog}
-                disabled={isRestoring}
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                className="restore-button"
-                onClick={() => void handleRestoreRecipient()}
-                disabled={isRestoring}
-              >
-                <RotateCcw size={17} />
-                {isRestoring ? "복구 중" : "복구"}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+      </ConfirmDialog>}
     </div>
   );
 }
