@@ -30,7 +30,7 @@ try {
       throw Error(`Unexpected ${method} ${url.pathname}`);
     });
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/work-detail-ui.html`);
-    await page.getByRole('button', { name: '업무연관설계(태스크맵)', exact: true }).click();
+    await page.getByRole('button', { name: '업무 지도·설계', exact: true }).click();
     await page.getByRole('button', { name: '기존 반복 규칙', exact: true }).click();
     await page.getByLabel('업무 제목', { exact: true }).fill('월간 정산');
     await page.getByLabel('업무 담당자', { exact: true }).selectOption('staff');

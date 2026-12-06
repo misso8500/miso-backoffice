@@ -137,9 +137,49 @@ CREATE TABLE IF NOT EXISTS recipient_service_workers (
 );
 
 CREATE TABLE IF NOT EXISTS work_quick_memos (
-  id TEXT PRIMARY KEY, title TEXT NOT NULL, related_name TEXT NOT NULL DEFAULT '', author_id TEXT NOT NULL REFERENCES work_members(id),
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, related_name TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'unclassified', author_id TEXT NOT NULL REFERENCES work_members(id),
   author_name TEXT NOT NULL, created_at TEXT NOT NULL, closed_at TEXT, closed_by_name TEXT, deleted_at TEXT,
   task_id TEXT REFERENCES work_tasks(id)
 );
 CREATE INDEX IF NOT EXISTS idx_work_quick_memos_open ON work_quick_memos(created_at DESC,id DESC) WHERE closed_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_work_quick_memos_closed ON work_quick_memos(closed_at DESC,id DESC) WHERE closed_at IS NOT NULL;
+
+-- 요양보호사 법정의무교육 (docs/staff-training.md)
+CREATE TABLE IF NOT EXISTS staff_training_years (
+  year INTEGER PRIMARY KEY,
+  payload TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS staff_training_records (
+  year INTEGER NOT NULL,
+  worker_key TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(year,worker_key)
+);
+CREATE TABLE IF NOT EXISTS staff_training_sessions (
+  id TEXT PRIMARY KEY,
+  year INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS staff_training_credentials (
+  worker_key TEXT PRIMARY KEY,
+  site TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS staff_training_credential_events (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  worker_key TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS staff_training_events_user_idx ON staff_training_credential_events(user_id,kind,created_at);

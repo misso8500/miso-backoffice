@@ -320,7 +320,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
                 {condition?.map((item, index) => <p key={index}>{item.familyCare ? '가족요양' : item.serviceType || '서비스 미등록'} · {period(item.effectiveStartDate, item.effectiveEndDate)}
                   {[item.workDays, item.workStartTime && item.workEndTime ? `${item.workStartTime}~${item.workEndTime}` : '', item.breakMinutes ? `휴게 ${item.breakMinutes}분` : ''].filter(Boolean).map(value => ` · ${value}`).join('')}</p>)}
                 {recipient?.caregiverRequirements && <p>요양보호사 유의사항 {recipient.caregiverRequirements}</p>}
-                <label>업무 메모<textarea maxLength={500} value={shift.note ?? ''} onChange={e => updateShift(i, { note: e.target.value })} /></label>
+                <label>업무 메모<textarea aria-label="업무 메모" maxLength={500} value={shift.note ?? ''} onChange={e => updateShift(i, { note: e.target.value })} /></label>
               </details></td>
               <td><div className="payroll-time">
                 <label>출근<input type="time" value={shift.start ?? ''} onChange={e => updateShift(i, { start: e.target.value })} /></label>

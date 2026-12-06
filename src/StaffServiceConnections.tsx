@@ -1,11 +1,11 @@
 import { Search } from 'lucide-react';
+import { useServiceMonth } from './lib/service-month';
 import { useCallback, useState } from 'react';
 import PageHeading from './PageHeading';
 import RecipientServiceMonth from './RecipientServiceMonth';
 import type { EmploymentContract, Recipient } from './types';
 import { conditionOverlapsMonth } from './lib/staff-directory';
 import { matchingStatusLabels } from './EmploymentConditionsEditor';
-import { workToday } from './lib/work-tasks';
 import './StaffDirectory.css';
 
 const money = (amount: number) => amount.toLocaleString('ko-KR') + '원';
@@ -20,7 +20,7 @@ export default function StaffServiceConnections({ contracts, recipients, loading
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
-  const [month, setMonth] = useState(workToday().slice(0, 7));
+  const [month, setMonth] = useServiceMonth();
   const [onlyApplicable, setOnlyApplicable] = useState(true);
   const trackDirty = useCallback((value: boolean) => { setDirty(value); onDirty(value); }, [onDirty]);
   const trackBusy = useCallback((value: boolean) => { setBusy(value); onBusy(value); }, [onBusy]);

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { workError, newWorkId } from './work-tasks.mjs';
 import { workDate } from './work-journal.mjs';
 import { recurrenceToday } from '../shared/work-recurrence.mjs';
-import { appendExecutionCandidates, documentDraft, monthDays, leaveTotals } from '../shared/staff-records.mjs';
+import { appendExecutionCandidates, attendanceDraft, documentDraft, monthDays, leaveTotals } from '../shared/staff-records.mjs';
 
 const text = (value, max = 5000) => { if (typeof value !== 'string' || value.length > max) throw workError(400, '입력 내용을 확인해 주세요.'); return value.trim(); };
 const halfDays = (value, max = 366) => { if (typeof value !== 'number' || value < 0 || value > max || !Number.isInteger(value * 2)) throw workError(400, '일수는 0.5일 단위로 입력해 주세요.'); return value; };
@@ -50,7 +50,13 @@ export function createStaffRecordStore(transaction) {
     const attendance = (await q("SELECT * FROM staff_record_documents WHERE owner_id=$1 AND kind='attendance' AND period=$2", [owner, month])).rows[0];
     const plans = (await q("SELECT payload FROM staff_leave_plans WHERE owner_id=$1 AND year=$2 AND status IN ('confirmed','used')", [owner, month.slice(0,4)])).rows;
     const leaveDates = plans.flatMap(row => JSON.parse(row.payload).dates).filter(row => row.date.startsWith(month)).sort((a,b) => a.date.localeCompare(b.date));
-    return { person, executions, leaveDates, leaveHash: hash(leaveDates), attendance: docFrom(attendance), sourceHash: hash([person.version, executions, leaveDates]) };
+    // Home visits this social worker completed in the month (rounding), with RFID tag times.
+    const visits = (await q('SELECT r.payload, p.name FROM recipient_service_rounding r JOIN recipients p ON p.id=r.recipient_id WHERE r.month=$1', [month])).rows
+      .map(row => ({ ...JSON.parse(row.payload), recipient: row.name }))
+      .filter(visit => visit.status === 'visited' && visit.assigneeId === person.staffId && typeof visit.date === 'string' && visit.date.startsWith(month))
+      .map(visit => ({ date: visit.date, recipient: visit.recipient, start: visit.tagStartTime || '', end: visit.tagEndTime || '' }))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.recipient.localeCompare(b.recipient, 'ko'));
+    return { person, executions, visits, leaveDates, leaveHash: hash(leaveDates), attendance: docFrom(attendance), sourceHash: hash([person.version, executions, leaveDates, visits]) };
   }
   async function totals(q, owner, year, override) {
     const person = await profile(q, owner);
@@ -128,6 +134,7 @@ export function createStaffRecordStore(transaction) {
           payload: documentDraft(kind, month, confirmedAttendance?.payload.profile ?? inputs.person, candidates),
           version: 0, status: 'draft', sourceHash: '', confirmedAt: null
         };
+        if (kind === 'attendance' && !row) document.payload.rows = attendanceDraft(document.payload.rows, { profile: inputs.person, visits: inputs.visits, leaveDates: inputs.leaveDates, today: recurrenceToday() });
         if (kind === 'journal' && document.status === 'draft') {
           if (row) {
             const additions = snapshot && !document.payload.attendance ? candidates : candidates.filter(entry => entry.stamped);
@@ -135,7 +142,7 @@ export function createStaffRecordStore(transaction) {
           }
           if (snapshot) document.payload.attendance = snapshot;
         }
-        return { document, executions: inputs.executions, journalCandidates: kind === 'journal' ? candidates : undefined, leaveDates: inputs.leaveDates, attendance: inputs.attendance, sourceHash: inputs.sourceHash, sourceChanged: Boolean(row && row.source_hash !== inputs.sourceHash) };
+        return { document, executions: inputs.executions, visits: inputs.visits, journalCandidates: kind === 'journal' ? candidates : undefined, leaveDates: inputs.leaveDates, attendance: inputs.attendance, sourceHash: inputs.sourceHash, sourceChanged: Boolean(row && row.source_hash !== inputs.sourceHash) };
       });
     },
     saveRecordMonth(kind, month, body, current) {

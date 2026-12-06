@@ -202,7 +202,7 @@ function StaffEditor({ initial, contracts, eligible, onClose, onSaved, onDeleted
               {field('입사보고 처리일','reportingDate','date')}
               {profile.hopeStaffNumber && <label>희망이음 직원번호<input value={profile.hopeStaffNumber} readOnly /></label>}
               {profile.hopeReportStatus && <label>희망이음 보고상태<input value={profile.hopeReportStatus} readOnly /></label>}
-            </div><label>인사 업무 메모<textarea rows={2} maxLength={2000} value={profile.memo} onChange={e => set('memo',e.target.value)} /></label></section>
+            </div><label>인사 업무 메모<textarea aria-label="인사 업무 메모" rows={2} maxLength={2000} value={profile.memo} onChange={e => set('memo',e.target.value)} /></label></section>
           </>}
           {section === '서류' && <StaffDriveDocuments key={baseline.driveFolderId || ''} staffId={baseline.version ? baseline.id : ''}
             folder={profile.driveFolderId || ''} savedFolder={baseline.driveFolderId || ''}

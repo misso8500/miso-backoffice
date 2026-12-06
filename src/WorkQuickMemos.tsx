@@ -1,17 +1,33 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { moveWorkCalendar } from '../shared/work-calendar.mjs';
 import { fixedWorkAssignees } from '../shared/work-assignees.mjs';
 import PageHeading from './PageHeading';
 import { requestJson } from './storage';
 import { workToday } from './lib/work-tasks';
 
-type Draft = { title: string; relatedName: string };
+type Draft = { title: string; relatedName: string; category: string };
 type Attempt = Draft & { id: string };
 type Memo = Draft & { id: string; authorName: string; createdAt: string; closedAt: string | null; closedByName: string | null; stampAssigneeId: string | null; canDelete?: boolean };
-type MemoPage = { items: Memo[]; next: string | null };
+type Category = { id: string; name: string; active: boolean };
+type MemoPage = { items: Memo[]; next: string | null; categories?: Category[] };
 const matches = (draft: Draft, attempt: Attempt) =>
-  draft.title.trim() === attempt.title && draft.relatedName.trim() === attempt.relatedName;
+  draft.title.trim() === attempt.title && draft.relatedName.trim() === attempt.relatedName && draft.category === attempt.category;
+
+// Each work category is a post-it paper colour. The six built-in categories keep a fixed colour;
+// categories added later take the next colour in turn.
+const builtInTones: Record<string, number> = { unclassified: 0, recipient: 1, service: 2, staff: 3, operations: 4, rights: 5 };
+const toneCount = 6;
+function toneOf(id: string, categories: Category[]) {
+  if (id in builtInTones) return builtInTones[id];
+  const custom = categories.filter(item => !(item.id in builtInTones)).findIndex(item => item.id === id);
+  return custom < 0 ? 0 : 1 + custom % (toneCount - 1);
+}
+// '미분류 · 나중에 정리' → '미분류': the note only has room for the short name.
+const categoryName = (id: string, categories: Category[]) =>
+  (categories.find(item => item.id === id)?.name ?? (!id || id === 'unclassified' ? '미분류' : '기타')).split(' · ')[0];
+const orderedCategories = (categories: Category[]) => [...categories].sort((a, b) =>
+  (builtInTones[a.id] ?? 99) - (builtInTones[b.id] ?? 99) || a.name.localeCompare(b.name, 'ko'));
 
 function insertMemo(page: MemoPage | null, memo: Memo): MemoPage {
   if (!page) return { items: [memo], next: null };
@@ -22,7 +38,7 @@ function insertMemo(page: MemoPage | null, memo: Memo): MemoPage {
 
 const endpoint = '/api/work/quick-memos';
 const stamps = fixedWorkAssignees.map(person => ({ id: person.id, label: person.order === 0 ? '센터장' : person.name }));
-const time = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const time = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const errorText = (error: unknown) => error instanceof Error ? error.message : '메모 요청을 처리하지 못했습니다.';
 
 export default function WorkQuickMemos({ active, month, onMonthChange, draft, setDraft, request, onBusy }: {
@@ -46,6 +62,8 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
   const [history, setHistory] = useState<MemoPage | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [lastStamped, setLastStamped] = useState<Memo | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [filter, setFilter] = useState('all');
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [historyError, setHistoryError] = useState('');
@@ -65,6 +83,7 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
       currentPage.current = cursor;
       setBefore(cursor);
       setOpen(page);
+      if (page.categories) setCategories(orderedCategories(page.categories));
       setLoadError('');
     } catch (cause) {
       if (revision === readRevision.current) setLoadError(errorText(cause));
@@ -120,7 +139,7 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
     const relatedName = draft.relatedName.trim();
     if (!value || lock.current || month !== thisMonth) return;
     const attempt = request.current && matches(draft, request.current)
-      ? request.current : { title: value, relatedName, id: crypto.randomUUID() };
+      ? request.current : { title: value, relatedName, category: draft.category, id: crypto.randomUUID() };
     if (failed && !matches(draft, failed)) return;
     save(attempt);
   }
@@ -133,9 +152,10 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
     void write(async () => {
       try {
         const memo = await requestJson<Memo>(endpoint, { method: 'POST', body: JSON.stringify({
-          title: attempt.title, relatedName: attempt.relatedName, requestId: attempt.id
+          title: attempt.title, relatedName: attempt.relatedName, category: attempt.category, requestId: attempt.id
         }) });
-        setDraft(previous => matches(previous, attempt) ? { title: '', relatedName: '' } : previous);
+        // The category stays picked, so several notes of one kind can go up in a row.
+        setDraft(previous => matches(previous, attempt) ? { ...previous, title: '', relatedName: '' } : previous);
         request.current = null;
         setStatus('포스트잇을 붙였습니다.');
         if (before || !open) void load();
@@ -193,12 +213,17 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
 
   function finishedNote(memo: Memo) {
     const name = stamps.find(stamp => stamp.id === memo.stampAssigneeId)?.label ?? memo.closedByName;
-    return <li className="work-note is-finished" key={memo.id}>
-      <div className="work-note-copy"><strong>{memo.title}</strong>{memo.relatedName && <span className="work-note-related">관련자 · {memo.relatedName}</span>}</div>
+    return <li className="work-note is-finished" key={memo.id} data-tone={toneOf(memo.category, categories)}>
+      <div className="work-note-copy"><span className="work-note-category">{categoryName(memo.category, categories)}</span><strong>{memo.title}</strong>{memo.relatedName && <span className="work-note-related">관련자 · {memo.relatedName}</span>}</div>
       {memo.stampAssigneeId && <span className="work-memo-stamp is-applied" aria-label={`${name} 완료 도장`}>{name}</span>}
       <small>{memo.closedAt && time.format(new Date(memo.closedAt))} · {memo.stampAssigneeId ? '수행 기록 저장' : '처리됨'}</small>
     </li>;
   }
+
+  const openItems = open?.items.filter(memo => memo.id !== deleting && memo.id !== saving?.id) ?? [];
+  const present = orderedCategories(categories).filter(item => openItems.some(memo => memo.category === item.id));
+  const shown = present.some(item => item.id === filter) ? filter : 'all';
+  const pickable = categories.filter(item => item.active || item.id === draft.category);
 
   return <section className="work-quick-memos" hidden={!active} aria-label="이 달의 할 일 코르크 보드">
     <PageHeading title="이 달의 할 일" description="할 일을 공유하고, 수행자가 완료 도장을 찍어 기록합니다.">
@@ -221,9 +246,21 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
     </p>}
     {loadError && <p className="work-board-message" role="alert">{loadError} <button type="button" className="secondary-button" onClick={() => void load(before)}>다시 불러오기</button></p>}
     {!open && !loadError && active && <p className="work-board-message" role="status">포스트잇을 불러오는 중입니다.</p>}
+    <div className="work-board-toolbar">
+      {open && !before && <p className="work-board-count">{month === thisMonth ? '남은 할 일' : '그달에 남은 할 일'} <strong>{open.items.length}{open.next ? '개 이상' : '개'}</strong></p>}
+      {present.length > 1 && <div className="work-board-filter" role="group" aria-label="업무 구분으로 보기">
+        <button type="button" aria-pressed={shown === 'all'} onClick={() => setFilter('all')}>전체 <span>{openItems.length}</span></button>
+        {present.map(item => <button key={item.id} type="button" data-tone={toneOf(item.id, categories)} aria-pressed={shown === item.id}
+          onClick={() => setFilter(item.id)}>{categoryName(item.id, categories)} <span>{openItems.filter(memo => memo.category === item.id).length}</span></button>)}
+      </div>}
+    </div>
     <ul className="work-memo-list">
-      {month === thisMonth && <li className="work-note is-composer">
+      {month === thisMonth && <li className="work-note is-composer" data-tone={toneOf(draft.category, categories)}>
         <form className="work-note-form" onSubmit={add}>
+          {pickable.length > 0 && <label className="work-note-picker"><span className="sr-only">업무 구분</span>
+            <select aria-label="업무 구분" value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })}>
+              {pickable.map(item => <option key={item.id} value={item.id}>{categoryName(item.id, categories)}</option>)}
+            </select></label>}
           <textarea ref={input} aria-label="공동 메모 한 줄" placeholder="할 일을 적으세요" value={draft.title} maxLength={200}
             onChange={event => setDraft({ ...draft, title: event.target.value.replace(/[\r\n]+/g, ' ') })}
             onKeyDown={event => {
@@ -234,29 +271,32 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
             }}/>
           <label className="work-note-name"><span>관련자</span><input placeholder="이름 (선택)" value={draft.relatedName} maxLength={80}
             onChange={event => setDraft({ ...draft, relatedName: event.target.value })}/></label>
-          <button type="submit" className="primary-button work-note-action" disabled={pending || !draft.title.trim() || Boolean(failed && !matches(draft, failed))}>
-            <Plus size={15} aria-hidden="true"/> 붙이기
-          </button>
+          <div className="work-note-submit">
+            <button type="submit" className="primary-button work-note-action" disabled={pending || !draft.title.trim() || Boolean(failed && !matches(draft, failed))}>
+              <Plus size={16} aria-hidden="true"/>붙이기
+            </button>
+            <small>Enter로 붙이기</small>
+          </div>
         </form>
       </li>}
-      {saving && <li className="work-note" key={saving.id} aria-busy="true">
-        <div className="work-note-copy"><strong>{saving.title}</strong>{saving.relatedName && <span className="work-note-related">관련자 · {saving.relatedName}</span>}</div>
+      {saving && <li className="work-note" key={saving.id} aria-busy="true" data-tone={toneOf(saving.category, categories)}>
+        <div className="work-note-copy"><span className="work-note-category">{categoryName(saving.category, categories)}</span><strong>{saving.title}</strong>{saving.relatedName && <span className="work-note-related">관련자 · {saving.relatedName}</span>}</div>
         <small role="status">저장 중…</small>
       </li>}
-      {open?.items.filter(memo => memo.id !== deleting && memo.id !== saving?.id).map(memo => <li className="work-note" key={memo.id}>
-        <div className="work-note-copy"><strong>{memo.title}</strong>{memo.relatedName && <span className="work-note-related">관련자 · {memo.relatedName}</span>}</div>
+      {openItems.filter(memo => shown === 'all' || memo.category === shown).map(memo => <li className="work-note" key={memo.id} data-tone={toneOf(memo.category, categories)}>
+        <div className="work-note-copy"><span className="work-note-category">{categoryName(memo.category, categories)}</span><strong>{memo.title}</strong>{memo.relatedName && <span className="work-note-related">관련자 · {memo.relatedName}</span>}</div>
         <small>{memo.authorName} · {time.format(new Date(memo.createdAt))}</small>
         <div className="work-note-actions"><button type="button" className="secondary-button work-note-action"
           disabled={pending} aria-expanded={stampNote === memo.id} onClick={event => {
             completionButton.current = event.currentTarget;
             setStampNote(stampNote === memo.id ? null : memo.id);
-          }}>완료</button>
-          {memo.canDelete && <button type="button" className="secondary-button work-note-action" aria-label={`${memo.title} 삭제`}
+          }}><Check size={16} aria-hidden="true"/>완료</button>
+          {memo.canDelete && <button type="button" className="work-note-delete" aria-label={`${memo.title} 삭제`}
             disabled={pending} onClick={() => remove(memo)}>삭제</button>}
         </div>
         {stampNote === memo.id && <div className="work-memo-stamps" role="group" aria-label={`${memo.title} 완료 도장`}
           onKeyDown={event => { if (event.key === 'Escape' && !pending) { event.preventDefault(); dismissStamps(); } }}>
-          <div className="work-stamp-heading"><strong>수행자 도장</strong><button type="button" disabled={pending} onClick={dismissStamps} aria-label="도장 선택 닫기">×</button></div>
+          <div className="work-stamp-heading"><strong>수행자 도장</strong><button type="button" disabled={pending} onClick={dismissStamps} aria-label="도장 선택 닫기"><X size={18} aria-hidden="true"/></button></div>
           <div className="work-stamp-choices">{stamps.map((person, index) =>
             <button key={person.id} ref={index === 0 ? firstStamp : null} type="button" className="work-memo-stamp" disabled={pending}
               aria-label={`${person.label} 도장 찍기`} onClick={() => complete(memo, person)}>{person.label}</button>)}</div>

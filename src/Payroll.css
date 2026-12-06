@@ -146,7 +146,7 @@
 .payroll-list-tools {
   justify-content: flex-start;
   padding: .65rem .75rem;
-  background: #f1edf6;
+  background: var(--surface-tint-strong);
   border-radius: .65rem;
 }
 .payroll-list-tools label {
@@ -158,7 +158,7 @@
 .payroll-compact {
   border: 1px solid #ded9e7;
   border-radius: .65rem;
-  background: #fff;
+  background: var(--surface);
 }
 .payroll-compact th, .payroll-compact td {
   padding: .55rem .7rem;
@@ -185,7 +185,7 @@
   padding: 1rem;
   border: 1px solid #ded9e7;
   border-radius: .85rem;
-  background: #fff;
+  background: var(--surface);
   color: #30283b;
   box-shadow: 0 1rem 3rem #35274240;
 }
@@ -229,11 +229,11 @@
   margin: 0 0 .85rem;
 }
 .payroll-summary dl > div {
-  border: 1px solid #e6dfed;
+  border: 1px solid var(--line);
   border-radius: .55rem;
   padding: .6rem .75rem;
 }
-.payroll-summary dl > div:last-child { background: #f1edf6; }
+.payroll-summary dl > div:last-child { background: var(--surface-tint-strong); }
 .payroll-summary dd { font-size: 1.12rem; font-weight: 700; }
 .payroll-review-fields table, .payroll-review-fields tbody { display: block; }
 .payroll-review-fields thead, .payroll-review-fields tbody th { display: none; }
@@ -245,6 +245,6 @@
 .payroll-review-fields td {
   min-width: 0;
   white-space: normal;
-  border: 1px solid #e6dfed;
+  border: 1px solid var(--line);
   border-radius: .55rem;
 }

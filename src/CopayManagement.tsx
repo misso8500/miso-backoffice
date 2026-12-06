@@ -5,6 +5,7 @@ import {requestJson} from './storage';
 import './copay-management.css';
 import pageHeadingCss from './PageHeading.css?raw';
 import { useEffect, useRef } from 'react';
+import { getServiceMonth, setServiceMonth } from './lib/service-month';
 import type { CopayRecipientRequest } from './lib/copay-recipient';
 import recipientLinkCss from './copay-recipient.css?raw';
 
@@ -38,18 +39,22 @@ type CopayFrameWindow = Window & {copayStart?: (
   api: typeof requestJson,
   onDirty: (dirty: boolean)=>void,
   onBusy: (busy: boolean)=>void,
-  onRecipient: (row: CopayRecipientRequest)=>void
+  onRecipient: (row: CopayRecipientRequest)=>void,
+  initialMonth?: string,
+  onMonth?: (month: string)=>void
 )=>void; copayRefreshRecipients?: ()=>void };
 
 export default function CopayManagement({onDirty,onBusy,onRecipient,recipientRevision=0,active=true}:{onDirty:(dirty:boolean)=>void;onBusy:(busy:boolean)=>void;onRecipient:(row:CopayRecipientRequest)=>void;recipientRevision?:number;active?:boolean}) {
   const frame=useRef<HTMLIFrameElement>(null),recipientHandler=useRef(onRecipient);
   recipientHandler.current=onRecipient;
   useEffect(()=>{if(active)(frame.current?.contentWindow as CopayFrameWindow|null)?.copayRefreshRecipients?.();},[recipientRevision,active]);
+  // On phones, bring the panel to the top once it is actually on screen (this screen loads lazily).
+  useEffect(()=>{if(active&&window.matchMedia('(max-width:720px)').matches)frame.current?.closest('.copay-management-panel')?.scrollIntoView({block:'start'});},[active]);
   return <iframe
     ref={frame}
     className="copay-management-frame"
     title="본인부담금 관리"
     srcDoc={documentHtml}
-    onLoad={event=>(event.currentTarget.contentWindow as CopayFrameWindow|null)?.copayStart?.(requestJson,onDirty,onBusy,row=>recipientHandler.current(row))}
+    onLoad={event=>(event.currentTarget.contentWindow as CopayFrameWindow|null)?.copayStart?.(requestJson,onDirty,onBusy,row=>recipientHandler.current(row),getServiceMonth(),setServiceMonth)}
   />;
 }

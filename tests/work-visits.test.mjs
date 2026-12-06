@@ -10,15 +10,15 @@ test('month-end warnings include the last seven days and retain overdue months',
 });
 for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: monthly visits share tasks, retry safely, preserve cancellations and validate targets`,async t=>{
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
- db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,is_draft INTEGER,enabled INTEGER,contract_registered_date TEXT,contract_expired_date TEXT,service_start_date TEXT,service_end_date TEXT);CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,contract_start_date TEXT,contract_end_date TEXT,is_draft INTEGER,enabled INTEGER);`);
+ db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,is_draft INTEGER,enabled INTEGER,contract_registered_date TEXT,contract_expired_date TEXT,service_start_date TEXT,service_end_date TEXT,care_grade TEXT DEFAULT '');CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,contract_start_date TEXT,contract_end_date TEXT,is_draft INTEGER,enabled INTEGER);`);
  const bridge={async connect(){return{async query(sql,params=[]){if(['BEGIN','COMMIT','ROLLBACK'].includes(sql)){db.exec(sql);return{rows:[]};}const values=[],converted=sql.replace(/ FOR UPDATE$/,'').replace(/\$(\d+)/g,(_,n)=>{values.push(params[Number(n)-1]);return'?';});const rows=db.prepare(converted).all(...values);return{rows,rowCount:rows.length};},release(){}};}};
  if(mode==='postgres-adapter')db.exec(readFileSync(new URL('../server/work-task-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/work-journal-schema.sql',import.meta.url),'utf8'));
  const store=mode==='sqlite'?createSqliteWorkStore(db,()=>true):createPostgresWorkStore(bridge,()=>true);
  const a=await store.members({id:'a',email:'a@example.com',name:'A'},['a@example.com','b@example.com']),b=await store.members({id:'b',email:'b@example.com',name:'B'},['a@example.com','b@example.com']);
- function person(id,start='2026-09-01',end='2026-09-30',enabled=1,draft=0){db.prepare('INSERT INTO recipients VALUES(?,?,?,?,?,?,?,?,?)').run(id,id,'',draft,enabled,'2026-09-01','2026-09-30',start,end);const old=db.prepare('SELECT recipient_ids FROM recipient_service_months WHERE month=?').get('2026-09');const ids=old?JSON.parse(old.recipient_ids):[];ids.push(id);db.prepare("INSERT INTO recipient_service_months(month,recipient_ids,version,updated_by,updated_at) VALUES('2026-09',?,1,'a','2026-09-01') ON CONFLICT(month) DO UPDATE SET recipient_ids=excluded.recipient_ids").run(JSON.stringify(ids));}
+ function person(id,start='2026-09-01',end='2026-09-30',enabled=1,draft=0){db.prepare('INSERT INTO recipients(id,name,operational_name,is_draft,enabled,contract_registered_date,contract_expired_date,service_start_date,service_end_date) VALUES(?,?,?,?,?,?,?,?,?)').run(id,id,'',draft,enabled,'2026-09-01','2026-09-30',start,end);const old=db.prepare('SELECT recipient_ids FROM recipient_service_months WHERE month=?').get('2026-09');const ids=old?JSON.parse(old.recipient_ids):[];ids.push(id);db.prepare("INSERT INTO recipient_service_months(month,recipient_ids,version,updated_by,updated_at) VALUES('2026-09',?,1,'a','2026-09-01') ON CONFLICT(month) DO UPDATE SET recipient_ids=excluded.recipient_ids").run(JSON.stringify(ids));}
  person('active');person('midmonth','2026-09-18');person('ended','2026-09-01','2026-09-12',0);person('draft','2026-09-01','2026-09-30',1,1);person('future','2026-10-01','2026-10-31');person('invalid','2026-09-31');person('disjoint');db.prepare("UPDATE recipients SET contract_expired_date='2026-09-05',service_start_date='2026-09-06' WHERE id='disjoint'").run();
  assert.deepEqual((await store.visitMonth('2026-09')).rows.map(row=>row.recipientId),['active','disjoint','draft','ended','future','invalid','midmonth']);
- db.prepare("INSERT INTO recipients VALUES('unchecked','미선택','',0,1,'2026-09-01','2026-09-30','2026-09-01','2026-09-30')").run();
+ db.prepare("INSERT INTO recipients(id,name,operational_name,is_draft,enabled,contract_registered_date,contract_expired_date,service_start_date,service_end_date) VALUES('unchecked','미선택','',0,1,'2026-09-01','2026-09-30','2026-09-01','2026-09-30')").run();
  assert(!(await store.visitMonth('2026-09')).rows.some(row=>row.recipientId==='unchecked'));
  const body={recipientId:'active',assigneeId:'staff-park-jungyu',serviceConfirmed:true};
  await assert.rejects(store.startVisit('2026-09',{...body,recipientId:'unchecked'},a),{status:409});
@@ -132,4 +132,20 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: monthly visits sh
  person('crossmonth');const cross=await store.startVisit('2026-09',{...body,recipientId:'crossmonth'},a);const crossPause=await store.pauseService('crossmonth',{startDate:'2026-09-28',reason:'개인 사유'},a);
  await store.resumeService('crossmonth',{pauseId:crossPause.id,version:1,returnedDate:'2026-10-01'},b);assert.equal((await store.visitMonth('2026-09')).rows.find(row=>row.recipientId==='crossmonth').task.onHold,true);
  await assert.rejects(store.complete(cross.id,(await store.visitMonth('2026-09')).rows.find(row=>row.recipientId==='crossmonth').task.version,a),{status:409});
+});
+
+test('a saved rounding updates its visit row immediately and keeps the new versions', async () => {
+ const {applySavedRounding} = await import('../shared/work-visits.mjs');
+ const row = {recipientId:'r1',name:'김미소',rounding:{status:'unplanned',date:'',plannedDate:'',version:1,taskVersion:null},plannedDates:[],visitedDates:[],task:null,servicePause:null};
+ const planned = applySavedRounding(row,{recipientId:'r1',rounding:{status:'coordinating',date:'2026-09-10',plannedDate:'2026-09-10',version:2,taskVersion:1},task:{id:'t1',version:1,status:'open'}});
+ assert.deepEqual(planned.plannedDates,['2026-09-10']);
+ assert.equal(planned.rounding.version,2);assert.equal(planned.task.version,1);assert.equal(planned.name,'김미소');
+ const moved = applySavedRounding({...planned,task:{...planned.task,onHold:false}},{recipientId:'r1',rounding:{...planned.rounding,date:'2026-09-12',plannedDate:'2026-09-12',version:3,taskVersion:2},task:{id:'t1',version:2,status:'open'}});
+ assert.deepEqual(moved.plannedDates,['2026-09-12'],'a moved plan replaces the old date');
+ assert.equal(moved.task.onHold,false,'fields only the month view knows are kept');
+ const visited = applySavedRounding(moved,{recipientId:'r1',rounding:{status:'visited',date:'2026-09-12',plannedDate:'2026-09-12',version:4,taskVersion:3},task:{id:'t1',version:3,status:'open'}});
+ assert.deepEqual(visited.visitedDates,['2026-09-12']);
+ const undone = applySavedRounding(visited,{recipientId:'r1',rounding:{status:'coordinating',date:'2026-09-12',plannedDate:'2026-09-12',version:5,taskVersion:4},task:{id:'t1',version:4,status:'open'}});
+ assert.deepEqual(undone.visitedDates,[],'reopening removes the visit date it had added');
+ assert.equal(applySavedRounding(row,{recipientId:'other',rounding:{},task:null}),row,'responses for another person are ignored');
 });

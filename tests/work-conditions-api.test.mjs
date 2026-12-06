@@ -32,7 +32,8 @@ test("SQLite API persists recipient conditions and history, and rolls back faile
     cwd: new URL("..", import.meta.url),
     env: { ...process.env, PORT: String(port), MISO_BACKOFFICE_DB_PATH: databasePath,
       SUPABASE_URL: `http://127.0.0.1:${authServer.address().port}`, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-      AUTH_ALLOWED_EMAILS: "test@example.com" }, stdio: ["ignore", "pipe", "pipe"]
+      AUTH_ALLOWED_EMAILS: "test@example.com",
+      ...Object.fromEntries(["DRIVE_RECIPIENT_FOLDER_IDS","DRIVE_RECIPIENT_ROOT_IDS","DRIVE_RECIPIENT_LOOKUP_PATH","DRIVE_PROSPECT_ROOT_IDS","DRIVE_PROSPECT_FOLDER_IDS","DRIVE_STAFF_ROOT_IDS","DRIVE_STAFF_FOLDER_IDS","DRIVE_STAFF_LOOKUP_PATH","GOOGLE_APPLICATION_CREDENTIALS","GOOGLE_SERVICE_ACCOUNT_JSON"].map(key => [key, ""])) }, stdio: ["ignore", "pipe", "pipe"]
   });
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += chunk; });
