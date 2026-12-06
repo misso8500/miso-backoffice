@@ -269,6 +269,9 @@ export function createSqliteWorkStore(db, canEdit) {
   if (!memoColumns.some(column => column.name === 'deleted_at')) {
     db.exec('ALTER TABLE work_quick_memos ADD COLUMN deleted_at TEXT');
   }
+  if (!memoColumns.some(column => column.name === 'category')) {
+    db.exec("ALTER TABLE work_quick_memos ADD COLUMN category TEXT NOT NULL DEFAULT 'unclassified'");
+  }
   db.exec(readFileSync(new URL('./prospects-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./institution-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./staff-counseling-schema.sql', import.meta.url), 'utf8'));

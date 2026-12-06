@@ -137,7 +137,7 @@ CREATE TABLE IF NOT EXISTS recipient_service_workers (
 );
 
 CREATE TABLE IF NOT EXISTS work_quick_memos (
-  id TEXT PRIMARY KEY, title TEXT NOT NULL, related_name TEXT NOT NULL DEFAULT '', author_id TEXT NOT NULL REFERENCES work_members(id),
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, related_name TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'unclassified', author_id TEXT NOT NULL REFERENCES work_members(id),
   author_name TEXT NOT NULL, created_at TEXT NOT NULL, closed_at TEXT, closed_by_name TEXT, deleted_at TEXT,
   task_id TEXT REFERENCES work_tasks(id)
 );

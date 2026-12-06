@@ -26,8 +26,8 @@ export default function WorkHub() {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [month, setMonth] = useState(() => workToday().slice(0, 7));
-  const [draft, setDraft] = useState({ title: '', relatedName: '' });
-  const memoRequest = useRef<{ title: string; relatedName: string; id: string } | null>(null);
+  const [draft, setDraft] = useState({ title: '', relatedName: '', category: 'unclassified' });
+  const memoRequest = useRef<{ title: string; relatedName: string; category: string; id: string } | null>(null);
   const inSetup = setup !== null;
 
   useEffect(() => {

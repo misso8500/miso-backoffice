@@ -59,8 +59,10 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: members, cross
   assert.deepEqual(db.prepare('SELECT kind FROM work_task_events ORDER BY version').all().map(r => r.kind), ['created', 'updated', 'cancelled']);
   const line = { title: '보호자에게 다시 연락', relatedName: ' 김테스트 ', requestId: randomUUID() };
   assert.throws(() => store.createQuickMemo({ ...line, title: '두\n줄' }, a), { status: 400 });
+  assert.throws(() => store.createQuickMemo({ ...line, category: 'invented' }, a), { status: 400 });
   const memo = await store.createQuickMemo(line, a);
   assert.equal(memo.relatedName, '김테스트');
+  assert.equal(memo.category, 'unclassified', 'a memo without a category is unclassified');
   assert.deepEqual(await store.createQuickMemo(line, a), memo);
   await assert.rejects(store.createQuickMemo(line, b), { status: 409 });
   await assert.rejects(store.createQuickMemo({ ...line, relatedName: '다른 이름' }, a), { status: 409 });
@@ -116,6 +118,12 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: members, cross
   assert(!november.some(item => item.id === page.items[1].id));
   assert((await store.quickMemos(false, null, '2026-10')).items.some(item => item.id === page.items[1].id));
   await assert.rejects(store.quickMemos(false, null, '2026-13'), { status: 400 });
+  const sorted = await store.createQuickMemo({ title: '보수교육 수료증 받기', category: 'staff', requestId: randomUUID() }, a);
+  assert.equal(sorted.category, 'staff');
+  await assert.rejects(store.createQuickMemo({ title: '보수교육 수료증 받기', category: 'service', requestId: sorted.id }, a), { status: 409 });
+  const sortedStamp = await store.closeQuickMemo(sorted.id, stamp, b, false);
+  assert.equal(sortedStamp.task.category, 'staff', 'the stamped task keeps the memo category');
+  assert.equal(JSON.parse(db.prepare('SELECT snapshot FROM work_executions WHERE id=?').get(sorted.id).snapshot).category, 'staff');
   if (mode === 'postgres-adapter') assert(releases > 0);
 });
 
