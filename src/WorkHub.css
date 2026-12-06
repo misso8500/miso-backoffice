@@ -584,7 +584,18 @@
 .work-hub form.work-capture { background: var(--surface-tint); border-color: #d8deeb; }
 .work-hub .work-records-section { margin: 0 0 24px; }
 
-.work-quick-memos { margin: 24px 0 32px; color: var(--text-strong); }
+.work-quick-memos {
+  /* Post-it paper per work category (see toneOf in WorkQuickMemos): paper, ink for the label, and the edge. */
+  --note-paper-0: #f4f1ea; --note-ink-0: #5f5646;
+  --note-paper-1: #fff1b8; --note-ink-1: #6f5500;
+  --note-paper-2: #dff0d4; --note-ink-2: #335f22;
+  --note-paper-3: #d9e9fa; --note-ink-3: #24527f;
+  --note-paper-4: #fde0cc; --note-ink-4: #80421b;
+  --note-paper-5: #f8d9e6; --note-ink-5: #7d2b4f;
+  --note-text: #2b2630;
+  margin: 24px 0 32px;
+  color: var(--text-strong);
+}
 .work-board-month, .work-board-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .work-board-month { color: var(--text-neutral); font-variant-numeric: tabular-nums; font-size: var(--text-emphasis, 15px); }
 .work-board-month strong { padding: 0 4px; font-weight: 600; }
@@ -594,9 +605,26 @@
   padding: clamp(16px, 3vw, 24px);
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--surface-tint);
+  background: var(--surface-blue);
 }
-.work-board-count { margin: 0 0 16px; color: var(--text-neutral); font-size: var(--text-body, 14px); }
+.work-board-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; }
+.work-board-count { margin: 0; color: var(--text-neutral); font-size: var(--text-body, 14px); }
+.work-board-filter { display: flex; flex-wrap: wrap; gap: 8px; }
+.work-board-filter button {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 32px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface); color: var(--text-neutral);
+  font-size: var(--text-small, 13px); cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.work-board-filter button span { color: var(--text-quiet); font-variant-numeric: tabular-nums; }
+.work-board-filter button[data-tone]::before { content: ''; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--note-ink); }
+.work-board-filter button { white-space: nowrap; }
+.work-board-filter button:hover { border-color: var(--line-strong); color: var(--text-strong); }
+.work-board-filter button[aria-pressed="true"] { border-color: var(--text-strong); background: var(--text-strong); color: var(--surface); }
+.work-board-filter button[aria-pressed="true"] span { color: inherit; opacity: .75; }
+.work-board-filter button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .work-board-count strong { color: var(--text-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
 .work-memo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .work-note {
@@ -608,17 +636,33 @@
   align-items: start;
   gap: 8px;
   padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text-strong);
+  border: 1px solid rgba(43, 38, 48, .06);
+  border-radius: 4px 4px 12px 4px;
+  background: var(--note-paper);
+  box-shadow: 0 1px 1px rgba(43, 38, 48, .06), 0 6px 12px -8px rgba(43, 38, 48, .28);
+  color: var(--note-text);
 }
+.work-note, .work-board-filter button { --note-paper: var(--note-paper-0); --note-ink: var(--note-ink-0); }
+[data-tone="1"] { --note-paper: var(--note-paper-1); --note-ink: var(--note-ink-1); }
+[data-tone="2"] { --note-paper: var(--note-paper-2); --note-ink: var(--note-ink-2); }
+[data-tone="3"] { --note-paper: var(--note-paper-3); --note-ink: var(--note-ink-3); }
+[data-tone="4"] { --note-paper: var(--note-paper-4); --note-ink: var(--note-ink-4); }
+[data-tone="5"] { --note-paper: var(--note-paper-5); --note-ink: var(--note-ink-5); }
+.work-note-category { display: block; margin-bottom: 4px; color: var(--note-ink); font-size: var(--text-caption, 12px); font-weight: 600; }
 .work-note-copy { min-width: 0; overflow-wrap: anywhere; }
-.work-note-copy strong { display: block; font-weight: 600; line-height: 1.55; }
-.work-note-related { display: block; margin-top: 4px; font-size: var(--text-small, 13px); color: var(--text-neutral); }
-.work-note small { font-size: var(--text-small, 13px); color: var(--text-quiet); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.work-note.is-composer { display: block; background: var(--surface); border-color: var(--line-strong); }
-.work-note-form { display: grid; gap: 8px; grid-template-rows: 1fr auto auto; height: 100%; }
+.work-note-copy strong { display: block; font-size: var(--text-emphasis, 15px); font-weight: 600; line-height: 1.55; }
+.work-note-related { display: block; margin-top: 4px; font-size: var(--text-small, 13px); color: var(--note-text); opacity: .8; }
+.work-note small { font-size: var(--text-small, 13px); color: var(--note-text); opacity: .7; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.work-note.is-composer { display: block; }
+.work-note-form { display: grid; gap: 8px; grid-template-rows: auto 1fr auto auto; height: 100%; }
+.work-note-picker { justify-self: start; }
+.work-hub .work-note-picker select {
+  min-height: 32px; padding: 0 8px;
+  border: 1px solid rgba(43, 38, 48, .12); border-radius: 8px;
+  background: rgba(255, 255, 255, .55); color: var(--note-ink);
+  font: inherit; font-size: var(--text-small, 13px); font-weight: 600; cursor: pointer;
+}
+.work-hub .work-note-picker select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .work-hub .work-note-form textarea, .work-hub .work-note-form input {
   display: block;
   width: 100%;
@@ -628,16 +672,17 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--text-strong);
+  color: var(--note-text);
   font: inherit;
 }
-.work-hub .work-note-form textarea { min-height: 72px; resize: none; line-height: 1.6; }
-.work-note-form textarea::placeholder, .work-note-form input::placeholder { color: var(--text-quiet); opacity: 1; }
+.work-hub .work-note-form textarea { min-height: 72px; font-size: var(--text-emphasis, 15px); resize: none; line-height: 1.6; }
+.work-note-form textarea::placeholder, .work-note-form input::placeholder { color: var(--note-text); opacity: .55; }
 .work-hub .work-note-form textarea:focus-visible, .work-hub .work-note-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-.work-note-name { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--text-small, 13px); color: var(--text-neutral); }
+.work-note-name { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid rgba(43, 38, 48, .12); font-size: var(--text-small, 13px); color: var(--note-text); }
 .work-note-name span { flex-shrink: 0; font-weight: 600; }
 .work-hub .work-note-name input { flex: 1; min-height: 32px; }
 .work-note-submit { display: flex; align-items: center; gap: 12px; }
+.work-note-submit small { opacity: .7; }
 .work-note-actions { display: flex; align-items: center; gap: 8px; }
 .work-hub .work-note .work-note-action {
   display: inline-flex;
@@ -658,16 +703,17 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-quiet);
+  color: var(--note-text);
+  opacity: .7;
   font: inherit;
   font-size: var(--text-small, 13px);
   cursor: pointer;
   transition: color .15s ease, background-color .15s ease;
 }
-.work-note-delete:hover:not(:disabled) { background: var(--surface-tint-strong); color: var(--danger-text); }
+.work-note-delete:hover:not(:disabled) { background: rgba(255, 255, 255, .6); color: var(--danger-text); opacity: 1; }
 .work-note-delete:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.work-note-delete:disabled { cursor: default; opacity: .5; }
-.work-memo-stamps { position: absolute; z-index: 1; inset: 0; display: grid; align-content: center; gap: 12px; background: var(--surface); padding: 16px; border-radius: inherit; }
+.work-note-delete:disabled { cursor: default; opacity: .4; }
+.work-memo-stamps { position: absolute; z-index: 1; inset: 0; display: grid; align-content: center; gap: 12px; background: var(--note-paper); padding: 16px; border-radius: inherit; }
 .work-stamp-heading, .work-stamp-choices { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .work-stamp-heading strong { font-weight: 600; }
 .work-stamp-heading button { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--text-neutral); cursor: pointer; }
@@ -690,7 +736,8 @@ button.work-memo-stamp { cursor: pointer; transition: background-color .15s ease
 button.work-memo-stamp:hover:not(:disabled) { background: #f8e4e8; }
 button.work-memo-stamp:active:not(:disabled) { transform: scale(.96); }
 .work-memo-stamp.is-applied { justify-self: end; transform: rotate(-10deg); }
-.work-note.is-finished { background: var(--surface-selected); border-color: var(--line-strong); }
+.work-note.is-finished { box-shadow: 0 1px 1px rgba(43, 38, 48, .06); }
+.work-note.is-finished .work-note-copy { opacity: .75; }
 .work-board-message { width: fit-content; max-width: 100%; margin: 12px 0; color: var(--text-neutral); }
 .work-board-pages:not(:empty) { margin-top: 16px; }
 .work-quick-memos details { margin-top: 24px; }
@@ -698,6 +745,7 @@ button.work-memo-stamp:active:not(:disabled) { transform: scale(.96); }
 .work-quick-memos summary { width: fit-content; padding: 8px 4px; color: var(--text-neutral); cursor: pointer; font-weight: 600; font-size: var(--text-emphasis, 15px); }
 .work-quick-memos summary:hover { color: var(--text-strong); }
 @media (max-width: 500px) {
+  .work-board-filter { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
   .work-memo-list { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .work-note { min-height: 136px; padding: 12px 16px; }
   .work-hub .work-note-form textarea { min-height: 56px; }

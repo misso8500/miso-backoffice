@@ -44,20 +44,21 @@ try {
       if (route.request().method() === 'POST') {
         const body = route.request().postDataJSON();
         assert.equal(body.relatedName, '김테스트');
+        assert.equal(body.category, 'staff', 'the picked work category is sent');
         if (!attempt) {
           attempt = body.requestId;
           return route.fulfill({ status: 503, json: { error: '메모 저장 실패' } });
         }
         assert.equal(body.requestId, attempt);
         await delayedSave;
-        const memo = { id: body.requestId, title: body.title, relatedName: body.relatedName, authorName: '직원 A', createdAt: '2026-11-18T03:00:00Z', closedAt: null };
+        const memo = { id: body.requestId, title: body.title, relatedName: body.relatedName, category: body.category, authorName: '직원 A', createdAt: '2026-11-18T03:00:00Z', closedAt: null };
         memos.push(memo);
         return route.fulfill({ json: memo });
       }
       assert(searchParams.has('month'));
       initialReads++;
       const items = memos.filter(memo => memo.createdAt.startsWith(searchParams.get('month')) && Boolean(memo.closedAt) === searchParams.has('closed'));
-      return route.fulfill({ json: { items, next: null } });
+      return route.fulfill({ json: { items, next: null, categories: [{ id: 'unclassified', name: '미분류 · 나중에 정리', active: true }, { id: 'staff', name: '인력 관리', active: true }] } });
     });
 
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/work-detail-ui.html`);
@@ -79,6 +80,7 @@ try {
     await board.getByText('포스트잇을 삭제했습니다.', { exact: true }).waitFor();
     assert.equal(initialReads, 1);
 
+    await board.getByLabel('업무 구분', { exact: true }).selectOption('staff');
     await input.fill('보호자에게 다시 연락');
     await related.fill('김테스트');
     await input.press('Enter');
@@ -92,6 +94,8 @@ try {
     const complete = board.getByRole('button', { name: '완료', exact: true });
     await complete.waitFor();
     await board.getByText('관련자 · 김테스트', { exact: true }).waitFor();
+    assert.equal(await board.locator('.work-note:not(.is-composer)', { hasText: '보호자에게 다시 연락' }).locator('.work-note-category').textContent(), '인력 관리');
+    assert.equal(await board.getByLabel('업무 구분', { exact: true }).inputValue(), 'staff', 'the category stays picked for the next note');
     assert.equal(await board.locator('.work-stamp-choices button').count(), 0);
     for (const card of await board.locator('.work-note').all()) {
       assert(await card.evaluate(note => note.scrollHeight <= note.clientHeight + 1 && note.scrollWidth <= note.clientWidth + 1), 'note text fits inside its card');

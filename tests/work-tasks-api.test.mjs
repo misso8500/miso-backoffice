@@ -300,7 +300,11 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     const created = await call(path, 'POST', body);
     assert.equal(created.status, 200);
     assert.equal((await call(path, 'POST', body)).data.id, created.data.id);
-    const shared = (await call(path, 'GET', undefined, 'b')).data.items[0];
+    const board = (await call(path, 'GET', undefined, 'b')).data;
+    assert(board.categories.some(item => item.id === 'staff' && item.name === '인력 관리' && item.active), 'the board lists work categories');
+    assert.equal((await call(path, 'POST', { title: '구분 확인', category: 'invented', requestId: randomUUID() })).status, 400);
+    const shared = board.items[0];
+    assert.equal(shared.category, 'unclassified');
     assert.equal(shared.canDelete, false);
     assert.equal((await call(path)).data.items[0].canDelete, true);
     assert.equal((await call(`${path}/${shared.id}`, 'DELETE', undefined, 'b')).status, 403);

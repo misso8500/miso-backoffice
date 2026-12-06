@@ -61,14 +61,15 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       const [, id, action] = memoPath;
       if (!id && request.method === 'GET') {
         const params = new URL(request.url, 'http://localhost').searchParams;
-        sendJson(response, 200, await store.quickMemos(params.get('closed') === '1', params.get('before'), params.get('month'), current.me.id));
+        const page = await store.quickMemos(params.get('closed') === '1', params.get('before'), params.get('month'), current.me.id);
+        sendJson(response, 200, { ...page, categories: (await store.categories()).map(row => ({ id: row.id, name: row.name, active: Boolean(row.active) })) });
       } else if (id && !action && request.method === 'DELETE') {
         sendJson(response, 200, await store.deleteQuickMemo(id, current));
       } else if ((!id || action) && request.method === 'POST') {
         const body = await readWorkBody(request, 4096);
         sendJson(response, 200, id
           ? await store.closeQuickMemo(id, body, current, action === 'convert')
-          : await store.createQuickMemo(body, current).then(memo => ({ ...memo, canDelete: !memo.closedAt })));
+          : await store.createQuickMemo(body, current, (await store.categories()).filter(row => row.active).map(row => row.id)).then(memo => ({ ...memo, canDelete: !memo.closedAt })));
       } else throw workError(405, '지원하지 않는 메모 요청입니다.');
       return true;
     }
