@@ -35,6 +35,11 @@ try{
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
   await page.getByRole('button',{name:'이번 달 방문요양',exact:true}).click();
   await page.getByRole('button',{name:'라운딩',exact:true}).click();await page.getByLabel('라운딩 조회 월',{exact:true}).fill('2026-09');
+  // The month picked in one 이번 달 방문요양 screen carries over to the next one and back.
+  await page.getByRole('button',{name:'RFID 확인',exact:true}).click();
+  assert.equal(await page.locator('.work-rfid input[type="month"]').first().inputValue(),'2026-09');
+  await page.getByRole('button',{name:'라운딩',exact:true}).click();
+  assert.equal(await page.getByLabel('라운딩 조회 월',{exact:true}).inputValue(),'2026-09');
   const name=index?'라운딩검증 모바일':'라운딩검증 데스크톱';
   const roster=page.getByRole('region',{name:'월간 라운딩 명단'});
   await roster.getByRole('button',{name:/담당미정 대상/}).waitFor();

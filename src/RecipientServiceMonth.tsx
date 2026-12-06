@@ -1,4 +1,5 @@
 import { Search } from 'lucide-react';
+import { useServiceMonth } from './lib/service-month';
 import {CompactServiceWorkerCell,matchKey,type WorkerMatch,type ServiceWorker} from './ServiceWorkerMatching';
 import './NavigationTabs.css';
 import PageHeading from './PageHeading';
@@ -15,7 +16,7 @@ type Row={id:string;name:string;operationalName:string;careGrade?:string;service
 type Data={month:string;version:number;updatedAt:string|null;rows:Row[];assignees?:{id:string;name:string}[]};
 export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,connectionContracts,onManageStaff}:{connectionContracts?:EmploymentContract[];onManageStaff?:()=>void;initialRecipient?:{id:string;name:string};onDirty:(value:boolean)=>void;onBusy:(value:boolean)=>void}) {
  const compact=connectionContracts!==undefined;
- const [month,setMonth]=useState(workToday().slice(0,7)),[data,setData]=useState<Data|null>(null),[draft,setDraft]=useState<Set<string>>(new Set());
+ const [month,setMonth]=useServiceMonth(),[data,setData]=useState<Data|null>(null),[draft,setDraft]=useState<Set<string>>(new Set());
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[query,setQuery]=useState(initialRecipient?.name||''),[filter,setFilter]=useState('all');
  const [yearBase,setYearBase]=useState(Number(workToday().slice(0,4))-2);
  const [workerOptions,setWorkerOptions]=useState<ServiceWorker[]>([]),[workerLoading,setWorkerLoading]=useState(true),[workerError,setWorkerError]=useState(''),[workerDraft,setWorkerDraft]=useState<Record<string,WorkerMatch[]>>({});
