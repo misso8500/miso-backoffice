@@ -15,7 +15,7 @@ nav.app-navigation-tabs > button {
   background: transparent;
   color: #644c80;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-body, 14px);
   line-height: 1.5;
   cursor: pointer;
   box-shadow: none;
@@ -68,7 +68,7 @@ nav.app-navigation-tabs > button:disabled {
 }
 .main-content .app-navigation-bar > strong {
   color: #45394e;
-  font-size: 14px;
+  font-size: var(--text-emphasis, 15px);
   flex-shrink: 0;
 }
 .main-content .app-navigation-bar nav.app-navigation-tabs {

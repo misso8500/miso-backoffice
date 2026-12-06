@@ -77,11 +77,11 @@
   background: #faf7fd;
 }
 .service-assignment-person strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.service-assignment-person .service-worker-type { flex-shrink: 0; white-space: nowrap; font-size: 10px; padding: 2px 4px; }
+.service-assignment-person .service-worker-type { flex-shrink: 0; white-space: nowrap; font-size: var(--text-caption, 12px); padding: 2px 4px; }
 .service-assignment-empty, .service-assignment-more {
   white-space: nowrap;
   color: #79658b;
-  font-size: 11px;
+  font-size: var(--text-caption, 12px);
 }
 .service-assignment-more-narrow { display: none; }
 .sidebar-preview .secondary-button.service-assignment-edit {
@@ -150,18 +150,18 @@
 .staff-match-result:hover:not([aria-disabled="true"]) { background: #f7f1fc; }
 .staff-match-result[aria-disabled="true"] { cursor: default; }
 .staff-match-result > svg, .staff-match-added { flex-shrink: 0; }
-.staff-match-meta { display: block; margin-top: 3px; color: #79658b; font-size: 11px; }
+.staff-match-meta { display: block; margin-top: 3px; color: #79658b; font-size: var(--text-caption, 12px); }
 .staff-match-added {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   color: #39734d;
-  font-size: 11px;
+  font-size: var(--text-caption, 12px);
 }
 .staff-match-no-results { padding: 12px; color: #79658b; }
 .staff-match-selected { margin-top: 14px; }
-.staff-match-selected h3 { margin: 0 0 5px; font-size: 13px; }
-.staff-match-selected h3 span { color: #79658b; font-size: 11px; }
+.staff-match-selected h3 { margin: 0 0 5px; font-size: var(--text-body, 14px); }
+.staff-match-selected h3 span { color: #79658b; font-size: var(--text-caption, 12px); }
 .staff-match-selected ul { max-height: 150px; overflow: auto; }
 .staff-match-selected li { padding: 6px 0; border-bottom: 1px solid #eee7f5; }
 .staff-match-selected li strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -196,7 +196,7 @@
 }
 
 .staff-import-counts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.staff-import-counts > span { padding: 5px 8px; border-radius: 6px; background: #f1ebf7; font-size: 12px; }
+.staff-import-counts > span { padding: 5px 8px; border-radius: 6px; background: #f1ebf7; font-size: var(--text-small, 13px); }
 .staff-import-preview { max-height: 52vh; }
 .staff-import-preview thead { position: sticky; top: 0; }
 .staff-import-dialog .recipient-overview-card > span { display: flex; align-items: center; gap: 7px; }
