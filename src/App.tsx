@@ -13,7 +13,8 @@ import { copayRecipientPrefill, type CopayRecipientRequest } from './lib/copay-r
 import {summarizePlan} from './lib/recipient-plan-summary';
 import './dev-sidebar.css';
 import './dev-workspace.css';
-import SidebarGroup from './SidebarGroup';
+import SidebarGroup, { TopNavigationContext } from './SidebarGroup';
+import './TopNavigation.css';
 import RecipientPlanPanel from "./RecipientPlanPanel";
 import RecipientList, { type RecipientView } from "./RecipientList";
 import { dateInputError } from "./lib/date-input";
@@ -42,6 +43,8 @@ import {
   Briefcase,
   ChevronRight,
   Database,
+  PanelLeft,
+  PanelTop,
   Calculator,
   GraduationCap,
   ClipboardCheck,
@@ -120,6 +123,24 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [activeView, setActiveViewState] = useState<"recipients" | "employmentContracts" | "work" | "records" | "recipientServices" | "copay" | "visits" | "rfid" | "prospects" | "institution" | "staffCounseling" | "payroll" | "training" | "staffDirectory" | "staffServiceConnections">(
     "recipients"
   );
+  // PC only: the menu can move from the sidebar to tabs across the top. Remembered per browser.
+  const [navLayout, setNavLayout] = useState<'side' | 'top'>(() => { try { return localStorage.getItem('miso.navLayout') === 'top' ? 'top' : 'side'; } catch { return 'side'; } });
+  const [wideScreen, setWideScreen] = useState(() => typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(min-width: 621px)').matches);
+  const [openNavGroup, setOpenNavGroup] = useState<string | null>(null);
+  const topNavigation = navLayout === 'top' && wideScreen;
+  useEffect(() => { try { localStorage.setItem('miso.navLayout', navLayout); } catch { /* private mode */ } setOpenNavGroup(null); }, [navLayout]);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const query = window.matchMedia('(min-width: 621px)'), sync = () => setWideScreen(query.matches);
+    query.addEventListener('change', sync); return () => query.removeEventListener('change', sync);
+  }, []);
+  useEffect(() => {
+    if (!openNavGroup) return;
+    const outside = (event: PointerEvent) => { if (!(event.target as Element).closest?.('.sidebar-group-navigation')) setOpenNavGroup(null); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpenNavGroup(null); };
+    document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [openNavGroup]);
   const directoryScroll = useRef<Partial<Record<'recipients' | 'employmentContracts', number>>>({});
   useLayoutEffect(() => {
     if (activeView === 'recipients' || activeView === 'employmentContracts') {
@@ -1240,7 +1261,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   };
 
   return (
-    <div className="app-shell sidebar-preview">
+    <div className={`app-shell sidebar-preview${topNavigation ? ' nav-top' : ''}`}>
       {notification && (
         <div key={notification.id} className="top-notification" role="status" aria-live="polite">
           <ClipboardCheck size={19} aria-hidden="true" />
@@ -1261,6 +1282,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
             <button type="button" className="secondary-button" onClick={() => void onSignOut()}>로그아웃</button>
           </div>
           <span className="sidebar-section-label">센터 운영</span>
+          <TopNavigationContext.Provider value={topNavigation ? { openGroup: openNavGroup, setOpenGroup: setOpenNavGroup } : null}>
           <nav className="view-tabs sidebar-group-navigation" aria-label="관리 메뉴">
             {/* 매일 확인하는 할일 */}
             <SidebarGroup title="센터 업무" active={['work'].includes(activeView)}>
@@ -1371,6 +1393,11 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
             <button type="button" className={activeView==='institution'?'is-active':''} aria-current={activeView==='institution'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('institution');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><Briefcase size={16}/>기관 연락처·공문 서식</button>
             </SidebarGroup>
           </nav>
+          </TopNavigationContext.Provider>
+          <button type="button" className="nav-layout-toggle" aria-pressed={navLayout === 'top'} title={navLayout === 'top' ? '메뉴를 왼쪽 사이드바로 보기' : '메뉴를 위쪽 탭으로 보기'}
+            onClick={() => setNavLayout(value => value === 'top' ? 'side' : 'top')}>
+            {navLayout === 'top' ? <PanelLeft size={16} aria-hidden="true" /> : <PanelTop size={16} aria-hidden="true" />}<span>{navLayout === 'top' ? '사이드바로 보기' : '상단 탭으로 보기'}</span>
+          </button>
           <div className="runtime-badge">
             <Database size={16} />
             Supabase Postgres
