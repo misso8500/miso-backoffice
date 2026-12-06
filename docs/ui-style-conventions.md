@@ -49,21 +49,34 @@
 | `--text-emphasis` | 15px | 카드 제목, 강조할 수치 |
 
 - 12px 미만은 화면에서 사용하지 않는다.
-- 16px 이상은 제목용이다. 메인 제목은 `PageHeading`, 세부 제목은 h2/h3 크기를 따른다.
+- 16px 이상은 제목용이며 아래 변수를 쓴다. 메인 제목은 `PageHeading`, 세부 제목은 h2/h3 크기를 따른다.
+
+| 변수 | 크기 | 용도 |
+|---|---|---|
+| `--text-subtitle` | 16px | 패널·대화상자 소제목 |
+| `--text-title` | 18px | 카드 묶음·섹션 제목 |
+| `--text-section` | 20px | 화면 내 큰 구역 제목 |
+| `--text-heading` | 24px | 화면 제목 |
+| `--text-display` | 28px | 요약 수치 등 크게 보여야 하는 값 |
+
 - 새 CSS에는 숫자 대신 변수를 쓴다. iframe 등 변수가 없는 곳을 위해 `var(--text-body, 14px)`처럼 기본값을 함께 적는다.
 - 인쇄·A4 서식(`StaffCounselingPaper.css`, `StaffRecordPrint.tsx`, `paper`·`print` 선택자)은 출력 결과를 유지해야 하므로 이 기준에서 제외한다.
 
 ## 색
 
-색감은 유지하되 색상값을 화면 CSS에 직접 쓰지 않는다. `src/styles.css`의 `:root` 변수(`--accent-strong`, `--muted`, `--border`, `--surface` 등)를 사용하고, 필요한 색이 없으면 변수를 먼저 추가한다. 보조 글자색은 흰 배경 대비 4.5:1 이상을 유지한다.
+색감은 유지하되 색상값을 화면 CSS에 직접 쓰지 않는다. `src/styles.css`의 `:root` 변수를 역할에 맞게 쓴다. 글자색에 면 색 변수를 쓰는 등 역할을 섞지 않는다.
+
+| 역할 | 변수 (진함 → 옅음) |
+|---|---|
+| 글자 | `--text-strong`(제목·이름) · `--text-accent`(보라 강조) · `--text-secondary` · `--text-quiet` · `--text-tertiary`(보조 설명) · `--muted`(회색) · `--text-neutral` |
+| 강조 | `--accent-deep` · `--accent-strong` · `--accent` · `--accent-soft`, 강조 배경 위 글자 `--on-accent` |
+| 선 | `--line-accent` · `--line-strong` · `--line` · `--line-soft` · `--border`(회색) |
+| 면 | `--surface`(흰색) · `--surface-tint` · `--surface-tint-strong` · `--surface-selected` · `--surface-blue`(회색) |
+| 상태 글자 | `--success-text`(완료) · `--warning-text`(저장 전·주의) · `--danger-text`(오류·삭제) |
+
+- 필요한 색이 없으면 화면 CSS에 새 색을 쓰지 말고 먼저 `:root`에 역할 이름으로 추가한다.
+- 2026-12 정리 때 눈으로 구분되지 않는 색(ΔE ≤ 2)만 변수로 바꿨다. 나머지 비슷한 보라색 계열은 조금씩 달라 그대로 두었으며, 화면을 고칠 때 가까운 변수로 옮긴다.
 
 ## 점검
 
-변경 시 아래 결과가 늘어나지 않았는지 확인한다.
-
-```bash
-# 변수 대신 직접 쓴 화면용 작은 글자 크기 (인쇄 서식 제외)
-grep -rnE "font-size: ?([0-9]|1[0-5])px" src --include=*.css | grep -v StaffCounselingPaper
-# 화면 CSS에 직접 쓴 색상값
-grep -rhoE "#[0-9a-fA-F]{6}" src --include=*.css | wc -l
-```
+`node --test tests/design-tokens.test.mjs`가 화면 CSS의 직접 쓴 색상값과 px 글자 크기 개수를 센다. 개수가 기준보다 늘면 실패한다. 기존 값을 변수로 바꿔 개수가 줄면 테스트의 `LIMITS`도 새 개수로 낮춘다.

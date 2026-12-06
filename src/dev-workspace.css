@@ -1,5 +1,5 @@
 /* Shared application theme for development and production. */
-.development-indicator { position: fixed; right: 12px; bottom: 12px; z-index: 50; padding: 5px 9px; border: 1px solid #d9c9e9; border-radius: 6px; background: #fff; color: #796a87; box-shadow: 0 2px 8px #49345f12; font-size: var(--text-caption, 12px); font-weight: 650; pointer-events: none; }
+.development-indicator { position: fixed; right: 12px; bottom: 12px; z-index: 50; padding: 5px 9px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: #796a87; box-shadow: 0 2px 8px #49345f12; font-size: var(--text-caption, 12px); font-weight: 650; pointer-events: none; }
 .sidebar-preview {
   --border: #e5dfed;
   --surface: #fff;
@@ -13,7 +13,7 @@
   --shadow: 0 16px 48px #49345f14;
   --workspace-radius: 14px;
   --workspace-control-radius: 9px;
-  background: #f7f6f9;
+  background: var(--surface-tint);
   color: #39333f;
 }
 
@@ -43,19 +43,19 @@
 }
 
 .sidebar-preview .secondary-button {
-  border-color: #e1d9eb;
-  background: #fff;
+  border-color: var(--line);
+  background: var(--surface);
   color: #5f5171;
 }
 
 .sidebar-preview .secondary-button:hover:not(:disabled) {
   border-color: #c7b5df;
-  background: #f5f0fb;
+  background: var(--surface-tint-strong);
 }
 
 .sidebar-preview :is(.warning-button, .restore-button) {
   border-color: #dcd1ea;
-  background: #f3eef9;
+  background: var(--surface-tint-strong);
   color: #685381;
 }
 
@@ -66,8 +66,8 @@
 
 .sidebar-preview :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea) {
   border-radius: var(--workspace-control-radius);
-  border-color: #e1d9e9;
-  background-color: #fff;
+  border-color: var(--line);
+  background-color: var(--surface);
   font-size: var(--text-emphasis, 15px);
 }
 
@@ -89,7 +89,7 @@
   min-width: 144px;
   border: 1px solid #e1d7ed;
   border-radius: var(--workspace-radius);
-  background: #f2edf8;
+  background: var(--surface-tint-strong);
   padding: 14px 20px;
 }
 
@@ -101,18 +101,18 @@
   gap: 14px;
   border: 1px solid #dfd3ec;
   border-radius: var(--workspace-radius);
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 6px 22px #6f5a9f0e;
 }
 
 .sidebar-preview :is(.quick-add-heading h2, .list-toolbar h2) {
-  font-size: 18px;
+  font-size: var(--text-title);
   font-weight: 700;
 }
 
 .sidebar-preview :is(.search-box, .valid-toggle, .density-toggle, .segmented-control) {
   border-radius: var(--workspace-control-radius);
-  border-color: #e2daec;
+  border-color: var(--line);
 }
 
 .sidebar-preview .search-box {
@@ -144,20 +144,20 @@
 }
 
 .sidebar-preview :is(.density-toggle button, .segmented-control button).is-active {
-  background: #fff;
-  color: #6f5a9f;
+  background: var(--surface);
+  color: var(--accent-strong);
   box-shadow: 0 2px 5px #49345f0a;
 }
 
 .sidebar-preview .recipient-table {
   border-radius: var(--workspace-radius);
-  border-color: #e5dfed;
+  border-color: var(--line);
   box-shadow: 0 5px 22px #49345f08;
 }
 
 .sidebar-preview .table-head {
-  background: #f2eef7;
-  border-bottom-color: #e7dff0;
+  background: var(--surface-tint-strong);
+  border-bottom-color: var(--line);
   color: #786887;
   font-size: var(--text-small, 13px);
   font-weight: 650;
@@ -168,7 +168,7 @@
 }
 
 .sidebar-preview .recipient-row:hover:not(.is-disabled) {
-  background: #f8f5fc;
+  background: var(--surface-tint);
 }
 
 .sidebar-preview .recipient-name > strong {
@@ -178,13 +178,13 @@
 
 .sidebar-preview .row-icon-button {
   border-radius: 9px;
-  border-color: #e4dced;
+  border-color: var(--line);
   color: #8a789e;
-  background: #fcfbfe;
+  background: var(--surface);
 }
 
 .sidebar-preview .row-icon-button:hover {
-  background: #eee6f8;
+  background: var(--surface-selected);
 }
 
 .sidebar-preview .row-icon-button.is-danger:hover {
@@ -204,7 +204,7 @@
 }
 
 .sidebar-preview :is(.employment-list-history, .employment-history) {
-  background: #f8f5fc;
+  background: var(--surface-tint);
 }
 
 .sidebar-preview :is(.employment-history-item, .resident-number-toggle, .recipient-staff-button, .validity-toggle) {
@@ -216,20 +216,20 @@
 }
 
 .sidebar-preview .detail-panel {
-  border: 1px solid #e2d9ed;
+  border: 1px solid var(--line);
   border-radius: 18px;
-  background: #f9f7fc;
+  background: var(--surface-tint);
   box-shadow: 0 20px 70px #35244526;
 }
 
 .sidebar-preview .detail-header {
   border-radius: 18px 18px 0 0;
-  background: #fff;
+  background: var(--surface);
   padding: 16px 22px;
 }
 
 .sidebar-preview :is(.recipient-hero, .employment-hero) {
-  background: #f0eaf8;
+  background: var(--accent-soft);
   border-bottom-color: #e0d4ee;
 }
 
@@ -242,13 +242,13 @@
 .sidebar-preview .recipient-hero > div {
   border: 1px solid #dbceea;
   border-radius: 12px;
-  background: #faf7ff;
+  background: var(--surface-tint);
 }
 
 .sidebar-preview .detail-sections dl,
 .sidebar-preview .form-grid {
   border-radius: 12px;
-  border-color: #e6dfef;
+  border-color: var(--line);
   box-shadow: none;
 }
 
@@ -283,20 +283,20 @@
 }
 
 .sidebar-preview .employment-condition-card {
-  background: #fff;
+  background: var(--surface);
   border-color: #dfd4eb;
 }
 
 .sidebar-preview :is(.assigned-user-editor, .operational-name-editor, .service-period-editor, .recipient-plan-panel, .recognition-preview, .contract-attachments, .document-images) {
   border-radius: var(--workspace-radius);
   border-color: #e2d8ec;
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 3px 14px #49345f05;
 }
 
 .sidebar-preview :is(.recipient-plan-notes > div, .plan-execution-list article, .plan-history details, .recognition-preview-history, .recognition-preview-comparison > div, .validity-period-card, .contract-image-card, .document-candidate, .document-thumbnail) {
   border-radius: 10px;
-  border-color: #e4dbed;
+  border-color: var(--line);
 }
 
 .sidebar-preview :is(.plan-deadline-card, .validity-history, .document-page-notice, .document-missing-note) {
@@ -305,12 +305,12 @@
 
 .sidebar-preview .recipient-picker > div {
   border-radius: 10px;
-  background: #fcfbfe;
-  border-color: #e3daec;
+  background: var(--surface);
+  border-color: var(--line);
 }
 
 .sidebar-preview .recipient-picker label:has(input:checked) {
-  background: #f0e9f9;
+  background: var(--accent-soft);
 }
 
 .sidebar-preview :is(.alert-dialog, .recipient-grid-panel, .document-image-viewer) {
@@ -331,9 +331,9 @@
 }
 
 .sidebar-preview .recipient-input-table input:focus {
-  outline: 2px solid #9585bd;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
-  background: #faf8fe;
+  background: var(--surface-tint);
 }
 
 .sidebar-preview :is(.error-banner, .form-error, .empty-state) {
