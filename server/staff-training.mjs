@@ -58,6 +58,8 @@ export function classifyCertificate(file, items, year) {
   return items.find(item => item.keywords.some(keyword => value.includes(squash(keyword))))?.id ?? '';
 }
 
+const siteList = text => { try { const list = JSON.parse(text); if (Array.isArray(list)) return list.map(String); } catch { /* plain text from the single-account format */ } return text ? [text] : []; };
+
 export function createStaffTrainingStore(transaction, driveDocuments, env = process.env) {
   const loadItems = async (q, year) => {
     const row = (await q('SELECT * FROM staff_training_years WHERE year=$1', [year])).rows[0];
@@ -88,6 +90,18 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
     const year = Number(value);
     if (!validYear(year)) throw workError(400, '연도를 확인해 주세요.');
     return year;
+  }
+  // Rows saved before multiple accounts held { loginId, password } with the site as plain text.
+  function accountsOf(row) {
+    if (!row) return [];
+    const data = decryptCredential(row.payload, env);
+    return Array.isArray(data.accounts) ? data.accounts : [{ id: 'legacy', site: row.site || '', loginId: data.loginId, password: data.password }];
+  }
+  function accountInput(value, needPassword) {
+    const site = typeof value?.site === 'string' ? value.site.trim() : '', loginId = typeof value?.loginId === 'string' ? value.loginId.trim() : '';
+    const password = typeof value?.password === 'string' ? value.password : '';
+    if (!site || site.length > 100 || !loginId || loginId.length > 100 || password.length > 200 || (needPassword && !password)) throw workError(400, '교육 사이트, 아이디, 비밀번호를 확인해 주세요.');
+    return { site, loginId, password };
   }
   async function event(q, userId, workerKey, kind) {
     await q('INSERT INTO staff_training_credential_events(id,user_id,worker_key,kind,created_at) VALUES($1,$2,$3,$4,$5) RETURNING id', [randomUUID(), userId, workerKey, kind, new Date().toISOString()]);
@@ -129,7 +143,7 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
               ...worker,
               required: Object.fromEntries(items.items.map(item => [item.id, requiredFor(item, worker.birthDate, year)])),
               record: { version: Number(record?.version ?? 0), items: record ? JSON.parse(record.payload).items : {} },
-              credential: credential ? { saved: true, site: credential.site || '', updatedAt: credential.updated_at } : { saved: false, site: '' }
+              credential: credential ? { saved: true, sites: siteList(credential.site), updatedAt: credential.updated_at } : { saved: false, sites: [] }
             };
           })
         };
@@ -218,17 +232,33 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
       }));
       return { year, workers: result, errors };
     },
+    // Accounts per caregiver: { add } | { update: {id, ...} } (blank password keeps it) | { remove: id } | { clear: true }.
+    // The account list is encrypted as one payload; only site names stay readable for the table.
     saveStaffTrainingCredential(workerKey, body, current) {
       if (typeof workerKey !== 'string' || !/^(profile|contract):[\w:-]{1,100}$/.test(workerKey)) throw workError(400, '근로자를 확인해 주세요.');
       const clear = body?.clear === true;
-      if (!clear && (!text(body?.site ?? '', 100) || typeof body?.loginId !== 'string' || !body.loginId.trim() || body.loginId.length > 100 || typeof body?.password !== 'string' || !body.password || body.password.length > 200)) throw workError(400, '교육 사이트, 아이디, 비밀번호를 확인해 주세요.');
-      const encrypted = clear ? null : encryptCredential({ loginId: body.loginId.trim(), password: body.password }, env);
+      const add = !clear && body?.add === undefined && body?.update === undefined && body?.remove === undefined ? body : body?.add;
+      const op = clear ? 'clear' : add ? 'add' : body?.update ? 'update' : typeof body?.remove === 'string' ? 'remove' : null;
+      if (!op) throw workError(400, '교육 계정 변경 내용을 확인해 주세요.');
+      const input = op === 'add' ? accountInput(add, true) : op === 'update' ? { id: String(body.update.id ?? ''), ...accountInput(body.update, false) } : null;
       return transaction(async q => {
         const now = new Date().toISOString();
-        if (clear) await q('DELETE FROM staff_training_credentials WHERE worker_key=$1 RETURNING worker_key', [workerKey]);
-        else await q('INSERT INTO staff_training_credentials(worker_key,site,payload,updated_by,updated_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(worker_key) DO UPDATE SET site=excluded.site,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at RETURNING worker_key', [workerKey, (body.site ?? '').trim(), encrypted, current.me.id, now]);
-        await event(q, current.me.id, workerKey, clear ? 'clear' : 'save');
-        return { workerKey, credential: clear ? { saved: false, site: '' } : { saved: true, site: (body.site ?? '').trim(), updatedAt: now } };
+        const row = (await q(`SELECT * FROM staff_training_credentials WHERE worker_key=$1${q.forUpdate ?? ''}`, [workerKey])).rows[0];
+        let accounts = op === 'clear' ? [] : accountsOf(row);
+        if (op === 'add') {
+          if (accounts.length >= 20) throw workError(400, '교육 계정은 한 명당 20개까지 보관할 수 있습니다.');
+          accounts.push({ id: randomUUID(), ...input });
+        } else if (op === 'update' || op === 'remove') {
+          const id = op === 'update' ? input.id : body.remove, index = accounts.findIndex(account => account.id === id);
+          if (index < 0) throw workError(409, '교육 계정이 이미 바뀌었습니다. 다시 열어 주세요.');
+          if (op === 'remove') accounts.splice(index, 1);
+          else accounts[index] = { ...accounts[index], site: input.site, loginId: input.loginId, ...(input.password ? { password: input.password } : {}) };
+        }
+        if (!accounts.length) await q('DELETE FROM staff_training_credentials WHERE worker_key=$1 RETURNING worker_key', [workerKey]);
+        else await q('INSERT INTO staff_training_credentials(worker_key,site,payload,updated_by,updated_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(worker_key) DO UPDATE SET site=excluded.site,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at RETURNING worker_key',
+          [workerKey, JSON.stringify(accounts.map(account => account.site)), encryptCredential({ accounts }, env), current.me.id, now]);
+        await event(q, current.me.id, workerKey, op);
+        return { workerKey, credential: accounts.length ? { saved: true, sites: accounts.map(account => account.site), updatedAt: now } : { saved: false, sites: [] } };
       });
     },
     // The viewing password is asked once; the token then allows viewing for UNLOCK_TTL_MS.
@@ -251,7 +281,7 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
         const row = (await q('SELECT * FROM staff_training_credentials WHERE worker_key=$1', [workerKey])).rows[0];
         if (!row) throw workError(404, '보관된 교육 계정이 없습니다.');
         await event(q, current.me.id, workerKey, 'reveal');
-        return { workerKey, site: row.site || '', ...decryptCredential(row.payload, env) };
+        return { workerKey, accounts: accountsOf(row) };
       });
     }
   };
