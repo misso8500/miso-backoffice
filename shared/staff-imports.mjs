@@ -4,12 +4,18 @@
 
 const minutes = hhmm => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(2));
 const clock = hhmm => `${hhmm.slice(0, 2)}:${hhmm.slice(2)}`;
-// 롱텀케어 counts a day as its span minus the part that falls in the 12:00–13:00 lunch hour; this matches
-// the 총계 it prints for every worker in the sample months.
-export function recognizedHours(start, end) {
-  const from = minutes(start), to = minutes(end);
-  const lunch = Math.max(0, Math.min(to, 13 * 60) - Math.max(from, 12 * 60));
-  return Math.max(0, to - from - lunch) / 60;
+// 롱텀케어 does not print each day's hours, and the break it takes off differs between exports: the 2026 sheets
+// take 1 hour off any day over 4 hours (12:00–18:00 = 5h, 10:00–14:00 = 4h), the 2024–2025 sheets only days of
+// 9 hours or more (09:00–17:30 = 8.5h, 09:00–12:30 = 3.5h), and older samples took off the overlap with 12:00–13:00.
+// The import uses whichever rule gives the sheet's own 주간 total.
+export const BREAK_RULES = {
+  over4: span => (span > 4 * 60 ? span - 60 : span),
+  from9: span => (span >= 9 * 60 ? span - 60 : span),
+  lunch: (span, from) => span - Math.max(0, Math.min(from + span, 13 * 60) - Math.max(from, 12 * 60)),
+};
+export function recognizedHours(start, end, rule = 'over4') {
+  const from = minutes(start), span = Math.max(0, minutes(end) - from);
+  return Math.max(0, BREAK_RULES[rule](span, from)) / 60;
 }
 const hoursText = text => { const match = /(\d+)시간\s*(\d+)분/.exec(text ?? ''); return match ? Number(match[1]) + Number(match[2]) / 60 : null; };
 const importError = message => Object.assign(new Error(message), { status: 400 });
@@ -39,18 +45,23 @@ export function longtermAttendance(grid, { month, name }) {
   if (!person) throw importError(`근무내역에서 ${name} 님을 찾지 못했습니다. 기본정보의 서류 성명과 롱텀케어 성명이 같은지 확인해 주세요.`);
   const [year, monthNumber] = month.split('-').map(Number);
   const last = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const read = rule => {
   const days = [];
   for (const [day, column] of dayColumns) {
     if (day > last) continue;
     const date = `${month}-${String(day).padStart(2, '0')}`, cell = person[column] ?? '';
     const times = /^(\d{4})\s+(\d{4})$/.exec(cell);
-    if (times) days.push({ date, kind: 'work', start: clock(times[1]), end: clock(times[2]), hours: recognizedHours(times[1], times[2]), leaveDays: 1, note: '' });
+    if (times) days.push({ date, kind: 'work', start: clock(times[1]), end: clock(times[2]), hours: recognizedHours(times[1], times[2], rule), leaveDays: 1, note: '' });
     else if (cell.includes('연차')) days.push({ date, kind: 'leave', start: '', end: '', hours: 0, leaveDays: /반차|0\.5/.test(cell) ? 0.5 : 1, note: '' });
     else if (cell) days.push({ date, kind: 'other', start: '', end: '', hours: 0, leaveDays: 1, note: cell.replace(/\s+/g, ' ') });
     else days.push({ date, kind: 'off', start: '', end: '', hours: 0, leaveDays: 1, note: '' });
   }
-  const worked = days.reduce((sum, day) => sum + day.hours, 0);
-  return { days, worked, sheetWorked: hoursText(person[workAt]), sheetLeave: hoursText(person[leaveAt]), sheetTotal: hoursText(person[totalAt]) };
+  return { days, worked: days.reduce((sum, day) => sum + day.hours, 0), breakRule: rule };
+  };
+  const sheetWorked = hoursText(person[workAt]);
+  // The rule whose total is closest to the sheet's; on a tie the first, so a sheet without totals reads as over4.
+  const best = Object.keys(BREAK_RULES).map(read).reduce((a, b) => (sheetWorked !== null && Math.abs(b.worked - sheetWorked) < Math.abs(a.worked - sheetWorked) - 0.001 ? b : a));
+  return { ...best, sheetWorked, sheetLeave: hoursText(person[leaveAt]), sheetTotal: hoursText(person[totalAt]) };
 }
 
 /** Attendance rows with the 롱텀케어 days applied; every imported day replaces what was there. */
