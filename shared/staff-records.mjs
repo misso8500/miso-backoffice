@@ -30,3 +30,26 @@ export function leaveTotals(granted, openingUsed, plans, attendanceRows = []) {
   const planned = [...reserved.entries()].reduce((sum, [date, value]) => sum + Math.max(0, value - (used.get(date) ?? 0)), 0);
   return { granted, used: consumed, remaining: granted - consumed, planned, available: granted - consumed - planned };
 }
+
+const weekend = date => [0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay());
+// Attendance draft from the evidence, for days still marked 'pending' up to today:
+// confirmed leave → 연차, a home visit (RFID tag) → 출근 even on a weekend, other weekends → 휴무,
+// other weekdays → 출근 with the default hours. Public holidays are left for the user to mark.
+export function attendanceDraft(rows, { profile, visits = [], leaveDates = [], today }) {
+  return rows.map(row => {
+    if (row.kind !== 'pending' || row.date > today) return row;
+    const leave = leaveDates.find(item => item.date === row.date);
+    if (leave) return { ...row, kind: 'leave', start: '', end: '', hours: 0, leaveDays: leave.days, reviewed: false };
+    if (weekend(row.date) && !visits.some(visit => visit.date === row.date)) return { ...row, kind: 'off', start: '', end: '', hours: 0, reviewed: false };
+    return { ...row, kind: 'work', start: profile.startTime, end: profile.endTime, hours: profile.hours, reviewed: false };
+  });
+}
+// Visits on a day that the attendance row does not cover: not a work day, or a tag outside the hours.
+export function visitTagIssues(row, visits = []) {
+  const issues = [];
+  for (const visit of visits.filter(item => item.date === row.date)) {
+    if (!['work', 'other'].includes(row.kind)) issues.push(`${visit.recipient} 방문이 있는데 근태가 출근이 아닙니다.`);
+    else if (visit.start && (row.start && visit.start < row.start || row.end && visit.end > row.end)) issues.push(`${visit.recipient} 태그 ${visit.start}–${visit.end}이 출퇴근 시간 밖입니다.`);
+  }
+  return issues;
+}

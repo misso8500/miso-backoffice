@@ -8,7 +8,7 @@ export const roundingStatuses=['unplanned','coordinating','paperwork','visited']
 export function roundingValue(row,task) {
  const payload=row?JSON.parse(row.payload):{};
  const done=task && Boolean(task.completed_at || task.status==='done');
- return {plannedStartTime:payload.plannedStartTime||'',plannedEndTime:payload.plannedEndTime||'',plannedDate:payload.plannedDate??(payload.status!=='visited'?payload.date||'':''),status:done?'visited':payload.status==='visited'&&task?'coordinating':payload.status||'unplanned',date:payload.date||'',assigneeId:task?.roster_assignee_id||task?.assignee_id||payload.assigneeId||'',version:Number(row?.version??0),taskId:task?.id??null,taskVersion:task?Number(task.version):null};
+ return {plannedStartTime:payload.plannedStartTime||'',plannedEndTime:payload.plannedEndTime||'',tagStartTime:payload.tagStartTime||'',tagEndTime:payload.tagEndTime||'',plannedDate:payload.plannedDate??(payload.status!=='visited'?payload.date||'':''),status:done?'visited':payload.status==='visited'&&task?'coordinating':payload.status||'unplanned',date:payload.date||'',assigneeId:task?.roster_assignee_id||task?.assignee_id||payload.assigneeId||'',version:Number(row?.version??0),taskId:task?.id??null,taskVersion:task?Number(task.version):null};
 }
 export function createServiceRoundingStore(transaction,taskFromRow,event) {
  return {saveServiceRounding(month,id,body,current){
@@ -34,6 +34,10 @@ export function createServiceRoundingStore(transaction,taskFromRow,event) {
    const plannedEndTime=body.plannedEndTime===undefined?payload.plannedEndTime||'':body.plannedEndTime;
    const validTime=value=>typeof value==='string'&&(value===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(value));
    if(!validTime(plannedStartTime)||!validTime(plannedEndTime)||Boolean(plannedStartTime)!==Boolean(plannedEndTime)||plannedStartTime&&plannedStartTime>=plannedEndTime)throw workError(400,'계획 시간대는 시작·종료 시각을 함께 입력하고, 종료 시각은 시작 시각보다 늦게 지정해 주세요.');
+   // Actual RFID tag-in/out at the recipient's home, from the 방문 업무수행일지. Attendance uses it.
+   const tagStartTime=body.status!=='visited'?'':body.tagStartTime===undefined?payload.tagStartTime||'':body.tagStartTime;
+   const tagEndTime=body.status!=='visited'?'':body.tagEndTime===undefined?payload.tagEndTime||'':body.tagEndTime;
+   if(!validTime(tagStartTime)||!validTime(tagEndTime)||Boolean(tagStartTime)!==Boolean(tagEndTime)||tagStartTime&&tagStartTime>=tagEndTime)throw workError(400,'RFID 태그 시각은 시작·종료를 함께 입력하고, 종료 시각은 시작 시각보다 늦게 입력해 주세요.');
    if(body.status==='visited'&&previous.status!=='visited'&&body.confirmComplete!==true)throw workError(400,'방문완료와 센터업무 연동을 확인해 주세요.');
    if(task?.status==='cancelled')throw workError(409,'연결된 라운딩 할일이 취소되어 있습니다. 센터업무에서 확인해 주세요.');
    const scheduled=Boolean(date&&assignee&&body.status!=='unplanned');
@@ -62,7 +66,7 @@ export function createServiceRoundingStore(transaction,taskFromRow,event) {
     else {payload.executionId=executionRequestId??newWorkId();const snapshot=plan?.snapshot??JSON.stringify({title:task.title,category:'service',related:JSON.parse(task.related)});const created=(await q("INSERT INTO work_executions(id,task_id,plan_id,assignee_id,work_date,period,content,snapshot,status,version,created_by,updated_by,created_at,updated_at) VALUES($1,$2,$9,$3,$4,$10,$5,$6,'recorded',1,$7,$7,$8,$8) RETURNING *",[payload.executionId,task.id,assignee,date,task.title,snapshot,current.me.id,now,plan?.id??null,actualPeriod??'unknown'])).rows[0];await journalEvent(q,'execution',created,'created',current.me.id);}
    }else if(execution&&execution.status==='recorded'){const updated=(await q("UPDATE work_executions SET status='voided',version=version+1,updated_by=$1,updated_at=$2 WHERE id=$3 RETURNING *",[current.me.id,now,execution.id])).rows[0];await journalEvent(q,'execution',updated,'voided',current.me.id);}
    payload.plannedDate=body.status==='visited'?(payload.plannedDate??(previous.status!=='visited'?previous.date:'')):(body.status==='unplanned'?'':date);
-   Object.assign(payload,{plannedAssigneeId:planAssignee,plannedStartTime,plannedEndTime,status:body.status,date,assigneeId:assignee,updatedAt:now,updatedBy:current.me.id});
+   Object.assign(payload,{plannedAssigneeId:planAssignee,plannedStartTime,plannedEndTime,tagStartTime,tagEndTime,status:body.status,date,assigneeId:assignee,updatedAt:now,updatedBy:current.me.id});
    if(task)await syncVisitMap(q,{month,person,task,payload,date:planDate,assignee:planAssignee,actor:current.me,now,active:scheduled});
    const saved=old?(await q('UPDATE recipient_service_rounding SET payload=$1,version=version+1 WHERE month=$2 AND recipient_id=$3 RETURNING *',[JSON.stringify(payload),month,id])).rows[0]:(await q('INSERT INTO recipient_service_rounding(month,recipient_id,payload,version) VALUES($1,$2,$3,1) RETURNING *',[month,id,JSON.stringify(payload)])).rows[0];
    return {month,recipientId:id,rounding:roundingValue(saved,task),task:task?{...taskFromRow(task),sourceDesignId:payload.visitRunId?visitDesignId:undefined,canEdit:true}:null};

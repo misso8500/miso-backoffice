@@ -268,7 +268,7 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.equal((await record('work/records/profile','PUT',profile,'b')).status,409);
     assert.equal((await record('work/records/profile','PUT',{...profile,staffId:second,name:'직원 B'},'a',second)).status,200);
     const draft=(await record('work/records/attendance/2000-10')).data;
-    draft.document.payload.rows.forEach(row=>{row.kind='off';row.reviewed=true;});
+    draft.document.payload.rows.forEach(row=>Object.assign(row,{kind:'off',start:'',end:'',hours:0,reviewed:true}));
     Object.assign(draft.document.payload.rows[0],{kind:'work',start:'09:00',end:'18:00',hours:8});
     const body={action:'confirm',version:0,payload:draft.document.payload,sourceHash:draft.sourceHash};
     const confirmed=await record('work/records/attendance/2000-10','PUT',body);assert.equal(confirmed.status,200,JSON.stringify(confirmed.data));

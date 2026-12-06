@@ -35,7 +35,7 @@ try{
   await call(token,'work/executions','POST',{requestId:randomUUID(),date:'2026-09-01',assigneeId:staff.id,period:'unknown',content:longText,category:'operations',related:[]});
   if(index===0){
     await page.getByRole('button',{name:'출근부',exact:true}).click();
-    await page.getByLabel('작성 월',{exact:true}).fill('2026-09');await page.getByRole('button',{name:'월 출근부 자동 작성',exact:true}).click();await page.getByText('월 출근부 초안을 작성하고 저장했습니다.',{exact:false}).waitFor();assert.equal(await page.getByLabel('2026-09-01 근태',{exact:true}).inputValue(),'work');assert.equal(await page.getByLabel('2026-09-05 근태',{exact:true}).inputValue(),'off');await page.getByRole('button',{name:'이달 확정',exact:true}).click();await page.getByText('이달 기록을 확정했습니다.',{exact:true}).waitFor();
+    await page.getByLabel('작성 월',{exact:true}).fill('2026-09');await page.getByRole('button',{name:'근거로 빈 날짜 채우기',exact:true}).click();await page.getByText('빈 날짜를 근거로 채우고 저장했습니다.',{exact:false}).waitFor();assert.equal(await page.getByLabel('2026-09-01 근태',{exact:true}).inputValue(),'work');assert.equal(await page.getByLabel('2026-09-05 근태',{exact:true}).inputValue(),'off');await page.getByRole('button',{name:'이달 확정',exact:true}).click();await page.getByText('이달 기록을 확정했습니다.',{exact:true}).waitFor();
   }else{
     await page.getByRole('button',{name:'상근 근로자 등록',exact:true}).click();
     await page.getByRole('button',{name:'상근 근로자 정보 추가',exact:true}).click();
@@ -43,20 +43,17 @@ try{
     await page.getByRole('button',{name:'직함 변경 추가',exact:true}).click();
     await page.getByLabel('발령일',{exact:true}).last().fill('2026-09-02');
     await page.getByRole('button',{name:'기본정보 저장',exact:true}).click();
-    await page.getByLabel('통합 근무기록 월',{exact:true}).fill('2026-09');
+    await page.getByRole('button',{name:'출근부',exact:true}).click();
+    await page.getByLabel('작성 월',{exact:true}).fill('2026-09');
+    await page.getByLabel('2026-09-01 근태',{exact:true}).waitFor();
     await page.getByRole('button',{name:'사무원',exact:true}).click();
-    assert.equal(await page.getByRole('button',{name:/^2026-09-02 확인 필요/}).count(),0);
+    assert.equal(await page.getByLabel('2026-09-02 근태',{exact:true}).count(),0);
     await page.getByRole('button',{name:'사회복지사',exact:true}).click();
-    assert.equal(await page.getByRole('button',{name:/^2026-09-01 확인 필요/}).count(),0);
+    assert.equal(await page.getByLabel('2026-09-01 근태',{exact:true}).count(),0);
     await page.getByRole('button',{name:'전체 근태',exact:true}).click();
-    await page.getByRole('button',{name:'첫 미입력 날짜 열기',exact:true}).click();
-    await page.getByLabel('근태',{exact:true}).selectOption('work');
-    await page.getByRole('button',{name:'다음 날짜',exact:true}).click();
-    assert.equal(await page.getByLabel('근태',{exact:true}).inputValue(),'pending');
-    await page.getByRole('button',{name:'미입력 날짜를 휴무로 표시',exact:true}).click();
-    await page.getByRole('button',{name:'달력 등록 및 출근부 확정',exact:true}).click();
-    await page.getByRole('button',{name:'업무수행일지 열기',exact:true}).click();
-    assert.equal(await page.getByLabel('작성 월',{exact:true}).inputValue(),'2026-09');
+    await page.getByRole('button',{name:'근거로 빈 날짜 채우기',exact:true}).click();await page.getByText('빈 날짜를 근거로 채우고 저장했습니다.',{exact:false}).waitFor();
+    await page.getByRole('button',{name:'이달 확정',exact:true}).click();await page.getByText('이달 기록을 확정했습니다.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'업무수행일지',exact:true}).click();
     await page.getByLabel('오전 업무',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('오전 업무',{exact:true}).inputValue(),'수급자 서류 확인');
     await page.getByRole('button',{name:'출근부',exact:true}).click();
@@ -64,7 +61,7 @@ try{
     assert.equal(await page.getByLabel('2026-09-05 근태',{exact:true}).inputValue(),'off');
   }
   assert.equal(await verifyPrint(page,page.getByRole('button',{name:'확정 월 인쇄',exact:true}),'출근부',1,1),1);
-  await page.getByRole('button',{name:'수정 사유 남기고 다시 열기',exact:true}).click();await page.getByLabel('2026-09-01 인정시간',{exact:true}).fill('7');await page.getByRole('button',{name:'월 출근부 자동 작성',exact:true}).click();await page.getByText('월 출근부 초안을 작성하고 저장했습니다.',{exact:false}).waitFor();assert.equal(await page.getByLabel('2026-09-01 인정시간',{exact:true}).inputValue(),'7');await page.getByRole('button',{name:'이달 확정',exact:true}).click();await page.getByText('이달 기록을 확정했습니다.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'수정 사유 남기고 다시 열기',exact:true}).click();await page.getByLabel('2026-09-01 인정시간',{exact:true}).fill('7');await page.getByRole('button',{name:'근거로 빈 날짜 채우기',exact:true}).click();await page.getByText('빈 날짜를 근거로 채우고 저장했습니다.',{exact:false}).waitFor();assert.equal(await page.getByLabel('2026-09-01 인정시간',{exact:true}).inputValue(),'7');await page.getByRole('button',{name:'이달 확정',exact:true}).click();await page.getByText('이달 기록을 확정했습니다.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'업무수행일지',exact:true}).click();await page.getByLabel('오전 업무',{exact:true}).waitFor();assert.equal(await page.getByLabel('오전 업무',{exact:true}).inputValue(),'수급자 서류 확인');
   await page.getByLabel('오후 업무',{exact:true}).fill(longText);await page.getByLabel('시간대 미확인 업무',{exact:true}).fill('');await page.getByRole('button',{name:'검토하고 일지 확정',exact:true}).click();await page.getByText('이달 기록을 확정했습니다.',{exact:true}).waitFor();
   const journalPages=await verifyPrint(page,page.getByRole('button',{name:'선택일 인쇄',exact:true}),'업 무 일 지',2,8);
