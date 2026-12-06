@@ -1549,8 +1549,64 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           </div>
           <span className="sidebar-section-label">센터 운영</span>
           <nav className="view-tabs sidebar-group-navigation" aria-label="관리 메뉴">
-            <SidebarGroup title="수급자" active={activeView === "recipients" || activeView === "prospects"}>
-            <button type="button" className={activeView==='prospects'?'is-active':''} aria-current={activeView==='prospects'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('prospects');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><Users size={16}/>잠재고객 관리</button>
+            {/* 매일 확인하는 할일 */}
+            <SidebarGroup title="센터 업무" active={['work'].includes(activeView)}>
+            <button type="button" className={activeView === "work" ? "is-active" : ""}
+              aria-current={activeView === "work" ? "page" : undefined}
+              onClick={() => {
+                if (activeView === "records" && recordsDirty && !window.confirm("저장하지 않은 근무기록을 닫고 이동할까요?")) return; setActiveView("work");
+                setSelectedRecipientId(null);
+                setSelectedEmploymentContractId(null);
+                setIsCreatePanelOpen(false);
+                setIsEmploymentCreatePanelOpen(false);
+                setIsQuickAddOpen(false);
+              }}>
+              <ClipboardCheck size={16} />센터업무(할일)
+            </button>
+            </SidebarGroup>
+            {/* 월초 대상자 선정부터 월말 본인부담금까지 진행 순서 */}
+            <SidebarGroup title="이번 달 방문요양" active={['recipientServices','staffServiceConnections','visits','rfid','copay'].includes(activeView)}>
+            {([['recipientServices', '서비스 관리', ClipboardCheck]] as const).map(([view, label, Icon]) =>
+                <button key={view} type="button" className={activeView === view ? 'is-active' : ''}
+                  aria-current={activeView === view ? 'page' : undefined} onClick={() => {
+                    if (activeView === 'records' && recordsDirty && !window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?')) return;
+                    setActiveView(view);
+                    setSelectedRecipientId(null);
+                    setSelectedEmploymentContractId(null);
+                    setIsCreatePanelOpen(false);
+                    setIsEmploymentCreatePanelOpen(false);
+                  }}><Icon size={16} aria-hidden="true" />{label}</button>
+              )}
+            <button type="button" className={activeView==='staffServiceConnections'?'is-active':''} aria-current={activeView==='staffServiceConnections'?'page':undefined}
+                onClick={()=>{if(activeView!=='records'||!recordsDirty||window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))setActiveView('staffServiceConnections');}}>
+                <Link2 size={16} aria-hidden="true" />서비스 매칭
+              </button>
+            {([['visits', '라운딩', Car]] as const).map(([view, label, Icon]) =>
+                <button key={view} type="button" className={activeView === view ? 'is-active' : ''}
+                  aria-current={activeView === view ? 'page' : undefined} onClick={() => {
+                    if (activeView === 'records' && recordsDirty && !window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?')) return;
+                    setActiveView(view);
+                    setSelectedRecipientId(null);
+                    setSelectedEmploymentContractId(null);
+                    setIsCreatePanelOpen(false);
+                    setIsEmploymentCreatePanelOpen(false);
+                  }}><Icon size={16} aria-hidden="true" />{label}</button>
+              )}
+            <button type="button" className={activeView==='rfid'?'is-active':''} aria-current={activeView==='rfid'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('rfid');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><ClipboardCheck size={16}/>RFID 확인</button>
+            {([['copay', '본인부담금', Wallet]] as const).map(([view, label, Icon]) =>
+                <button key={view} type="button" className={activeView === view ? 'is-active' : ''}
+                  aria-current={activeView === view ? 'page' : undefined} onClick={() => {
+                    if (activeView === 'records' && recordsDirty && !window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?')) return;
+                    setActiveView(view);
+                    setSelectedRecipientId(null);
+                    setSelectedEmploymentContractId(null);
+                    setIsCreatePanelOpen(false);
+                    setIsEmploymentCreatePanelOpen(false);
+                  }}><Icon size={16} aria-hidden="true" />{label}</button>
+              )}
+            </SidebarGroup>
+            {/* 대상자별 전체 내역 */}
+            <SidebarGroup title="수급자" active={['recipients','prospects'].includes(activeView)}>
             <button
               type="button"
               className={activeView === "recipients" ? "is-active" : ""}
@@ -1564,8 +1620,10 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
               <Users size={16} />
               수급자 기초정보
             </button>
+            <button type="button" className={activeView==='prospects'?'is-active':''} aria-current={activeView==='prospects'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('prospects');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><Users size={16}/>잠재고객 관리</button>
             </SidebarGroup>
-            <SidebarGroup title="요양보호사, 사회복지사" active={['employmentContracts','staffDirectory'].includes(activeView)}>
+            {/* 직원 정보·근무·급여 */}
+            <SidebarGroup title="직원" active={['staffDirectory','employmentContracts','records','staffCounseling','payroll'].includes(activeView)}>
             <button type="button" className={activeView==='staffDirectory'?'is-active':''} aria-current={activeView==='staffDirectory'?'page':undefined}
               onClick={()=>{if(activeView!=='records'||!recordsDirty||window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))setActiveView('staffDirectory');}}>
               <Users size={16}/>직원 기초정보
@@ -1583,46 +1641,9 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
               <Briefcase size={16} />
               근로계약서
             </button>
-            </SidebarGroup>
-            <SidebarGroup title="방문요양" active={activeView === 'staffServiceConnections' || activeView === 'recipientServices' || activeView === 'copay' || activeView === 'visits'}>
-              <button type="button" className={activeView==='staffServiceConnections'?'is-active':''} aria-current={activeView==='staffServiceConnections'?'page':undefined}
-                onClick={()=>{if(activeView!=='records'||!recordsDirty||window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))setActiveView('staffServiceConnections');}}>
-                <Link2 size={16} aria-hidden="true" />서비스 매칭
-              </button>
-              {([
-                ['recipientServices', '서비스 관리', ClipboardCheck],
-                ['copay', '본인부담금', Wallet],
-                ['visits', '라운딩', Car],
-              ] as const).map(([view, label, Icon]) =>
-                <button key={view} type="button" className={activeView === view ? 'is-active' : ''}
-                  aria-current={activeView === view ? 'page' : undefined} onClick={() => {
-                    if (activeView === 'records' && recordsDirty && !window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?')) return;
-                    setActiveView(view);
-                    setSelectedRecipientId(null);
-                    setSelectedEmploymentContractId(null);
-                    setIsCreatePanelOpen(false);
-                    setIsEmploymentCreatePanelOpen(false);
-                  }}><Icon size={16} aria-hidden="true" />{label}</button>
-              )}
-            </SidebarGroup>
-            <SidebarGroup title="센터 실무" active={activeView === "work" || activeView === "records" || activeView === "rfid"}>
-            <button type="button" className={activeView === "work" ? "is-active" : ""}
-              aria-current={activeView === "work" ? "page" : undefined}
-              onClick={() => {
-                if (activeView === "records" && recordsDirty && !window.confirm("저장하지 않은 근무기록을 닫고 이동할까요?")) return; setActiveView("work");
-                setSelectedRecipientId(null);
-                setSelectedEmploymentContractId(null);
-                setIsCreatePanelOpen(false);
-                setIsEmploymentCreatePanelOpen(false);
-                setIsQuickAddOpen(false);
-              }}>
-              <ClipboardCheck size={16} />센터업무(할일)
-            </button>
             <button type="button" className={activeView === "records" ? "is-active" : ""} aria-current={activeView === "records" ? "page" : undefined} onClick={() => { setActiveView("records"); setSelectedRecipientId(null); setSelectedEmploymentContractId(null); setIsCreatePanelOpen(false); setIsEmploymentCreatePanelOpen(false); }}><ClipboardCheck size={16}/>상근 근로자 관리</button>
-            <button type="button" className={activeView==='rfid'?'is-active':''} aria-current={activeView==='rfid'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('rfid');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><ClipboardCheck size={16}/>RFID 확인</button>
-            </SidebarGroup>
-            <SidebarGroup title="급여/회계" active={activeView === 'payroll'}>
-              <button type="button" className={activeView === 'payroll' ? 'is-active' : ''} aria-current={activeView === 'payroll' ? 'page' : undefined} onClick={() => {
+            <button type="button" className={activeView==='staffCounseling'?'is-active':''} aria-current={activeView==='staffCounseling'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('staffCounseling');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><ClipboardCheck size={16}/>직원 상담일지</button>
+            <button type="button" className={activeView === 'payroll' ? 'is-active' : ''} aria-current={activeView === 'payroll' ? 'page' : undefined} onClick={() => {
                 if (activeView === 'records' && recordsDirty && !window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?')) return;
                 setActiveView('payroll');
                 setSelectedRecipientId(null);
@@ -1631,7 +1652,10 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
                 setIsEmploymentCreatePanelOpen(false);
               }}><Calculator size={16} />급여대장</button>
             </SidebarGroup>
-            <SidebarGroup title="기관 운영 서류 업무" active={activeView==='institution'||activeView==='staffCounseling'}><button type="button" className={activeView==='institution'?'is-active':''} aria-current={activeView==='institution'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('institution');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><Briefcase size={16}/>기관 연락처·공문 서식</button><button type="button" className={activeView==='staffCounseling'?'is-active':''} aria-current={activeView==='staffCounseling'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('staffCounseling');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><ClipboardCheck size={16}/>직원 상담일지</button></SidebarGroup>
+            {/* 기관 연락처와 공문 서식 */}
+            <SidebarGroup title="기관 서류" active={['institution'].includes(activeView)}>
+            <button type="button" className={activeView==='institution'?'is-active':''} aria-current={activeView==='institution'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('institution');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><Briefcase size={16}/>기관 연락처·공문 서식</button>
+            </SidebarGroup>
           </nav>
           <div className="runtime-badge">
             <Database size={16} />
