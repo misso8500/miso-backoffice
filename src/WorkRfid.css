@@ -75,3 +75,9 @@
 @media(max-width:1000px) { .rfid-calendar-layout.has-editor { grid-template-columns: minmax(0,1fr); gap: 16px; } .rfid-editor-slide { display: grid; grid-template-rows: 0fr; } .has-editor > .rfid-editor-slide { grid-template-rows: 1fr; } .rfid-editor-clip { overflow: hidden; min-height: 0; } }
 @media(max-width:600px) { .rfid-workspace { padding: 12px; } .rfid-recipient-toggle { padding: 14px 12px; gap: 9px; } .rfid-recipient-count { font-size: var(--text-caption, 12px); padding: 5px; } .rfid-toolbar { padding: 12px; gap: 12px; } .rfid-settings-fields { grid-template-columns: 1fr; } .rfid-settings-toggle small { display: block; margin: 6px 0 0; } .rfid-month-summary small { margin-left: 0; } .rfid-calendar { padding: 10px; } .rfid-calendar-grid { gap: 4px; } .rfid-date { min-height: 57px; padding: 5px 3px; border-radius: 6px; } .rfid-date > span { font-size: var(--text-small, 13px); } .rfid-date strong { font-size: var(--text-caption, 12px); } .rfid-date strong svg { display: none; } .rfid-date > span small { font-size: var(--text-caption, 12px); } .rfid-day-editor { min-width: 0; padding: 14px; } }
 @media(prefers-reduced-motion:reduce) { .work-rfid *, .work-rfid *::before, .work-rfid *::after { transition: none !important; } }
+
+/* 여러 날짜 변경을 모아 한 번에 저장 */
+.rfid-month-summary .is-pending { color:var(--warning, #9a6700);font-weight:600; }
+.rfid-batch-bar { position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface, #fff);box-shadow:0 2px 8px rgb(0 0 0 / 6%);font-size:var(--text-small, 13px); }
+.rfid-batch-bar span { flex:1 1 200px; }
+.rfid-date.is-pending { outline:2px dashed var(--warning, #9a6700);outline-offset:-3px; }
