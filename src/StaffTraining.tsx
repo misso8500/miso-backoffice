@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronLeft, ChevronRight, FileText, KeyRound, Plus, RefreshCw, Settings, Trash2, Users } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Check, ChevronLeft, ChevronRight, FileText, KeyRound, Plus, Printer, RefreshCw, Settings, Trash2, Users } from 'lucide-react';
 import PageHeading from './PageHeading';
 import DocumentImageContent from './DocumentImageContent';
 import { requestJson } from './storage';
@@ -49,7 +49,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
   const [pending, setPending] = useState<Record<string, Record<string, Entry | null>>>({});
   const [editing, setEditing] = useState<{ worker: Worker; item: Item } | null>(null);
   const [preview, setPreview] = useState<{ title: string; profileId: string; files: CertificateFile[]; index: number; url: string } | null>(null), [previewError, setPreviewError] = useState('');
-  const [dialog, setDialog] = useState<'session' | 'items' | null>(null);
+  const [dialog, setDialog] = useState<'session' | 'items' | 'print' | null>(null);
   const [account, setAccount] = useState<{ worker: Worker; mode: 'view' | 'edit' } | null>(null);
   const urls = useRef<string[]>([]);
   const pendingCount = Object.values(pending).reduce((sum, items) => sum + Object.keys(items).length, 0);
@@ -119,6 +119,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
     const done = due.filter(item => entryOf(worker, item.id));
     return { due: due.length, done: done.length };
   };
+  const printable = workers.filter(w => w.credential.saved);
   const targets = (data?.workers ?? []).filter(w => w.december);
   const completeCount = targets.filter(w => { const s = status(w); return s.due === s.done; }).length;
 
@@ -127,6 +128,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
       <button type="button" className="secondary-button" disabled={certificateLoading} onClick={() => void loadCertificates()}><RefreshCw size={16} />{certificateLoading ? 'Drive 확인 중…' : 'Drive 수료증 다시 확인'}</button>
       <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => setDialog('session')}><Users size={16} />센터 대면 교육 기록</button>
       <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => setDialog('items')}><Settings size={16} />교육 항목</button>
+      {data?.credentialsEnabled && <button type="button" className="secondary-button" disabled={busy || loading || !printable.length} title={printable.length ? undefined : '표에 계정이 저장된 요양보호사가 없습니다.'} onClick={() => setDialog('print')}><Printer size={16} />계정 일괄 인쇄</button>}
     </PageHeading>
     <div className="training-toolbar">
       <div className="training-year">
@@ -221,6 +223,9 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
     </Modal>
     <Modal label="교육 항목" open={dialog === 'items'} onClose={() => setDialog(null)} wide>
       {data && <ItemsEditor year={year} data={data} onClose={() => setDialog(null)} onSaved={message => { setDialog(null); setNotice(message); void load(); void loadCertificates(); }} />}
+    </Modal>
+    <Modal label="교육 계정 일괄 인쇄" open={dialog === 'print'} onClose={() => setDialog(null)}>
+      {data && <PrintAccountsDialog year={year} sites={data.credentialSites} workers={printable} onClose={() => setDialog(null)} onPrinted={count => { setDialog(null); setNotice(`${count}명의 교육 계정을 인쇄로 보냈습니다.`); }} />}
     </Modal>
     <Modal label="교육 계정" open={Boolean(account)} onClose={() => setAccount(null)}>
       {account && data && <AccountDialog worker={account.worker} sites={data.credentialSites} initialMode={account.mode} onClose={() => setAccount(null)}
@@ -427,4 +432,68 @@ function AccountDialog({ worker, sites, initialMode, onClose, onSaved }: { worke
     </form>}
     {error && <p role="alert" className="work-day-error">{error}</p>}
   </div>;
+}
+
+// Prints the saved logins of the caregivers now in the table (filters apply) on one A4 sheet set.
+// Needs the viewing password like 보기; the server logs a 'print' event per caregiver.
+function PrintAccountsDialog({ year, sites, workers, onClose, onPrinted }: { year: number; sites: string[]; workers: Worker[]; onClose: () => void; onPrinted: (count: number) => void }) {
+  const [password, setPassword] = useState(''), [locked, setLocked] = useState(() => !(unlock && unlock.expiresAt > Date.now()));
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  async function submit() {
+    setBusy(true); setError('');
+    try {
+      if (locked) {
+        const result = await requestJson<{ token: string; expiresAt: string }>('/api/work/training/unlock', { method: 'POST', body: JSON.stringify({ password }) });
+        unlock = { token: result.token, expiresAt: Date.parse(result.expiresAt) }; setPassword(''); setLocked(false);
+      }
+      const result = await requestJson<{ workers: { workerKey: string; accounts: Account[] }[] }>('/api/work/training/credentials/print', { method: 'POST', headers: { 'X-Training-Unlock': unlock?.token ?? '' }, body: JSON.stringify({ workerKeys: workers.map(w => w.key) }) });
+      const byKey = new Map(result.workers.map(w => [w.workerKey, w.accounts]));
+      const rows = workers.filter(w => byKey.get(w.key)?.length).map(w => ({ worker: w, accounts: byKey.get(w.key)! }));
+      if (!rows.length) { setError('인쇄할 교육 계정이 없습니다.'); setBusy(false); return; }
+      await printAccounts(year, sites, rows);
+      onPrinted(rows.length);
+    } catch (cause) {
+      if (/다시 입력/.test(failure(cause, ''))) { unlock = null; setLocked(true); }
+      setError(failure(cause, '교육 계정을 인쇄하지 못했습니다.')); setBusy(false);
+    }
+  }
+  return <form className="training-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
+    <header><h2>교육 계정 일괄 인쇄</h2><small>지금 표에 보이는 요양보호사 중 계정이 저장된 {workers.length}명의 {sites.join(' · ')} 아이디와 비밀번호를 한 번에 인쇄합니다. 인쇄 기록이 남으며, 출력물은 사용 후 파기해 주세요.</small></header>
+    <p className="training-account-count">{workers.map(w => w.name).join(', ')}</p>
+    {locked && <label>열람 비밀번호<input type="password" autoFocus autoComplete="off" value={password} onChange={event => { setPassword(event.target.value); setError(''); }} /></label>}
+    <div className="training-actions">
+      <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>닫기</button>
+      <button type="submit" className="primary-button" disabled={busy || (locked && !password)}><Printer size={16} />{busy ? '준비 중…' : '인쇄'}</button>
+    </div>
+    {error && <p role="alert" className="work-day-error">{error}</p>}
+  </form>;
+}
+
+const accountPaperCss = `@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;color:#111;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:12px}h1{margin:0 0 4px;font-size:20px;color:#1f2d4d}p{margin:0 0 8px;font-size:11px;color:#444}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #555;padding:8px 6px;text-align:left;vertical-align:middle;word-break:break-all}thead th{background:#e8ecf4;color:#1f2d4d;text-align:center}thead tr:first-child th{font-size:13px}tbody th{font-size:13px}td{font-family:Consolas,"Malgun Gothic",monospace;font-size:14px}td.none{color:#999;text-align:center;font-family:inherit}tr{break-inside:avoid}.no{width:5%;text-align:center}.name{width:10%}.birth{width:7%;text-align:center}`;
+
+async function printAccounts(year: number, sites: string[], rows: { worker: Worker; accounts: Account[] }[]) {
+  const columns = [...sites, ...[...new Set(rows.flatMap(row => row.accounts.map(a => a.site)))].filter(site => !sites.includes(site))];
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const markup = renderToStaticMarkup(<>
+    <h1>{year}년 법정의무교육 사이트 계정</h1>
+    <p>출력일 {today()} · {rows.length}명 · 개인정보가 포함된 문서입니다. 사용 후 파기해 주세요.</p>
+    <table>
+      <thead>
+        <tr><th rowSpan={2} className="no">No</th><th rowSpan={2} className="name">요양보호사</th><th rowSpan={2} className="birth">생년</th>{columns.map(site => <th key={site} colSpan={2}>{site}</th>)}</tr>
+        <tr>{columns.map(site => <Fragment key={site}><th>아이디</th><th>비밀번호</th></Fragment>)}</tr>
+      </thead>
+      <tbody>{rows.map(({ worker, accounts }, index) => <tr key={worker.key}>
+        <td className="no">{index + 1}</td><th className="name">{worker.name}</th><td className="birth">{worker.birthDate.slice(0, 4)}</td>
+        {columns.map(site => { const account = accounts.find(a => a.site === site); return account
+          ? <Fragment key={site}><td>{account.loginId}</td><td>{account.password}</td></Fragment>
+          : <td key={site} colSpan={2} className="none">—</td>; })}
+      </tr>)}</tbody>
+    </table>
+  </>);
+  const frame = document.createElement('iframe'); frame.title = '교육 계정 인쇄'; frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-9999px;top:0;border:0';
+  frame.srcdoc = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${year}년 법정의무교육 사이트 계정</title><style>${accountPaperCss}</style></head><body>${markup}</body></html>`;
+  // The sheet holds passwords, so the frame goes as soon as printing ends (or after 5 minutes at most).
+  const cleanup = () => frame.remove();
+  frame.onload = () => { frame.contentWindow?.addEventListener('afterprint', cleanup, { once: true }); frame.contentWindow?.focus(); frame.contentWindow?.print(); };
+  document.body.appendChild(frame); setTimeout(cleanup, 300000);
 }
