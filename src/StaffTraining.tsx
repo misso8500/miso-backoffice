@@ -158,15 +158,26 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
         <caption className="sr-only">{year}년 요양보호사 법정의무교육 이수 현황</caption>
         <thead><tr>
           <th scope="col" className="training-name-col">요양보호사</th>
+          <th scope="col">교육 계정</th>
           {items.map(item => <th scope="col" key={item.id} className={item.required === false ? 'is-optional' : ''} title={`${item.basis} · ${item.cycle}`}>
             <span>{item.name}</span><small>{item.required === true ? '필수' : item.required === 'birthYear' ? '출생연도 대상' : '선택'}{item.centerAllowed ? ' · 센터 인정' : ''}</small>
           </th>)}
-          <th scope="col">교육 계정</th>
         </tr></thead>
         <tbody>{workers.map(worker => {
           const progress = status(worker), found = certificates?.workers[worker.key];
           return <tr key={worker.key}>
             <th scope="row" className="training-name-col"><div className="training-name"><strong>{worker.name}</strong><span className={`training-progress${progress.due && progress.done === progress.due ? ' is-done' : ''}`} title="필수 수료 / 대상">{progress.done}/{progress.due}</span></div><small>{worker.birthDate ? `${worker.birthDate.slice(0, 4)}년생 · ` : ''}{worker.december ? '12월 근무' : `${worker.months.length}개월 근무`}{!worker.profileId ? ' · 직원 기초정보 미연결' : ''}</small></th>
+            <td className="training-account">
+              {!data.credentialsEnabled ? <small>보관 설정 필요</small> : <div className="training-account-row">
+                <ul className="training-site-marks" aria-label={`${worker.name} 교육 사이트별 계정`}>
+                  {data.credentialSites.map(site => { const saved = worker.credential.sites.includes(site); return <li key={site} className={saved ? 'is-saved' : ''}>{saved && <Check size={12} aria-hidden="true" />}{site}<span className="sr-only">{saved ? ' 저장됨' : ' 없음'}</span></li>; })}
+                  {worker.credential.sites.filter(site => !data.credentialSites.includes(site)).map(site => <li key={site} className="is-saved is-other" title="이전에 저장한 사이트">{site}</li>)}
+                </ul>
+                {worker.credential.saved
+                  ? <button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 보기`} onClick={() => setAccount({ worker, mode: 'view' })}><KeyRound size={14} />보기</button>
+                  : <button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 등록`} onClick={() => setAccount({ worker, mode: 'edit' })}>등록</button>}
+              </div>}
+            </td>
             {items.map(item => {
               const entry = entryOf(worker, item.id), required = worker.required[item.id], unsaved = Boolean(pending[worker.key] && item.id in pending[worker.key]);
               const files = found?.items[item.id] ?? [];
@@ -179,17 +190,6 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
                 {files.length > 0 && <button type="button" className="training-certificate" aria-label={`${worker.name} ${item.name} 수료증 미리보기 (${files.length}개)`} onClick={() => void openCertificate(`${worker.name} · ${item.name}`, found!.profileId, files, 0)}><FileText size={14} aria-hidden="true" />수료증</button>}
               </td>;
             })}
-            <td className="training-account">
-              {!data.credentialsEnabled ? <small>보관 설정 필요</small> : <div className="training-account-row">
-                <ul className="training-site-marks" aria-label={`${worker.name} 교육 사이트별 계정`}>
-                  {data.credentialSites.map(site => { const saved = worker.credential.sites.includes(site); return <li key={site} className={saved ? 'is-saved' : ''}>{saved && <Check size={12} aria-hidden="true" />}{site}<span className="sr-only">{saved ? ' 저장됨' : ' 없음'}</span></li>; })}
-                  {worker.credential.sites.filter(site => !data.credentialSites.includes(site)).map(site => <li key={site} className="is-saved is-other" title="이전에 저장한 사이트">{site}</li>)}
-                </ul>
-                {worker.credential.saved
-                  ? <button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 보기`} onClick={() => setAccount({ worker, mode: 'view' })}><KeyRound size={14} />보기</button>
-                  : <button type="button" className="secondary-button" aria-label={`${worker.name} 교육 계정 등록`} onClick={() => setAccount({ worker, mode: 'edit' })}>등록</button>}
-              </div>}
-            </td>
           </tr>;
         })}</tbody>
       </table>
