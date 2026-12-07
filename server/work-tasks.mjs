@@ -193,6 +193,11 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       response.setHeader('Cache-Control','no-store');
       sendJson(response,200,await store.unlockStaffTrainingCredentials(await readWorkBody(request,2000),current));return true;
     }
+    if(path==='/api/work/training/credentials/print'){
+      if(request.method!=='POST')throw workError(405,'지원하지 않는 요청입니다.');
+      response.setHeader('Cache-Control','no-store');
+      sendJson(response,200,await store.staffTrainingCredentialsForPrint(await readWorkBody(request,100000),request.headers['x-training-unlock'],current));return true;
+    }
     const credentialPath=/^\/api\/work\/training\/credentials\/((?:profile|contract):[\w:-]{1,100})$/.exec(path);
     if(credentialPath){
       response.setHeader('Cache-Control','no-store');

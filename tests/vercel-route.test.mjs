@@ -11,7 +11,7 @@ test('deployment rewrite uses an existing function for both simple and nested AP
   assert.equal(config.functions['api/index.mjs'].includeFiles,'server/postgres/schema.sql');
 });
 test('restores nested auth/document paths and preserves queries, method, body stream and auth headers',async()=>{
-  for(const path of ['auth/config','auth/me','recipients/person-id/documents','recipients/person-id/documents/images/file-id','recipients/bulk-drafts','drive/test-files','recipients']){
+  for(const path of ['auth/config','auth/me','recipients/person-id/documents','recipients/person-id/documents/images/file-id','recipients/bulk-drafts','drive/test-files','recipients','work/training/credentials/profile:p-kim','work/training/credentials/contract:c-1:2']){
     const request={url:`/api/index?__miso_path=${encodeURIComponent(path)}&folderId=abc_123`,method:'PUT',headers:{authorization:'Bearer test'},body:{test:true}};
     await createVercelHandler(async req=>{
       assert.equal(req,request);assert.equal(req.url,`/api/${path}?folderId=abc_123`);
@@ -24,7 +24,7 @@ test('already original URL supplied by Vercel is restored without losing the pat
   await createVercelHandler(async req=>assert.equal(req.url,'/api/auth/config'))(req,{});
 });
 test('invalid or ambiguous rewrite paths fail without reaching business APIs',async()=>{
-  for(const path of ['../private','https://evil.example','auth//config','auth/config&__miso_path=recipients']){
+  for(const path of ['../private','https://evil.example','auth//config','auth/config&__miso_path=recipients',':profile','work/:x']){
     let status;
     await createVercelHandler(()=>assert.fail('must not reach API'))({url:`/api/index?__miso_path=${path}`},{writeHead:s=>status=s,end:()=>{}});
     assert.equal(status,400);

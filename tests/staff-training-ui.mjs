@@ -104,9 +104,20 @@ try{
    await accounts.getByRole('button',{name:'보건복지인재원 계정 등록'}).waitFor();
    await account.getByRole('button',{name:'닫기',exact:true}).click();
   }
+  // Bulk print: the saved logins of everyone in the table go to one sheet; the password is asked only when not unlocked yet.
+  await page.evaluate(()=>{window.__printed=[];new MutationObserver(list=>list.forEach(r=>r.addedNodes.forEach(n=>{if(n.tagName==='IFRAME'){window.__printed.push(n.srcdoc);n.onload=null;}}))).observe(document.body,{childList:true});});
+  await page.getByRole('button',{name:'계정 일괄 인쇄',exact:true}).click();
+  const printing=page.getByRole('dialog',{name:'교육 계정 일괄 인쇄'});
+  await printing.getByText(worker,{exact:true}).waitFor();
+  if(viewport.width===1440)assert.equal(await printing.getByLabel('열람 비밀번호').count(),0,'already unlocked on this page');
+  else{await printing.getByLabel('열람 비밀번호').fill('test-unlock');}
+  await printing.getByRole('button',{name:'인쇄',exact:true}).click();await printing.waitFor({state:'hidden'});
+  const sheet=(await page.evaluate(()=>window.__printed)).join('');
+  for(const text of [worker,'보건복지인재원','경기도지식','자살예방교육','sky-life','life-99'])assert(sheet.includes(text),`printed sheet has ${text}`);
+  await page.getByRole('status').filter({hasText:'1명의 교육 계정을 인쇄로 보냈습니다'}).waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`horizontal overflow ${viewport.width}`);
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: December targets, Drive certificate preview, batched completions, center session, one encrypted account per training site with one-time unlock, desktop/mobile');
+ console.log('PASS: December targets, Drive certificate preview, batched completions, center session, one encrypted account per training site with one-time unlock, bulk account print, desktop/mobile');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}

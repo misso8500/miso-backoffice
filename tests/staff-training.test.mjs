@@ -158,6 +158,18 @@ test('training site logins are encrypted, several per caregiver, and need the vi
   await assert.rejects(async () => store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '경기도지식', loginId: 'a', password: '' } }, current), { status: 400 }, 'a new account needs a password');
 });
 
+test('bulk print returns the saved logins of the given caregivers and logs each one', async () => {
+  const { db, store } = setup();
+  await store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '보건복지인재원', loginId: 'kim01', password: 'pw1' } }, current);
+  await store.saveStaffTrainingCredential('contract:c-lee', { add: { site: '경기도지식', loginId: 'lee01', password: 'pw2' } }, current);
+  await assert.rejects(async () => store.staffTrainingCredentialsForPrint({ workerKeys: ['profile:p-kim'] }, 'bad', current), { status: 401 });
+  const { token } = await store.unlockStaffTrainingCredentials({ password: 'open-sesame' }, current);
+  await assert.rejects(async () => store.staffTrainingCredentialsForPrint({ workerKeys: ['nope'] }, token, current), { status: 400 });
+  const { workers } = await store.staffTrainingCredentialsForPrint({ workerKeys: ['contract:c-lee', 'profile:p-kim', 'contract:c-park'] }, token, current);
+  assert.deepEqual(workers.map(w => [w.workerKey, w.accounts.map(a => [a.site, a.loginId, a.password])]), [['contract:c-lee', [['경기도지식', 'lee01', 'pw2']]], ['profile:p-kim', [['보건복지인재원', 'kim01', 'pw1']]]], 'in the asked order, skipping caregivers without a login');
+  assert.deepEqual(db.prepare("SELECT worker_key FROM staff_training_credential_events WHERE kind='print' ORDER BY rowid").all().map(r => r.worker_key), ['contract:c-lee', 'profile:p-kim']);
+});
+
 test('a login saved in the single-account format is read as one account', async () => {
   const { db, store } = setup();
   db.prepare('INSERT INTO staff_training_credentials(worker_key,site,payload,updated_by,updated_at) VALUES(?,?,?,?,?)').run('profile:p-kim', '옛 사이트', encryptCredential({ loginId: 'old', password: 'old-pw' }, env), 'u1', '2026-01-01T00:00:00.000Z');
