@@ -108,14 +108,17 @@ test('item list per year can be edited with a version check', async () => {
 
 test('certificates are found in staff Drive folders by year and item keyword', async () => {
   const items = defaultTrainingItems;
-  assert.equal(classifyCertificate({ name: '2026 성희롱예방교육 수료증.pdf' }, items, 2026), 'sexual-harassment');
-  assert.equal(classifyCertificate({ path: '2026 법정의무교육/', name: '노인학대 신고의무자 교육.png' }, items, 2026), 'elder-abuse-report');
-  assert.equal(classifyCertificate({ name: '노인학대 회신서 2026.pdf' }, items, 2026), '', 'background checks are not training');
-  assert.equal(classifyCertificate({ name: '2025 개인정보보호교육 수료증.pdf' }, items, 2026), '', 'other years');
-  const { store } = setup(async id => { if (id === 'broken') throw new Error('x'); return { folderName: '김요양', files: [{ id: 'f1', name: '2026_개인정보보호교육_수료증.pdf', mimeType: 'application/pdf' }, { id: 'f2', name: '자격증.pdf', mimeType: 'application/pdf' }] }; });
+  assert.deepEqual(classifyCertificate({ name: '2026 성희롱예방교육 수료증.pdf' }, items, 2026), ['sexual-harassment']);
+  assert.deepEqual(classifyCertificate({ path: '2026 법정의무교육/', name: '노인학대 신고의무자 교육.png' }, items, 2026), ['elder-abuse-report']);
+  assert.deepEqual(classifyCertificate({ name: '2026 통합 수료증(성희롱·개인정보·장애인인식개선).pdf' }, items, 2026), ['sexual-harassment', 'privacy', 'disability-awareness'], 'a combined certificate covers each item it names');
+  assert.deepEqual(classifyCertificate({ name: '2026 노인학대·장애인학대 신고의무자 교육 수료증.pdf' }, items, 2026), ['elder-abuse-report', 'disability-abuse-report']);
+  assert.deepEqual(classifyCertificate({ name: '노인학대 회신서 2026.pdf' }, items, 2026), [], 'background checks are not training');
+  assert.deepEqual(classifyCertificate({ name: '2025 개인정보보호교육 수료증.pdf' }, items, 2026), [], 'other years');
+  const { store } = setup(async id => { if (id === 'broken') throw new Error('x'); return { folderName: '김요양', files: [{ id: 'f1', name: '2026_개인정보보호교육_수료증.pdf', mimeType: 'application/pdf' }, { id: 'f2', name: '자격증.pdf', mimeType: 'application/pdf' }, { id: 'f3', name: '2026 법정의무교육 통합 수료증(개인정보, 성희롱).pdf', mimeType: 'application/pdf' }] }; });
   const found = await store.staffTrainingCertificates('2026');
   assert.deepEqual(Object.keys(found.workers), ['profile:p-kim'], 'only caregivers linked to a staff profile have a Drive folder');
-  assert.deepEqual(found.workers['profile:p-kim'].items.privacy.map(f => f.id), ['f1']);
+  assert.deepEqual(found.workers['profile:p-kim'].items.privacy.map(f => f.id), ['f1', 'f3']);
+  assert.deepEqual(found.workers['profile:p-kim'].items['sexual-harassment'].map(f => f.id), ['f3'], 'the combined file is listed under each item');
 });
 
 test('training site logins are encrypted, several per caregiver, and need the viewing password once', async () => {
