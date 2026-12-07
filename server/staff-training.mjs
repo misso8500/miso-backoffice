@@ -292,6 +292,22 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
         await event(q, current.me.id, workerKey, 'reveal');
         return { workerKey, accounts: accountsOf(row) };
       });
+    },
+    // Bulk print: every saved account of the given caregivers, each one logged as 'print'.
+    staffTrainingCredentialsForPrint(body, token, current) {
+      if (!verifyUnlockToken(token, current.me.id, env)) throw workError(401, '교육 계정 열람 비밀번호를 다시 입력해 주세요.');
+      const keys = Array.isArray(body?.workerKeys) ? [...new Set(body.workerKeys)] : null;
+      if (!keys || keys.length > 1000 || keys.some(key => typeof key !== 'string' || !/^(profile|contract):[\w:-]{1,100}$/.test(key))) throw workError(400, '인쇄할 근로자를 확인해 주세요.');
+      return transaction(async q => {
+        const workers = [];
+        for (const workerKey of keys) {
+          const row = (await q('SELECT * FROM staff_training_credentials WHERE worker_key=$1', [workerKey])).rows[0];
+          if (!row) continue;
+          await event(q, current.me.id, workerKey, 'print');
+          workers.push({ workerKey, accounts: accountsOf(row) });
+        }
+        return { workers };
+      });
     }
   };
 }
