@@ -6,6 +6,9 @@ import { credentialsConfigured, decryptCredential, encryptCredential, issueUnloc
 // Mandatory training for caregivers. Who must complete it: caregivers matched to a recipient in
 // December of the year. Items are set per year (defaults below, editable on screen) because the
 // list and legal bases change; the defaults must be checked against current notices each year.
+// Training sites whose logins are kept: one account per site per caregiver.
+export const trainingCredentialSites = ['보건복지인재원', '경기도지식', '자살예방교육'];
+
 // required: true (everyone), false (optional), 'birthYear' (refresher training: born in a year of the same parity).
 export const defaultTrainingItems = [
   { id: 'elder-rights', name: '노인인권교육', basis: '노인복지법 제6조의3', cycle: '연 1회', required: true, centerAllowed: false, keywords: ['노인인권'] },
@@ -51,11 +54,12 @@ function normalizeItems(items) {
 
 // Certificates kept in each staff Drive folder: the file name or folder path holds the year,
 // "수료"·"이수"·"교육", and a keyword of the item (e.g. "2026 성희롱예방교육 수료증.pdf").
+// A combined certificate naming several items belongs to each of them.
 export function classifyCertificate(file, items, year) {
   const value = squash(`${file.path ?? ''}${file.name ?? ''}`);
-  if (!value.includes(String(year)) || !/수료|이수|교육/.test(value)) return '';
-  if (/회신서|조회/.test(value)) return ''; // abuse-record checks share keywords with the training items
-  return items.find(item => item.keywords.some(keyword => value.includes(squash(keyword))))?.id ?? '';
+  if (!value.includes(String(year)) || !/수료|이수|교육/.test(value)) return [];
+  if (/회신서|조회/.test(value)) return []; // abuse-record checks share keywords with the training items
+  return items.filter(item => item.keywords.some(keyword => value.includes(squash(keyword)))).map(item => item.id);
 }
 
 const siteList = text => { try { const list = JSON.parse(text); if (Array.isArray(list)) return list.map(String); } catch { /* plain text from the single-account format */ } return text ? [text] : []; };
@@ -103,6 +107,11 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
     if (!site || site.length > 100 || !loginId || loginId.length > 100 || password.length > 200 || (needPassword && !password)) throw workError(400, '교육 사이트, 아이디, 비밀번호를 확인해 주세요.');
     return { site, loginId, password };
   }
+  // Only the listed sites, one account each. An account saved under an older site name may keep it.
+  function checkSite(site, accounts, index) {
+    if (!trainingCredentialSites.includes(site) && site !== accounts[index]?.site) throw workError(400, `교육 사이트는 ${trainingCredentialSites.join(', ')} 중에서 골라 주세요.`);
+    if (accounts.some((account, i) => i !== index && account.site === site)) throw workError(409, `${site} 계정이 이미 있습니다. 목록에서 수정해 주세요.`);
+  }
   async function event(q, userId, workerKey, kind) {
     await q('INSERT INTO staff_training_credential_events(id,user_id,worker_key,kind,created_at) VALUES($1,$2,$3,$4,$5) RETURNING id', [randomUUID(), userId, workerKey, kind, new Date().toISOString()]);
   }
@@ -136,7 +145,7 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
         const credentials = new Map((await q('SELECT worker_key,site,updated_at FROM staff_training_credentials', [])).rows.map(row => [row.worker_key, row]));
         const sessions = (await q('SELECT * FROM staff_training_sessions WHERE year=$1 ORDER BY created_at', [year])).rows.map(row => ({ id: row.id, ...JSON.parse(row.payload), createdAt: row.created_at }));
         return {
-          year, ...items, sessions, credentialsEnabled: credentialsConfigured(env),
+          year, ...items, sessions, credentialsEnabled: credentialsConfigured(env), credentialSites: trainingCredentialSites,
           workers: workers.map(worker => {
             const record = records.get(worker.key), credential = credentials.get(worker.key);
             return {
@@ -221,8 +230,7 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
             const listing = await driveDocuments(worker.profileId);
             const found = {};
             for (const file of listing.files ?? []) {
-              const itemId = classifyCertificate(file, items, year);
-              if (itemId) (found[itemId] ??= []).push({ id: file.id, name: file.name, path: file.path ?? '', mimeType: file.mimeType });
+              for (const itemId of classifyCertificate(file, items, year)) (found[itemId] ??= []).push({ id: file.id, name: file.name, path: file.path ?? '', mimeType: file.mimeType });
             }
             result[worker.key] = { profileId: worker.profileId, folderName: listing.folderName ?? '', items: found };
           } catch (error) {
@@ -246,11 +254,12 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
         const row = (await q(`SELECT * FROM staff_training_credentials WHERE worker_key=$1${q.forUpdate ?? ''}`, [workerKey])).rows[0];
         let accounts = op === 'clear' ? [] : accountsOf(row);
         if (op === 'add') {
-          if (accounts.length >= 20) throw workError(400, '교육 계정은 한 명당 20개까지 보관할 수 있습니다.');
+          checkSite(input.site, accounts, -1);
           accounts.push({ id: randomUUID(), ...input });
         } else if (op === 'update' || op === 'remove') {
           const id = op === 'update' ? input.id : body.remove, index = accounts.findIndex(account => account.id === id);
           if (index < 0) throw workError(409, '교육 계정이 이미 바뀌었습니다. 다시 열어 주세요.');
+          if (op === 'update') checkSite(input.site, accounts, index);
           if (op === 'remove') accounts.splice(index, 1);
           else accounts[index] = { ...accounts[index], site: input.site, loginId: input.loginId, ...(input.password ? { password: input.password } : {}) };
         }

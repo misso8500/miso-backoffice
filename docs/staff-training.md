@@ -39,10 +39,13 @@
 ## Drive 수료증
 - 직원 기초정보의 직원별 Drive 폴더(직원 서류와 같은 폴더, 하위 폴더 포함)에서 찾는다.
 - 파일 이름 또는 폴더 경로에 **연도, ‘수료’·‘이수’·‘교육’ 중 하나, 교육 키워드**가 있으면 그 항목의 수료증으로 연결한다. 예: `2026 성희롱예방교육 수료증.pdf`, `2026 법정의무교육/노인학대 신고의무자 교육.png`. ‘회신서’·‘조회’가 들어간 파일(학대 이력 조회 회신서)은 제외한다.
+- 통합 수료증처럼 한 파일에 여러 교육 키워드가 있으면 해당 항목 모두에 연결한다. 예: `2026 통합 수료증(성희롱·개인정보·장애인인식개선).pdf` → 세 항목. 폴더 경로의 키워드도 포함되므로, 교육 이름이 들어간 폴더 안의 파일은 그 교육에도 연결된다.
 - 표에서 `수료증`을 누르면 바로 미리보기가 열린다. 목록은 표를 먼저 보여 준 뒤 Drive를 읽어 채운다.
 
 ## 교육 계정 (아이디·비밀번호)
-- 근로자가 교육 수강을 위해 제공한 교육 사이트 아이디·비밀번호를 **한 명당 여러 개(최대 20개)** 보관한다. 계정 목록 전체를 AES-256-GCM으로 암호화하고, 표에는 사이트 이름과 개수(예: ‘노인보호전문기관 외 1’)만 보인다.
+- 근로자가 교육 수강을 위해 제공한 아이디·비밀번호를 **보건복지인재원·경기도지식·자살예방교육 3개 사이트에 하나씩**, 필요한 사이트만 보관한다(목록은 `server/staff-training.mjs`의 `trainingCredentialSites`). 같은 사이트 계정을 두 번 저장할 수 없고, 바꿀 때는 목록에서 수정한다. 계정 목록 전체를 AES-256-GCM으로 암호화하고, 표에는 사이트별 저장 여부(✓)만 보인다.
+- 열람한 목록에는 3개 사이트가 항상 한 줄씩 보이고, 계정이 없는 사이트는 그 줄의 `등록`으로 바로 추가한다.
+- 이전에 다른 사이트 이름으로 저장한 계정은 그대로 보이며, 수정할 때 이름을 유지하거나 3개 사이트 중 하나로 옮길 수 있다.
 - 계정 추가는 열람 비밀번호 없이 할 수 있다. 보기·수정·삭제는 열람 비밀번호를 거친 뒤 계정별로 한다. 수정할 때 비밀번호 칸을 비워 두면 기존 비밀번호를 유지한다.
 - 계정 1개 형식으로 저장된 기존 데이터도 그대로 읽히며, 다음 저장 때 목록 형식으로 바뀐다.
 - `보기`를 처음 누를 때 열람 비밀번호를 묻는다. 맞으면 같은 화면을 닫지 않는 동안(최대 8시간) 다시 묻지 않는다. 10분 안에 5번 틀리면 10분간 잠긴다.
@@ -62,4 +65,4 @@
 - `PUT /api/work/training/:year/records` `{changes:[{workerKey, version, items:{[itemId]: {date, method, note} | null}}]}`
 - `POST /api/work/training/:year/sessions`, `DELETE /api/work/training/:year/sessions/:id`
 - `GET /api/work/training/:year/certificates` Drive 수료증
-- `PUT /api/work/training/credentials/:workerKey` `{add:{site,loginId,password}}` | `{update:{id,site,loginId,password?}}` | `{remove:id}` | `{clear:true}`, `POST /api/work/training/unlock`, `GET /api/work/training/credentials/:workerKey` (헤더 `X-Training-Unlock`)
+- `PUT /api/work/training/credentials/:workerKey` `{add:{site,loginId,password}}` (site는 3개 사이트 중 하나, 사이트당 1개) | `{update:{id,site,loginId,password?}}` | `{remove:id}` | `{clear:true}`, `POST /api/work/training/unlock`, `GET /api/work/training/credentials/:workerKey` (헤더 `X-Training-Unlock`)

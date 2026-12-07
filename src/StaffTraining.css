@@ -55,6 +55,16 @@
 .training-account span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); }
 .training-account span small, .training-account > small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-caption); color: var(--text-tertiary); }
 .training-account button { flex: none; min-height: 32px; padding: 4px 10px; font-size: var(--text-small); }
+.training-site-marks { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.training-site-marks li { position: relative; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-caption); color: var(--text-tertiary); }
+.training-site-marks li::before { content: ''; flex: none; width: 12px; }
+.training-site-marks li.is-saved { color: var(--success-text); font-weight: 600; }
+.training-site-marks li.is-saved::before { display: none; }
+.training-site-marks li.is-other { color: var(--text-secondary); font-weight: 400; padding-left: 16px; }
+.training-site-marks.is-large { flex-direction: row; flex-wrap: wrap; gap: 6px 14px; }
+.training-site-marks.is-large li { font-size: var(--text-small); }
+.training-accounts li.is-empty .training-credential { background: transparent; border: 1px dashed var(--line-strong); color: var(--text-tertiary); }
+.training-accounts li.is-empty dd { color: var(--text-tertiary); }
 .training-empty { padding: 24px; color: var(--text-tertiary); }
 
 .training-dialog { width: min(560px, 94vw); max-height: 92dvh; padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); }
