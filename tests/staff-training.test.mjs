@@ -123,23 +123,28 @@ test('certificates are found in staff Drive folders by year and item keyword', a
 
 test('training site logins are encrypted, several per caregiver, and need the viewing password once', async () => {
   const { db, store } = setup();
-  const saved = await store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '교육 사이트', loginId: 'kim01', password: 'pw!234' } }, current);
-  assert.deepEqual([saved.credential.saved, saved.credential.sites], [true, ['교육 사이트']]);
-  await store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '노인보호전문기관', loginId: 'kim-elder', password: 'el#1' } }, current);
+  const saved = await store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '보건복지인재원', loginId: 'kim01', password: 'pw!234' } }, current);
+  assert.deepEqual([saved.credential.saved, saved.credential.sites], [true, ['보건복지인재원']]);
+  await store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '자살예방교육', loginId: 'kim-elder', password: 'el#1' } }, current);
   const stored = db.prepare('SELECT payload FROM staff_training_credentials').get().payload;
   assert.doesNotMatch(stored, /kim01|pw!234|kim-elder/);
   assert.deepEqual(decryptCredential(stored, env).accounts.map(a => a.loginId), ['kim01', 'kim-elder']);
   const year = await store.staffTrainingYear('2026');
-  assert.deepEqual(year.workers[0].credential.sites, ['교육 사이트', '노인보호전문기관']);
+  assert.deepEqual(year.workers[0].credential.sites, ['보건복지인재원', '자살예방교육']);
+  assert.deepEqual(year.credentialSites, ['보건복지인재원', '경기도지식', '자살예방교육']);
   assert.ok(!JSON.stringify(year).includes('kim01'), 'the list never carries the login');
   await assert.rejects(async () => store.staffTrainingCredential('profile:p-kim', 'bad', current), { status: 401 });
   await assert.rejects(async () => store.unlockStaffTrainingCredentials({ password: 'wrong' }, current), { status: 403 });
   const { token } = await store.unlockStaffTrainingCredentials({ password: 'open-sesame' }, current);
   let shown = await store.staffTrainingCredential('profile:p-kim', token, current);
-  assert.deepEqual(shown.accounts.map(({ site, loginId, password }) => [site, loginId, password]), [['교육 사이트', 'kim01', 'pw!234'], ['노인보호전문기관', 'kim-elder', 'el#1']]);
+  assert.deepEqual(shown.accounts.map(({ site, loginId, password }) => [site, loginId, password]), [['보건복지인재원', 'kim01', 'pw!234'], ['자살예방교육', 'kim-elder', 'el#1']]);
   await assert.rejects(async () => store.staffTrainingCredential('profile:p-kim', token, { me: { id: 'u2' } }), { status: 401 }, 'token is bound to the user');
   // Editing with a blank password keeps the stored one; removing one keeps the rest.
-  await store.saveStaffTrainingCredential('profile:p-kim', { update: { id: shown.accounts[0].id, site: '교육 사이트', loginId: 'kim02', password: '' } }, current);
+  await store.saveStaffTrainingCredential('profile:p-kim', { update: { id: shown.accounts[0].id, site: '보건복지인재원', loginId: 'kim02', password: '' } }, current);
+  // Only the three sites, one account each.
+  await assert.rejects(async () => store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '다른 사이트', loginId: 'x', password: 'x' } }, current), { status: 400 });
+  await assert.rejects(async () => store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '자살예방교육', loginId: 'x', password: 'x' } }, current), { status: 409 });
+  await assert.rejects(async () => store.saveStaffTrainingCredential('profile:p-kim', { update: { id: shown.accounts[0].id, site: '자살예방교육', loginId: 'kim02' } }, current), { status: 409 });
   await store.saveStaffTrainingCredential('profile:p-kim', { remove: shown.accounts[1].id }, current);
   shown = await store.staffTrainingCredential('profile:p-kim', token, current);
   assert.deepEqual(shown.accounts.map(({ loginId, password }) => [loginId, password]), [['kim02', 'pw!234']]);
@@ -150,7 +155,7 @@ test('training site logins are encrypted, several per caregiver, and need the vi
   await store.saveStaffTrainingCredential('profile:p-kim', { remove: shown.accounts[0].id }, current);
   assert.equal(db.prepare('SELECT count(*) AS n FROM staff_training_credentials').get().n, 0, 'removing the last account removes the row');
   await assert.rejects(async () => store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '', loginId: '', password: 'x' } }, current), { status: 400 });
-  await assert.rejects(async () => store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '사이트', loginId: 'a', password: '' } }, current), { status: 400 }, 'a new account needs a password');
+  await assert.rejects(async () => store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '경기도지식', loginId: 'a', password: '' } }, current), { status: 400 }, 'a new account needs a password');
 });
 
 test('a login saved in the single-account format is read as one account', async () => {
@@ -159,8 +164,13 @@ test('a login saved in the single-account format is read as one account', async 
   assert.deepEqual((await store.staffTrainingYear('2026')).workers[0].credential.sites, ['옛 사이트']);
   const { token } = await store.unlockStaffTrainingCredentials({ password: 'open-sesame' }, current);
   assert.deepEqual((await store.staffTrainingCredential('profile:p-kim', token, current)).accounts, [{ id: 'legacy', site: '옛 사이트', loginId: 'old', password: 'old-pw' }]);
-  await store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '새 사이트', loginId: 'new', password: 'n' } }, current);
+  await store.saveStaffTrainingCredential('profile:p-kim', { add: { site: '경기도지식', loginId: 'new', password: 'n' } }, current);
   assert.deepEqual((await store.staffTrainingCredential('profile:p-kim', token, current)).accounts.map(a => a.loginId), ['old', 'new']);
+  // The old site name may stay while editing, or move to one of the three sites.
+  await store.saveStaffTrainingCredential('profile:p-kim', { update: { id: 'legacy', site: '옛 사이트', loginId: 'old2' } }, current);
+  const [old] = (await store.staffTrainingCredential('profile:p-kim', token, current)).accounts;
+  await store.saveStaffTrainingCredential('profile:p-kim', { update: { id: old.id, site: '보건복지인재원', loginId: 'old2' } }, current);
+  assert.deepEqual((await store.staffTrainingYear('2026')).workers[0].credential.sites, ['보건복지인재원', '경기도지식']);
 });
 
 test('unlock tokens expire and credentials need the configured key', () => {
