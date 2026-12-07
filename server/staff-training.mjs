@@ -51,11 +51,12 @@ function normalizeItems(items) {
 
 // Certificates kept in each staff Drive folder: the file name or folder path holds the year,
 // "수료"·"이수"·"교육", and a keyword of the item (e.g. "2026 성희롱예방교육 수료증.pdf").
+// A combined certificate naming several items belongs to each of them.
 export function classifyCertificate(file, items, year) {
   const value = squash(`${file.path ?? ''}${file.name ?? ''}`);
-  if (!value.includes(String(year)) || !/수료|이수|교육/.test(value)) return '';
-  if (/회신서|조회/.test(value)) return ''; // abuse-record checks share keywords with the training items
-  return items.find(item => item.keywords.some(keyword => value.includes(squash(keyword))))?.id ?? '';
+  if (!value.includes(String(year)) || !/수료|이수|교육/.test(value)) return [];
+  if (/회신서|조회/.test(value)) return []; // abuse-record checks share keywords with the training items
+  return items.filter(item => item.keywords.some(keyword => value.includes(squash(keyword)))).map(item => item.id);
 }
 
 const siteList = text => { try { const list = JSON.parse(text); if (Array.isArray(list)) return list.map(String); } catch { /* plain text from the single-account format */ } return text ? [text] : []; };
@@ -221,8 +222,7 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
             const listing = await driveDocuments(worker.profileId);
             const found = {};
             for (const file of listing.files ?? []) {
-              const itemId = classifyCertificate(file, items, year);
-              if (itemId) (found[itemId] ??= []).push({ id: file.id, name: file.name, path: file.path ?? '', mimeType: file.mimeType });
+              for (const itemId of classifyCertificate(file, items, year)) (found[itemId] ??= []).push({ id: file.id, name: file.name, path: file.path ?? '', mimeType: file.mimeType });
             }
             result[worker.key] = { profileId: worker.profileId, folderName: listing.folderName ?? '', items: found };
           } catch (error) {
