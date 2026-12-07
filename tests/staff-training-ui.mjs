@@ -67,12 +67,16 @@ try{
    await session.getByRole('button',{name:'교육 기록 저장',exact:true}).click();await session.waitFor({state:'hidden'});
    await page.getByRole('status').filter({hasText:'센터 대면 교육을 기록하고'}).waitFor();
    saved=(await call(`work/training/${year}`)).workers.find(w=>w.key===key);assert.equal(saved.record.items['disability-awareness'].method,'center');
-   // Training-site login: saved encrypted, shown only after the viewing password once.
+   // Training-site logins: one per listed site, saved encrypted, shown only after the viewing password once.
    const account=page.getByRole('dialog',{name:'교육 계정'});
+   const marks=table.getByRole('list',{name:`${worker} 교육 사이트별 계정`});
+   await marks.getByText('보건복지인재원 없음').waitFor();
    await table.getByRole('button',{name:`${worker} 교육 계정 등록`}).click();
-   await account.getByLabel('교육 사이트').fill('교육 사이트');await account.getByLabel('아이디').fill('sky01');await account.getByLabel('비밀번호',{exact:true}).fill('pw-1234');
+   assert.deepEqual(await account.getByLabel('교육 사이트').locator('option').allTextContents(),['보건복지인재원','경기도지식','자살예방교육']);
+   await account.getByLabel('교육 사이트').selectOption('보건복지인재원');await account.getByLabel('아이디').fill('sky01');await account.getByLabel('비밀번호',{exact:true}).fill('pw-1234');
    await account.getByRole('button',{name:'암호화해 저장',exact:true}).click();await account.waitFor({state:'hidden'});
    assert.equal(await table.getByText('sky01').count(),0);
+   await marks.getByText('보건복지인재원 저장됨').waitFor();await marks.getByText('경기도지식 없음').waitFor();
    await table.getByRole('button',{name:`${worker} 교육 계정 보기`}).click();
    await account.getByLabel('열람 비밀번호').fill('wrong');await account.getByRole('button',{name:'확인',exact:true}).click();
    await account.getByRole('alert').filter({hasText:'비밀번호가 맞지 않습니다'}).waitFor();
@@ -81,24 +85,28 @@ try{
    await account.getByRole('button',{name:'닫기',exact:true}).click();await account.waitFor({state:'hidden'});
    await table.getByRole('button',{name:`${worker} 교육 계정 보기`}).click();
    await account.getByText('sky01',{exact:true}).waitFor();assert.equal(await account.getByLabel('열람 비밀번호').count(),0,'asked only once');
-   // A second training site is added next to the first; one can be edited or deleted on its own.
-   await account.getByRole('button',{name:'계정 추가',exact:true}).click();
-   await account.getByLabel('교육 사이트').fill('자살예방교육');await account.getByLabel('아이디').fill('sky-life');await account.getByLabel('비밀번호',{exact:true}).fill('life-99');
+   // Each of the three sites has its own row; an empty one is registered from its row.
+   const accounts=account.getByRole('list',{name:'교육 계정 목록'});
+   assert.equal(await accounts.getByRole('listitem').count(),3);
+   await accounts.getByRole('button',{name:'자살예방교육 계정 등록'}).click();
+   assert.equal(await account.getByLabel('교육 사이트').inputValue(),'자살예방교육');
+   assert.deepEqual(await account.getByLabel('교육 사이트').locator('option').allTextContents(),['경기도지식','자살예방교육'],'a site already saved is not offered again');
+   await account.getByLabel('아이디').fill('sky-life');await account.getByLabel('비밀번호',{exact:true}).fill('life-99');
    await account.getByRole('button',{name:'암호화해 저장',exact:true}).click();
-   const accounts=account.getByRole('list',{name:'교육 계정 목록'});await accounts.getByText('sky-life',{exact:true}).waitFor();
-   assert.equal(await accounts.getByRole('listitem').count(),2);
-   await table.getByText('외 1').waitFor();
-   await accounts.getByRole('button',{name:'교육 사이트 계정 수정'}).click();
+   await accounts.getByText('sky-life',{exact:true}).waitFor();
+   await marks.getByText('자살예방교육 저장됨').waitFor();
+   await accounts.getByRole('button',{name:'보건복지인재원 계정 수정'}).click();
    assert.equal(await account.getByLabel('비밀번호',{exact:true}).inputValue(),'','the stored password is not prefilled');
    await account.getByLabel('아이디').fill('sky02');await account.getByRole('button',{name:'암호화해 저장',exact:true}).click();
    await accounts.getByText('sky02',{exact:true}).waitFor();await accounts.getByText('pw-1234',{exact:true}).waitFor();
-   await accounts.getByRole('button',{name:'교육 사이트 계정 삭제'}).click();
-   await accounts.getByText('sky02',{exact:true}).waitFor({state:'detached'});assert.equal(await accounts.getByRole('listitem').count(),1);
+   await accounts.getByRole('button',{name:'보건복지인재원 계정 삭제'}).click();
+   await accounts.getByText('sky02',{exact:true}).waitFor({state:'detached'});
+   await accounts.getByRole('button',{name:'보건복지인재원 계정 등록'}).waitFor();
    await account.getByRole('button',{name:'닫기',exact:true}).click();
   }
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`horizontal overflow ${viewport.width}`);
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: December targets, Drive certificate preview, batched completions, center session, several encrypted accounts with one-time unlock, desktop/mobile');
+ console.log('PASS: December targets, Drive certificate preview, batched completions, center session, one encrypted account per training site with one-time unlock, desktop/mobile');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}
