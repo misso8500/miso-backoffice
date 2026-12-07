@@ -43,7 +43,9 @@
 - 표에서 `수료증`을 누르면 바로 미리보기가 열린다. 목록은 표를 먼저 보여 준 뒤 Drive를 읽어 채운다.
 
 ## 교육 계정 (아이디·비밀번호)
-- 근로자가 교육 수강을 위해 제공한 교육 사이트 아이디·비밀번호를 **한 명당 여러 개(최대 20개)** 보관한다. 계정 목록 전체를 AES-256-GCM으로 암호화하고, 표에는 사이트 이름과 개수(예: ‘노인보호전문기관 외 1’)만 보인다.
+- 근로자가 교육 수강을 위해 제공한 아이디·비밀번호를 **보건복지인재원·경기도지식·자살예방교육 3개 사이트에 하나씩**, 필요한 사이트만 보관한다(목록은 `server/staff-training.mjs`의 `trainingCredentialSites`). 같은 사이트 계정을 두 번 저장할 수 없고, 바꿀 때는 목록에서 수정한다. 계정 목록 전체를 AES-256-GCM으로 암호화하고, 표에는 사이트별 저장 여부(✓)만 보인다.
+- 열람한 목록에는 3개 사이트가 항상 한 줄씩 보이고, 계정이 없는 사이트는 그 줄의 `등록`으로 바로 추가한다.
+- 이전에 다른 사이트 이름으로 저장한 계정은 그대로 보이며, 수정할 때 이름을 유지하거나 3개 사이트 중 하나로 옮길 수 있다.
 - 계정 추가는 열람 비밀번호 없이 할 수 있다. 보기·수정·삭제는 열람 비밀번호를 거친 뒤 계정별로 한다. 수정할 때 비밀번호 칸을 비워 두면 기존 비밀번호를 유지한다.
 - 계정 1개 형식으로 저장된 기존 데이터도 그대로 읽히며, 다음 저장 때 목록 형식으로 바뀐다.
 - `보기`를 처음 누를 때 열람 비밀번호를 묻는다. 맞으면 같은 화면을 닫지 않는 동안(최대 8시간) 다시 묻지 않는다. 10분 안에 5번 틀리면 10분간 잠긴다.
@@ -63,4 +65,4 @@
 - `PUT /api/work/training/:year/records` `{changes:[{workerKey, version, items:{[itemId]: {date, method, note} | null}}]}`
 - `POST /api/work/training/:year/sessions`, `DELETE /api/work/training/:year/sessions/:id`
 - `GET /api/work/training/:year/certificates` Drive 수료증
-- `PUT /api/work/training/credentials/:workerKey` `{add:{site,loginId,password}}` | `{update:{id,site,loginId,password?}}` | `{remove:id}` | `{clear:true}`, `POST /api/work/training/unlock`, `GET /api/work/training/credentials/:workerKey` (헤더 `X-Training-Unlock`)
+- `PUT /api/work/training/credentials/:workerKey` `{add:{site,loginId,password}}` (site는 3개 사이트 중 하나, 사이트당 1개) | `{update:{id,site,loginId,password?}}` | `{remove:id}` | `{clear:true}`, `POST /api/work/training/unlock`, `GET /api/work/training/credentials/:workerKey` (헤더 `X-Training-Unlock`)
