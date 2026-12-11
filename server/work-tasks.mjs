@@ -184,6 +184,15 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }
+    const periodicPath=/^\/api\/work\/periodic-checks\/(\d{4})\/(?:(records)|([12])(\/meeting)?)$/.exec(path);
+    if(periodicPath){
+      const [,year,records,half,meeting]=periodicPath;
+      if(records&&request.method==='PUT')sendJson(response,200,await store.savePeriodicCheckRecords(year,await readWorkBody(request,200000),current));
+      else if(half&&meeting&&request.method==='PUT')sendJson(response,200,await store.savePeriodicMeeting(year,half,await readWorkBody(request),current));
+      else if(half&&!meeting&&request.method==='GET')sendJson(response,200,await store.periodicChecks(year,half));
+      else throw workError(405,'지원하지 않는 정기 평가 현황 요청입니다.');
+      return true;
+    }
     const trainingPath=/^\/api\/work\/training\/(\d{4})(?:\/(items|records|certificates|sessions)(?:\/([A-Za-z0-9-]+))?)?$/.exec(path);
     if(trainingPath){
       const [,year,part,id]=trainingPath;
