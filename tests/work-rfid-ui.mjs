@@ -38,7 +38,7 @@ try {
       throw new Error(`Unexpected ${url.pathname}`);
     });
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-    await page.getByRole('button',{name:'이번 달 방문요양',exact:true}).click();
+    {const group=page.getByRole('button',{name:'이번 달 방문요양',exact:true});if(await group.count())await group.click();}
     await page.getByRole('button', { name: 'RFID 확인', exact: true }).click();
     assert.equal(await page.getByRole('button',{name:'RFID 확인',exact:true}).getAttribute('aria-current'),'page');
     await page.locator('.rfid-recipient-toggle').click();

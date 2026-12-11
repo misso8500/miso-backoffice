@@ -20,7 +20,7 @@ try{
  server=await createServer({server:{host:'127.0.0.1',port:0,proxy:{'/api':`http://127.0.0.1:${port}`}},logLevel:'error'});await server.listen();
  browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  const S=process.env.TOP_NAV_SHOTS;
- for(const viewport of [{width:1440,height:900},{width:1024,height:768},{width:390,height:844}]){
+ for(const viewport of [{width:1440,height:1000},{width:1024,height:768},{width:390,height:844}]){
   const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
@@ -29,10 +29,28 @@ try{
   const toggle=page.getByRole('button',{name:'상단 탭으로 보기'});
   if(viewport.width<621){
    assert.equal(await toggle.isVisible(),false,'phones keep the stacked menu');
+   if(S)await page.screenshot({path:`${S}/phone-${viewport.width}.png`});
    await page.evaluate(()=>localStorage.setItem('miso.navLayout','top'));await page.reload();await menu.waitFor();
    assert.equal(await shell.evaluate(e=>e.classList.contains('nav-top')),false,'a saved top layout is ignored on phones');
    await page.close();continue;
   }
+  // Sidebar (default): every group is open, group titles are headings (not buttons), the current screen is marked.
+  for(const group of ['센터 업무','이번 달 방문요양','수급자','직원','기관 서류']){
+   assert.equal(await menu.getByRole('button',{name:group,exact:true}).count(),group==='센터 업무'?1:0,`group ${group} is a heading, not a toggle`);
+   await menu.getByRole('heading',{name:group,exact:true}).waitFor();
+  }
+  assert.equal(await page.getByText('센터 운영',{exact:true}).count(),0,'no floating 센터 운영 label');
+  for(const name of ['법정의무교육','라운딩','급여대장'])assert(await menu.getByRole('button',{name,exact:true}).isVisible(),`${name} is visible without opening a group`);
+  const sideTraining=menu.getByRole('button',{name:'법정의무교육',exact:true});
+  await sideTraining.click();
+  await page.getByRole('region',{name:'현재 화면'}).locator('.location-label',{hasText:'법정의무교육'}).waitFor();
+  assert.equal(await sideTraining.getAttribute('aria-current'),'page');
+  assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'직원 › 법정의무교육');
+  assert.equal(await menu.locator('[aria-current="page"]').count(),1,'one current item');
+  if(S)await page.screenshot({path:`${S}/side-${viewport.width}-training.png`});
+  await menu.getByRole('button',{name:'라운딩',exact:true}).click();
+  await page.getByRole('region',{name:'현재 화면'}).locator('.location-label',{hasText:'라운딩'}).waitFor();
+  if(S)await page.screenshot({path:`${S}/side-${viewport.width}-visits.png`});
   await toggle.click();
   assert.equal(await shell.evaluate(e=>e.classList.contains('nav-top')),true);
   const header=await page.locator('.app-header').boundingBox();
@@ -66,5 +84,24 @@ try{
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: top tab menu on PC (dropdown per group, one open, outside/Escape close, single-screen tab, remembered, switch back), phones keep stacked menu');
+ // A short PC window: the sidebar scrolls on its own so the last item, the account block and the layout switch stay reachable.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
+  await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
+  const menu=page.getByRole('navigation',{name:'관리 메뉴'});await menu.waitFor();
+  const header=page.locator('.app-header');
+  assert(['auto','scroll'].includes(await header.evaluate(e=>getComputedStyle(e).overflowY)),'sidebar scrolls on its own');
+  assert(await header.evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight+1),'sidebar fits the window height');
+  const last=menu.getByRole('button',{name:'기관 연락처·공문 서식',exact:true});
+  await last.scrollIntoViewIfNeeded();await last.click();
+  await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'기관 연락처·공문 서식'}).waitFor();
+  assert.equal(await last.getAttribute('aria-current'),'page');
+  for(const control of [page.getByRole('button',{name:'로그아웃'}),page.getByRole('button',{name:'상단 탭으로 보기'})]){
+   await control.scrollIntoViewIfNeeded();const box=await control.boundingBox();assert(box&&box.y>=0&&box.y+box.height<=800,'reachable by scrolling the sidebar');
+  }
+  if(S)await page.screenshot({path:`${S}/side-1440x800-scrolled.png`});
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('PASS: sidebar groups always open with heading titles, current item marked, sidebar scrolls on its own; top tab menu on PC (dropdown per group, one open, outside/Escape close, single-screen tab, remembered, switch back), phones keep stacked menu');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}
