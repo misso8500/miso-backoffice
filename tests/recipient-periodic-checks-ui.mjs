@@ -54,6 +54,24 @@ try{
    await meeting.getByLabel('회의일').fill('2026-05-12');await meeting.getByLabel('반영일').fill('2026-06-11');await meeting.getByRole('button',{name:'회의 저장',exact:true}).click();
    await screen.getByText('사례관리 회의를 저장했습니다.').waitFor();
    assert.equal((await call('work/periodic-checks/2026/1')).meeting.meetingDate,'2026-05-12');
+   // 회의일을 지우면 반영일도 비워지고, 저장 안 한 회의 입력이 있으면 반기 이동 전에 확인한다.
+   await meeting.getByLabel('회의일').fill('');assert.equal(await meeting.getByLabel('반영일').inputValue(),'','clearing the meeting date clears the apply date');
+   accept=false;await screen.getByRole('button',{name:'하반기',exact:true}).click();accept=true;
+   assert.equal(await screen.getByRole('button',{name:'상반기',exact:true}).getAttribute('aria-pressed'),'true','unsaved meeting edits are guarded');
+   await meeting.getByLabel('회의일').fill('2026-05-12');await meeting.getByLabel('반영일').fill('2026-06-11');
+   // 충돌 뒤 새로고침: 충돌하지 않은 사람의 저장 전 체크는 남는다.
+   await table.getByRole('button',{name:new RegExp(`^${first} 인지기능`)}).click();await editor.getByLabel('실시일').fill('2026-04-01');await editor.getByRole('button',{name:'적용',exact:true}).click();await editor.waitFor({state:'hidden'});
+   await table.getByRole('button',{name:new RegExp(`^${second} 인지기능`)}).click();await editor.getByLabel('실시일').fill('2026-04-02');await editor.getByRole('button',{name:'적용',exact:true}).click();await editor.waitFor({state:'hidden'});
+   await bar.getByText('저장하지 않은 평가 체크 2건').waitFor();
+   const before=(await call('work/periodic-checks/2026/1')).rows.find(r=>r.recipientId===ids[0]).record;
+   await call('work/periodic-checks/2026/records','PUT',{changes:[{recipientId:ids[0],version:before.version,items:{'result:1':{date:'2026-05-01'}}}]});
+   await bar.getByRole('button',{name:'2건 한 번에 저장',exact:true}).click();await screen.getByRole('alert').filter({hasText:'다른 화면에서'}).waitFor();await bar.getByText('저장하지 않은 평가 체크 2건').waitFor();
+   await screen.getByRole('button',{name:'새로고침',exact:true}).click();await bar.getByText('저장하지 않은 평가 체크 1건').waitFor();
+   await bar.getByRole('button',{name:'1건 한 번에 저장',exact:true}).click();await bar.waitFor({state:'detached'});
+   const after=await call('work/periodic-checks/2026/1');
+   assert.deepEqual(after.rows.find(r=>r.recipientId===ids[1]).record.items['cognitive:1'],{date:'2026-04-02'});
+   assert.equal(after.rows.find(r=>r.recipientId===ids[0]).record.items['cognitive:1'],undefined,'the conflicting check is dropped for review');
+   assert.deepEqual(after.rows.find(r=>r.recipientId===ids[0]).record.items['result:1'],{date:'2026-05-01'});
   }
   await table.getByRole('button',{name:new RegExp(`^${first} 낙상위험도: 03.02`)}).waitFor();
   // 인쇄
