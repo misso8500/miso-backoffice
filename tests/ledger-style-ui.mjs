@@ -20,6 +20,9 @@ try{
  server=await createServer({server:{host:'127.0.0.1',port:0,proxy:{'/api':`http://127.0.0.1:${port}`}},logLevel:'error'});await server.listen();
  browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
 
+ const year=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date()).slice(0,4);
+ const month=await call(`work/service-month?month=${year}-12`);
+ await call(`work/service-month?month=${year}-12`,'PUT',{version:month.version,recipientIds:['recipient-001'],workerAssignments:[{recipientId:'recipient-001',workers:[{workerId:'employment-contract-001',serviceType:'방문'}]}]});
  for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
   const phone=viewport.width<621,minControl=phone?48:44;
   const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -33,6 +36,12 @@ try{
    if(!phone)return;
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`${label}: page does not scroll sideways`);
    assert(await box.evaluate(e=>e.scrollWidth>e.clientWidth),`${label}: table scrolls inside its box`);
+   const body=box.locator('tbody tr').first().locator('th,td').first();
+   await body.waitFor();
+   assert.equal(await body.evaluate(e=>getComputedStyle(e).position),'sticky',`${label}: body first cell is sticky`);
+   const bb=(await body.boundingBox()).x;await box.evaluate(e=>{e.scrollLeft=200;});
+   assert(Math.abs((await body.boundingBox()).x-bb)<=1,`${label}: body first column stays put`);
+   await box.evaluate(e=>{e.scrollLeft=0;});
    const first=box.locator('thead th').first();
    const before=(await first.boundingBox()).x;
    await box.evaluate(e=>{e.scrollLeft=200;});
@@ -58,6 +67,7 @@ try{
   await open('수급자','정기 평가 현황');
   await page.locator('.periodic-table').waitFor();
   await checkScroll('.periodic-table','periodic');
+  assert.equal(await page.locator('.periodic-table thead th.periodic-auto').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(244, 247, 250)','local single-class th background survives');
   const heading=page.locator('.page-heading button').first();
   assert((await heading.boundingBox()).height>=minControl-0.5,'heading button height');
   assert.deepEqual(errors,[]);

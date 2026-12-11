@@ -2192,7 +2192,7 @@ p {
 }
 
 /* Controls outside tables: 44px (48px on phones), 8px corners. */
-:is(button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"])):not(:is(td, th) *) {
+:where(button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"])):not(:is(td, th) *) {
   min-height: var(--control-height);
   border-radius: var(--radius);
 }
@@ -2246,19 +2246,20 @@ p {
   background: var(--surface-warning);
 }
 
+/* Common rules sit in :where() so screen-local single-class rules keep winning. */
 /* Tables: 1.5px outline, 1px cell lines, tinted header, 40px rows (print/paper tables excluded). */
-table:not(:is([class*="paper"], [class*="print"]) *) {
+:where(table:not(.staff-counseling-paper table, .staff-paper-preview table, [class~="paper"], [class~="print"])) {
   border: 1.5px solid var(--text-strong);
 }
 
-table:not(:is([class*="paper"], [class*="print"]) *) :is(th, td) {
+:where(table:not(.staff-counseling-paper table, .staff-paper-preview table, [class~="paper"], [class~="print"])) :where(th, td) {
   height: 40px;
   border-width: 0 1px 1px 0;
   border-style: solid;
   border-color: var(--line);
 }
 
-table:not(:is([class*="paper"], [class*="print"]) *) th {
+:where(table:not(.staff-counseling-paper table, .staff-paper-preview table, [class~="paper"], [class~="print"])) th {
   background-color: var(--surface-tint-strong);
   color: var(--text-strong);
 }
@@ -2279,14 +2280,14 @@ table td button {
   border-radius: var(--radius);
 }
 
-.ledger-scroll table tbody :is(th, td):first-child {
+:where(.ledger-scroll table tbody :is(th, td):first-child) {
   position: sticky;
   left: 0;
   z-index: 1;
   background-color: var(--surface);
 }
 
-.ledger-scroll table thead :is(th, td):first-child {
+:where(.ledger-scroll table thead :is(th, td):first-child) {
   position: sticky;
   left: 0;
   z-index: 3;
