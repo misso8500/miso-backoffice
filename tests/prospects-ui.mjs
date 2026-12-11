@@ -9,6 +9,7 @@ import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {createServer} from 'vite';
+import {openScreen} from './ui-navigation.mjs';
 import {recurrenceToday} from '../shared/work-recurrence.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 const dir=await mkdtemp(join(tmpdir(),'miso-prospects-ui-')),dbPath=join(dir,'prospects.sqlite');
@@ -34,7 +35,7 @@ try{
    await page.route('**/api/work/prospect-document-files**',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({folderId:'prospect_folder_12345',folderName:'상담 서류',files:[{id:'application_pdf_12345',name:'장기요양신청서.pdf',mimeType:'application/pdf'},{id:'identity_image_12345',name:'고객 신분증.jpg',mimeType:'image/jpeg'}]})}));
   }
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-  await page.getByRole('button',{name:'잠재고객 관리',exact:true}).click();
+  await openScreen(page,'잠재고객 관리');
   await page.getByRole('button',{name:'새 잠재고객',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'잠재고객 등록',exact:true}),name=`상담 고객 ${index}`;
   await dialog.getByLabel('고객 이름',{exact:true}).fill(name);const phone=dialog.getByLabel('고객 연락처',{exact:true});await phone.pressSequentially('0101234');assert.equal(await phone.inputValue(),'010-1234');await phone.pressSequentially('5678');assert.equal(await phone.inputValue(),'010-1234-5678');await dialog.getByText('보호자·주요 연락자',{exact:true}).click();await dialog.getByLabel('연락자 전화번호',{exact:true}).fill('01000001111');assert.equal(await dialog.getByLabel('연락자 전화번호',{exact:true}).inputValue(),'010-0000-1111');
@@ -59,7 +60,7 @@ try{
    // Server persistence/authorization is tested with an injected Drive reader in prospect-details.test.mjs.
    await edit.getByLabel('구글드라이브 폴더 링크',{exact:true}).fill('');await edit.getByRole('button',{name:'잠재고객 저장',exact:true}).click();await detail.getByRole('status').filter({hasText:'정보를 저장했습니다.'}).waitFor();await detail.getByRole('button',{name:'잠재고객 창 닫기',exact:true}).click();
    const fixtureDb=new DatabaseSync(dbPath);try{const row=fixtureDb.prepare('SELECT payload FROM work_prospects WHERE id=?').get(initial.id),payload=JSON.parse(row.payload);payload.driveFolderId='prospect_folder_12345';payload.documents=[{fileId:'application_pdf_12345',kind:'application',name:'장기요양신청서.pdf',mimeType:'application/pdf'},{fileId:'identity_image_12345',kind:'guardianIdentity',name:'보호자 신분증.jpg',mimeType:'image/jpeg'}];fixtureDb.prepare('UPDATE work_prospects SET payload=?,version=version+1 WHERE id=?').run(JSON.stringify(payload),initial.id);}finally{fixtureDb.close();}
-   await page.reload();await page.getByRole('button',{name:'잠재고객 관리',exact:true}).click();await page.getByRole('button',{name:name+' 잠재고객 상세',exact:true}).click();await detail.getByRole('link',{name:'장기요양신청서.pdf',exact:true}).waitFor();assert.equal(await detail.getByRole('link',{name:'보호자 신분증.jpg',exact:true}).getAttribute('target'),'_blank');assert(await detail.evaluate(node=>node.scrollWidth<=node.clientWidth+2));assert(!(await detail.innerText()).includes('600101-2345678'));await detail.screenshot({path:`/private/tmp/miso-prospect-details-${viewport.width}.png`,animations:'disabled'});assert.deepEqual(errors,[]);console.log(`PASS ${viewport.width}px: identity numbers, masking, separate addresses and copy, Drive picker and saved-file links`);await page.close();continue;
+   await page.reload();await openScreen(page,'잠재고객 관리');await page.getByRole('button',{name:name+' 잠재고객 상세',exact:true}).click();await detail.getByRole('link',{name:'장기요양신청서.pdf',exact:true}).waitFor();assert.equal(await detail.getByRole('link',{name:'보호자 신분증.jpg',exact:true}).getAttribute('target'),'_blank');assert(await detail.evaluate(node=>node.scrollWidth<=node.clientWidth+2));assert(!(await detail.innerText()).includes('600101-2345678'));await detail.screenshot({path:`/private/tmp/miso-prospect-details-${viewport.width}.png`,animations:'disabled'});assert.deepEqual(errors,[]);console.log(`PASS ${viewport.width}px: identity numbers, masking, separate addresses and copy, Drive picker and saved-file links`);await page.close();continue;
   }
   if(process.argv.includes('--input-qa')){
    await detail.getByRole('button',{name:'정보·일정 수정',exact:true}).click();const edit=page.getByRole('dialog',{name:'잠재고객 수정',exact:true});
@@ -89,7 +90,7 @@ try{
   await page.getByLabel('잠재고객 검색',{exact:true}).fill(name);assert.equal(await page.locator('.prospect-row').count(),1);
   await page.screenshot({path:`/private/tmp/miso-prospects-${viewport.width}.png`,fullPage:true,animations:'disabled'});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'mobile horizontal overflow');assert.deepEqual(errors,[]);
-  await page.reload();await page.getByRole('button',{name:'잠재고객 관리',exact:true}).click();await page.getByRole('button',{name:name+' 잠재고객 상세',exact:true}).waitFor();
+  await page.reload();await openScreen(page,'잠재고객 관리');await page.getByRole('button',{name:name+' 잠재고객 상세',exact:true}).waitFor();
   console.log(`PASS ${viewport.width}px: prospect menu, create, independent visit/follow-up completion, stages, archive/restore, conflict preservation, contract linkage, reload, no overflow`);await page.close();
  }
  const before=await call('work/prospects');api.kill();await once(api,'exit');await startApi();const after=await call('work/prospects');assert.deepEqual(after.prospects,before.prospects);console.log('PASS API restart: prospect records and history persist');

@@ -84,7 +84,7 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       else if(id&&!archive&&request.method==='PUT')sendJson(response,200,await store.saveStaffCounseling(id,await readWorkBody(request,90000),current));
       else throw workError(405,'지원하지 않는 직원 상담일지 요청입니다.');return true;
     }
-    const institutionPath=/^\/api\/work\/institution\/(contacts|template-settings|templates)(?:\/([^/]+)(\/download)?)?$/.exec(path);
+    const institutionPath=/^\/api\/work\/institution\/(contacts|template-settings|templates|guideline-settings|guidelines)(?:\/([^/]+)(\/download)?)?$/.exec(path);
     if(institutionPath){
       const [,resource,id,download]=institutionPath;
       if(resource==='contacts'&&!download){
@@ -99,6 +99,14 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
         if(id&&download)sendInstitutionFile(response,await store.downloadInstitutionTemplate(id));
         else if(!id)sendJson(response,200,await store.institutionTemplates());
         else throw workError(404,'서식 경로를 확인해 주세요.');
+      }else if(resource==='guideline-settings'&&!id){
+        if(request.method==='GET')sendJson(response,200,await store.institutionGuidelineSettings());
+        else if(request.method==='PUT')sendJson(response,200,await store.saveInstitutionGuidelineSettings(await readWorkBody(request),current));
+        else throw workError(405,'지원하지 않는 자료 폴더 요청입니다.');
+      }else if(resource==='guidelines'&&request.method==='GET'){
+        if(id&&download)sendInstitutionFile(response,await store.downloadInstitutionGuideline(id));
+        else if(!id)sendJson(response,200,await store.institutionGuidelines());
+        else throw workError(404,'자료 경로를 확인해 주세요.');
       }else throw workError(405,'지원하지 않는 공문 서식 요청입니다.');
       return true;
     }
@@ -174,6 +182,15 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       if(request.method==='GET')sendJson(response,200,await store.copayMonth(month));
       else if(request.method==='PUT')sendJson(response,200,await store.saveCopay(month,await readWorkBody(request,1500000),current));
       else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
+    const periodicPath=/^\/api\/work\/periodic-checks\/(\d{4})\/(?:(records)|([12])(\/meeting)?)$/.exec(path);
+    if(periodicPath){
+      const [,year,records,half,meeting]=periodicPath;
+      if(records&&request.method==='PUT')sendJson(response,200,await store.savePeriodicCheckRecords(year,await readWorkBody(request,200000),current));
+      else if(half&&meeting&&request.method==='PUT')sendJson(response,200,await store.savePeriodicMeeting(year,half,await readWorkBody(request),current));
+      else if(half&&!meeting&&request.method==='GET')sendJson(response,200,await store.periodicChecks(year,half));
+      else throw workError(405,'지원하지 않는 정기 평가 현황 요청입니다.');
       return true;
     }
     const trainingPath=/^\/api\/work\/training\/(\d{4})(?:\/(items|records|certificates|sessions)(?:\/([A-Za-z0-9-]+))?)?$/.exec(path);

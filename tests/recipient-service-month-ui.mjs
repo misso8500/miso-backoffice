@@ -33,6 +33,10 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   assert.equal(await roster.getByRole('checkbox').count(),0);
   await page.getByRole('button',{name:'A 일정조율',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[aria-label="A 일정조율"]').getAttribute('aria-pressed')==='true');
+  // On a phone the save bar sticks above the bottom tab bar, and the guide box pushes the one row down to it.
+  // The app leaves room under the screen for the tab bar (styles.css); give this bare fixture the same room and scroll down as a person would.
+  await page.addStyleTag({content:'@media(max-width:620px){#root{padding-bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom))}}'});
+  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
   await page.getByRole('button',{name:'A 라운딩 일자 수정'}).click();
   const dateInput=page.getByRole('textbox',{name:'A 라운딩 일자 입력'});assert.equal(await dateInput.getAttribute('maxlength'),'8');await dateInput.fill('20261001');await page.getByRole('button',{name:'A 라운딩 일자 저장'}).click();await dateInput.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'A 담당자 수정'}).click();await page.getByRole('combobox',{name:'A 담당자 선택'}).selectOption(assignees[0].id);await page.getByRole('combobox',{name:'A 담당자 선택'}).waitFor({state:'hidden'});

@@ -8,6 +8,8 @@ import { allowanceAmount, allowanceNames, payrollReviewRecords, type Review } fr
 import { loadWorkContext, type WorkContext } from './lib/work-tasks';
 import type { WorkRow } from './lib/payroll-work';
 import './Payroll.css';
+import PageHeading from './PageHeading';
+import { viewTitles } from './lib/navigation';
 
 type Copay = { name: string; copay: number; payment: { amount: number } | null; recipientLink: { recipientId: string | null } };
 const won = (value: number) => value.toLocaleString('ko-KR');
@@ -215,6 +217,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
     finally { setBusy(false); }
   }
   return <section className="payroll">
+    <PageHeading guide="payroll" title={viewTitles.payroll} description="귀속월별 급여를 입력하고 확인합니다."/>
     <div className="payroll-actions">
       <label>급여 귀속월<input type="month" value={month} disabled={busy} onChange={e => {
         if (e.target.value && (!dirty || window.confirm('저장하지 않은 급여 입력을 닫고 월을 이동할까요?'))) { setMonth(e.target.value); setWorkQuery(''); }
@@ -295,7 +298,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
         </details>}
         <div className="payroll-actions"><h3>수급자별 근무시간</h3><button type="button" className="secondary-button" onClick={() =>
           patch({ shifts: [...entry.shifts, { date: contract?.contractStartDate.startsWith(month + '-') ? contract.contractStartDate : month + '-01', recipientId: '', regular: 0, holiday: 0, rate: null }] })}>근무 추가</button></div>
-        <div className="payroll-table"><table>
+        <div className="payroll-table wide-table-scroll"><table>
           <thead><tr>{['근무일', '수급자·업무', '출퇴근·휴게', '일반(분)', '휴일(분)', ...(entry.mode !== '월급' ? ['일반 시급(원)'] : []), '기본급 반영', '휴일 지급 반영', ''].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody>{entry.shifts.map((shift, i) => {
             const condition = contract?.workConditions?.conditions.filter(item => item.recipientId === shift.recipientId &&
@@ -388,7 +391,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
       </section>}
       </>}
       {view === 'ledger' && <>
-      {results.length > 0 && <div className="payroll-table"><table>
+      {results.length > 0 && <div className="payroll-table wide-table-scroll"><table>
         <caption>근무시간표에서 산출한 급여대장</caption>
         <thead><tr>{['요양보호사 · 계약', '일반(분)', '휴일(분)', '기본급', '휴일 지급액', '특수수당', '지급합계', '공제합계', '실지급액', '검토'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
         <tbody>{results.map(({ item, totals, source }) => <tr key={item.contractId}>
@@ -412,7 +415,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
             <dt>공제합계</dt><dd>사회보험 {won(selectedTotals.insurance)}원 + 기타 공제 {won(entry.deductions ?? 0)}원 = {won(selectedTotals.deductions)}원</dd>
             <dt>실지급액</dt><dd>{won(selectedTotals.gross)}원 − {won(selectedTotals.deductions)}원 = {won(selectedTotals.net)}원</dd>
           </dl>
-          {entry.shifts.length > 0 && <div className="payroll-table"><table>
+          {entry.shifts.length > 0 && <div className="payroll-table wide-table-scroll"><table>
             <caption>시간표 행별 반영 내역</caption>
             <thead><tr>{['근무일', '수급자', '일반(분)', '일반 시급', '기본급 반영', '휴일(분)', '휴일 지급 반영'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
             <tbody>{entry.shifts.map((shift, index) => <tr key={index}>

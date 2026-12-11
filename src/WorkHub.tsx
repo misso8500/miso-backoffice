@@ -3,6 +3,7 @@ import './WorkHub.css';
 import './CenterWork.css';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Settings2 } from 'lucide-react';
+import LocationBar from './LocationBar';
 import WorkTaskMap from './WorkTaskMap';
 import WorkQuickMemos from './WorkQuickMemos';
 import WorkRecurrenceSettings from './WorkRecurrenceSettings';
@@ -46,8 +47,7 @@ export default function WorkHub() {
   }
 
   return <section className="work-hub" aria-label="공동 업무">
-    <div className="work-day-navigation app-navigation-bar">
-      <strong>센터업무(할일)</strong>
+    <LocationBar view="work" className="work-day-navigation">
       <nav className="work-view-tabs work-primary-tabs app-navigation-tabs" aria-label="센터 업무">
         {inSetup
           ? <>
@@ -59,7 +59,7 @@ export default function WorkHub() {
             <button type="button" className="work-setup-button" disabled={busy} onClick={() => open('map')}><Settings2 size={15} aria-hidden="true" />업무 지도·설계</button>
           </>}
       </nav>
-    </div>
+    </LocationBar>
 
     <WorkQuickMemos key={month} active={!inSetup} month={month} onMonthChange={setMonth}
       draft={draft} setDraft={setDraft} request={memoRequest} onBusy={setBusy}/>

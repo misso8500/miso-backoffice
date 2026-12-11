@@ -3,6 +3,7 @@ import { useServiceMonth } from './lib/service-month';
 import {CompactServiceWorkerCell,matchKey,type WorkerMatch,type ServiceWorker} from './ServiceWorkerMatching';
 import './NavigationTabs.css';
 import PageHeading from './PageHeading';
+import { viewTitles } from './lib/navigation';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {requestJson} from './storage';
 import {conditionOverlapsMonth} from './lib/staff-directory';
@@ -109,21 +110,29 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
   setError('');setNotice('');setRoundingDraft(({[row.id]:_,...rest})=>same?rest:{...rest,[row.id]:value});return true;
  }
  async function saveRounding(row:Row,rounding:Rounding,confirmComplete=false){if(lock.current)return false;lock.current=true;setBusy(true);setError('');setNotice('');try{const saved=await requestJson<{rounding:Rounding}>(`/api/work/service-rounding?month=${month}`,{method:'PUT',body:JSON.stringify({...rounding,recipientId:row.id,confirmComplete})});setData(previous=>previous?{...previous,rows:previous.rows.map(r=>r.id===row.id?{...r,rounding:saved.rounding}:r)}:previous);setNotice(confirmComplete?`${row.name} 방문완료를 센터업무 할일과 수행 기록에 반영했습니다.`:`${row.name} 라운딩 정보를 저장했습니다.`);return true;}catch(e){setError(e instanceof Error?e.message:'라운딩 정보를 저장하지 못했습니다.');return false;}finally{lock.current=false;setBusy(false);}}
- return <section className={`recipient-service-month${compact?' staff-compact-month':''}`} aria-label={compact?"월별 서비스 배정":"방문요양 서비스 관리"}>{!compact&&<PageHeading title="방문요양 서비스 관리" description="요양보호사가 연결된 월별 수급자의 서비스 현황과 라운딩을 관리합니다."><button type="button" className="secondary-button" disabled={busy||loading} onClick={()=>{if(!dirty||window.confirm('수정 중인 내용을 닫고 최신 목록을 불러올까요?'))void load(true);}}>새로고침</button></PageHeading>}
- {compact?<div className="list-toolbar">
-  <div><h2>월별 배정</h2><span>선택 {draft.size} / 전체 {rows.length}명 · 미매칭 {rows.filter(r => draft.has(r.id) && !workerDraft[r.id]?.some(item => item.workerId)).length}명</span></div>
-  <div className="toolbar-controls">
-    <label className="directory-period-filter">서비스 월<input className="filter-select" type="month" value={month} disabled={busy} onChange={event=>{if(event.target.value)move(event.target.value);}} /></label>
-    <button type="button" className="secondary-button" disabled={busy||loading||!suggestions.size} onClick={loadContractSuggestions}>계약 조건에서 불러오기{suggestions.size ? ` · ${suggestions.size}명` : ''}</button>
+ return <section className={`recipient-service-month${compact?' staff-compact-month':''}`} aria-label={compact?"월별 서비스 배정":"방문요양 서비스 관리"}>{!compact&&<PageHeading guide="recipientServices" title={viewTitles.recipientServices} description="요양보호사가 연결된 월별 수급자의 서비스 현황과 라운딩을 관리합니다."><button type="button" className="secondary-button" disabled={busy||loading} onClick={()=>{if(!dirty||window.confirm('수정 중인 내용을 닫고 최신 목록을 불러올까요?'))void load(true);}}>새로고침</button></PageHeading>}
+ {compact?<div className="list-toolbar service-assignment-toolbar">
+  <div className="service-assignment-title">
+   <div><h2>월별 배정</h2><span>선택 {draft.size} / 전체 {rows.length}명 · 미매칭 {rows.filter(r => draft.has(r.id) && !workerDraft[r.id]?.some(item => item.workerId)).length}명</span></div>
+   <div className="service-assignment-utilities">
     <button type="button" className="secondary-button" disabled={busy||loading} onClick={()=>{if(!dirty||window.confirm('적용하지 않은 변경을 버리고 최신 목록을 불러올까요?')){void load(true);void loadWorkers();}}}>새로고침</button>
     <button type="button" className="secondary-button" onClick={onManageStaff}>직원 기초정보</button>
+   </div>
+  </div>
+  <div className="toolbar-controls service-assignment-group" role="group" aria-labelledby="service-assignment-find-label">
+    <span className="service-assignment-group-label" id="service-assignment-find-label">조회</span>
+    <label className="directory-period-filter">서비스 월<input className="filter-select" type="month" value={month} disabled={busy} onChange={event=>{if(event.target.value)move(event.target.value);}} /></label>
     <select className="filter-select" aria-label="수급자 체크 필터" value={filter} onChange={event => setFilter(event.target.value)}>
       <option value="all">전체 수급자</option><option value="checked">이 달 서비스 대상</option><option value="unchecked">미체크 수급자</option>
     </select>
-    <button type="button" className="secondary-button" disabled={busy||loading||!visible.some(row=>!draft.has(row.id))}
-      onClick={()=>{setDraft(previous=>new Set([...previous,...visible.map(row=>row.id)]));setNotice('');}}>현재 목록 미체크 선택</button>
     <label className="search-box"><Search size={18} /><input type="search" aria-label="수급자 검색" placeholder="이름·운영상 표기 검색"
       value={query} onChange={event=>setQuery(event.target.value)} /></label>
+  </div>
+  <div className="toolbar-controls service-assignment-group" role="group" aria-labelledby="service-assignment-bulk-label">
+    <span className="service-assignment-group-label" id="service-assignment-bulk-label">한꺼번에 체크</span>
+    <button type="button" className="secondary-button" disabled={busy||loading||!suggestions.size} onClick={loadContractSuggestions}>계약 조건에서 불러오기{suggestions.size ? ` · ${suggestions.size}명` : ''}</button>
+    <button type="button" className="secondary-button" disabled={busy||loading||!visible.some(row=>!draft.has(row.id))}
+      onClick={()=>{setDraft(previous=>new Set([...previous,...visible.map(row=>row.id)]));setNotice('');}}>현재 목록 미체크 선택</button>
   </div>
  </div>:<><nav className="service-years app-navigation-tabs" aria-label="서비스 연도"><button disabled={busy||yearBase<=1000} onClick={()=>setYearBase(y=>Math.max(1000,y-5))} aria-label="이전 연도 목록">←</button>{Array.from({length:5},(_,i)=>yearBase+i).filter(y=>y<=9999).map(year=><button key={year} disabled={busy} aria-current={month.startsWith(String(year))?'page':undefined} onClick={()=>move(`${year}-${month.slice(5)}`)}>{year}년</button>)}<button disabled={busy||yearBase>=9995} onClick={()=>setYearBase(y=>Math.min(9995,y+5))} aria-label="다음 연도 목록">→</button></nav>
  <nav className="service-months app-navigation-tabs" aria-label="서비스 월">{Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map(m=><button key={m} disabled={busy} aria-current={month.slice(5)===m?'page':undefined} onClick={()=>move(`${month.slice(0,4)}-${m}`)}>{Number(m)}월</button>)}</nav></>}
@@ -138,7 +147,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
  {workerError&&<div className="error-banner" role="alert">{workerError} <button type="button" disabled={busy||workerLoading} onClick={()=>void loadWorkers()}>근로자 명부 다시 불러오기</button></div>}{invalidMatches&&<p className="service-notice">추가한 매칭의 근로자를 선택하거나 빈 매칭을 해제해 주세요.</p>}
  {error&&<div className="error-banner" role="alert">{error}</div>}{notice&&<p className="service-notice" role="status">{notice}</p>}
  {loading ? <p role="status">목록을 불러오는 중입니다.</p> :
-  <div className={compact ? 'recipient-directory-list directory-table' : 'service-month-table'}>
+  <div className={compact ? 'recipient-directory-list directory-table' : 'service-month-table wide-table-scroll'}>
    <table>
     {compact&&<colgroup><col className="service-assignment-check-column"/><col className="service-assignment-name-column"/>
       <col className="service-assignment-identifier-column"/><col className="service-assignment-grade-column"/>

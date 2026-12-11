@@ -9,6 +9,7 @@ import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {createServer} from 'vite';
+import {openScreen} from './ui-navigation.mjs';
 import {recurrenceToday} from '../shared/work-recurrence.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 const dir=await mkdtemp(join(tmpdir(),'miso-recipient-directory-')),dbPath=join(dir,'directory.sqlite');
@@ -40,13 +41,8 @@ try{
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.__copiedAddress=text;}},configurable:true}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
   await page.locator('.recipient-directory-row').first().waitFor();assert.equal(await page.locator('.recipient-directory-row').count(),baseline+3);
-  const menu = page.getByRole('navigation', { name: '관리 메뉴' });
-  const recipientsTab = menu.getByRole('button', { name: '수급자 기초정보', exact: true });
-  const employmentTab = menu.getByRole('button', { name: '근로계약서', exact: true });
-  async function selectTab(tab, group) {
-    if (!(await tab.isVisible())) await menu.getByRole('button', { name: group, exact: true }).click();
-    await tab.click();
-  }
+  const recipientsTab = '수급자 기초정보', employmentTab = '근로계약서';
+  const selectTab = tab => openScreen(page, tab);
   const recipientSearch = page.getByLabel('수급자 검색', { exact: true });
   await recipientSearch.fill('김확인');
   let employmentReads = 0;
@@ -150,14 +146,14 @@ try{
   await open();await panel.getByRole('button',{name:'이 달의 서비스 매칭',exact:false}).click();
   await page.locator('.staff-compact-month .directory-table tbody tr').first().waitFor();assert.equal(await page.locator('.staff-compact-month .directory-table tbody tr').count(),1,'duplicate names must still focus the selected recipient ID');
   assert.equal((await call('work/service-month?month='+month)).rows.filter(row=>row.checked).length,2,'handoff must not modify service selection');
-  await page.getByRole('button',{name:'수급자 기초정보',exact:true}).click();await open();
+  await openScreen(page,'수급자 기초정보');await open();
   await panel.getByRole('button',{name:'라운딩 계획·방문 확인',exact:false}).click();
   const roster=page.getByRole('region',{name:'월간 라운딩 명단'});await roster.locator('.visit-person').first().waitFor();assert.equal(await roster.locator('.visit-person').count(),1);
   assert.equal((await call('work/visits/'+month)).rows.length,2,'handoff must not alter the monthly visit roster');
   await call('work/recipient-services/'+ids[1]+'/resume','POST',{returnedDate:recurrenceToday(),pauseId:pause.id,version:pause.version});
   assert.equal((await call('recipients/'+ids[1])).servicePaused,false);
   await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now()) + 31_000));
-  await page.getByRole('button',{name:'수급자 기초정보',exact:true}).click();
+  await openScreen(page,'수급자 기초정보');
   await page.locator('.recipient-directory-row').filter({hasText:'010-2222-2222'}).getByRole('img',{name:'김확인 서비스 상태: 서비스 진행 중',exact:true}).waitFor();
   await page.getByRole('button',{name:'정보 보완 대상 수급자 상세',exact:true}).click();
   await draftPanel.getByLabel('수급자 연락처',{exact:true}).fill('01012345678');await draftPanel.getByRole('button',{name:'수급자 본인이 연락자',exact:true}).click();

@@ -20,7 +20,6 @@ const documentHtml = prototype
   .replaceAll('시안 출력물', '저장 자료 기준')
   .replace('실제 수납일 8자리', '실제 수납일')
   .replace(/<aside class="sidebar">[\s\S]*?<\/aside>/, '')
-  .replace('<h1>본인부담금</h1>', '<h1>본인부담금 관리</h1>')
   .replace('<header class="heading">', '<header class="page-heading workspace-page-heading">')
   .replace('<span class="eyebrow">RECIPIENT PAYMENTS</span>', '')
   .replace("new URL('./assets/copay-company-seal.png',document.baseURI).href", JSON.stringify(companySeal))

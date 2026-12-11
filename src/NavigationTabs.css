@@ -44,7 +44,7 @@ nav.app-navigation-tabs > button:disabled {
   nav.app-navigation-tabs > button { padding: 6px 12px; }
 }
 
-/* A consistent purple navigation bar on every workspace, including pages without tabs. */
+/* A consistent ledger location bar on every workspace, including pages without tabs. */
 .main-content .app-navigation-bar {
   position: sticky;
   top: 0;
@@ -66,10 +66,15 @@ nav.app-navigation-tabs > button:disabled {
   border-radius: 0 0 10px 10px;
   box-shadow: 0 4px 18px #5d397c1b;
 }
-.main-content .app-navigation-bar > strong {
-  color: var(--text-strong);
+.main-content .app-navigation-bar .location-label {
+  margin: 0;
+  color: var(--text-secondary);
   font-size: var(--text-emphasis, 15px);
   flex-shrink: 0;
+}
+.main-content .app-navigation-bar .location-label strong {
+  color: var(--text-strong);
+  font-weight: 800;
 }
 .main-content .app-navigation-bar nav.app-navigation-tabs {
   margin: 0;

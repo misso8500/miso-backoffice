@@ -32,3 +32,18 @@
 - `tests/institution-resources.test.mjs`: 두 DB 어댑터의 저장·재시도·보관·복원·버전 충돌·롤백, 폴더 설정·서식 목록·다운로드, 로그인·권한·외부 파일·크기 제한·한글 파일명.
 - `tests/institution-resources-ui.mjs`: 실제 임시 SQLite API로 PC/모바일 연락처 등록·수정·충돌·검색·보관/복원·재시작 보존을 확인한다. Drive 전송은 테스트 응답으로 파일 검색과 실제 브라우저 다운로드를 확인한다.
 - 실제 공문 서식 폴더의 연결과 서비스 계정 권한은 폴더를 지정한 뒤 별도로 확인한다.
+
+## 평가·고시 자료
+
+세 번째 탭 **평가·고시 자료**에서 평가매뉴얼 원본과 고시를 확인한다.
+
+- 맨 위 **장기요양급여 제공기준 고시** 카드는 공단 법령 원문(`lawFullContent.do?SEQ=1637`)을 새 창으로 연다. 공단 페이지가 항상 최신 개정본을 보여 주므로 고시 파일은 따로 올리지 않는다.
+- 아래 목록은 연결한 Drive 자료 폴더(하위 폴더 포함)의 PDF·JPEG·PNG·WEBP만 보여 준다. 하위 폴더 경로가 함께 보이고 파일명·경로로 검색한다.
+- **보기**는 앱 안 창에서 PDF·이미지를 연다. 닫으면 임시 주소를 지운다. **다운로드**와 **드라이브에서 보기**도 쓸 수 있다.
+
+### 설정
+1. Drive 자료 폴더(예: `99. 평가 메뉴얼`)를 Drive 읽기 서비스 계정에 뷰어로 공유한다.
+2. 서버 환경변수 `DRIVE_GUIDELINE_FOLDER_IDS`에 폴더 ID를 넣는다(쉼표 구분). 상위 폴더 아래 전체를 승인하려면 `DRIVE_GUIDELINE_ROOT_IDS`를 쓴다. 공문 서식의 `DRIVE_OFFICIAL_TEMPLATE_*` 승인은 이 탭에 적용되지 않으며, 그 반대도 같다.
+3. 화면에 폴더 링크를 넣고 **폴더 연결 저장**을 누른다. 설정은 센터 공용(`work_institution_template_settings`의 `guidelines` 행)으로 저장된다.
+
+API: `GET|PUT /api/work/institution/guideline-settings`, `GET /api/work/institution/guidelines`, `GET /api/work/institution/guidelines/:id/download`.
