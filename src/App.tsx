@@ -9,13 +9,14 @@ import WorkOperationStatus from './WorkOperationStatus';
 import './NavigationTabs.css';
 import PageHeading from './PageHeading';
 import LocationBar from './LocationBar';
-import { navGroups, viewTitles, type ViewId } from './lib/navigation';
+import { navGroups, viewTitles, type NavGroup, type ViewId } from './lib/navigation';
 import CopayRecipientPicker from './CopayRecipientPicker';
 import { copayRecipientPrefill, type CopayRecipientRequest } from './lib/copay-recipient';
 import {summarizePlan} from './lib/recipient-plan-summary';
 import './dev-sidebar.css';
 import './dev-workspace.css';
 import SidebarGroup, { TopNavigationContext } from './SidebarGroup';
+import MobileTabBar from './MobileTabBar';
 import './TopNavigation.css';
 import RecipientPlanPanel from "./RecipientPlanPanel";
 import RecipientList, { type RecipientView } from "./RecipientList";
@@ -138,6 +139,9 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [navLayout, setNavLayout] = useState<'side' | 'top'>(() => { try { return localStorage.getItem('miso.navLayout') === 'top' ? 'top' : 'side'; } catch { return 'side'; } });
   const [wideScreen, setWideScreen] = useState(() => typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(min-width: 621px)').matches);
   const [openNavGroup, setOpenNavGroup] = useState<string | null>(null);
+  // Phones: the group whose screen list is open above the bottom tab bar.
+  const [sheetGroup, setSheetGroup] = useState<NavGroup['id'] | null>(null);
+  useEffect(() => { if (wideScreen) setSheetGroup(null); }, [wideScreen]);
   const topNavigation = navLayout === 'top' && wideScreen;
   useEffect(() => { try { localStorage.setItem('miso.navLayout', navLayout); } catch { /* private mode */ } setOpenNavGroup(null); }, [navLayout]);
   useEffect(() => {
@@ -166,6 +170,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   /** Moves to `next` unless the current screen keeps it (busy or unsaved input declined). true = moved or already there. */
   function setActiveView(next: typeof activeView, focus?:{id:string;name:string}): boolean {
     if(next===activeView&&!focus)return true;
+    if(next!==activeView&&activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return false;
     if(next!==activeView && activeView==='payroll' && (payrollBusy || (payrollDirty && !window.confirm('저장하지 않은 급여 입력을 닫고 이동할까요?')))) return false;
     if(next!==activeView&&activeView==='periodicChecks'){if(periodicBusy)return false;if(periodicDirty&&!window.confirm('저장하지 않은 정기 평가 체크를 닫고 이동할까요?'))return false;}
     if(next!==activeView&&activeView==='training'){if(trainingBusy)return false;if(trainingDirty&&!window.confirm('저장하지 않은 법정의무교육 수료 내역을 닫고 이동할까요?'))return false;}
@@ -1276,11 +1281,9 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
 
   /**
    * The single way to open a screen from navigation (sidebar, top tabs, phone tab bar, back).
-   * Asks before leaving unsaved 근무기록, lets the screen guards in setActiveView decide,
-   * then closes what belonged to the previous screen. Returns false when the move was blocked.
+   * Lets the screen guards in setActiveView decide (unsaved input, busy saves), then closes what belonged to the previous screen. Returns false when the move was blocked.
    */
   function goTo(view: ViewId): boolean {
-    if (view !== 'records' && activeView === 'records' && recordsDirty && !window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?')) return false;
     if (!setActiveView(view)) return false;
     const clearRecipient = () => setSelectedRecipientId(null), clearContract = () => setSelectedEmploymentContractId(null);
     const closeRecipientCreate = () => setIsCreatePanelOpen(false), closeContractCreate = () => setIsEmploymentCreatePanelOpen(false);
@@ -1319,7 +1322,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           <TopNavigationContext.Provider value={topNavigation ? { openGroup: openNavGroup, setOpenGroup: setOpenNavGroup } : null}>
           <nav className="view-tabs sidebar-group-navigation" aria-label="관리 메뉴">
             {navGroups.map(group =>
-              <SidebarGroup key={group.id} title={group.title} active={group.views.includes(activeView)} collapsible={!wideScreen}>
+              <SidebarGroup key={group.id} title={group.title} active={group.views.includes(activeView)}>
                 {group.views.map(view => { const Icon = viewIcons[view]; return (
                   <button key={view} type="button" className={activeView === view ? 'is-active' : ''}
                     aria-current={activeView === view ? 'page' : undefined} onClick={() => goTo(view)}>
@@ -1614,11 +1617,13 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         )}
         </Suspense>
       </main>
+      {!wideScreen && <MobileTabBar active={activeView} sheetGroup={sheetGroup} onOpenSheet={setSheetGroup} onGo={goTo}
+        account={{ name: authUser.name, email: authUser.email, onSignOut: () => void onSignOut() }} />}
 
       {isEmploymentGridOpen && <BasicEntryGrid mode="employment" existingContracts={employmentContracts}
         onClose={() => setIsEmploymentGridOpen(false)} onContractsSaved={(saved) => {
           updateEmploymentList((current) => [...current.filter((contract) => !saved.some((item) => item.id === contract.id)), ...saved]);
-          setIsEmploymentGridOpen(false); if (activeView === "records" && recordsDirty && !window.confirm("저장하지 않은 근무기록을 닫고 이동할까요?")) return; setActiveView("employmentContracts"); setEmploymentSearchQuery("");
+          setIsEmploymentGridOpen(false); if (!setActiveView("employmentContracts")) return; setEmploymentSearchQuery("");
           setShowEnabledEmploymentOnly(false); setEmploymentRegistrationFilter("draft");
           showNotification(`${saved.length}건의 기본 정보를 저장했습니다. 이름을 눌러 상세 정보를 보완해 주세요.`);
         }} />}
@@ -1630,7 +1635,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         onClose={() => setIsRecipientGridOpen(false)} onSaved={(saved) => {
           updateRecipientList((current) => [...current.filter((recipient) => !saved.some((item) => item.id === recipient.id)), ...saved]);
           setIsRecipientGridOpen(false);
-          if (activeView === "records" && recordsDirty && !window.confirm("저장하지 않은 근무기록을 닫고 이동할까요?")) return; setActiveView("recipients"); setRecipientAttention('all');setSelectedStatus("정보입력중"); setShowEnabledOnly(true);
+          if (!setActiveView("recipients")) return; setRecipientAttention('all');setSelectedStatus("정보입력중"); setShowEnabledOnly(true);
           setSearchQuery(""); setSelectedAssignedUserId("all");
           showNotification(`${saved.length}명의 기본 정보를 저장했습니다. 이름을 눌러 상세 정보를 보완해 주세요.`);
         }} />}

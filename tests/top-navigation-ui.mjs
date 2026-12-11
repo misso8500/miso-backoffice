@@ -25,15 +25,19 @@ try{
   await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
   const shell=page.locator('.app-shell'),menu=page.getByRole('navigation',{name:'관리 메뉴'});
-  await menu.waitFor();
   const toggle=page.getByRole('button',{name:'상단 탭으로 보기'});
   if(viewport.width<621){
-   assert.equal(await toggle.isVisible(),false,'phones keep the stacked menu');
+   // Phones: the header (logo, account, full menu) is hidden; the bottom tab bar navigates (tests/mobile-navigation-ui.mjs).
+   const tabs=page.getByRole('navigation',{name:'아래쪽 메뉴'});await tabs.waitFor();
+   assert.equal(await page.locator('.app-header').isVisible(),false,'phones hide the header');
+   assert.equal(await menu.isVisible(),false,'no stacked menu above the screen');
+   assert.equal(await toggle.isVisible(),false);
    if(S)await page.screenshot({path:`${S}/phone-${viewport.width}.png`});
-   await page.evaluate(()=>localStorage.setItem('miso.navLayout','top'));await page.reload();await menu.waitFor();
+   await page.evaluate(()=>localStorage.setItem('miso.navLayout','top'));await page.reload();await tabs.waitFor();
    assert.equal(await shell.evaluate(e=>e.classList.contains('nav-top')),false,'a saved top layout is ignored on phones');
    await page.close();continue;
   }
+  await menu.waitFor();
   // Sidebar (default): every group is open, group titles are headings (not buttons), the current screen is marked.
   for(const group of ['센터 업무','이번 달 방문요양','수급자','직원','기관 서류']){
    assert.equal(await menu.getByRole('button',{name:group,exact:true}).count(),group==='센터 업무'?1:0,`group ${group} is a heading, not a toggle`);
@@ -103,5 +107,5 @@ try{
   if(S)await page.screenshot({path:`${S}/side-1440x800-scrolled.png`});
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('PASS: sidebar groups always open with heading titles, current item marked, sidebar scrolls on its own; top tab menu on PC (dropdown per group, one open, outside/Escape close, single-screen tab, remembered, switch back), phones keep stacked menu');
+ console.log('PASS: sidebar groups always open with heading titles, current item marked, sidebar scrolls on its own; top tab menu on PC (dropdown per group, one open, outside/Escape close, single-screen tab, remembered, switch back), phones hide the header for the bottom tab bar');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}

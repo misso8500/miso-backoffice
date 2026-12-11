@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
+import {openScreen} from './ui-navigation.mjs';
 import { pathToFileURL } from 'node:url';
 import { emptyRfidSettings } from '../shared/work-rfid.mjs';
 const { chromium } = await import(process.env.WORK_UI_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href : 'playwright-core');
@@ -38,9 +39,9 @@ try {
       throw new Error(`Unexpected ${url.pathname}`);
     });
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-    {const group=page.getByRole('button',{name:'이번 달 방문요양',exact:true});if(await group.count())await group.click();}
-    await page.getByRole('button', { name: 'RFID 확인', exact: true }).click();
-    assert.equal(await page.getByRole('button',{name:'RFID 확인',exact:true}).getAttribute('aria-current'),'page');
+    await openScreen(page,'RFID 확인');
+    if (viewport.width > 620) assert.equal(await page.getByRole('navigation',{name:'관리 메뉴'}).getByRole('button',{name:'RFID 확인',exact:true}).getAttribute('aria-current'),'page');
+    else assert.equal(await page.getByRole('navigation',{name:'아래쪽 메뉴'}).getByRole('button',{name:'이번 달',exact:true}).getAttribute('aria-current'),'true');
     await page.locator('.rfid-recipient-toggle').click();
     await page.locator('.rfid-settings-toggle').click();
     await page.getByLabel('총 근무일').fill('20');

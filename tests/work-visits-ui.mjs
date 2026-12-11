@@ -9,6 +9,7 @@ import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {createServer} from 'vite';
+import {openScreen} from './ui-navigation.mjs';
 import {recurrenceToday} from '../shared/work-recurrence.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 const dir=await mkdtemp(join(tmpdir(),'miso-visits-ui-')),dbPath=join(dir,'visits.sqlite');
@@ -33,12 +34,11 @@ try{
   const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>dialog.accept());
   await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-  {const group=page.getByRole('button',{name:'이번 달 방문요양',exact:true});if(await group.count())await group.click();}
-  await page.getByRole('button',{name:'라운딩',exact:true}).click();await page.getByLabel('라운딩 조회 월',{exact:true}).fill('2026-09');
+  await openScreen(page,'라운딩');await page.getByLabel('라운딩 조회 월',{exact:true}).fill('2026-09');
   // The month picked in one 이번 달 방문요양 screen carries over to the next one and back.
-  await page.getByRole('button',{name:'RFID 확인',exact:true}).click();
+  await openScreen(page,'RFID 확인');
   assert.equal(await page.locator('.work-rfid input[type="month"]').first().inputValue(),'2026-09');
-  await page.getByRole('button',{name:'라운딩',exact:true}).click();
+  await openScreen(page,'라운딩');
   assert.equal(await page.getByLabel('라운딩 조회 월',{exact:true}).inputValue(),'2026-09');
   const name=index?'라운딩검증 모바일':'라운딩검증 데스크톱';
   const roster=page.getByRole('region',{name:'월간 라운딩 명단'});
@@ -99,7 +99,7 @@ try{
   await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,350)));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
   // Planning must be visible in the actual map and design-generated daily checklist.
-  {const item=page.locator('.sidebar-group-items').getByRole('button',{name:'센터 업무',exact:true});if(!(await item.isVisible()))await page.getByRole('button',{name:'센터 업무',exact:true}).click();await item.click();}
+  await openScreen(page,'센터 업무');
   await page.getByRole('button',{name:'업무 지도·설계',exact:true}).click();
   await page.getByRole('region',{name:'업무전체지도',exact:true}).getByLabel('조회 월',{exact:true}).fill('2026-09');
   await page.getByText('사회복지사 방문 업무',{exact:true}).waitFor();

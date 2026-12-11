@@ -372,3 +372,5 @@
     padding: 24px 18px;
   }
 }
+/* Phones: stay above the bottom tab bar (MobileTabBar). */
+@media(max-width:620px){.development-indicator{bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 8px)}}

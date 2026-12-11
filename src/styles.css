@@ -37,6 +37,10 @@
   --success-text: #39734d;
   --danger-text: #8a2d2d;
   --warning-text: #9a6700;
+  /* Dimmed page behind a sheet (same as the existing dialog backdrops). */
+  --backdrop: #35274438;
+  /* Phone bottom tab bar (MobileTabBar); bottom-sticky bars sit above it. */
+  --tabbar-height: 64px;
   /* Type scale for screen UI (docs/ui-style-conventions.md). Print forms keep their own sizes. */
   --text-caption: 14px;
   --text-small: 15px;
@@ -1899,6 +1903,8 @@ p {
   .quick-add-grid .quick-identifier-field,
   .quick-add-grid .quick-address-field { grid-column: auto; }
   .app-shell { padding-left: 0; }
+  /* Phones navigate with the bottom tab bar; logo, account and the full menu are not stacked above the screen. */
+  .app-shell > .app-header { display: none; }
   .app-header {
     position: static;
     width: auto;
@@ -1931,6 +1937,7 @@ p {
   .main-content {
     width: min(100% - 28px, 1180px);
     padding-top: 26px;
+    padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
   }
 
   .page-heading,
