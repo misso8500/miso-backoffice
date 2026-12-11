@@ -10,12 +10,15 @@ import './NavigationTabs.css';
 import './RecipientDirectory.css';
 type Section='basic'|'months'|'documents'|'plan'|'admin';
 type EditorRenderer=(onDirty:(value:boolean)=>void,onBusy:(value:boolean)=>void)=>ReactNode;
-export default function RecipientOverviewPanel({recipient,users,status,initialSection='basic',onClose,onNavigate,onSectionChange,renderPlan,renderDocuments,renderProfile,managementActions,busy:externalBusy=false}:{recipient:Recipient;users:BackofficeUser[];status:string;initialSection?:Section;onClose:()=>void;onNavigate:(view:MonthView)=>void;onSectionChange:()=>void;renderPlan:EditorRenderer;renderDocuments:EditorRenderer;renderProfile:(onDirty:(value:boolean)=>void,onBusy:(value:boolean)=>void,footerTarget:HTMLElement|null)=>ReactNode;managementActions:{label:string;className?:string;disabled?:boolean;onClick:()=>void}[];busy?:boolean}){
+export default function RecipientOverviewPanel({recipient,users,status,initialSection='basic',onClose,onNavigate,onSectionChange,renderPlan,renderDocuments,renderProfile,managementActions,busy:externalBusy=false,onDirty,onBusy}:{recipient:Recipient;users:BackofficeUser[];status:string;initialSection?:Section;onClose:()=>void;onNavigate:(view:MonthView)=>void;onSectionChange:()=>void;renderPlan:EditorRenderer;renderDocuments:EditorRenderer;renderProfile:(onDirty:(value:boolean)=>void,onBusy:(value:boolean)=>void,footerTarget:HTMLElement|null)=>ReactNode;managementActions:{label:string;className?:string;disabled?:boolean;onClick:()=>void}[];busy?:boolean;onDirty?:(dirty:boolean)=>void;onBusy?:(busy:boolean)=>void}){
  const [section,setSection]=useState<Section>(initialSection),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null),scroll=useRef<HTMLDivElement>(null);
  const [footerTarget,setFooterTarget]=useState<HTMLDivElement|null>(null);
  const modified=dirty,locked=busy||externalBusy;
  useEffect(()=>{if(!dialog.current?.open)dialog.current?.showModal();},[]);
+ // App guards screen moves it does not start (browser back) with these.
+ useEffect(()=>{onDirty?.(dirty);return()=>onDirty?.(false);},[dirty,onDirty]);
+ useEffect(()=>{onBusy?.(busy);return()=>onBusy?.(false);},[busy,onBusy]);
  useEffect(()=>{const warn=(event:BeforeUnloadEvent)=>{if(modified||locked){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[modified,locked]);
  function canLeave(){return !locked&&(!modified||window.confirm('저장하지 않은 수급자 입력을 닫고 이동할까요?'));}
  function change(next:Section){if(next===section||!canLeave())return;setDirty(false);setBusy(false);setSection(next);onSectionChange();scroll.current?.scrollTo({top:0});}
