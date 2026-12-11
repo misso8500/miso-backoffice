@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18 + TypeScript + Vite, plain CSS, `lucide-react` 아이콘, `node --test`(Node 25, `.ts` 직접 import), Playwright(`playwright-core` + 로컬 Chrome) UI 스크립트.
 
-> **2026-12-11 QA 후 변경:** Task 1~3(장부 색·공통 스타일·보라색 일괄 치환)은 QA에서 "색만 바뀌고 시인성은 개선되지 않음, 서비스 관리 표·버튼 깨짐"으로 판정되어 되돌렸다(`4702e4b`). **색은 지금 보라 팔레트를 유지한다.** 남은 순서: Task 4 → 5 → 6 → 7 → 8 → 10(시범 화면 시인성) → 9. 아래 Task 1~3 본문은 기록으로만 남긴다.
+> **2026-12-11 QA 후 변경:** Task 1~3(장부 색·공통 스타일·보라색 일괄 치환)은 QA에서 "색만 바뀌고 시인성은 개선되지 않음, 서비스 관리 표·버튼 깨짐"으로 판정되어 되돌렸다(`4702e4b`). **색은 지금 보라 팔레트를 유지한다.** 남은 순서: Task 4 → 11(되돌린 것 중 색 아닌 부분 다시) → 5 → 6 → 7 → 8 → 10(시범 화면 시인성) → 9. 아래 Task 1~3 본문은 기록으로만 남긴다.
 
 **Spec:** `docs/superpowers/specs/2026-12-11-ledger-wayfinding-design.md` (설계서 6장 1~3단계와 5단계를 이 계획이 다룬다. 6장 4단계 '화면별 직접 쓴 색 정리'는 화면별로 따로 계획한다.)
 
@@ -392,3 +392,22 @@ test('fold state falls back to open when storage throws', () => { /* globalThis.
 - [ ] **Step 3:** 구현 → 테스트 통과, 바꾼 뒤 스크린샷
 - [ ] **Step 4:** 커밋 — `CHANGE 서비스 매칭 화면 시인성 시범 개선`
 - [ ] **Step 5 (컨트롤러):** 전·후 스크린샷을 사용자에게 보여 주고 승인을 받는다. 승인 전에는 다른 화면으로 넓히지 않는다.
+
+---
+
+### Task 11: 되돌린 것 중 색이 아닌 부분 다시 적용 (글자 크기·누르는 크기·넓은 표)
+
+사용자 결정(2026-12-11): 색은 되돌린 채로 두고, Task 1·2에서 색이 아닌 부분만 다시 한다. **이번에는 전역 규칙 없이**, 깨졌던 원인(작은 버튼까지 늘린 전역 `min-height`, 모든 표에 덧씌운 테두리·머리글)을 피한다.
+
+**Files:** `src/styles.css`(`:root` 글자 변수만), 넓은 표 4곳(`src/RecipientPeriodicChecks.tsx`, `src/StaffTraining.tsx`, `src/Payroll.tsx`, 서비스 관리 `src/RecipientServiceMonth.tsx`)과 그 화면 CSS, `tests/design-tokens.test.mjs`, Create `tests/readable-size-ui.mjs`.
+
+**내용**
+1. 글자: `:root` 글자 변수만 바꾼다 — `--text-caption 14px`, `--text-small 15px`, `--text-body 16px`, `--text-emphasis 17px`, `--text-subtitle 18px`, `--text-title 20px`, `--text-section 22px`, `--text-heading 26px`, `--text-display 30px`. 색 변수는 건드리지 않는다. `design-tokens` 테스트에 "글자 변수 최소 14px, 본문 16px" 검사.
+2. 넓은 표: 위 4개 표만 `<div className="wide-table-scroll">`로 감싸 가로 스크롤 + 첫 열(이름) `position: sticky; left: 0`. 선택자는 `:where()`로 낮게, 첫 열 바탕은 `inherit`(행 상태 색 유지). 표의 테두리·머리글·칸 선 모양은 바꾸지 않는다.
+3. 누르는 크기: 화면 주요 행동 버튼(`PageHeading` 안 버튼, 각 화면의 저장·인쇄 버튼)만 `min-height: 44px`(620px 이하 48px). **아이콘 버튼·연필 버튼·라운딩 계획 동그라미 등 작은 버튼은 바꾸지 않는다.** 표 칸 체크박스는 정기 평가·법정의무교육 화면에서만 22px.
+
+**검증**
+- `tests/readable-size-ui.mjs`(1440·390): 본문 16px; 법정의무교육·정기 평가 저장 버튼 높이 ≥44(390은 ≥48); 체크박스 22px; 390에서 페이지 가로 넘침 없음 + 표 영역만 가로 스크롤 + 본문 행 첫 칸 고정; **서비스 관리의 라운딩 계획 동그라미 버튼과 연필 버튼 크기가 바뀌기 전과 같음**(바꾸기 전 값을 테스트에 적는다).
+- 기존 UI 테스트 전부(특히 `recipient-service-month-ui`, `service-worker-matching-ui`, `staff-training-ui`, `recipient-periodic-checks-ui` 인쇄 포함, `top-navigation-ui`) PASS.
+- 16개 화면 전부 1440·390 스크린샷(`shots/task-11/`). 컨트롤러가 보고, 넘치거나 겹치거나 늘어난 곳이 있으면 완료 아님.
+- 커밋: `CHANGE 글자 크기 키움, 넓은 표 가로 스크롤과 이름 열 고정, 주요 버튼 누르는 크기 (색 변경 없음)`
