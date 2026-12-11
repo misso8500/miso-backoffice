@@ -1,0 +1,143 @@
+import type { ViewId } from './navigation';
+
+/** The short "이 화면에서 하는 일" box under each screen title. [이름] is a button or tab on that screen. */
+export type ScreenGuideText = { steps: string[]; notHere?: string };
+
+export const screenGuides: Record<ViewId, ScreenGuideText> = {
+  work: {
+    steps: [
+      '할 일을 적고 [붙이기]를 누릅니다.',
+      '마치면 그 포스트잇의 [완료]를 누릅니다.',
+      '일한 사람의 도장을 누르면 기록이 남습니다.',
+    ],
+  },
+  recipientServices: {
+    steps: [
+      '위에서 연도와 월을 고릅니다.',
+      '라운딩 계획·일자·담당자 칸을 고칩니다.',
+      '다 고쳤으면 [한 번에 저장]을 누릅니다.',
+    ],
+    notHere: '수급자 일정 변경은 롱텀케어에서 합니다.',
+  },
+  staffServiceConnections: {
+    steps: [
+      '[월별 배정]에서 서비스 월을 고릅니다.',
+      '이 달 수급자를 체크하고 요양보호사를 고릅니다.',
+      '다 골랐으면 [선택·매칭 적용]을 누릅니다.',
+    ],
+  },
+  visits: {
+    steps: [
+      '날짜를 누르고 [방문계획 수급자 추가]를 누릅니다.',
+      '방문일·담당자를 정하고 [방문 계획 저장]을 누릅니다.',
+      '다녀온 뒤 [실제 방문 완료]를 누릅니다.',
+    ],
+    notHere: '업무수행일지는 스마트 장기요양 앱에서 씁니다.',
+  },
+  rfid: {
+    steps: [
+      '수급자 이름을 눌러 달력을 펼칩니다.',
+      '확인한 날짜를 눌러 [RFID 확인 완료]에 체크합니다.',
+      '다 고쳤으면 [한 번에 저장]을 누릅니다.',
+    ],
+    notHere: '태그 수정은 롱텀케어에서 합니다.',
+  },
+  copay: {
+    steps: [
+      '[종합현황 엑셀 가져오기]로 그달 파일을 올립니다.',
+      '[수납대장]에 수납을 적고 [변경 전체 저장]을 누릅니다.',
+      '[급여명세서]·[영수증]을 확인하고 인쇄합니다.',
+    ],
+    notHere: '급여제공기록은 롱텀케어에서 씁니다.',
+  },
+  recipients: {
+    steps: [
+      '새 수급자는 [간단 추가]로 먼저 넣습니다.',
+      '이름을 눌러 주소·보호자·담당자를 확인합니다.',
+      '[기간·갱신]에서 갱신할 사람을 봅니다.',
+    ],
+    notHere: '공단 수급자 등록은 롱텀케어에서 합니다.',
+  },
+  prospects: {
+    steps: [
+      '첫 연락이 오면 [새 잠재고객]을 누릅니다.',
+      '상담·방문 뒤 [활동 기록 저장]을 누릅니다.',
+      '계약하면 [계약 수급자 연결]을 누릅니다.',
+    ],
+  },
+  periodicChecks: {
+    steps: [
+      '평가 칸을 눌러 실시일을 넣고 [적용]을 누릅니다.',
+      '다 넣었으면 [한 번에 저장]을 누릅니다.',
+      '반기말에 [현황 인쇄]로 남은 사람을 봅니다.',
+    ],
+    notHere: '평가 내용은 롱텀케어에 입력합니다.',
+  },
+  staffDirectory: {
+    steps: [
+      '새 직원은 [직원 추가]로 넣습니다.',
+      '희망이음 입사보고를 마치면 처리일만 적습니다.',
+      '다 고쳤으면 [직원 정보 저장]을 누릅니다.',
+    ],
+    notHere: '입사보고 입력은 희망이음에서 합니다.',
+  },
+  employmentContracts: {
+    steps: [
+      '새 계약은 [근로계약 등록]을 누릅니다.',
+      '계약 없는 직원은 [근로계약 작성]을 누릅니다.',
+      '이름을 눌러 내용을 확인하고 고칩니다.',
+    ],
+    notHere: '입사보고·임금 신고는 희망이음에서 합니다.',
+  },
+  records: {
+    steps: [
+      '직원을 고르고 [출근부]의 예외 날짜만 고쳐 [확정하기]를 누릅니다.',
+      '[업무수행일지]도 보고 [검토하고 일지 확정]을 누릅니다.',
+      '확정한 달은 [확정 월 인쇄]로 뽑습니다.',
+    ],
+    notHere: '요양보호사 일지는 스마트 장기요양 앱에서 씁니다.',
+  },
+  staffCounseling: {
+    steps: [
+      '[새 상담일지]를 누르고 직원을 고릅니다.',
+      '상담·조치를 적고 [상담일지 저장]을 누릅니다.',
+      '저장한 일지는 [인쇄·PDF]로 뽑습니다.',
+    ],
+  },
+  training: {
+    steps: [
+      '수료한 칸을 눌러 수료일을 넣고 [수료 처리]를 누릅니다.',
+      '[한 번에 저장]을 누르면 끝입니다.',
+      '점검 때는 [수료 현황 인쇄]로 한 장에 뽑습니다.',
+    ],
+  },
+  payroll: {
+    steps: [
+      '귀속월을 고르고 [서비스 시간 확인]을 봅니다.',
+      '[급여 검토·출력]에서 사람마다 [검토]를 누릅니다.',
+      '[저장]을 누르고 [급여대장 엑셀]을 받습니다.',
+    ],
+    notHere: '임금 신고는 희망이음에서 합니다.',
+  },
+  institution: {
+    steps: [
+      '[기관 연락처]에서 전화·팩스를 찾습니다.',
+      '[공문 서식]에서 서식을 찾아 [다운로드]합니다.',
+      '기준이 헷갈리면 [평가·고시 자료]를 엽니다.',
+    ],
+  },
+};
+
+const key = (view: ViewId) => `miso.guide.${view}`;
+
+/** True when this person folded the box on this screen. Blocked storage counts as open. */
+export function guideFolded(view: ViewId): boolean {
+  try { return globalThis.localStorage?.getItem(key(view)) === 'folded'; } catch { return false; }
+}
+
+export function setGuideFolded(view: ViewId, folded: boolean): void {
+  try {
+    if (folded) globalThis.localStorage?.setItem(key(view), 'folded');
+    else globalThis.localStorage?.removeItem(key(view));
+  } catch { /* The box still folds for this visit. */ }
+}

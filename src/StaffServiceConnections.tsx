@@ -40,7 +40,7 @@ export default function StaffServiceConnections({ contracts, recipients, loading
     return names.some(name => name.toLowerCase().includes(query.trim().toLowerCase()));
   });
   return <section className="recipient-directory-workspace">
-    <PageHeading title="서비스 매칭" description="이 달에 서비스를 제공할 수급자를 선택하고 요양보호사를 연결합니다." />
+    <PageHeading guide="staffServiceConnections" title="서비스 매칭" description="이 달에 서비스를 제공할 수급자를 선택하고 요양보호사를 연결합니다." />
     <nav className="app-navigation-tabs recipient-directory-tabs" aria-label="서비스 매칭 보기">
       <button type="button" aria-current={tab === 'monthly' ? 'page' : undefined} disabled={busy} onClick={() => switchTab('monthly')}>월별 배정</button>
       <button type="button" aria-current={tab === 'conditions' ? 'page' : undefined} disabled={busy} onClick={() => switchTab('conditions')}>수급자별 근무 조건</button>

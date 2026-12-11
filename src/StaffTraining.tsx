@@ -121,7 +121,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
   const completeCount = targets.filter(w => { const s = status(w); return s.due === s.done; }).length;
 
   return <section className="staff-training" aria-label="법정의무교육">
-    <PageHeading title="법정의무교육" description="12월에 서비스를 제공한 요양보호사는 그해 법정의무교육을 수료해야 합니다. 수료 내역과 Drive 수료증을 함께 확인합니다.">
+    <PageHeading guide="training" title="법정의무교육" description="12월에 서비스를 제공한 요양보호사는 그해 법정의무교육을 수료해야 합니다. 수료 내역과 Drive 수료증을 함께 확인합니다.">
       <button type="button" className="secondary-button" disabled={certificateLoading} onClick={() => void loadCertificates()}><RefreshCw size={16} />{certificateLoading ? 'Drive 확인 중…' : 'Drive 수료증 다시 확인'}</button>
       <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => setDialog('session')}><Users size={16} />센터 대면 교육 기록</button>
       <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => setDialog('items')}><Settings size={16} />교육 항목</button>
