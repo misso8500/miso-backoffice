@@ -29,7 +29,7 @@ try{
   const page=await browser.newPage({viewport}),errors=[];let confirms=true,writes=0;page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>void(confirms?dialog.accept():dialog.dismiss()));page.on('request',request=>{if(request.method()==='PUT'&&request.url().includes('/api/work/service-month?'))writes++;});
   await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(server.resolvedUrls.local[0]+'tests/fixtures/center-practice-ui.html');
-  await page.getByRole('button',{name:'이번 달 방문요양',exact:true}).click();
+  {const group=page.getByRole('button',{name:'이번 달 방문요양',exact:true});if(await group.count())await group.click();}
   await page.getByRole('button',{name:'서비스 매칭',exact:true}).click();
   const table=page.locator('.staff-compact-month .directory-table');
   const row=table.getByRole('row').filter({hasText:'서비스매칭 A'});

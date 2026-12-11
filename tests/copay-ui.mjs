@@ -24,7 +24,7 @@ try{
   const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/copay-ui.html`);
-  await page.getByRole('button',{name:'이번 달 방문요양',exact:true}).click();
+  {const group=page.getByRole('button',{name:'이번 달 방문요양',exact:true});if(await group.count())await group.click();}
   await page.getByRole('button',{name:'본인부담금',exact:true}).click();
   const f=page.frameLocator('iframe[title="본인부담금 관리"]');
   await f.getByRole('heading',{name:'본인부담금',exact:true}).waitFor();
@@ -89,7 +89,7 @@ try{
   assert.equal((await call(`work/copay?month=${month}`)).rows[0].payment.amount,75960);
   await f.locator('[data-tab="receipt"]').click();await f.getByRole('button',{name:'영수증 확인',exact:true}).click();await f.getByRole('button',{name:'확인 완료',exact:true}).waitFor();
   assert.equal(await f.locator('.receipt-provider .company-seal').first().evaluate(e=>e.complete&&e.naturalWidth>0),true);
-  await page.reload();await page.getByRole('button',{name:'이번 달 방문요양',exact:true}).click();await page.getByRole('button',{name:'본인부담금',exact:true}).click();
+  await page.reload();{const group=page.getByRole('button',{name:'이번 달 방문요양',exact:true});if(await group.count())await group.click();}await page.getByRole('button',{name:'본인부담금',exact:true}).click();
   await f.locator('#year').selectOption('2026');await f.locator(`#months button`).filter({hasText:new RegExp(`^${Number(month.slice(5))}월$`)}).click();
   await f.locator('[data-tab="ledger"]').click();await f.getByLabel(`${personName} 납부자`,{exact:true}).waitFor();assert.equal(await f.getByLabel(`${personName} 납부자`,{exact:true}).inputValue(),'보호자');
   await f.locator('[data-tab="overview"]').click();
@@ -106,7 +106,7 @@ try{
   assert.ok(!(await call('recipients')).some(r=>r.name===personName));
   await page.reload();
   assert.ok(!(await call('recipients')).some(r=>r.name===personName));
-  await page.getByRole('button',{name:'이번 달 방문요양',exact:true}).click();
+  {const group=page.getByRole('button',{name:'이번 달 방문요양',exact:true});if(await group.count())await group.click();}
   await page.getByRole('button',{name:'본인부담금',exact:true}).click();
   await f.locator('#year').selectOption('2026');await f.locator('#months button').filter({hasText:new RegExp(`^${Number(month.slice(5))}월$`)}).click();
   await f.locator('.copay-person-button').filter({hasText:personName}).filter({hasText:'삭제된 수급자'}).waitFor();
