@@ -44,7 +44,7 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   copay: {
     steps: [
-      '[종합현황 엑셀 가져오기]로 그달 파일을 올립니다.',
+      '[종합현황 엑셀 임포트]로 그달 파일을 올립니다.',
       '[수납대장]에 수납을 적고 [변경 전체 저장]을 누릅니다.',
       '[급여명세서]·[영수증]을 확인하고 인쇄합니다.',
     ],
@@ -91,7 +91,7 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   records: {
     steps: [
-      '직원을 고르고 [출근부]의 예외 날짜만 고쳐 [확정하기]를 누릅니다.',
+      '[출근부]의 예외 날짜만 고치고 [이달 확정]을 누릅니다.',
       '[업무수행일지]도 보고 [검토하고 일지 확정]을 누릅니다.',
       '확정한 달은 [확정 월 인쇄]로 뽑습니다.',
     ],

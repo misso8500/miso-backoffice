@@ -55,6 +55,18 @@ try{
    const covered=await box.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+Math.min(r.height/2,30));return hit&&!el.contains(hit)?(hit.className||hit.tagName):'';});
    assert.equal(covered,'',`${title} (${label}): the box is not covered`);
    if(label==='phone')heights[title]=Math.round(rect.height);
+   // Phones: the box sits right under the title, above the screen's own heading buttons.
+   const action=page.locator('.workspace-page-heading-actions:visible').first();
+   if(label==='phone'&&await action.count()){
+    const first=await action.locator('button,a').first().boundingBox();
+    if(first)assert(rect.y+rect.height<=first.y,`${title}: box (${Math.round(rect.y)}) comes before the heading buttons (${Math.round(first.y)}) at 390`);
+   }
+   if(label==='pc'&&await action.count()){
+    const first=await action.locator('button,a').first().boundingBox();
+    if(first)assert(first.y<rect.y,`${title}: on PC the heading buttons stay beside the title, above the box`);
+   }
+   // 본인부담금 draws its title inside its frame, below the box.
+   if(title!=='본인부담금'){const heading=await page.locator('.page-heading h1:visible').first().boundingBox();assert(heading.y<rect.y,`${title}: box under the title`);}
    // 본인부담금 draws its own screen in a frame below the box; wait for it so the picture shows both.
    if(title==='본인부담금')await page.frameLocator('iframe[title="본인부담금 관리"]').locator('h1').first().waitFor({timeout:15000});
    await page.evaluate(()=>window.scrollTo(0,0));
@@ -95,6 +107,25 @@ try{
   await box.getByRole('button',{name:'접기',exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>localStorage.getItem('miso.guide.training')),null);
   assert.deepEqual(errors,[],`${label}: no page errors`);
+  await page.close();
+ }
+ // Two screens drawn in the same spot keep their own fold state.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=await open(page);
+  await openScreen(page,'수급자 기초정보');
+  let box=await visibleGuide(page,'수급자 기초정보');
+  await box.getByRole('button',{name:'접기',exact:true}).click();
+  await box.getByRole('button',{name:`${NAME} 보기`,exact:true}).waitFor();
+  await openScreen(page,'근로계약서');
+  await page.locator('.page-heading h1',{hasText:'근로계약서'}).waitFor();
+  box=await visibleGuide(page,'근로계약서');
+  await box.getByRole('button',{name:'접기',exact:true}).waitFor();
+  assert(await box.locator('ol > li').count()>=2,'근로계약서 stays open after folding 수급자 기초정보');
+  await openScreen(page,'수급자 기초정보');
+  await page.locator('.page-heading h1',{hasText:'수급자 기초정보'}).waitFor();
+  box=await visibleGuide(page,'수급자 기초정보');
+  await box.getByRole('button',{name:`${NAME} 보기`,exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
   await page.close();
  }
  console.log('PASS: screen guides');

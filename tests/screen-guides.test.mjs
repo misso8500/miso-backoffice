@@ -39,14 +39,68 @@ test('every screen has 2 to 4 short steps', () => {
   }
 });
 
-test('every [button] named in a guide exists in that screen\'s source', () => {
-  assert.deepEqual(Object.keys(sources).sort(), Object.keys(viewTitles).sort());
-  for (const [view, g] of Object.entries(screenGuides)) {
-    const text = sources[view].map(read).join('\n');
-    for (const s of [...g.steps, g.notHere ?? '']) {
-      for (const [, label] of s.matchAll(/\[([^\]]+)\]/g)) assert.ok(text.includes(label), `${view}: [${label}] is not on this screen`);
+// Labels a person can see on buttons and tabs: the text inside <button>…</button> (plain text and
+// string literals in it), checkbox labels, and tab names kept as ['key','이름'] pairs or label:'이름'.
+function skipTag(src, start) {
+  let depth = 0, quote = '';
+  for (let i = start; i < src.length; i++) {
+    const c = src[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue; }
+    if (c === '"' || c === "'" || c === '`') quote = c;
+    else if (c === '{') depth++;
+    else if (c === '}') depth--;
+    else if (c === '>' && depth === 0) return i + 1;
+  }
+  return src.length;
+}
+function textsOf(inner) {
+  const texts = [];
+  for (const [, , body] of inner.matchAll(/(['`])((?:\\.|(?!\1)[^\\])*)\1/g)) texts.push(body);
+  texts.push(inner.replace(/(['`"])(?:\\.|(?!\1)[^\\])*\1/g, ' ').replace(/<[^>]*>/g, ' ').replace(/\{[^{}]*\}/g, ' '));
+  return texts;
+}
+function visibleLabels(src) {
+  const labels = [];
+  for (const [tag, close] of [['<button', '</button>'], ['<label', '</label>']]) {
+    for (let at = src.indexOf(tag); at !== -1; at = src.indexOf(tag, at + 1)) {
+      const open = skipTag(src, at), end = src.indexOf(close, open);
+      if (end === -1) continue;
+      if (tag === '<label' && !/type="checkbox"/.test(src.slice(at, end))) continue;
+      labels.push(...textsOf(src.slice(open, end)));
     }
   }
+  for (const [, label] of src.matchAll(/\[\s*'[\w-]+'\s*,\s*'([^']+)'\s*\]/g)) labels.push(label);
+  for (const [, label] of src.matchAll(/label\s*:\s*'([^']+)'/g)) labels.push(label);
+  return labels;
+}
+const clean = text => text.replace(/\$\{[^}]*\}/g, ' ').replace(/^[^\p{L}\p{N}]+/u, '').replace(/\s+/g, ' ').trim();
+/** [이름] matches a label exactly, or a counted label such as `${n}건 한 번에 저장`. */
+function onScreen(label, labels) {
+  const counted = raw => {
+    if (!raw.includes('${')) return false;
+    const text = clean(raw);
+    // Only a count and its unit may come before the label ("3건", "라운딩 2명").
+    return text.endsWith(' ' + label) && text.slice(0, -label.length).trim().split(' ').length <= 2;
+  };
+  return labels.some(raw => clean(raw) === label || counted(raw))
+    || labels.some(raw => raw.split(/\s{2,}|\n/).map(clean).includes(label));
+}
+
+test('every [button] named in a guide is a button or tab label on that screen', () => {
+  assert.deepEqual(Object.keys(sources).sort(), Object.keys(viewTitles).sort());
+  for (const [view, g] of Object.entries(screenGuides)) {
+    const labels = sources[view].flatMap(path => visibleLabels(read(path)));
+    for (const s of [...g.steps, g.notHere ?? '']) {
+      for (const [, label] of s.matchAll(/\[([^\]]+)\]/g)) assert.ok(onScreen(label, labels), `${view}: [${label}] is not a button or tab label on this screen`);
+    }
+  }
+});
+
+test('label check rejects words that are only headings or messages', () => {
+  const src = "<h3>확정하기</h3><button onClick={()=>go(a>b)}><Check/>{x?'검토하고 일지 확정':'이달 확정'}</button><button>↑ 종합현황 엑셀 임포트</button><button>{`${n}건 한 번에 저장`}</button><label><input type=\"checkbox\"/><strong>RFID 확인 완료</strong></label><p>직원 추가로 시작하세요.</p>";
+  const labels = visibleLabels(src);
+  for (const ok of ['이달 확정', '검토하고 일지 확정', '종합현황 엑셀 임포트', '한 번에 저장', 'RFID 확인 완료']) assert.ok(onScreen(ok, labels), ok);
+  for (const bad of ['확정하기', '직원 추가', '저장']) assert.ok(!onScreen(bad, labels), bad);
 });
 
 test('the 법정의무교육 guide names its real buttons', () => {

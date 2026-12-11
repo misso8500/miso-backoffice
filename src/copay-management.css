@@ -12,10 +12,10 @@
 }
 
 /* The "이 화면에서 하는 일" box sits above the frame (no page title above it here). */
-.copay-management-panel > .screen-guide { margin-top: 0; }
+.copay-management-panel > .screen-guide { margin: 0 0 16px; }
 
 /* Phones: box and frame share one screen so the frame's own dialogs stay above the bottom tab bar. */
-@media (max-width: 720px) {
+@media (max-width: 620px) {
   .copay-management-panel:not([hidden]) { display: flex; flex-direction: column; height: calc(100dvh - 100px); }
-  .copay-management-panel > .copay-management-frame, .copay-management-panel .copay-management-frame { flex: 1 1 auto; height: auto; min-height: 0; }
+  .copay-management-panel .copay-management-frame { flex: 1 1 auto; height: auto; min-height: 420px; }
 }
