@@ -217,7 +217,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
     finally { setBusy(false); }
   }
   return <section className="payroll">
-    <PageHeading title={viewTitles.payroll} description="귀속월별 급여를 입력하고 확인합니다."/>
+    <PageHeading guide="payroll" title={viewTitles.payroll} description="귀속월별 급여를 입력하고 확인합니다."/>
     <div className="payroll-actions">
       <label>급여 귀속월<input type="month" value={month} disabled={busy} onChange={e => {
         if (e.target.value && (!dirty || window.confirm('저장하지 않은 급여 입력을 닫고 월을 이동할까요?'))) { setMonth(e.target.value); setWorkQuery(''); }

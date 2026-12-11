@@ -59,7 +59,7 @@ export default function StaffDirectory({ contracts, loading, error, onReload, on
     return primary || first.name.localeCompare(second.name, 'ko') || first.key.localeCompare(second.key);
   });
   return <section className="recipient-directory-workspace">
-    <PageHeading title="직원 기초정보" description="직원별 연락처, 입·퇴사, 희망이음 진행과 서류를 확인합니다.">
+    <PageHeading guide="staffDirectory" title="직원 기초정보" description="직원별 연락처, 입·퇴사, 희망이음 진행과 서류를 확인합니다.">
       <button type="button" className="secondary-button" disabled={busy || !!profileError}
         onClick={() => setImporting(true)}><Upload size={17} aria-hidden="true" /> 희망이음 가져오기</button>
       <button type="button" className="primary-button" disabled={busy || !!profileError} onClick={() => setEditor({ profile: newStaffProfile(), contracts: [] })}><Plus size={17} /> 직원 추가</button>

@@ -122,7 +122,7 @@ export default function RecipientPeriodicChecks({ recipients, onDirty, onBusy }:
   const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i);
 
   return <section className="periodic-checks" aria-label="정기 평가 현황">
-    <PageHeading title="정기 평가 현황" description="롱텀케어에서 실시한 정기 평가의 실시일만 체크해, 누가 아직 안 했고 언제까지인지 한눈에 봅니다.">
+    <PageHeading guide="periodicChecks" title="정기 평가 현황" description="롱텀케어에서 실시한 정기 평가의 실시일만 체크해, 누가 아직 안 했고 언제까지인지 한눈에 봅니다.">
       <button type="button" className="secondary-button" disabled={busy || loading} onClick={refresh}><RefreshCw size={16} />새로고침</button>
       <button type="button" className="secondary-button" disabled={busy || loading || !rows.length || pendingCount > 0} title={pendingCount ? '저장 후 인쇄해 주세요.' : undefined}
         onClick={() => void printChecks(year, halfLabel, rows, half, now, byId, data?.meeting)}><Printer size={16} />현황 인쇄</button>
