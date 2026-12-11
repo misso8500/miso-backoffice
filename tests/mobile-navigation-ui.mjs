@@ -17,11 +17,11 @@ const api=spawn(process.execPath,['server/api.mjs'],{cwd:new URL('..',import.met
 let server,browser;
 async function call(path,method='GET',body){const r=await fetch(`http://127.0.0.1:${port}/api/${path}`,{method,headers:{Authorization:'Bearer a','Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json();assert(r.ok,JSON.stringify(d));return d;}
 const location=async page=>(await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim();
-async function open(page){
+async function open(page,query=''){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
  await page.route(/\/api\/work\/training\/\d+\/certificates/,r=>r.fulfill({json:{year:0,workers:{},errors:[]}}));
- await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
+ await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html${query}`);
  return errors;
 }
 /** Stages one unsaved completion on 법정의무교육 (a December caregiver is seeded below). */
@@ -31,6 +31,9 @@ async function stageTraining(page){
  await editor.getByLabel('수료일').fill(`${year}-03-02`);await editor.getByRole('button',{name:'수료 처리',exact:true}).click();await editor.waitFor({state:'hidden'});
  await page.getByRole('region',{name:'저장하지 않은 수료 내역'}).waitFor();
 }
+/** Waits until the location bar reads `text` (back/forward are handled after the browser's popstate). */
+async function at(page,text){for(let i=0;i<60;i++){if(await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').count()&&await location(page)===text)return;await page.waitForTimeout(50);}assert.equal(await location(page),text);}
+const viewParam=page=>new URL(page.url()).searchParams.get('view');
 let year;
 // Screenshots wait for the passing 처리 중/완료 toast so the screen itself is visible.
 async function shot(page,options){await page.locator('.work-operation-status').waitFor({state:'hidden',timeout:6000}).catch(()=>{});await page.screenshot(options);}
@@ -138,6 +141,78 @@ try{
   await page.close();
  }
 
+ // Back button (phone): returns to the previous screen; an open sheet is closed first; unsaved input asks first.
+ {
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=await open(page);
+  const tabs=page.getByRole('navigation',{name:'아래쪽 메뉴'});await tabs.waitFor({timeout:15000});
+  const sheet=page.getByRole('dialog',{name:/화면 목록/});
+  const pick=async(group,name)=>{await tabs.getByRole('button',{name:group,exact:true}).click();await sheet.getByRole('button',{name,exact:true}).click();await sheet.waitFor({state:'hidden'});};
+  await at(page,'수급자 › 수급자 기초정보');
+  assert.equal(viewParam(page),'recipients','the first screen is written to the address');
+  await pick('직원','법정의무교육');await at(page,'직원 › 법정의무교육');
+  assert.equal(viewParam(page),'training');
+  await pick('이번 달','라운딩');await at(page,'이번 달 방문요양 › 라운딩');
+  await page.goBack();await at(page,'직원 › 법정의무교육');
+  assert.equal(viewParam(page),'training','back writes the previous screen to the address');
+  assert.equal(await tabs.getByRole('button',{name:'직원',exact:true}).getAttribute('aria-current'),'true');
+  if(S)await shot(page,{path:`${S}/phone-after-back.png`,animations:'disabled'});
+  await page.goForward();await at(page,'이번 달 방문요양 › 라운딩');
+  await page.goBack();await at(page,'직원 › 법정의무교육');
+  // Reload keeps the screen.
+  await page.reload();await tabs.waitFor();await at(page,'직원 › 법정의무교육');
+  assert.equal(viewParam(page),'training');
+
+  // An open sheet is modal: focus cycles inside it. Back closes only the sheet.
+  await tabs.getByRole('button',{name:'이번 달',exact:true}).click();await sheet.waitFor();
+  assert.equal(await sheet.getAttribute('aria-modal'),'true','the sheet is modal');
+  const inSheet=()=>page.evaluate(()=>Boolean(document.activeElement?.closest('.mobile-sheet')));
+  const focusables=await sheet.locator('button').count();
+  for(let i=0;i<focusables+2;i++){await page.keyboard.press('Tab');assert(await inSheet(),`Tab ${i+1} stays in the sheet`);}
+  await sheet.locator('button').first().focus();await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'로그아웃','Shift+Tab from the first button wraps to the last');
+  await page.goBack();await sheet.waitFor({state:'hidden'});
+  await at(page,'직원 › 법정의무교육');
+  assert.equal(viewParam(page),'training','closing the sheet keeps the address');
+  // Closing it with Esc also takes its entry away: the next back leaves the screen.
+  await tabs.getByRole('button',{name:'이번 달',exact:true}).click();await sheet.waitFor();
+  await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});await page.waitForTimeout(150);
+  await page.goBack();await at(page,'수급자 › 수급자 기초정보');
+  await page.goForward();await at(page,'직원 › 법정의무교육');
+
+  // A single-screen tab pressed with a sheet open: the screen opens, focus rests on that tab, back returns here.
+  await tabs.getByRole('button',{name:'이번 달',exact:true}).click();await sheet.waitFor();
+  await tabs.getByRole('button',{name:'센터업무',exact:true}).click();await sheet.waitFor({state:'hidden'});
+  await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'센터 업무'}).waitFor();
+  assert.equal(viewParam(page),'work');
+  assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'센터업무','focus ends on the pressed tab');
+  await page.goBack();await at(page,'직원 › 법정의무교육');
+
+  // Unsaved input: back asks; declining keeps screen, input and address; accepting goes back.
+  await stageTraining(page);
+  await page.waitForTimeout(150); // the screen reports unsaved input to App one render after the bar appears
+  let asked='';page.once('dialog',d=>{asked=d.message();void d.dismiss();});
+  await page.goBack();await page.waitForTimeout(200);
+  assert(asked.includes('법정의무교육'),`asked before going back (${asked})`);
+  await at(page,'직원 › 법정의무교육');
+  assert.equal(viewParam(page),'training','declined back keeps the address');
+  await page.getByRole('region',{name:'저장하지 않은 수료 내역'}).waitFor();
+  asked='';page.once('dialog',d=>{asked=d.message();void d.accept();});
+  await page.goBack();await at(page,'수급자 › 수급자 기초정보');
+  assert(asked.includes('법정의무교육'),`asked again (${asked})`);
+  assert.equal(viewParam(page),'recipients');
+  assert.deepEqual(errors,[]);
+  await page.close();
+ }
+ // An unknown ?view= opens the first screen; other query values stay.
+ {
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=await open(page,'?view=admin&key=1');
+  await at(page,'수급자 › 수급자 기초정보');
+  assert.equal(viewParam(page),'recipients');
+  assert.equal(new URL(page.url()).searchParams.get('key'),'1','other query values are kept');
+  assert.deepEqual(errors,[]);
+  await page.close();
+ }
+
  // PC: no bottom tabs; a blocked sidebar move leaves the current item and the location bar as they were.
  {
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=await open(page);
@@ -168,5 +243,19 @@ try{
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: mobile bottom tabs (header hidden, first screen visible, group sheets with current tick and sign-out, Escape/backdrop close, single-screen tab, blocked move keeps screen and sheet, save bar and last row above tabs); PC sidebar blocked move keeps current item');
+
+ // PC back button: previous screen; opening with ?view= lands on that screen.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=await open(page,'?view=training');
+  const menu=page.getByRole('navigation',{name:'관리 메뉴'});await menu.waitFor();
+  await at(page,'직원 › 법정의무교육');
+  await menu.getByRole('button',{name:'라운딩',exact:true}).click();await at(page,'이번 달 방문요양 › 라운딩');
+  assert.equal(viewParam(page),'visits');
+  await page.goBack();await at(page,'직원 › 법정의무교육');
+  assert.equal(viewParam(page),'training');
+  assert.equal(await menu.getByRole('button',{name:'법정의무교육',exact:true}).getAttribute('aria-current'),'page');
+  assert.deepEqual(errors,[]);
+  await page.close();
+ }
+ console.log('PASS: back button returns to the previous screen (phone and PC), closes an open sheet first, asks on unsaved input and keeps the address when declined; ?view= opens and reload keeps the screen; modal sheet traps focus; mobile bottom tabs (header hidden, first screen visible, group sheets with current tick and sign-out, Escape/backdrop close, single-screen tab, blocked move keeps screen and sheet, save bar and last row above tabs); PC sidebar blocked move keeps current item');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}

@@ -41,7 +41,10 @@ try {
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
     await openScreen(page,'RFID 확인');
     if (viewport.width > 620) assert.equal(await page.getByRole('navigation',{name:'관리 메뉴'}).getByRole('button',{name:'RFID 확인',exact:true}).getAttribute('aria-current'),'page');
-    else assert.equal(await page.getByRole('navigation',{name:'아래쪽 메뉴'}).getByRole('button',{name:'이번 달',exact:true}).getAttribute('aria-current'),'true');
+    else {
+      assert.equal(await page.getByRole('navigation',{name:'아래쪽 메뉴'}).getByRole('button',{name:'이번 달',exact:true}).getAttribute('aria-current'),'true');
+      assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'이번 달 방문요양 › RFID 확인');
+    }
     await page.locator('.rfid-recipient-toggle').click();
     await page.locator('.rfid-settings-toggle').click();
     await page.getByLabel('총 근무일').fill('20');

@@ -22,21 +22,31 @@ export default function MobileTabBar({ active, sheetGroup, onOpenSheet, onGo, ac
 
   useEffect(() => {
     if (!sheet) return;
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') onOpenSheet(null); };
-    document.addEventListener('keydown', escape);
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { onOpenSheet(null); return; }
+      // Modal: Tab and Shift+Tab cycle through the sheet's buttons.
+      if (event.key !== 'Tab' || !sheetRef.current) return;
+      const buttons = [...sheetRef.current.querySelectorAll<HTMLButtonElement>('button:not([disabled])')];
+      const first = buttons[0], last = buttons[buttons.length - 1], inside = sheetRef.current.contains(document.activeElement);
+      if (!first) return;
+      if (event.shiftKey && (!inside || document.activeElement === first)) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (!inside || document.activeElement === last)) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', keys);
     (sheetRef.current?.querySelector<HTMLButtonElement>('[aria-current="page"]') ?? sheetRef.current?.querySelector('button'))?.focus();
-    return () => { document.removeEventListener('keydown', escape); opener.current?.focus(); };
+    return () => { document.removeEventListener('keydown', keys); opener.current?.focus(); };
   }, [sheet, onOpenSheet]);
 
   function choose(group: NavGroup, button: HTMLButtonElement) {
-    if (group.views.length === 1) { if (onGo(group.views[0])) onOpenSheet(null); return; }
+    // Focus returns to the pressed tab when the sheet closes, also for a single-screen tab pressed over an open sheet.
     opener.current = button;
+    if (group.views.length === 1) { if (onGo(group.views[0])) onOpenSheet(null); return; }
     onOpenSheet(sheetGroup === group.id ? null : group.id);
   }
 
   return <>
     {sheet && <div className="mobile-sheet-backdrop" onClick={() => onOpenSheet(null)} />}
-    {sheet && <div ref={sheetRef} className="mobile-sheet" role="dialog" aria-label={`${sheet.title} 화면 목록`}>
+    {sheet && <div ref={sheetRef} className="mobile-sheet" role="dialog" aria-modal="true" aria-label={`${sheet.title} 화면 목록`}>
       <h2>{sheet.title}</h2>
       <div className="mobile-sheet-views">
         {sheet.views.map(view => <button key={view} type="button" className={view === active ? 'is-current' : ''}
