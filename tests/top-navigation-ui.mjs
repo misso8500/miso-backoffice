@@ -53,7 +53,7 @@ try{
   await page.mouse.click(viewport.width/2,viewport.height-40);await menu.getByRole('button',{name:'라운딩',exact:true}).waitFor({state:'hidden'});
   // A group with one screen is a plain tab.
   await menu.getByRole('button',{name:'센터 업무',exact:true}).click();
-  await page.getByRole('region',{name:'현재 화면'}).waitFor({state:'detached'});
+  await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'센터 업무'}).waitFor();
   assert.equal(await menu.locator('.sidebar-group.is-current .sidebar-group-toggle').textContent(),'센터 업무');
   if(S)await page.screenshot({path:`${S}/top-${viewport.width}.png`});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`horizontal overflow ${viewport.width}`);

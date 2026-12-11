@@ -8,6 +8,8 @@ import { allowanceAmount, allowanceNames, payrollReviewRecords, type Review } fr
 import { loadWorkContext, type WorkContext } from './lib/work-tasks';
 import type { WorkRow } from './lib/payroll-work';
 import './Payroll.css';
+import PageHeading from './PageHeading';
+import { viewTitles } from './lib/navigation';
 
 type Copay = { name: string; copay: number; payment: { amount: number } | null; recipientLink: { recipientId: string | null } };
 const won = (value: number) => value.toLocaleString('ko-KR');
@@ -215,6 +217,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
     finally { setBusy(false); }
   }
   return <section className="payroll">
+    <PageHeading title={viewTitles.payroll} description="귀속월별 급여를 입력하고 확인합니다."/>
     <div className="payroll-actions">
       <label>급여 귀속월<input type="month" value={month} disabled={busy} onChange={e => {
         if (e.target.value && (!dirty || window.confirm('저장하지 않은 급여 입력을 닫고 월을 이동할까요?'))) { setMonth(e.target.value); setWorkQuery(''); }

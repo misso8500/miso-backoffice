@@ -1,4 +1,5 @@
 import PageHeading from './PageHeading';
+import { viewTitles } from './lib/navigation';
 import { useServiceMonth } from './lib/service-month';
 import ServicePauseControls,{type ServicePause} from './ServicePauseControls';
 import {useEffect,useRef,useState} from 'react';
@@ -62,7 +63,7 @@ export default function WorkVisits({onBusy,onDirty,initialRecipient}:{initialRec
  const events=(day:string)=>rows.flatMap(row=>[...(row.plannedDates.includes(day)?[{row,kind:'planned' as const}]:[]),...(row.visitedDates.includes(day)?[{row,kind:'visited' as const}]:[])]);
  const assigneeName=(id:string)=>context?.assignees.find(person=>person.id===id)?.name||'담당 미지정';
  const personButton=(row:VisitRow)=><button key={row.recipientId} type="button" disabled={busy} className={`visit-person ${completed(row)?'is-done':''} ${row.recipientId===recipientId?'is-selected':''}`} onClick={()=>selectPerson(row)}><strong>{row.name}</strong><span>{assigneeName(owner(row))} · {status(row)}</span><small>{completed(row)?row.visitedDates.join(', ')||'방문일 확인 필요':row.plannedDates.join(', ')||'일정 미정'}{planTime(row)&&` · 계획 ${planTime(row)}`}</small></button>;
- return <section className="work-visits"><PageHeading title="라운딩 관리" description="이 달의 수급자 중 누가 방문했고, 누구의 방문이 남았는지 한 달력에서 확인합니다."><button type="button" className="secondary-button" disabled={busy||loading} onClick={()=>{if(canLeave()){setDirty(false);setRecipientId('');void load();}}}>새로고침</button></PageHeading>
+ return <section className="work-visits"><PageHeading title={viewTitles.visits} description="이 달의 수급자 중 누가 방문했고, 누구의 방문이 남았는지 한 달력에서 확인합니다."><button type="button" className="secondary-button" disabled={busy||loading} onClick={()=>{if(canLeave()){setDirty(false);setRecipientId('');void load();}}}>새로고침</button></PageHeading>
  <div className="rfid-toolbar"><div className="rfid-month-picker"><button type="button" className="secondary-button" aria-label="라운딩 이전 달" disabled={busy||month==='1000-01'} onClick={()=>changeMonth(moveWorkCalendar(month+'-01','month',-1).slice(0,7))}><ChevronLeft size={18}/></button><label>조회 월<input aria-label="라운딩 조회 월" type="month" min="1000-01" max="9999-12" value={month} disabled={busy} onChange={e=>changeMonth(e.target.value)}/></label><button type="button" className="secondary-button" aria-label="라운딩 다음 달" disabled={busy||month==='9999-12'} onClick={()=>changeMonth(moveWorkCalendar(month+'-01','month',1).slice(0,7))}><ChevronRight size={18}/></button></div><label>수급자 검색<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="이름 검색"/></label></div>
  {initialRecipient&&query===initialRecipient.name&&<p className="recipient-handoff-note">{initialRecipient.name}님의 라운딩을 보고 있습니다. <button type="button" disabled={busy} onClick={()=>setQuery('')}>전체 대상 보기</button></p>}
  <p className="rfid-guidance">방문요양 서비스 관리에서 체크하고 적용한 ‘이 달의 수급자’만 표시합니다. 보라색은 계획, 초록색은 실제 방문입니다. 담당 미지정 수급자는 ‘모두’에서 확인하세요.</p>

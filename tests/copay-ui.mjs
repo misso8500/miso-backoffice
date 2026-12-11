@@ -27,7 +27,7 @@ try{
   await page.getByRole('button',{name:'이번 달 방문요양',exact:true}).click();
   await page.getByRole('button',{name:'본인부담금',exact:true}).click();
   const f=page.frameLocator('iframe[title="본인부담금 관리"]');
-  await f.getByRole('heading',{name:'본인부담금 관리',exact:true}).waitFor();
+  await f.getByRole('heading',{name:'본인부담금',exact:true}).waitFor();
   await f.locator('#copay-status').waitFor({state:'attached'});
   const month=viewport.width===1440?'2026-09':'2026-08',personName=`검증 수급자 ${viewport.width}`,careNumber=`L${String(viewport.width).padStart(11,'0')}`,existingName=`기존 수급자 ${viewport.width}`,existingId=`copay-existing-${viewport.width}`;
   const w=new ExcelJS.Workbook(),s=w.addWorksheet('종합현황');s.addRow([`${month.slice(0,4)}년 ${month.slice(5)}월 급여사용액 및 본인부담금 종합 현황`]);s.addRow(['','수급자','등급','본인부담율','월한도액','사용액','본인부담금','초과/비급여','합계','금월납부총액','납부일자','인정번호']);s.addRow([1,personName,'4','15.0%',1409700,506400,75960,'',75960,'','',careNumber]);
