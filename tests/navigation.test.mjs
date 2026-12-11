@@ -12,3 +12,7 @@ test('location label is group › screen with menu names', () => {
   assert.deepEqual(locationLabel('visits'), {group:'이번 달 방문요양', screen:'라운딩'});
 });
 test('isViewId rejects unknown values', () => { assert.equal(isViewId('training'), true); assert.equal(isViewId('admin'), false); assert.equal(isViewId(undefined), false); });
+test('a group named like its screen shows the screen only', () => {
+  assert.deepEqual(locationLabel('work'), {group:'', screen:'센터 업무'});
+  assert.deepEqual(locationLabel('training'), {group:'직원', screen:'법정의무교육'});
+});

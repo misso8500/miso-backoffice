@@ -33,7 +33,9 @@ export function groupOf(view: ViewId): NavGroup {
 }
 
 export function locationLabel(view: ViewId): { group: string; screen: string } {
-  return { group: groupOf(view).title, screen: viewTitles[view] };
+  const group = groupOf(view).title, screen = viewTitles[view];
+  // A group named like its only screen shows the screen name alone.
+  return { group: group === screen ? '' : group, screen };
 }
 
 export function isViewId(value: unknown): value is ViewId {
