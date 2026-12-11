@@ -8,9 +8,14 @@
 
 **Tech Stack:** React 18 + TypeScript + Vite, plain CSS, `lucide-react` 아이콘, `node --test`(Node 25, `.ts` 직접 import), Playwright(`playwright-core` + 로컬 Chrome) UI 스크립트.
 
+> **2026-12-11 QA 후 변경:** Task 1~3(장부 색·공통 스타일·보라색 일괄 치환)은 QA에서 "색만 바뀌고 시인성은 개선되지 않음, 서비스 관리 표·버튼 깨짐"으로 판정되어 되돌렸다(`4702e4b`). **색은 지금 보라 팔레트를 유지한다.** 남은 순서: Task 4 → 5 → 6 → 7 → 8 → 10(시범 화면 시인성) → 9. 아래 Task 1~3 본문은 기록으로만 남긴다.
+
 **Spec:** `docs/superpowers/specs/2026-12-11-ledger-wayfinding-design.md` (설계서 6장 1~3단계와 5단계를 이 계획이 다룬다. 6장 4단계 '화면별 직접 쓴 색 정리'는 화면별로 따로 계획한다.)
 
 ## Global Constraints
+
+- **색은 지금 `:root` 보라 팔레트 그대로 쓴다(QA 결정).** 새 색이 필요하면 `:root`에 역할 이름으로 더한다. 모든 화면에 걸리는 전역 버튼·표 규칙을 새로 만들지 않는다(Task 2 실패 원인).
+- **화면 확인 단계(모든 Task):** 구현자는 바뀐 화면의 PC 1440·휴대폰 390 스크린샷을 남기고 보고서에 경로를 적는다. 컨트롤러는 스크린샷을 직접 보고, 깨진 화면·섞인 색·늘어난 버튼이 있으면 완료로 치지 않는다. 숫자 검사(글자 크기·대비)만으로 통과시키지 않는다.
 
 - 업무 로직·API·DB·표의 열 구성은 바꾸지 않는다.
 - 인쇄·A4 서식(`paper`·`print`가 이름에 든 CSS, `@media print` 블록, `StaffCounselingPaper.css`, `StaffRecordPrint.tsx`)은 바꾸지 않는다.
@@ -38,7 +43,7 @@
 
 ---
 
-### Task 1: 장부 색·글자 변수와 대비 검사
+### Task 1: 장부 색·글자 변수와 대비 검사 — ❌ 되돌림(4702e4b), 다시 하지 않음
 
 **Files:**
 - Modify: `src/styles.css` (`:root` 블록)
@@ -97,7 +102,7 @@ test('screen type scale never goes below 14px', () => {
 
 ---
 
-### Task 2: 표·버튼 공통 스타일과 넓은 표 가로 스크롤
+### Task 2: 표·버튼 공통 스타일과 넓은 표 가로 스크롤 — ❌ 되돌림(4702e4b), 다시 하지 않음
 
 **Files:**
 - Modify: `src/styles.css` (공통 버튼·입력·표 규칙, 맨 끝 `/* ledger common */` 구역)
@@ -124,7 +129,7 @@ test('screen type scale never goes below 14px', () => {
 
 ---
 
-### Task 3: 보라색 직접 값 한 번에 변수로 바꾸기
+### Task 3: 보라색 직접 값 한 번에 변수로 바꾸기 — ❌ 되돌림(4702e4b), 다시 하지 않음
 
 **Files:**
 - Create: `scripts/ledger-recolor.mjs` (함수 export + CLI)
@@ -206,7 +211,7 @@ test('isViewId rejects unknown values', () => { assert.equal(isViewId('training'
 ```
 - [ ] **Step 2: 실패 확인** — `node --test tests/navigation.test.mjs` → FAIL
 - [ ] **Step 3: `navigation.ts` 구현.** App의 `activeView` 타입을 `ViewId`로 바꾼다.
-- [ ] **Step 4: 위치 표시.** `LocationBar({ view, children? })` 컴포넌트를 `src/LocationBar.tsx`에 만든다: `<div className="app-navigation-bar" role="region" aria-label="현재 화면"><p className="location-label"><span>{group}</span> › <strong>{screen}</strong></p>{children}</div>`. App의 바, WorkHub·StaffRecords의 바를 이것으로 바꾸고 기존 하위 탭·날짜 버튼은 `children`으로 그대로 넣는다. 이제 `work`·`records`에서도 바가 나오되 App은 그 두 화면에서 자기 바를 그리지 않는다(지금처럼). 바 색: 흰 면, `border-bottom: 2px solid var(--text-strong)`, 그룹 `var(--text-secondary)`, 화면 `var(--text-strong)` 굵게.
+- [ ] **Step 4: 위치 표시.** `LocationBar({ view, children? })` 컴포넌트를 `src/LocationBar.tsx`에 만든다: `<div className="app-navigation-bar" role="region" aria-label="현재 화면"><p className="location-label"><span>{group}</span> › <strong>{screen}</strong></p>{children}</div>`. App의 바, WorkHub·StaffRecords의 바를 이것으로 바꾸고 기존 하위 탭·날짜 버튼은 `children`으로 그대로 넣는다. 이제 `work`·`records`에서도 바가 나오되 App은 그 두 화면에서 자기 바를 그리지 않는다(지금처럼). 바 색은 지금 보라 바를 그대로 두고, 그룹은 `var(--text-secondary)`, 화면은 `var(--text-strong)` 굵게만 구분한다.
 - [ ] **Step 5: 제목 맞추기** — 위 Files 목록의 제목을 `viewTitles` 값으로 바꾼다(`PageHeading title={viewTitles.visits}`처럼). 본인부담금은 iframe 안 `<h1>본인부담금 관리</h1>` 치환을 `본인부담금`으로. 포스트잇 보드의 `PageHeading` 제목 `이 달의 할 일`은 `센터 업무`로 하고 보드 영역 위 소제목 `<h2>이 달의 할 일</h2>`을 둔다.
 - [ ] **Step 6: 통과 확인** — `node --test tests/navigation.test.mjs` PASS, `npm run build` PASS, 이름을 고친 기존 UI 테스트(`work-visits-ui`, `work-rfid-ui`, `center-work-ui`, `staff-records-ui`, `copay-ui`, `recipient-service-month-ui`) PASS.
 - [ ] **Step 7: 커밋** — `CHANGE 메뉴 이름과 화면 제목 통일, 현재 화면 바를 그룹 › 화면 위치 표시로`
@@ -225,7 +230,7 @@ test('isViewId rejects unknown values', () => { assert.equal(isViewId('training'
 
 - [ ] **Step 1: 테스트 수정** (`tests/top-navigation-ui.mjs`) — 사이드바(기본) 모드 1440폭에서: 그룹 제목이 `button`이 아니고(`menu.getByRole('button',{name:'직원',exact:true})` 개수 0), `법정의무교육`·`라운딩`·`급여대장` 버튼이 클릭 없이 보임; 메뉴로 법정의무교육을 누르면 그 버튼이 `aria-current="page"`이고 위치 바 글이 `직원 › 법정의무교육`. 상단 탭 모드 기존 검사는 유지. 휴대폰 분기는 Task 6에서 바꾸므로 이 Task에서는 건드리지 않는다.
 - [ ] **Step 2: 실패 확인** — `node tests/top-navigation-ui.mjs` → FAIL(그룹 버튼 존재)
-- [ ] **Step 3: 구현** — 메뉴 버튼을 `navGroups.map`으로 그린다. 버튼마다 기존 onClick의 화면별 추가 동작(예: 수급자 화면의 필터 초기화)을 빠짐없이 `goTo` 안 `switch`로 옮긴다(옮기기 전 기존 onClick을 하나씩 대조). `SidebarGroup`은 상단 탭 모드가 아니면 제목을 `<h2 className="sidebar-group-title">`로 그리고 항목을 늘 보이게 한다. 지금 화면 버튼: 파랑 면, 흰 글씨, `box-shadow: inset 4px 0 0 var(--accent-deep)`.
+- [ ] **Step 3: 구현** — 메뉴 버튼을 `navGroups.map`으로 그린다. 버튼마다 기존 onClick의 화면별 추가 동작(예: 수급자 화면의 필터 초기화)을 빠짐없이 `goTo` 안 `switch`로 옮긴다(옮기기 전 기존 onClick을 하나씩 대조). `SidebarGroup`은 상단 탭 모드가 아니면 제목을 `<h2 className="sidebar-group-title">`로 그리고 항목을 늘 보이게 한다. **위계(QA 지적):** 그룹 제목은 `--text-section` 굵기 800 + 위 여백·구분선으로 하위 메뉴와 확실히 다르게, 하위 메뉴는 들여쓰기 + 보통 굵기. 따로 떠 있는 `센터 운영` 라벨은 없앤다. 지금 화면 버튼: `var(--accent-strong)` 면, `var(--on-accent)` 글씨, `box-shadow: inset 4px 0 0 var(--accent-deep)`. 1440 스크린샷을 남긴다.
 - [ ] **Step 4: 통과 확인** — `node tests/top-navigation-ui.mjs` PASS, `node tests/center-work-ui.mjs`·`node tests/recipient-directory-ui.mjs` PASS(메뉴 이동 회귀)
 - [ ] **Step 5: 커밋** — `CHANGE PC 사이드바 그룹을 항상 펼치고 메뉴를 이름표에서 그림`
 
@@ -251,7 +256,7 @@ export default function MobileTabBar(props: {
   account: { name: string; email: string; onSignOut: () => void };
 }): JSX.Element
 ```
-동작: `nav aria-label="아래쪽 메뉴"`에 탭 버튼 5개(아이콘 `lucide-react` 이름은 `NavGroup.icon`, 글씨 `tabLabel`, 지금 그룹은 `aria-current="true"` + 파랑 면). 화면이 하나인 그룹은 `onGo` 바로. 그 밖은 `onOpenSheet(id)` → `role="dialog" aria-label="{title} 화면 목록"` 시트: 화면 버튼들(지금 화면은 `✓ {이름} (지금 화면)`), 맨 아래 계정 이름·`로그아웃`. 화면 버튼 → `onGo(view)`가 `true`면 `onOpenSheet(null)`. 바깥 덮개 클릭·Esc → 닫힘. 621px 이상에서는 그리지 않는다(`wideScreen`).
+동작: `nav aria-label="아래쪽 메뉴"`에 탭 버튼 5개(아이콘 `lucide-react` 이름은 `NavGroup.icon`, 글씨 `tabLabel`, 지금 그룹은 `aria-current="true"` + `var(--accent-strong)` 면·`var(--on-accent)` 글씨). 화면이 하나인 그룹은 `onGo` 바로. 그 밖은 `onOpenSheet(id)` → `role="dialog" aria-label="{title} 화면 목록"` 시트: 화면 버튼들(지금 화면은 `✓ {이름} (지금 화면)`), 맨 아래 계정 이름·`로그아웃`. 화면 버튼 → `onGo(view)`가 `true`면 `onOpenSheet(null)`. 바깥 덮개 클릭·Esc → 닫힘. 621px 이상에서는 그리지 않는다(`wideScreen`).
 
 - [ ] **Step 1: 실패하는 UI 테스트** (`tests/mobile-navigation-ui.mjs`, 390×844)
   - 첫 화면 `PageHeading` 제목의 `boundingBox().y + height <= 844 - 64`(스크롤 없이 보임), `.app-header` 안 보임
@@ -335,7 +340,7 @@ export function setGuideFolded(view: ViewId, folded: boolean): void;     // 예�
 export default function ScreenGuide({ view }: { view: ViewId }): JSX.Element
 // PageHeading: 새 선택 속성 guide?: ViewId → 제목 아래 <ScreenGuide view={guide}/>
 ```
-모양: `section aria-label="이 화면에서 하는 일"`, 흰 면, `border: 1.5px solid var(--accent); border-left-width: 6px`, 제목 `이 화면에서 하는 일`(굵게, `--text-accent`), `<ol>` 단계, `notHere`가 있으면 `이 화면에서 하지 않는 일: …` 한 줄(`--text-secondary`). 오른쪽 위 `접기` 버튼(`aria-expanded`). 접히면 한 줄 버튼 `이 화면에서 하는 일 보기`.
+모양: `section aria-label="이 화면에서 하는 일"`, `var(--surface)` 면, `border: 1.5px solid var(--accent); border-left-width: 6px`, 제목 `이 화면에서 하는 일`(굵게, `--text-accent`), `<ol>` 단계, `notHere`가 있으면 `이 화면에서 하지 않는 일: …` 한 줄(`--text-secondary`). 오른쪽 위 `접기` 버튼(`aria-expanded`). 접히면 한 줄 버튼 `이 화면에서 하는 일 보기`.
 
 문구 규칙: 화면마다 그 컴포넌트에 실제 있는 버튼·탭 이름을 굵게 쓰지 않고 `[저장]`처럼 대괄호로 쓴다. 한 단계 한 문장, 40자 안팎. 포털(롱텀케어·희망이음·스마트 장기요양)에서 하는 일은 `notHere`로. 각 화면 파일(예: `StaffTraining.tsx`, `RecipientPeriodicChecks.tsx`, `WorkVisits.tsx` …)을 읽고 쓴다. `docs/service design/가산-사회복지사-지원-개발기능서.md` 3장 표가 `notHere`의 근거다. 법정의무교육 예: `['수료한 칸을 눌러 수료일과 방식을 넣습니다.', '[저장]을 누르면 끝입니다.', '점검 때는 [인쇄]로 한 장에 뽑습니다.']`.
 
@@ -362,10 +367,28 @@ test('fold state falls back to open when storage throws', () => { /* globalThis.
 ### Task 9: 디자인원칙서 갱신과 전체 확인
 
 **Files:**
-- Modify: `docs/ui-style-conventions.md`(메인 화면 스타일·글자 크기·색 표를 장부 값으로, 메뉴 위계에 "PC 항상 펼침 / 휴대폰 아래쪽 탭·시트 / 위치 바 / 뒤로 가기 / 이름은 `src/lib/navigation.ts`" 추가, 새 구역 `화면 안내 상자`)
+- Modify: `docs/ui-style-conventions.md`(메뉴 위계에 "PC 항상 펼침 / 휴대폰 아래쪽 탭·시트 / 위치 바 / 뒤로 가기 / 이름은 `src/lib/navigation.ts`" 추가, 새 구역 `화면 안내 상자`)
 - Modify: `docs/service design/가산-사회복지사-지원-개발기능서.md` 9-4 표에 진행 상태(1~4 중 이번에 끝난 것 ✅)
 
 - [ ] **Step 1: 문서 갱신**
 - [ ] **Step 2: 전체 확인** — `node --test tests/*.test.mjs`(실패는 기존 본인부담금 1건뿐), `npm run build`, 이 계획의 UI 테스트 4개(`ledger-style`, `mobile-navigation`, `top-navigation`, `screen-guide`)와 기존 UI 테스트 전부 PASS
 - [ ] **Step 3: 스크린샷** — `TOP_NAV_SHOTS`처럼 환경변수 `LEDGER_SHOTS=<scratchpad 경로>`를 `mobile-navigation-ui`·`screen-guide-ui`에 두어 화면별 1440·390 스크린샷을 저장, 센터 공유용으로 사용자에게 경로를 알린다
-- [ ] **Step 4: 커밋** — `CHANGE 디자인원칙서를 장부 스타일·길 찾기 규칙으로 갱신`
+- [ ] **Step 4: 커밋** — `CHANGE 디자인원칙서를 길 찾기 규칙으로 갱신`
+
+---
+
+### Task 10: 시범 화면 시인성 (서비스 매칭) — 승인 뒤 확대
+
+**Files:** `src/StaffServiceConnections.tsx`, 그 화면 CSS(`src/dev-workspace.css` 등 실제로 이 화면을 칠하는 파일만), 필요하면 `src/styles.css` `:root`에 역할 변수 추가. Test: `tests/service-worker-matching-ui.mjs`에 검사 추가.
+
+**목표(QA 지적 기준):** 서비스 매칭 한 화면에서만, 보라 팔레트 안에서
+- 표: 머리글과 본문, 바깥 테두리와 칸 선이 한 체계로 보이게(바깥·머리글 아래 선만 진하게, 칸 선은 옅게 하나로). 이름 열만 다른 바탕 금지.
+- 글씨: 본문·표 16px, 보조 14px 이상(이 화면 선택자에서만).
+- 상태: '처리 중'·비활성 버튼이 무엇인지 글자로 읽히게(색만으로 구분 금지).
+- 작은 버튼(아이콘·연필)은 늘리지 않는다.
+
+- [ ] **Step 1:** 바꾸기 전 PC 1440·휴대폰 390 스크린샷
+- [ ] **Step 2:** UI 테스트에 이 화면 본문 글자 16px, 표 머리글 아래 선과 칸 선 색이 다른지, 연필 버튼 높이가 바뀌지 않았는지 추가 → 실패 확인
+- [ ] **Step 3:** 구현 → 테스트 통과, 바꾼 뒤 스크린샷
+- [ ] **Step 4:** 커밋 — `CHANGE 서비스 매칭 화면 시인성 시범 개선`
+- [ ] **Step 5 (컨트롤러):** 전·후 스크린샷을 사용자에게 보여 주고 승인을 받는다. 승인 전에는 다른 화면으로 넓히지 않는다.
