@@ -31,6 +31,8 @@
   --line: #e4dced;
   --line-strong: #d8c8e8;
   --line-accent: #b7a0d5;
+  /* Ledger-style table: the outer frame and the rule under the header row (inner lines stay --line). */
+  --line-rule: #9a8aae;
   --surface-tint: #faf7fd;
   --surface-tint-strong: #f3edf9;
   --surface-selected: #eee5f5;
