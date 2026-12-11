@@ -6,7 +6,7 @@ import { locationLabel, type ViewId } from './lib/navigation';
 export default function LocationBar({ view, className, children }: { view: ViewId; className?: string; children?: ReactNode }) {
   const { group, screen } = locationLabel(view);
   return <div className={`${className ? `${className} ` : ''}app-navigation-bar`} role="region" aria-label="현재 화면">
-    <p className="location-label"><span>{group}</span> › <strong>{screen}</strong></p>
+    <p className="location-label">{group && <><span>{group}</span> › </>}<strong>{screen}</strong></p>
     {children}
   </div>;
 }
