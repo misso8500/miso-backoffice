@@ -1,0 +1,67 @@
+/* 수급자 정기 평가 현황 — 법정의무교육 표와 같은 모양과 조작을 쓴다. */
+.periodic-checks :is(input:not([type="checkbox"]), select),
+.periodic-dialog :is(input:not([type="checkbox"]), select) {
+  min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: var(--surface); color: var(--text-strong); font-size: var(--text-body);
+}
+.periodic-checks :is(input, select):focus-visible, .periodic-dialog :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.periodic-dialog input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.periodic-checks { min-width: 0; }
+.periodic-toolbar { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: end; padding: 16px 20px; background: var(--surface-tint); border: 1px solid var(--line); border-radius: 14px; }
+.periodic-toolbar > label { display: grid; gap: 6px; min-width: 180px; font-size: var(--text-small); color: var(--text-secondary); }
+.periodic-period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.periodic-period small { width: 100%; font-size: var(--text-caption); color: var(--text-tertiary); }
+.periodic-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; font-size: var(--text-small); }
+.periodic-summary span { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text-secondary); }
+.periodic-summary strong { color: var(--text-strong); }
+.periodic-summary .is-done strong { color: var(--success-text); }
+.periodic-summary .is-overdue strong { color: var(--danger-text); }
+.periodic-meeting { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; margin: 12px 0 0; padding: 14px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.periodic-meeting legend { padding: 0 6px; font-weight: 600; color: var(--text-strong); }
+.periodic-meeting legend small { margin-left: 6px; font-weight: 400; font-size: var(--text-caption); color: var(--text-tertiary); }
+.periodic-meeting label { display: grid; gap: 6px; font-size: var(--text-small); color: var(--text-secondary); }
+.periodic-meeting > span { align-self: center; font-size: var(--text-small); color: var(--warning-text); font-weight: 600; }
+.periodic-meeting > span.is-done { color: var(--success-text); }
+.periodic-meeting > span.is-overdue { color: var(--danger-text); }
+.periodic-batch-bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-yellow); }
+.periodic-batch-bar span { flex: 1 1 200px; color: var(--warning-text); font-weight: 600; }
+.periodic-table-scroll { margin-top: 14px; overflow: auto; max-height: calc(100dvh - 260px); border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.periodic-table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: var(--text-small); }
+.periodic-table th, .periodic-table td { border-bottom: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); vertical-align: middle; }
+.periodic-table thead th { position: sticky; top: 0; z-index: 2; padding: 10px; min-width: 112px; word-break: keep-all; background: var(--surface-tint-strong); color: var(--text-strong); text-align: center; }
+.periodic-table thead th span { display: block; line-height: 1.4; }
+.periodic-table thead th small { display: block; margin-top: 4px; font-size: var(--text-caption); font-weight: 400; color: var(--text-tertiary); }
+.periodic-table thead th.periodic-auto { background: var(--surface-tint); color: var(--text-secondary); }
+.periodic-table .periodic-name-col { position: sticky; left: 0; z-index: 1; min-width: 150px; padding: 10px 12px; background: var(--surface); text-align: left; box-shadow: 1px 0 0 var(--line); }
+.periodic-table thead .periodic-name-col { z-index: 3; background: var(--surface-tint-strong); }
+.periodic-table tbody th strong { color: var(--text-strong); font-size: var(--text-body); }
+.periodic-table tbody th small { display: block; margin-top: 3px; font-size: var(--text-caption); font-weight: 400; color: var(--text-tertiary); }
+.periodic-table tbody tr:hover > * { background-color: var(--surface-tint); }
+.periodic-table tbody td { padding: 4px; min-width: 112px; }
+.periodic-table td.periodic-auto { padding: 8px 10px; color: var(--text-secondary); font-size: var(--text-caption); word-break: keep-all; }
+.periodic-table td.periodic-auto.is-overdue { color: var(--danger-text); font-weight: 600; }
+.periodic-cell button { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 4px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-variant-numeric: tabular-nums; color: var(--text-tertiary); cursor: pointer; }
+.periodic-cell button:hover, .periodic-cell button:focus-visible { background: var(--accent-soft); }
+.periodic-cell button small { font-size: var(--text-caption); color: var(--warning-text); }
+.periodic-cell.is-done button { color: var(--success-text); font-weight: 600; }
+.periodic-cell.is-overdue button { color: var(--danger-text); font-weight: 600; background: color-mix(in srgb, var(--danger-text) 6%, transparent); }
+.periodic-cell.is-soon button { color: var(--warning-text); font-weight: 600; background: var(--surface-yellow); }
+.periodic-cell.is-pending button { outline: 2px dashed var(--warning-text); outline-offset: -3px; }
+.periodic-empty { padding: 24px; text-align: center; color: var(--text-tertiary); }
+.periodic-dialog { width: min(520px, 94vw); max-height: 92dvh; padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); }
+.periodic-dialog::backdrop { background: color-mix(in srgb, var(--text-strong) 35%, transparent); }
+.periodic-form { display: grid; gap: 14px; padding: 22px 24px; }
+.periodic-form header { padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+.periodic-form header h2 { margin: 0; font-size: var(--text-subtitle); color: var(--text-strong); }
+.periodic-form header small { display: block; margin-top: 6px; font-size: var(--text-small); line-height: 1.6; color: var(--text-tertiary); }
+.periodic-form label { display: grid; gap: 6px; font-size: var(--text-small); color: var(--text-secondary); }
+.periodic-form label.periodic-check { display: flex; align-items: center; gap: 8px; }
+.periodic-form > small { font-size: var(--text-caption); color: var(--text-tertiary); }
+.periodic-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 720px) {
+  .periodic-toolbar, .periodic-meeting { padding: 14px; }
+  .periodic-summary { margin-left: 0; }
+  .periodic-toolbar > label { min-width: 0; width: 100%; }
+  .periodic-table .periodic-name-col { min-width: 112px; }
+  .periodic-period > :is(button, select) { width: auto; flex: 1 1 auto; }
+}
