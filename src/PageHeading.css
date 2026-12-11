@@ -41,7 +41,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 9px 14px;
   border-radius: 9px;
   font-size: var(--text-body, 14px);
@@ -57,5 +57,6 @@
   .workspace-page-heading > div:first-child { flex: 0 1 auto; }
   .page-heading.workspace-page-heading h1 { font-size: var(--text-heading); letter-spacing: -0.5px; }
   .workspace-page-heading-actions { justify-content: flex-start; }
+  .page-heading.workspace-page-heading :is(button, .primary-button, .secondary-button) { min-height: 48px; }
   .workspace-page-heading-actions > .heading-actions { width: 100%; }
 }

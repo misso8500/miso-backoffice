@@ -139,7 +139,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
  {workerError&&<div className="error-banner" role="alert">{workerError} <button type="button" disabled={busy||workerLoading} onClick={()=>void loadWorkers()}>근로자 명부 다시 불러오기</button></div>}{invalidMatches&&<p className="service-notice">추가한 매칭의 근로자를 선택하거나 빈 매칭을 해제해 주세요.</p>}
  {error&&<div className="error-banner" role="alert">{error}</div>}{notice&&<p className="service-notice" role="status">{notice}</p>}
  {loading ? <p role="status">목록을 불러오는 중입니다.</p> :
-  <div className={compact ? 'recipient-directory-list directory-table' : 'service-month-table'}>
+  <div className={compact ? 'recipient-directory-list directory-table' : 'service-month-table wide-table-scroll'}>
    <table>
     {compact&&<colgroup><col className="service-assignment-check-column"/><col className="service-assignment-name-column"/>
       <col className="service-assignment-identifier-column"/><col className="service-assignment-grade-column"/>
