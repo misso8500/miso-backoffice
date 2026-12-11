@@ -2179,3 +2179,131 @@ p {
   color: var(--muted);
   font-size: var(--text-body, 14px);
 }
+
+/* ledger common */
+:root {
+  font-size: var(--text-body);
+}
+
+@media (max-width: 620px) {
+  :root {
+    --control-height: 48px;
+  }
+}
+
+/* Controls outside tables: 44px (48px on phones), 8px corners. */
+:is(button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"])):not(:is(td, th) *) {
+  min-height: var(--control-height);
+  border-radius: var(--radius);
+}
+
+.primary-button,
+.secondary-button,
+.warning-button,
+.restore-button,
+.danger-button {
+  min-height: var(--control-height);
+  border-radius: var(--radius);
+}
+
+.primary-button {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.primary-button:hover:not(:disabled) {
+  background: var(--accent-deep);
+}
+
+.secondary-button {
+  border: 1.5px solid var(--text-strong);
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: var(--surface-tint-strong);
+}
+
+.danger-button {
+  border: 1.5px solid var(--danger-text);
+  background: var(--surface);
+  color: var(--danger-text);
+}
+
+.danger-button:hover:not(:disabled) {
+  background: var(--surface-danger);
+}
+
+.warning-button {
+  border: 1.5px solid var(--warning-text);
+  background: var(--surface-warning);
+  color: var(--warning-text);
+}
+
+.warning-button:hover:not(:disabled) {
+  background: var(--surface-warning);
+}
+
+/* Tables: 1.5px outline, 1px cell lines, tinted header, 40px rows (print/paper tables excluded). */
+table:not(:is([class*="paper"], [class*="print"]) *) {
+  border: 1.5px solid var(--text-strong);
+}
+
+table:not(:is([class*="paper"], [class*="print"]) *) :is(th, td) {
+  height: 40px;
+  border-width: 0 1px 1px 0;
+  border-style: solid;
+  border-color: var(--line);
+}
+
+table:not(:is([class*="paper"], [class*="print"]) *) th {
+  background-color: var(--surface-tint-strong);
+  color: var(--text-strong);
+}
+
+table td input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+}
+
+table td button {
+  min-height: 32px;
+}
+
+/* Wide tables scroll inside their own box; the first (name) column stays in view. */
+.ledger-scroll {
+  max-width: 100%;
+  overflow: auto;
+  border-radius: var(--radius);
+}
+
+.ledger-scroll table tbody :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: var(--surface);
+}
+
+.ledger-scroll table thead :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+}
+
+/* Cards and panels use a border, not a shadow; only dialogs and sheets float. */
+.quick-add-card,
+.recipient-table,
+.recipient-grid-panel,
+.login-card,
+.operational-name-editor,
+.empty-state,
+.detail-sections dl {
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+
+dialog {
+  box-shadow: var(--shadow);
+}
