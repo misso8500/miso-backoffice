@@ -7,7 +7,7 @@
 .staff-training :is(input, select):focus-visible,
 .training-dialog :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
 .staff-training input::placeholder, .training-dialog input::placeholder { color: var(--text-quiet); }
-.staff-training input[type="checkbox"], .training-dialog input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.staff-training input[type="checkbox"], .training-dialog input[type="checkbox"] { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 .staff-training { min-width: 0; }
 .training-toolbar { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: end; padding: 16px 20px; background: var(--surface-tint); border: 1px solid var(--line); border-radius: 14px; }
 .training-toolbar label { display: grid; gap: 6px; min-width: 180px; font-size: var(--text-small); color: var(--text-secondary); }

@@ -40,9 +40,9 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: var(--control-height);
   padding: 9px 14px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   font-size: var(--text-body, 14px);
   font-weight: 650;
   line-height: 1.5;
