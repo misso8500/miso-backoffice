@@ -7,7 +7,7 @@ const templateTypes=new Set(['application/pdf','application/msword','application
 // Each kind has its own approved folders, so one kind's approval never opens the other's folder.
 const folderKinds={
  official:{settingsId:'official',label:'공문 서식',folderIds:'DRIVE_OFFICIAL_TEMPLATE_FOLDER_IDS',folderId:'DRIVE_OFFICIAL_TEMPLATE_FOLDER_ID',rootIds:'DRIVE_OFFICIAL_TEMPLATE_ROOT_IDS',fileTypes:templateTypes},
- guidelines:{settingsId:'guidelines',label:'평가·고시 자료',folderIds:'DRIVE_GUIDELINE_FOLDER_IDS',rootIds:'DRIVE_GUIDELINE_ROOT_IDS',fileTypes:new Set(['application/pdf','image/jpeg','image/png','image/webp'])}
+ guidelines:{settingsId:'guidelines',label:'평가·고시 자료',rootMessage:'평가·고시 자료 폴더가 승인되지 않았습니다. 서버의 평가·고시 자료 폴더 설정을 확인해 주세요.',folderIds:'DRIVE_GUIDELINE_FOLDER_IDS',rootIds:'DRIVE_GUIDELINE_ROOT_IDS',fileTypes:new Set(['application/pdf','image/jpeg','image/png','image/webp'])}
 };
 const list=value=>(value||'').split(',').map(s=>s.trim()).filter(Boolean);
 function institutionFolderReader(kind,folderId,env,dependencies){
@@ -16,7 +16,7 @@ function institutionFolderReader(kind,folderId,env,dependencies){
  const roots=list(env[kind.rootIds]);
  if(!allowed.includes(folderId)&&!roots.length)throw new DriveError(403,`${kind.label} 폴더가 승인되지 않았습니다. 서버의 ${kind.label} 폴더 설정을 확인해 주세요.`);
  const reader=createDriveReader({...env,DRIVE_TEST_FOLDER_ID:folderId,DRIVE_INCLUDE_SUBFOLDERS:'true'},{...dependencies,fileTypes:kind.fileTypes});
- let approval;const approve=()=>allowed.includes(folderId)?Promise.resolve():approval??=reader.assertRootAllowed(roots);
+ let approval;const approve=()=>allowed.includes(folderId)?Promise.resolve():approval??=reader.assertRootAllowed(roots,...kind.rootMessage?[kind.rootMessage]:[]);
  return {async tree(){await approve();return reader.tree();},async file(id){await approve();return reader.file(id);}};
 }
 export function institutionTemplateReader(folderId,env=process.env,dependencies={}){return institutionFolderReader(folderKinds.official,folderId,env,dependencies);}
