@@ -20,3 +20,9 @@ test('nested print rules, 3-digit hex and multi-value declarations', () => {
   assert.equal(out.css, '@media print{.a{color:#796a87}@supports (x:y){.b{color:#796a87}}}.c{box-shadow:0 0 0 3px var(--line-soft);color:var(--text-secondary)}@media (max-width:600px){.d{border-color:var(--line)}}');
   assert.equal(out.replaced, 3);
 });
+test('strings and url() contents are left alone', () => {
+  for (const src of ['.a{content:"#796a87"}', '.a{background:url("x.svg#796a87")}', '.a{filter:url(#9b8aff)}']) {
+    assert.deepEqual(recolorCss(src), {css: src, replaced: 0});
+  }
+  assert.equal(recolorCss('.a{background:url(#9b8aff) #f0ebf5}').css, '.a{background:url(#9b8aff) var(--surface-tint)}');
+});

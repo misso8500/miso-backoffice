@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // Replaces purple-hued hex colors in screen CSS with ledger variables.
-// Leaves :root, --custom properties, @media print blocks and comments alone.
+// Leaves :root, --custom properties, @media print blocks, comments, strings and url() alone.
 
 function hslOf(hex) {
   let h = hex.slice(1);
@@ -37,8 +37,8 @@ function variableFor(property, hex) {
 }
 
 function recolorDeclaration(chunk, counter) {
-  // Split out comments so they are never touched.
-  const parts = chunk.split(/(\/\*[\s\S]*?\*\/)/);
+  // Split out comments, quoted strings and url(...) so they are never touched.
+  const parts = chunk.split(/(\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\((?:[^()]|\([^()]*\))*\))/i);
   const text = parts.filter((_, i) => i % 2 === 0).join('');
   const m = text.match(/^\s*([a-zA-Z-]+)\s*:/);
   if (!m || m[1].startsWith('--')) return chunk;
