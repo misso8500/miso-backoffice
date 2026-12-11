@@ -254,8 +254,25 @@ try{
   await page.goBack();await at(page,'직원 › 법정의무교육');
   assert.equal(viewParam(page),'training');
   assert.equal(await menu.getByRole('button',{name:'법정의무교육',exact:true}).getAttribute('aria-current'),'page');
+  // Unsaved input in the recipient detail dialog: back asks; declining keeps the dialog and the edit; accepting goes back.
+  await menu.getByRole('button',{name:'수급자 기초정보',exact:true}).click();await at(page,'수급자 › 수급자 기초정보');
+  await page.getByRole('button',{name:'김미소 수급자 상세',exact:true}).first().click();
+  const panel=page.getByRole('dialog',{name:'김미소 상세 정보',exact:true});await panel.waitFor();
+  const phone=panel.getByLabel('수급자 연락처',{exact:true});await phone.fill('010-7777-7777');
+  await page.waitForTimeout(150); // the dialog reports unsaved input to App one render after the edit
+  let asked='';page.once('dialog',d=>{asked=d.message();void d.dismiss();});
+  await page.goBack();await page.waitForTimeout(200);
+  assert(asked.includes('수급자'),`asked before going back from the detail (${asked})`);
+  await at(page,'수급자 › 수급자 기초정보');
+  assert.equal(viewParam(page),'recipients','declined back keeps the address');
+  assert(await panel.isVisible(),'declined back keeps the detail open');
+  assert.equal(await phone.inputValue(),'010-7777-7777','declined back keeps the edit');
+  asked='';page.once('dialog',d=>{asked=d.message();void d.accept();});
+  await page.goBack();await at(page,'직원 › 법정의무교육');
+  assert(asked.includes('수급자'),`asked again (${asked})`);
+  assert.equal(await page.getByRole('dialog',{name:'김미소 상세 정보'}).count(),0,'the detail closes when leaving');
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: back button returns to the previous screen (phone and PC), closes an open sheet first, asks on unsaved input and keeps the address when declined; ?view= opens and reload keeps the screen; modal sheet traps focus; mobile bottom tabs (header hidden, first screen visible, group sheets with current tick and sign-out, Escape/backdrop close, single-screen tab, blocked move keeps screen and sheet, save bar and last row above tabs); PC sidebar blocked move keeps current item');
+ console.log('PASS: back button returns to the previous screen (phone and PC), closes an open sheet first, asks on unsaved input (screen and recipient detail) and keeps the address when declined; ?view= opens and reload keeps the screen; modal sheet traps focus; mobile bottom tabs (header hidden, first screen visible, group sheets with current tick and sign-out, Escape/backdrop close, single-screen tab, blocked move keeps screen and sheet, save bar and last row above tabs); PC sidebar blocked move keeps current item');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}
