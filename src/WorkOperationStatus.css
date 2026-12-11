@@ -20,3 +20,5 @@
 .app-data-loading strong { font-size:var(--text-emphasis, 15px);font-weight:500; }
 .app-data-loading small { font-size:var(--text-small, 13px);color:var(--text-tertiary); }
 @media(prefers-reduced-motion:reduce) { .app-data-loading .work-operation-spinner { animation:none; } }
+/* Phones: stay above the bottom tab bar (MobileTabBar). */
+@media(max-width:620px){.work-operation-status,.work-operation-status[popover]{bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 12px)}}

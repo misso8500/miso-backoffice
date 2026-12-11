@@ -35,15 +35,6 @@
   margin-top: 34px;
 }
 
-.sidebar-preview .sidebar-section-label {
-  order: 0;
-  padding: 0 12px;
-  color: var(--text-secondary);
-  font-size: var(--text-caption, 12px);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
 .sidebar-preview .view-tabs {
   order: 1;
   gap: 8px;
@@ -150,7 +141,6 @@
     margin-top: 4px;
   }
 
-  .sidebar-preview .sidebar-section-label,
   .sidebar-preview .runtime-badge,
   .sidebar-preview .sidebar-preview-label {
     display: none;
@@ -193,3 +183,13 @@
 .sidebar-preview .view-tabs .sidebar-coming-soon { opacity:.55;cursor:default; }
 .sidebar-preview .view-tabs .sidebar-coming-soon:hover { background:transparent;box-shadow:none; }
 @media(prefers-reduced-motion:reduce) { .sidebar-group-toggle > svg { transition:none; } }
+
+/* PC sidebar: groups are always open. The group title is a section heading (large, heavy, a rule above);
+   its screens sit indented under it in normal weight; the current screen is a filled bar. */
+.sidebar-preview .view-tabs.sidebar-group-navigation:has(> .is-heading) { gap:0; }
+.sidebar-group.is-heading + .sidebar-group.is-heading { margin-top:14px;padding-top:14px;border-top:1px solid var(--line-strong); }
+.sidebar-group-title { margin:0 0 6px;padding:0 4px;color:var(--text-strong);font-size:var(--text-section);font-weight:800;line-height:1.3;letter-spacing:-0.02em; }
+.sidebar-group.is-heading > .sidebar-group-items { margin:0 0 0 6px;padding-left:8px; }
+.sidebar-preview .view-tabs .sidebar-group.is-heading .sidebar-group-items > button { min-height:44px;font-size:var(--text-body);font-weight:400;color:var(--text-neutral);word-break:keep-all; }
+.sidebar-preview .view-tabs .sidebar-group.is-heading .sidebar-group-items > button.is-active,
+.sidebar-preview .view-tabs .sidebar-group.is-heading .sidebar-group-items > button.is-active:hover { background:var(--accent-strong);color:var(--on-accent);font-weight:700;box-shadow:inset 4px 0 0 var(--accent-deep); }

@@ -1,0 +1,122 @@
+/* Phones: bottom tab bar and the sheet of screens it opens. Rendered only below 621px. */
+.mobile-tab-bar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 9;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--line-strong);
+}
+.mobile-tab-bar > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-neutral);
+  font: inherit;
+  font-size: var(--text-caption);
+  line-height: 1.2;
+  word-break: keep-all;
+  cursor: pointer;
+}
+.mobile-tab-bar > button.is-current {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.mobile-tab-bar > button[aria-expanded="true"]:not(.is-current) {
+  background: var(--surface-selected);
+  color: var(--text-accent);
+}
+.mobile-tab-bar > button:focus-visible,
+.mobile-sheet button:focus-visible {
+  outline: 3px solid var(--line-accent);
+  outline-offset: 2px;
+}
+
+.mobile-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: var(--backdrop);
+}
+.mobile-sheet {
+  position: fixed;
+  inset: auto 0 calc(var(--tabbar-height) + env(safe-area-inset-bottom)) 0;
+  z-index: 9;
+  max-height: calc(100dvh - var(--tabbar-height) - env(safe-area-inset-bottom) - 24px);
+  overflow-y: auto;
+  padding: 18px 16px 16px;
+  border-radius: 16px 16px 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  animation: mobile-sheet-in 160ms ease-out;
+}
+.mobile-sheet h2 {
+  margin: 0 0 10px;
+  color: var(--text-strong);
+  font-size: var(--text-subtitle);
+}
+.mobile-sheet-views {
+  display: grid;
+  gap: 4px;
+}
+.mobile-sheet-views > button {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: var(--text-body);
+  text-align: left;
+  word-break: keep-all;
+  cursor: pointer;
+}
+.mobile-sheet-views > button.is-current {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.mobile-sheet-account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.mobile-sheet-account > span {
+  display: grid;
+  min-width: 0;
+  color: var(--text-strong);
+  font-size: var(--text-body);
+}
+.mobile-sheet-account small {
+  overflow: hidden;
+  color: var(--text-quiet);
+  font-size: var(--text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mobile-sheet-account > .secondary-button { width: auto; min-height: 48px; white-space: nowrap; }
+
+@keyframes mobile-sheet-in {
+  from { transform: translateY(16px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-sheet { animation: none; }
+}

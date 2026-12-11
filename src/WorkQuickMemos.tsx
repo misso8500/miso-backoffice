@@ -3,6 +3,7 @@ import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { moveWorkCalendar } from '../shared/work-calendar.mjs';
 import { fixedWorkAssignees } from '../shared/work-assignees.mjs';
 import PageHeading from './PageHeading';
+import { viewTitles } from './lib/navigation';
 import { requestJson } from './storage';
 import { workToday } from './lib/work-tasks';
 
@@ -226,7 +227,7 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
   const pickable = categories.filter(item => item.active || item.id === draft.category);
 
   return <section className="work-quick-memos" hidden={!active} aria-label="이 달의 할 일 코르크 보드">
-    <PageHeading title="이 달의 할 일" description="할 일을 공유하고, 수행자가 완료 도장을 찍어 기록합니다.">
+    <PageHeading guide="work" title={viewTitles.work} description="할 일을 공유하고, 수행자가 완료 도장을 찍어 기록합니다.">
       <div className="work-board-month">
         <button type="button" className="secondary-button" aria-label="이전 달" disabled={pending || month === '1000-01'}
           onClick={() => onMonthChange(moveWorkCalendar(month + '-01', 'month', -1).slice(0, 7))}><ChevronLeft size={17} aria-hidden="true"/></button>
@@ -236,6 +237,7 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
         {month !== thisMonth && <button type="button" className="secondary-button" disabled={pending} onClick={() => onMonthChange(thisMonth)}>이번 달</button>}
       </div>
     </PageHeading>
+    <h2 className="work-board-subtitle">이 달의 할 일</h2>
     <div className="work-board-surface">
     <span className="sr-only" role="status">{deleting ? '포스트잇을 삭제하는 중입니다.' : status}</span>
     {error && <p className="work-board-message" role="alert">{error} <button type="button" className="secondary-button" onClick={() => { setError(''); void load(before); }}>새로고침</button></p>}

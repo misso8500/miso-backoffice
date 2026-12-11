@@ -63,3 +63,4 @@
 /* 이 달의 할 일 옆의 '업무 지도·설계' 진입 버튼과, 설정 화면의 돌아가기 버튼 */
 .work-primary-tabs > button { display: inline-flex; align-items: center; gap: 6px; }
 .work-primary-tabs > .work-setup-button { margin-left: 6px; border-color: var(--line-accent); background: var(--surface); color: var(--accent-strong); }
+.work-quick-memos .work-board-subtitle { margin: 0 0 12px; font-size: var(--text-emphasis, 15px); color: var(--text-strong); }

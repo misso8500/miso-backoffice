@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
+import {openScreen} from './ui-navigation.mjs';
 import {recurrenceToday} from '../shared/work-recurrence.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 const dir=await mkdtemp(join(tmpdir(),'miso-recipient-directory-')),dbPath=join(dir,'directory.sqlite');
@@ -29,14 +30,47 @@ try{
   const page=await browser.newPage({viewport}),errors=[];let confirms=true,writes=0;page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>void(confirms?dialog.accept():dialog.dismiss()));page.on('request',request=>{if(request.method()==='PUT'&&request.url().includes('/api/work/service-month?'))writes++;});
   await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(server.resolvedUrls.local[0]+'tests/fixtures/center-practice-ui.html');
-  await page.getByRole('button',{name:'이번 달 방문요양',exact:true}).click();
-  await page.getByRole('button',{name:'서비스 매칭',exact:true}).click();
+  await openScreen(page,'서비스 매칭');
   const table=page.locator('.staff-compact-month .directory-table');
   const row=table.getByRole('row').filter({hasText:'서비스매칭 A'});
   const other=table.getByRole('row').filter({hasText:'서비스매칭 B'});
   await row.waitFor();await other.waitFor();
   for(const header of ['수급자','업무식별자','등급','요양보호사 · 서비스 구분','담당자']) await table.getByRole('columnheader',{name:header,exact:true}).waitFor();
+  // 시인성: 본문 16px, 바깥 테두리와 머리글 아래 선만 진하고 칸 선은 옅게 하나로, 이름 열만 다른 바탕 없음,
+  // 비활성 '선택·매칭 적용'은 흐리게 겹치지 않고 글자가 읽히며, 작은 아이콘·연필 버튼 크기는 그대로.
+  const look=await page.evaluate(()=>{
+   const box=document.querySelector('.staff-compact-month .directory-table'),cs=element=>getComputedStyle(element);
+   const head=box.querySelector('thead th'),name=box.querySelector('tbody th'),cell=box.querySelector('tbody td:nth-child(3)');
+   const rgb=value=>value.match(/[\d.]+/g).slice(0,3).map(Number).map(c=>{c/=255;return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4;});
+   const lum=value=>{const [r,g,b]=rgb(value);return 0.2126*r+0.7152*g+0.0722*b;};
+   const contrast=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return (x+0.05)/(y+0.05);};
+   const apply=[...document.querySelectorAll('.service-apply button')].find(button=>button.textContent.trim()==='선택·매칭 적용');
+   let faded=false;for(let node=apply;node;node=node.parentElement)if(Number(cs(node).opacity)<1)faded=true;
+   const size=element=>{const rect=element.getBoundingClientRect();return [Math.round(rect.width),Math.round(rect.height)];};
+   return {
+    body:cs(cell).fontSize,name:cs(name).fontSize,head:parseFloat(cs(head).fontSize),headWeight:Number(cs(head).fontWeight),
+    headRule:cs(head).borderBottomColor,headRuleWidth:parseFloat(cs(head).borderBottomWidth),cellLine:cs(cell).borderBottomColor,nameLine:cs(name).borderBottomColor,
+    frame:cs(box).borderTopColor,nameBackground:cs(name).backgroundColor,cellBackground:cs(cell).backgroundColor,
+    applyDisabled:apply.disabled,faded,applyContrast:contrast(cs(apply).color,cs(apply).backgroundColor),
+    checkbox:size(box.querySelector('tbody input[type=checkbox]')),
+    pencil:size(box.querySelector('tbody button[aria-label$="담당자 수정"]'))
+   };
+  });
+  assert.equal(look.body,'16px','table body text is 16px');
+  assert.equal(look.name,'16px','recipient name text is 16px');
+  assert(look.head>=14&&look.headWeight>=700,'header cells are at least 14px and bold');
+  assert.notEqual(look.headRule,look.cellLine,'the rule under the header is stronger than the cell lines');
+  assert(look.headRuleWidth>=2,'the rule under the header is at least 2px');
+  assert.equal(look.nameLine,look.cellLine,'cell lines are one light color');
+  assert.notEqual(look.frame,look.cellLine,'the outer frame is stronger than the cell lines');
+  assert.equal(look.nameBackground,look.cellBackground,'the name column has no separate background');
+  assert(look.applyDisabled,'apply starts disabled');
+  assert(!look.faded&&look.applyContrast>=4.5,`disabled apply reads clearly (opacity 1, contrast ${look.applyContrast.toFixed(2)} >= 4.5)`);
+  assert(look.checkbox[0]>=22,'table checkbox is at least 22px');
+  assert.deepEqual(look.pencil,[28,28],'owner pencil keeps its size');
   await row.getByRole('checkbox').check();
+  const person=await row.locator('.service-assignment-edit').boundingBox();
+  assert.deepEqual([Math.round(person.width),Math.round(person.height)],[32,30],'person link button keeps its size');
   await row.getByRole('button',{name:'서비스매칭 A 요양보호사 연결'}).click();
   const dialog=page.getByRole('dialog',{name:'서비스매칭 A 직원 검색'});
   const search=dialog.getByRole('searchbox',{name:'직원 검색'});
@@ -53,13 +87,13 @@ try{
   assert.equal(writes,1);
   const saved=await call('work/service-month?month='+month);
   assert.deepEqual(saved.rows.find(person=>person.id===ids[0]).workers.map(item=>[item.workerId,item.serviceType]),[[workerId,'가족'],[secondId,'방문']]);
-  await page.getByRole('button',{name:'서비스 관리',exact:true}).click();
+  await openScreen(page,'서비스 관리');
   const management=page.locator('.service-month-table');
   await management.getByRole('row').filter({hasText:'서비스매칭 A'}).waitFor();
   assert.equal(await management.getByRole('row').filter({hasText:'서비스매칭 B'}).count(),0);
   assert.equal(await management.getByRole('checkbox').count(),0);
   assert.equal(await management.getByRole('columnheader',{name:'요양보호사 · 서비스 구분'}).count(),0);
-  await page.getByRole('button',{name:'서비스 매칭',exact:true}).click();
+  await openScreen(page,'서비스 매칭');
   const monthInput=page.getByLabel('서비스 월');
   await monthInput.fill(alternate);
   await row.waitFor();
@@ -82,7 +116,7 @@ try{
   await dialog.getByRole('button',{name:'반영',exact:true}).click();
   await apply.click();await page.getByRole('status').filter({hasText:'선택과 요양보호사 매칭을 적용'}).waitFor();
   assert.deepEqual((await call('work/service-month?month='+month)).rows.find(person=>person.id===ids[0]).workers,[]);
-  await page.getByRole('button',{name:'서비스 관리',exact:true}).click();
+  await openScreen(page,'서비스 관리');
   await page.getByText('이 달에 요양보호사가 연결된 수급자가 없습니다.',{exact:false}).waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'table overflow must stay inside its scroller');
   assert.deepEqual(errors,[]);

@@ -8,12 +8,17 @@ import './RecipientDirectory.css';
 import WorkOperationStatus from './WorkOperationStatus';
 import './NavigationTabs.css';
 import PageHeading from './PageHeading';
+import ScreenGuide from './ScreenGuide';
+import LocationBar from './LocationBar';
+import { navGroups, viewTitles, type NavGroup, type ViewId } from './lib/navigation';
+import { useViewHistory, viewFromSearch } from './lib/view-history';
 import CopayRecipientPicker from './CopayRecipientPicker';
 import { copayRecipientPrefill, type CopayRecipientRequest } from './lib/copay-recipient';
 import {summarizePlan} from './lib/recipient-plan-summary';
 import './dev-sidebar.css';
 import './dev-workspace.css';
 import SidebarGroup, { TopNavigationContext } from './SidebarGroup';
+import MobileTabBar from './MobileTabBar';
 import './TopNavigation.css';
 import RecipientPlanPanel from "./RecipientPlanPanel";
 import RecipientList, { type RecipientView } from "./RecipientList";
@@ -104,8 +109,16 @@ const WorkHub = lazy(() => import('./WorkHub'));
 const RecipientServiceMonth = lazy(() => import('./RecipientServiceMonth'));
 const Payroll = lazy(() => import('./Payroll'));
 const StaffTraining = lazy(() => import('./StaffTraining'));
+const RecipientPeriodicChecks = lazy(() => import('./RecipientPeriodicChecks'));
 const CopayManagement = lazy(() => import('./CopayManagement'));
 const StaffRecords = lazy(() => import('./StaffRecords'));
+
+const viewIcons: Record<ViewId, typeof ClipboardCheck> = {
+  work: ClipboardCheck, recipientServices: ClipboardCheck, staffServiceConnections: Link2, visits: Car, rfid: ClipboardCheck, copay: Wallet,
+  recipients: Users, prospects: Users, periodicChecks: ClipboardCheck,
+  staffDirectory: Users, employmentContracts: Briefcase, records: ClipboardCheck, staffCounseling: ClipboardCheck, training: GraduationCap, payroll: Calculator,
+  institution: Briefcase,
+};
 
 function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Promise<void> }) {
   const [recordsDirty, setRecordsDirty] = useState(false);
@@ -113,20 +126,24 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [payrollDirty, setPayrollDirty] = useState(false);
   const [payrollBusy, setPayrollBusy] = useState(false);
   const [trainingDirty,setTrainingDirty]=useState(false),[trainingBusy,setTrainingBusy]=useState(false);
-  const [copayOpened, setCopayOpened] = useState(false);
+  const [periodicDirty,setPeriodicDirty]=useState(false),[periodicBusy,setPeriodicBusy]=useState(false);
+  // Mounted on first visit and kept (its iframe holds unsaved input). Opening the app at ?view=copay is a first visit too.
+  const [copayOpened, setCopayOpened] = useState(() => viewFromSearch(window.location.search, 'recipients') === 'copay');
   const [copayDirty,setCopayDirty]=useState(false),[copayBusy,setCopayBusy]=useState(false);
   const [copayRecipientOrigin,setCopayRecipientOrigin]=useState<CopayRecipientRequest|null>(null);
   const [copayRecipientPicker,setCopayRecipientPicker]=useState<{row:CopayRecipientRequest;recipients:Recipient[]}|null>(null);
   const [copayRecipientRevision,setCopayRecipientRevision]=useState(0);
   const [copayLinkBusy,setCopayLinkBusy]=useState(false),[copayLinkError,setCopayLinkError]=useState('');
   const [copayPendingLink,setCopayPendingLink]=useState<{row:CopayRecipientRequest;recipient:Recipient}|null>(null);
-  const [activeView, setActiveViewState] = useState<"recipients" | "employmentContracts" | "work" | "records" | "recipientServices" | "copay" | "visits" | "rfid" | "prospects" | "institution" | "staffCounseling" | "payroll" | "training" | "staffDirectory" | "staffServiceConnections">(
-    "recipients"
-  );
+  // The screen comes from ?view= so reload and a shared address open the same screen.
+  const [activeView, setActiveViewState] = useState<ViewId>(() => viewFromSearch(window.location.search, 'recipients'));
   // PC only: the menu can move from the sidebar to tabs across the top. Remembered per browser.
   const [navLayout, setNavLayout] = useState<'side' | 'top'>(() => { try { return localStorage.getItem('miso.navLayout') === 'top' ? 'top' : 'side'; } catch { return 'side'; } });
   const [wideScreen, setWideScreen] = useState(() => typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(min-width: 621px)').matches);
   const [openNavGroup, setOpenNavGroup] = useState<string | null>(null);
+  // Phones: the group whose screen list is open above the bottom tab bar.
+  const [sheetGroup, setSheetGroup] = useState<NavGroup['id'] | null>(null);
+  useEffect(() => { if (wideScreen) setSheetGroup(null); }, [wideScreen]);
   const topNavigation = navLayout === 'top' && wideScreen;
   useEffect(() => { try { localStorage.setItem('miso.navLayout', navLayout); } catch { /* private mode */ } setOpenNavGroup(null); }, [navLayout]);
   useEffect(() => {
@@ -152,19 +169,26 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [prospectBusy,setProspectBusy]=useState(false),[prospectDirty,setProspectDirty]=useState(false);
   const [visitsBusy,setVisitsBusy]=useState(false),[visitsDirty,setVisitsDirty]=useState(false),[rfidBusy,setRfidBusy]=useState(false);
   const [recipientHandoff,setRecipientHandoff]=useState<{id:string;name:string}|null>(null);
-  function setActiveView(next: typeof activeView, focus?:{id:string;name:string}) {
-    if(next===activeView&&!focus)return;
-    if(next!==activeView && activeView==='payroll' && (payrollBusy || (payrollDirty && !window.confirm('저장하지 않은 급여 입력을 닫고 이동할까요?')))) return;
-    if(next!==activeView&&activeView==='training'){if(trainingBusy)return;if(trainingDirty&&!window.confirm('저장하지 않은 법정의무교육 수료 내역을 닫고 이동할까요?'))return;}
-    if(next!==activeView&&activeView==='staffCounseling'){if(counselingBusy)return;if(counselingDirty&&!window.confirm('저장하지 않은 직원 상담일지를 닫고 이동할까요?'))return;}
-    if(next!==activeView&&activeView==='institution'){if(institutionBusy)return;if(institutionDirty&&!window.confirm('저장하지 않은 기관 자료 입력을 닫고 이동할까요?'))return;}
-    if(next!==activeView&&activeView==='prospects'){if(prospectBusy)return;if(prospectDirty&&!window.confirm('저장하지 않은 잠재고객 입력을 닫고 이동할까요?'))return;}
-    if(next!==activeView&&activeView==='visits'){if(visitsBusy)return;if(visitsDirty&&!window.confirm('저장하지 않은 라운딩 입력을 닫고 이동할까요?'))return;}
-    if(next!==activeView&&activeView==='rfid'&&rfidBusy&&!window.confirm('저장하지 않은 RFID 변경을 버리고 이동할까요?'))return;
-    if(next!==activeView&&activeView==='copay'&&copayBusy)return;
+  // Unsaved input / save in progress inside the open recipient detail dialog (it reports them up).
+  const [recipientDetailDirty,setRecipientDetailDirty]=useState(false),[recipientDetailBusy,setRecipientDetailBusy]=useState(false);
+  /** Moves to `next` unless the current screen keeps it (busy or unsaved input declined). true = moved or already there. */
+  function setActiveView(next: typeof activeView, focus?:{id:string;name:string}): boolean {
+    if(next===activeView&&!focus)return true;
+    // The detail dialog asks for itself before its own handoffs (`focus`); other moves (menu, back) ask here.
+    if(next!==activeView&&!focus&&selectedRecipientId){if(recipientDetailBusy)return false;if(recipientDetailDirty&&!window.confirm('저장하지 않은 수급자 입력을 닫고 이동할까요?'))return false;}
+    if(next!==activeView&&activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return false;
+    if(next!==activeView && activeView==='payroll' && (payrollBusy || (payrollDirty && !window.confirm('저장하지 않은 급여 입력을 닫고 이동할까요?')))) return false;
+    if(next!==activeView&&activeView==='periodicChecks'){if(periodicBusy)return false;if(periodicDirty&&!window.confirm('저장하지 않은 정기 평가 체크를 닫고 이동할까요?'))return false;}
+    if(next!==activeView&&activeView==='training'){if(trainingBusy)return false;if(trainingDirty&&!window.confirm('저장하지 않은 법정의무교육 수료 내역을 닫고 이동할까요?'))return false;}
+    if(next!==activeView&&activeView==='staffCounseling'){if(counselingBusy)return false;if(counselingDirty&&!window.confirm('저장하지 않은 직원 상담일지를 닫고 이동할까요?'))return false;}
+    if(next!==activeView&&activeView==='institution'){if(institutionBusy)return false;if(institutionDirty&&!window.confirm('저장하지 않은 기관 자료 입력을 닫고 이동할까요?'))return false;}
+    if(next!==activeView&&activeView==='prospects'){if(prospectBusy)return false;if(prospectDirty&&!window.confirm('저장하지 않은 잠재고객 입력을 닫고 이동할까요?'))return false;}
+    if(next!==activeView&&activeView==='visits'){if(visitsBusy)return false;if(visitsDirty&&!window.confirm('저장하지 않은 라운딩 입력을 닫고 이동할까요?'))return false;}
+    if(next!==activeView&&activeView==='rfid'&&rfidBusy&&!window.confirm('저장하지 않은 RFID 변경을 버리고 이동할까요?'))return false;
+    if(next!==activeView&&activeView==='copay'&&copayBusy)return false;
     if(next!==activeView && (activeView==='recipientServices'||activeView==='staffServiceConnections')) {
-      if(serviceBusy)return;
-      if(serviceDirty&&!window.confirm('적용하지 않은 체크 변경을 버리고 이동할까요?'))return;
+      if(serviceBusy)return false;
+      if(serviceDirty&&!window.confirm('적용하지 않은 체크 변경을 버리고 이동할까요?'))return false;
     }
     if (next !== activeView && (activeView === 'recipients' || activeView === 'employmentContracts')) {
       directoryScroll.current[activeView] = window.scrollY;
@@ -172,12 +196,13 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     if(next==='copay')setCopayOpened(true);
     setRecipientHandoff(focus??null);
     setActiveViewState(next);
+    return true;
   }
   useEffect(()=>{
-    const warn=(event:BeforeUnloadEvent)=>{if(copayDirty||copayBusy||payrollDirty||payrollBusy||trainingDirty){event.preventDefault();event.returnValue='';}};
+    const warn=(event:BeforeUnloadEvent)=>{if(copayDirty||copayBusy||payrollDirty||payrollBusy||trainingDirty||periodicDirty){event.preventDefault();event.returnValue='';}};
     window.addEventListener('beforeunload',warn);
     return()=>window.removeEventListener('beforeunload',warn);
-  },[copayDirty,copayBusy,payrollDirty,payrollBusy,trainingDirty]);
+  },[copayDirty,copayBusy,payrollDirty,payrollBusy,trainingDirty,periodicDirty]);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [selectedRecipientId, setSelectedRecipientId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -362,7 +387,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   }, [activeView, fetchEmploymentContracts]);
 
   useEffect(() => {
-    if ((activeView === 'recipients' || activeView === 'staffServiceConnections') && !recipientRequest.current &&
+    if ((activeView === 'recipients' || activeView === 'staffServiceConnections' || activeView === 'periodicChecks') && !recipientRequest.current &&
       Date.now() - (recipientsReadAt.current ?? -Infinity) >= directoryFreshnessMs) void fetchRecipients();
   }, [activeView, fetchRecipients]);
 
@@ -1260,6 +1285,27 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     </div>;
   };
 
+  /**
+   * The single way to open a screen from navigation (sidebar, top tabs, phone tab bar, back).
+   * Lets the screen guards in setActiveView decide (unsaved input, busy saves), then closes what belonged to the previous screen. Returns false when the move was blocked.
+   */
+  function goTo(view: ViewId): boolean {
+    if (!setActiveView(view)) return false;
+    const clearRecipient = () => setSelectedRecipientId(null), clearContract = () => setSelectedEmploymentContractId(null);
+    const closeRecipientCreate = () => setIsCreatePanelOpen(false), closeContractCreate = () => setIsEmploymentCreatePanelOpen(false);
+    switch (view) {
+      case 'staffServiceConnections': case 'staffDirectory': break;
+      case 'recipients': clearContract(); closeContractCreate(); break;
+      case 'periodicChecks': case 'training': clearRecipient(); break;
+      case 'employmentContracts': clearRecipient(); closeRecipientCreate(); break;
+      case 'work': clearRecipient(); clearContract(); closeRecipientCreate(); closeContractCreate(); setIsQuickAddOpen(false); break;
+      default: clearRecipient(); clearContract(); closeRecipientCreate(); closeContractCreate();
+    }
+    return true;
+  }
+  const closeSheet = useCallback(() => setSheetGroup(null), []);
+  useViewHistory({ view: activeView, sheet: sheetGroup, go: goTo, closeSheet });
+
   return (
     <div className={`app-shell sidebar-preview${topNavigation ? ' nav-top' : ''}`}>
       {notification && (
@@ -1281,117 +1327,16 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
             <span><strong>{authUser.name}</strong><small>{authUser.email}</small></span>
             <button type="button" className="secondary-button" onClick={() => void onSignOut()}>로그아웃</button>
           </div>
-          <span className="sidebar-section-label">센터 운영</span>
           <TopNavigationContext.Provider value={topNavigation ? { openGroup: openNavGroup, setOpenGroup: setOpenNavGroup } : null}>
           <nav className="view-tabs sidebar-group-navigation" aria-label="관리 메뉴">
-            {/* 매일 확인하는 할일 */}
-            <SidebarGroup title="센터 업무" active={['work'].includes(activeView)}>
-            <button type="button" className={activeView === "work" ? "is-active" : ""}
-              aria-current={activeView === "work" ? "page" : undefined}
-              onClick={() => {
-                if (activeView === "records" && recordsDirty && !window.confirm("저장하지 않은 근무기록을 닫고 이동할까요?")) return; setActiveView("work");
-                setSelectedRecipientId(null);
-                setSelectedEmploymentContractId(null);
-                setIsCreatePanelOpen(false);
-                setIsEmploymentCreatePanelOpen(false);
-                setIsQuickAddOpen(false);
-              }}>
-              <ClipboardCheck size={16} />센터업무(할일)
-            </button>
-            </SidebarGroup>
-            {/* 월초 대상자 선정부터 월말 본인부담금까지 진행 순서 */}
-            <SidebarGroup title="이번 달 방문요양" active={['recipientServices','staffServiceConnections','visits','rfid','copay'].includes(activeView)}>
-            {([['recipientServices', '서비스 관리', ClipboardCheck]] as const).map(([view, label, Icon]) =>
-                <button key={view} type="button" className={activeView === view ? 'is-active' : ''}
-                  aria-current={activeView === view ? 'page' : undefined} onClick={() => {
-                    if (activeView === 'records' && recordsDirty && !window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?')) return;
-                    setActiveView(view);
-                    setSelectedRecipientId(null);
-                    setSelectedEmploymentContractId(null);
-                    setIsCreatePanelOpen(false);
-                    setIsEmploymentCreatePanelOpen(false);
-                  }}><Icon size={16} aria-hidden="true" />{label}</button>
-              )}
-            <button type="button" className={activeView==='staffServiceConnections'?'is-active':''} aria-current={activeView==='staffServiceConnections'?'page':undefined}
-                onClick={()=>{if(activeView!=='records'||!recordsDirty||window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))setActiveView('staffServiceConnections');}}>
-                <Link2 size={16} aria-hidden="true" />서비스 매칭
-              </button>
-            {([['visits', '라운딩', Car]] as const).map(([view, label, Icon]) =>
-                <button key={view} type="button" className={activeView === view ? 'is-active' : ''}
-                  aria-current={activeView === view ? 'page' : undefined} onClick={() => {
-                    if (activeView === 'records' && recordsDirty && !window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?')) return;
-                    setActiveView(view);
-                    setSelectedRecipientId(null);
-                    setSelectedEmploymentContractId(null);
-                    setIsCreatePanelOpen(false);
-                    setIsEmploymentCreatePanelOpen(false);
-                  }}><Icon size={16} aria-hidden="true" />{label}</button>
-              )}
-            <button type="button" className={activeView==='rfid'?'is-active':''} aria-current={activeView==='rfid'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('rfid');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><ClipboardCheck size={16}/>RFID 확인</button>
-            {([['copay', '본인부담금', Wallet]] as const).map(([view, label, Icon]) =>
-                <button key={view} type="button" className={activeView === view ? 'is-active' : ''}
-                  aria-current={activeView === view ? 'page' : undefined} onClick={() => {
-                    if (activeView === 'records' && recordsDirty && !window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?')) return;
-                    setActiveView(view);
-                    setSelectedRecipientId(null);
-                    setSelectedEmploymentContractId(null);
-                    setIsCreatePanelOpen(false);
-                    setIsEmploymentCreatePanelOpen(false);
-                  }}><Icon size={16} aria-hidden="true" />{label}</button>
-              )}
-            </SidebarGroup>
-            {/* 대상자별 전체 내역 */}
-            <SidebarGroup title="수급자" active={['recipients','prospects'].includes(activeView)}>
-            <button
-              type="button"
-              className={activeView === "recipients" ? "is-active" : ""}
-              aria-current={activeView === "recipients" ? "page" : undefined}
-              onClick={() => {
-                if (activeView === "records" && recordsDirty && !window.confirm("저장하지 않은 근무기록을 닫고 이동할까요?")) return; setActiveView("recipients");
-                setSelectedEmploymentContractId(null);
-                setIsEmploymentCreatePanelOpen(false);
-              }}
-            >
-              <Users size={16} />
-              수급자 기초정보
-            </button>
-            <button type="button" className={activeView==='prospects'?'is-active':''} aria-current={activeView==='prospects'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('prospects');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><Users size={16}/>잠재고객 관리</button>
-            </SidebarGroup>
-            {/* 직원 정보·근무·급여 */}
-            <SidebarGroup title="직원" active={['staffDirectory','employmentContracts','records','staffCounseling','training','payroll'].includes(activeView)}>
-            <button type="button" className={activeView==='staffDirectory'?'is-active':''} aria-current={activeView==='staffDirectory'?'page':undefined}
-              onClick={()=>{if(activeView!=='records'||!recordsDirty||window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))setActiveView('staffDirectory');}}>
-              <Users size={16}/>직원 기초정보
-            </button>
-            <button
-              type="button"
-              className={activeView === "employmentContracts" ? "is-active" : ""}
-              aria-current={activeView === "employmentContracts" ? "page" : undefined}
-              onClick={() => {
-                if (activeView === "records" && recordsDirty && !window.confirm("저장하지 않은 근무기록을 닫고 이동할까요?")) return; setActiveView("employmentContracts");
-                setSelectedRecipientId(null);
-                setIsCreatePanelOpen(false);
-              }}
-            >
-              <Briefcase size={16} />
-              근로계약서
-            </button>
-            <button type="button" className={activeView === "records" ? "is-active" : ""} aria-current={activeView === "records" ? "page" : undefined} onClick={() => { setActiveView("records"); setSelectedRecipientId(null); setSelectedEmploymentContractId(null); setIsCreatePanelOpen(false); setIsEmploymentCreatePanelOpen(false); }}><ClipboardCheck size={16}/>상근 근로자 관리</button>
-            <button type="button" className={activeView==='staffCounseling'?'is-active':''} aria-current={activeView==='staffCounseling'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('staffCounseling');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><ClipboardCheck size={16}/>직원 상담일지</button>
-            <button type="button" className={activeView==='training'?'is-active':''} aria-current={activeView==='training'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('training');setSelectedRecipientId(null);}}><GraduationCap size={16}/>법정의무교육</button>
-            <button type="button" className={activeView === 'payroll' ? 'is-active' : ''} aria-current={activeView === 'payroll' ? 'page' : undefined} onClick={() => {
-                if (activeView === 'records' && recordsDirty && !window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?')) return;
-                setActiveView('payroll');
-                setSelectedRecipientId(null);
-                setSelectedEmploymentContractId(null);
-                setIsCreatePanelOpen(false);
-                setIsEmploymentCreatePanelOpen(false);
-              }}><Calculator size={16} />급여대장</button>
-            </SidebarGroup>
-            {/* 기관 연락처와 공문 서식 */}
-            <SidebarGroup title="기관 서류" active={['institution'].includes(activeView)}>
-            <button type="button" className={activeView==='institution'?'is-active':''} aria-current={activeView==='institution'?'page':undefined} onClick={()=>{if(activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return;setActiveView('institution');setSelectedRecipientId(null);setSelectedEmploymentContractId(null);setIsCreatePanelOpen(false);setIsEmploymentCreatePanelOpen(false);}}><Briefcase size={16}/>기관 연락처·공문 서식</button>
-            </SidebarGroup>
+            {navGroups.map(group =>
+              <SidebarGroup key={group.id} title={group.title} active={group.views.includes(activeView)}>
+                {group.views.map(view => { const Icon = viewIcons[view]; return (
+                  <button key={view} type="button" className={activeView === view ? 'is-active' : ''}
+                    aria-current={activeView === view ? 'page' : undefined} onClick={() => goTo(view)}>
+                    <Icon size={16} aria-hidden="true" />{viewTitles[view]}
+                  </button>); })}
+              </SidebarGroup>)}
           </nav>
           </TopNavigationContext.Provider>
           <button type="button" className="nav-layout-toggle" aria-pressed={navLayout === 'top'} title={navLayout === 'top' ? '메뉴를 왼쪽 사이드바로 보기' : '메뉴를 위쪽 탭으로 보기'}
@@ -1409,10 +1354,10 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       <main className="main-content">
         <Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}>
         <WorkOperationStatus compact={activeView === "work"}/>
-        {activeView !== 'work' && activeView !== 'records' && <div className="app-navigation-bar" role="region" aria-label="현재 화면"><strong>{{recipients:'수급자 기초정보',employmentContracts:'근로계약서',recipientServices:'방문요양 서비스 관리',copay:'본인부담금 관리',visits:'라운딩',rfid:'RFID 확인',prospects:'잠재고객 관리',institution:'기관 연락처·공문 서식',staffCounseling:'직원 상담일지',payroll:'급여대장',training:'법정의무교육',staffDirectory:'직원 기초정보',staffServiceConnections:'서비스 매칭'}[activeView]}</strong></div>}
+        {activeView !== 'work' && activeView !== 'records' && <LocationBar view={activeView}/>}
         {copayLinkBusy && <p className="copay-link-status" role="status">수급자 기초정보를 확인하고 있습니다.</p>}
         {(copayLinkError || copayPendingLink) && !copayRecipientPicker && <div className="error-banner" role="alert">{copayLinkError || '수급자 정보는 저장되었습니다. 종합현황 연결을 확인하고 있습니다.'}{copayPendingLink ? <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>void retryCopayRecipientLink()}>종합현황 연결 다시 시도</button> : <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>setCopayLinkError('')}>알림 닫기</button>}</div>}
-        {copayOpened && <section className="copay-management-panel" hidden={activeView!=="copay"}><Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}><CopayManagement onDirty={setCopayDirty} onBusy={setCopayBusy} onRecipient={row=>void openCopayRecipient(row)} recipientRevision={copayRecipientRevision} active={activeView==='copay'}/></Suspense></section>}
+        {copayOpened && <section className="copay-management-panel" hidden={activeView!=="copay"}><ScreenGuide view="copay"/><Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}><CopayManagement onDirty={setCopayDirty} onBusy={setCopayBusy} onRecipient={row=>void openCopayRecipient(row)} recipientRevision={copayRecipientRevision} active={activeView==='copay'}/></Suspense></section>}
         {activeView === "staffDirectory" ? <StaffDirectory key={staffDirectoryRefresh} contracts={employmentContracts}
           loading={isEmploymentLoading} error={employmentErrorMessage} onReload={() => void fetchEmploymentContracts()}
           onOpenContract={contract => setSelectedEmploymentContractId(contract.id)} onCreateContract={openStaffContract} /> :
@@ -1421,9 +1366,9 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           onDirty={setServiceDirty} onBusy={setServiceBusy} onManageStaff={() => setActiveView('staffDirectory')}
           onReload={() => {void fetchEmploymentContracts();void fetchRecipients();}} onEdit={contract => {
             setServiceConditionMode(!contract.isDraft); openEmploymentRenewalPanel(contract,true);
-          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub /> : activeView === "recipients" ? (
+          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub /> : activeView === "recipients" ? (
           <section className="recipient-directory-workspace">
-        <PageHeading title="수급자 기초정보" description="연락처·방문 주소·보호자·담당자를 확인하고 필요한 업무로 이어갑니다.">
+        <PageHeading guide="recipients" title={viewTitles.recipients} description="연락처·방문 주소·보호자·담당자를 확인하고 필요한 업무로 이어갑니다.">
           <div className="heading-actions">
             <button type="button" className="secondary-button" onClick={()=>setIsRecipientImportOpen(true)}>엑셀로 등록·업데이트</button><button type="button" className="secondary-button" onClick={()=>setIsCarePlanImportOpen(true)}>롱텀케어 계획 가져오기</button>
             <button type="button" className="secondary-button" onClick={() => setIsRecipientGridOpen(true)}>
@@ -1547,7 +1492,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           </section>
         ) : (
           <section className="recipient-directory-workspace">
-            <PageHeading title="근로계약 관리" description="근로자의 계약 기간, 근무시간, 임금과 보험 정보를 기록하고 확인합니다.">
+            <PageHeading guide="employmentContracts" title={viewTitles.employmentContracts} description="근로자의 계약 기간, 근무시간, 임금과 보험 정보를 기록하고 확인합니다.">
               <div className="heading-actions">
                 <button type="button" className="secondary-button" onClick={() => setIsEmploymentGridOpen(true)}>
                   <Plus size={18} /> 표로 여러 명 입력
@@ -1680,11 +1625,13 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         )}
         </Suspense>
       </main>
+      {!wideScreen && <MobileTabBar active={activeView} sheetGroup={sheetGroup} onOpenSheet={setSheetGroup} onGo={goTo}
+        account={{ name: authUser.name, email: authUser.email, onSignOut: () => void onSignOut() }} />}
 
       {isEmploymentGridOpen && <BasicEntryGrid mode="employment" existingContracts={employmentContracts}
         onClose={() => setIsEmploymentGridOpen(false)} onContractsSaved={(saved) => {
           updateEmploymentList((current) => [...current.filter((contract) => !saved.some((item) => item.id === contract.id)), ...saved]);
-          setIsEmploymentGridOpen(false); if (activeView === "records" && recordsDirty && !window.confirm("저장하지 않은 근무기록을 닫고 이동할까요?")) return; setActiveView("employmentContracts"); setEmploymentSearchQuery("");
+          setIsEmploymentGridOpen(false); if (!setActiveView("employmentContracts")) return; setEmploymentSearchQuery("");
           setShowEnabledEmploymentOnly(false); setEmploymentRegistrationFilter("draft");
           showNotification(`${saved.length}건의 기본 정보를 저장했습니다. 이름을 눌러 상세 정보를 보완해 주세요.`);
         }} />}
@@ -1696,7 +1643,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         onClose={() => setIsRecipientGridOpen(false)} onSaved={(saved) => {
           updateRecipientList((current) => [...current.filter((recipient) => !saved.some((item) => item.id === recipient.id)), ...saved]);
           setIsRecipientGridOpen(false);
-          if (activeView === "records" && recordsDirty && !window.confirm("저장하지 않은 근무기록을 닫고 이동할까요?")) return; setActiveView("recipients"); setRecipientAttention('all');setSelectedStatus("정보입력중"); setShowEnabledOnly(true);
+          if (!setActiveView("recipients")) return; setRecipientAttention('all');setSelectedStatus("정보입력중"); setShowEnabledOnly(true);
           setSearchQuery(""); setSelectedAssignedUserId("all");
           showNotification(`${saved.length}명의 기본 정보를 저장했습니다. 이름을 눌러 상세 정보를 보완해 주세요.`);
         }} />}
@@ -1704,7 +1651,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       {selectedRecipient && <RecipientOverviewPanel key={selectedRecipient.id} recipient={selectedRecipient} users={backofficeUsers} status={getRecipientStatus(selectedRecipient)} initialSection={recipientView==='plan'||planEditingRequested?'plan':'basic'}
         onClose={()=>setSelectedRecipientId(null)} onSectionChange={()=>setPlanEditingRequested(false)}
         onNavigate={view=>{setActiveView(view,{id:selectedRecipient.id,name:selectedRecipient.name});setSelectedRecipientId(null);}}
-        busy={isSaving||assigningRecipientIds.includes(selectedRecipient.id)}
+        busy={isSaving||assigningRecipientIds.includes(selectedRecipient.id)} onDirty={setRecipientDetailDirty} onBusy={setRecipientDetailBusy}
         renderProfile={(onDirty,onBusy,footerTarget)=><RecipientBasicInfoEditor recipient={selectedRecipient} users={backofficeUsers} footerTarget={footerTarget} onDirty={onDirty} onBusy={onBusy} onSaved={saved=>updateRecipientList(current=>current.map(person=>person.id===saved.id?saved:person))}/>}
         renderPlan={(onDirty,onBusy)=><RecipientPlanPanel key={`plan-${selectedRecipient.id}`} recipientId={selectedRecipient.id} initiallyEditing={planEditingRequested} onDirty={onDirty} onBusy={onBusy} onSaved={state=>{updateRecipientList(current=>current.map(r=>r.id===selectedRecipient.id?{...r,...(state.current?.notes??state.legacyNotes),planSummary:summarizePlan(state)}:r));showNotification('수급자 계획을 저장했습니다.');}}/>}
         renderDocuments={(onDirty,onBusy)=><RecipientDocuments key={selectedRecipient.id} recipientId={selectedRecipient.id} recipientName={selectedRecipient.name} onDirty={onDirty} onBusy={onBusy}/>}

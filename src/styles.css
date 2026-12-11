@@ -31,22 +31,28 @@
   --line: #e4dced;
   --line-strong: #d8c8e8;
   --line-accent: #b7a0d5;
+  /* Ledger-style table: the outer frame and the rule under the header row (inner lines stay --line). */
+  --line-rule: #9a8aae;
   --surface-tint: #faf7fd;
   --surface-tint-strong: #f3edf9;
   --surface-selected: #eee5f5;
   --success-text: #39734d;
   --danger-text: #8a2d2d;
   --warning-text: #9a6700;
+  /* Dimmed page behind a sheet (same as the existing dialog backdrops). */
+  --backdrop: #35274438;
+  /* Phone bottom tab bar (MobileTabBar); bottom-sticky bars sit above it. */
+  --tabbar-height: 64px;
   /* Type scale for screen UI (docs/ui-style-conventions.md). Print forms keep their own sizes. */
-  --text-caption: 12px;
-  --text-small: 13px;
-  --text-body: 14px;
-  --text-emphasis: 15px;
-  --text-subtitle: 16px;
-  --text-title: 18px;
-  --text-section: 20px;
-  --text-heading: 24px;
-  --text-display: 28px;
+  --text-caption: 14px;
+  --text-small: 15px;
+  --text-body: 16px;
+  --text-emphasis: 17px;
+  --text-subtitle: 18px;
+  --text-title: 20px;
+  --text-section: 22px;
+  --text-heading: 26px;
+  --text-display: 30px;
 }
 
 * {
@@ -1899,6 +1905,8 @@ p {
   .quick-add-grid .quick-identifier-field,
   .quick-add-grid .quick-address-field { grid-column: auto; }
   .app-shell { padding-left: 0; }
+  /* Phones navigate with the bottom tab bar; logo, account and the full menu are not stacked above the screen. */
+  .app-shell > .app-header { display: none; }
   .app-header {
     position: static;
     width: auto;
@@ -1931,6 +1939,7 @@ p {
   .main-content {
     width: min(100% - 28px, 1180px);
     padding-top: 26px;
+    padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
   }
 
   .page-heading,
@@ -2172,3 +2181,12 @@ p {
   color: var(--muted);
   font-size: var(--text-body, 14px);
 }
+
+/* Wide tables (정기 평가·법정의무교육·급여대장·서비스 관리): scroll sideways inside the box, name column stays.
+   Only the four named tables carry the class; :where() keeps these rules below any screen rule. */
+:where(.wide-table-scroll) { overflow-x: auto; }
+:where(.wide-table-scroll) thead { background: var(--surface); }
+:where(.wide-table-scroll) thead > tr { background: inherit; }
+:where(.wide-table-scroll) tbody > tr { background: var(--surface); }
+:where(.wide-table-scroll) :where(thead, tbody) > tr > :where(th, td):first-child { position: sticky; left: 0; z-index: 1; background: inherit; }
+:where(.wide-table-scroll) thead > tr > :where(th, td):first-child { z-index: 3; }

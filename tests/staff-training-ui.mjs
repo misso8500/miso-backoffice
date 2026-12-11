@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
+import {openScreen} from './ui-navigation.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 const dir=await mkdtemp(join(tmpdir(),'miso-staff-training-ui-'));
 const auth=httpServer((req,res)=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({id:'google-a',email:'a@example.com',email_confirmed_at:'2026-01-01',app_metadata:{provider:'google'},identities:[{provider:'google'}],user_metadata:{full_name:'테스트 직원'}}));});
@@ -32,10 +33,7 @@ try{
   await page.route(`**/api/work/training/${year}/certificates`,r=>r.fulfill({json:{year:Number(year),workers:{[key]:{profileId:'stub',folderName:worker,items:{privacy:[{id:'f1',name:`${year} 개인정보보호교육 수료증.png`,path:'',mimeType:'image/png'}]}}},errors:[]}}));
   await page.route('**/api/work/staff-directory/stub/documents/f1',r=>r.fulfill({contentType:'image/png',body:png}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-  const menu=page.getByRole('navigation',{name:'관리 메뉴'});
-  if(viewport.width<500){const toggle=page.getByRole('button',{name:/메뉴/}).first();if(await toggle.isVisible()&&!(await menu.getByRole('button',{name:'직원',exact:true}).isVisible()))await toggle.click();}
-  if(!(await menu.getByRole('button',{name:'법정의무교육',exact:true}).isVisible()))await menu.getByRole('button',{name:'직원',exact:true}).click();
-  await menu.getByRole('button',{name:'법정의무교육',exact:true}).click();
+  await openScreen(page,'법정의무교육');
   const table=page.locator('.training-table');
   await table.getByRole('rowheader',{name:new RegExp(worker)}).waitFor();
   await table.getByRole('rowheader',{name:new RegExp(worker)}).getByText('12월 근무',{exact:false}).waitFor();
@@ -53,6 +51,7 @@ try{
    await table.getByRole('button',{name:`${worker} 직장 내 성희롱 예방교육: 미수료. 수료 내역 입력`}).click();
    await editor.getByLabel('수료일').fill(`${year}-04-05`);await editor.getByLabel('이수 방법').selectOption('other');await editor.getByRole('button',{name:'수료 처리',exact:true}).click();
    const bar=page.getByRole('region',{name:'저장하지 않은 수료 내역'});await bar.getByText('저장하지 않은 수료 내역 2건').waitFor();
+   assert(await page.getByRole('button',{name:'수료 현황 인쇄',exact:true}).isDisabled(),'completion print is blocked while edits are unsaved');
    assert.equal(puts,0);
    await bar.getByRole('button',{name:'2건 한 번에 저장',exact:true}).click();await bar.waitFor({state:'detached'});
    assert.equal(puts,1);
@@ -106,6 +105,12 @@ try{
   }
   // Bulk print: the saved logins of everyone in the table go to one sheet; the password is asked only when not unlocked yet.
   await page.evaluate(()=>{window.__printed=[];new MutationObserver(list=>list.forEach(r=>r.addedNodes.forEach(n=>{if(n.tagName==='IFRAME'){window.__printed.push(n.srcdoc);n.onload=null;}}))).observe(document.body,{childList:true});});
+  // Completion sheet: everyone in the table with each item's completion date and method.
+  await page.getByRole('button',{name:'수료 현황 인쇄',exact:true}).click();
+  await page.waitForFunction(()=>window.__printed.length>0);
+  const status=(await page.evaluate(()=>window.__printed)).join('');
+  for(const text of [`${year}년 법정의무교육 수료 현황`,worker,'03.02 온라인','04.05 기타','센터 대면','미수료','12월 근무자 1명'])assert(status.includes(text),`completion sheet has ${text}`);
+  await page.evaluate(()=>{window.__printed=[];});
   await page.getByRole('button',{name:'계정 일괄 인쇄',exact:true}).click();
   const printing=page.getByRole('dialog',{name:'교육 계정 일괄 인쇄'});
   await printing.getByText(worker,{exact:true}).waitFor();
@@ -119,5 +124,5 @@ try{
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: December targets, Drive certificate preview, batched completions, center session, one encrypted account per training site with one-time unlock, bulk account print, desktop/mobile');
+ console.log('PASS: December targets, Drive certificate preview, batched completions, center session, one encrypted account per training site with one-time unlock, bulk account print, completion sheet print, desktop/mobile');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}
