@@ -1,52 +1,59 @@
 :root {
-  color: #34343a;
-  background: #f5f5f7;
+  color: #1d232b;
+  background: #fbfcfd;
   font-family:
     Inter, Pretendard, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --border: #e2e2e7;
+  --border: #8fa1b5;
   --surface: #ffffff;
-  --surface-blue: #f1f1f3;
-  --surface-blue-strong: #e8e8ec;
-  --surface-yellow: #f1f1f3;
-  --muted: #71717a;
-  --accent: #9585bd;
-  --accent-strong: #6f5a9f;
-  --accent-soft: #eee9f8;
-  --sub-accent: #9585bd;
-  --sub-accent-strong: #554b68;
-  --shadow: 0 18px 45px rgba(48, 45, 58, 0.1);
+  --surface-blue: #f1f4f7;
+  --surface-blue-strong: #e9eef4;
+  --surface-yellow: #fff4d6;
+  --muted: #4a5562;
+  --accent: #1f4e8c;
+  --accent-strong: #1f4e8c;
+  --accent-soft: #e8eef6;
+  --sub-accent: #1f4e8c;
+  --sub-accent-strong: #1d232b;
+  --shadow: 0 12px 32px rgba(29, 35, 43, 0.14);
   /* Color roles (docs/ui-style-conventions.md). Screen CSS uses these instead of hex values. */
-  --text-strong: #45394e;
-  --text-accent: #624477;
-  --text-secondary: #79658b;
-  --text-quiet: #807587;
-  --text-tertiary: #93849e;
-  --text-neutral: #64606c;
+  --text-strong: #1d232b;
+  --text-accent: #1f4e8c;
+  --text-secondary: #4a5562;
+  --text-quiet: #4a5562;
+  --text-tertiary: #4a5562;
+  --text-neutral: #4a5562;
   --on-accent: #ffffff;
-  --accent-deep: #76549b;
-  --line-soft: #eee7f5;
-  --line: #e4dced;
-  --line-strong: #d8c8e8;
-  --line-accent: #b7a0d5;
-  --surface-tint: #faf7fd;
-  --surface-tint-strong: #f3edf9;
-  --surface-selected: #eee5f5;
-  --success-text: #39734d;
-  --danger-text: #8a2d2d;
-  --warning-text: #9a6700;
+  --accent-deep: #173b6b;
+  --line-soft: #c9d3de;
+  --line: #8fa1b5;
+  --line-strong: #5f7186;
+  --line-accent: #1f4e8c;
+  --surface-tint: #f4f7fa;
+  --surface-tint-strong: #e9eef4;
+  --surface-selected: #dfe8f3;
+  --success-text: #1e6b3a;
+  --danger-text: #b3261e;
+  --warning-text: #8a5a00;
+  --surface-success: #e6f2ea;
+  --surface-warning: #fff4d6;
+  --surface-danger: #fbeaea;
+  --radius: 8px;
+  --radius-sheet: 16px;
+  --control-height: 44px;
+  --tabbar-height: 64px;
   /* Type scale for screen UI (docs/ui-style-conventions.md). Print forms keep their own sizes. */
-  --text-caption: 12px;
-  --text-small: 13px;
-  --text-body: 14px;
-  --text-emphasis: 15px;
-  --text-subtitle: 16px;
-  --text-title: 18px;
-  --text-section: 20px;
-  --text-heading: 24px;
-  --text-display: 28px;
+  --text-caption: 14px;
+  --text-small: 15px;
+  --text-body: 16px;
+  --text-emphasis: 17px;
+  --text-subtitle: 18px;
+  --text-title: 20px;
+  --text-section: 22px;
+  --text-heading: 26px;
+  --text-display: 30px;
 }
 
 * {
