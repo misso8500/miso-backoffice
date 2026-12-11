@@ -42,7 +42,7 @@
   background: transparent;
 }
 .staff-compact-month .directory-table td:first-child input {
-  accent-color: var(--line-strong);
+  accent-color: #76549b;
 }
 
 .staff-compact-month .directory-table table { table-layout: fixed; }
@@ -108,7 +108,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid #ded5e8;
   border-radius: 8px;
   padding-inline: 10px;
   color: var(--accent-deep);

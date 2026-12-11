@@ -1,7 +1,8 @@
 /* Shared by React screens and the isolated copay frame. */
 .page-heading.workspace-page-heading {
-  --page-title-color: var(--text-strong);
-  --page-description-color: var(--text-secondary);
+  --page-title-color: #39333f;
+  --page-description-color: #78717f;
+  --page-heading-border: #e5dfed;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -10,7 +11,7 @@
   margin: 0 0 24px;
   padding: 0 0 20px;
   border: 0;
-  border-bottom: 2px solid var(--text-strong);
+  border-bottom: 1px solid var(--page-heading-border);
   background: transparent;
   box-shadow: none;
   color: var(--page-title-color);
@@ -40,16 +41,16 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: var(--control-height);
+  min-height: 40px;
   padding: 9px 14px;
-  border-radius: var(--radius);
+  border-radius: 9px;
   font-size: var(--text-body, 14px);
   font-weight: 650;
   line-height: 1.5;
 }
 .page-heading.workspace-page-heading :is(.primary-button, .primary) { border: 1px solid var(--accent-strong); background: var(--accent-strong); color: var(--on-accent); box-shadow: none; }
 .page-heading.workspace-page-heading :is(.secondary-button, button:not(.primary-button, .primary)) { border: 1px solid var(--line); background: var(--surface); color: var(--accent-strong); box-shadow: none; }
-.page-heading.workspace-page-heading :is(.primary-button, .primary):hover:not(:disabled) { background: var(--accent-deep); border-color: var(--accent-deep); }
+.page-heading.workspace-page-heading :is(.primary-button, .primary):hover:not(:disabled) { background: #604b8d; border-color: #604b8d; }
 .page-heading.workspace-page-heading :is(.secondary-button, button:not(.primary-button, .primary)):hover:not(:disabled) { background: var(--accent-soft); }
 @media(max-width:620px) {
   .page-heading.workspace-page-heading { flex-direction: column; align-items: stretch; gap: 16px; padding-bottom: 18px; margin-bottom: 20px; }

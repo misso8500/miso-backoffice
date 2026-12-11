@@ -3,4 +3,4 @@
 .traffic-signal .lit.red { background: #c4403d; box-shadow: 0 0 0 2px #f9d8d6; }
 .traffic-signal .lit.yellow { background: #d49b08; box-shadow: 0 0 0 2px #f7e9bd; }
 .traffic-signal .lit.green { background: #23805b; box-shadow: 0 0 0 2px #c8e7d8; }
-.traffic-signal .lit.black { background:#20202a;box-shadow:0 0 0 2px var(--line); }
+.traffic-signal .lit.black { background:#20202a;box-shadow:0 0 0 2px #dad8df; }
