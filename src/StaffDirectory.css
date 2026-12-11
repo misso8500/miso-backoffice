@@ -207,3 +207,83 @@
   width: 100%;
   height: 70vh;
 }
+
+/* 서비스 매칭: 장부처럼 읽히게. 바깥 테두리와 머리글 아래 선만 진하게, 칸 선은 옅은 한 색.
+   글자는 본문 16px, 보조 14px 이상. 작은 아이콘·연필 버튼 크기는 건드리지 않는다. */
+:is(.staff-compact-month, .staff-service-conditions) .directory-table {
+  border: 1px solid var(--line-rule);
+  border-radius: 8px;
+  background: var(--surface);
+}
+:is(.staff-compact-month, .staff-service-conditions) .directory-table thead { background: var(--surface-tint-strong); color: var(--text-strong); }
+:is(.staff-compact-month, .staff-service-conditions) .directory-table thead th {
+  border-bottom: 2px solid var(--line-rule);
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+:is(.staff-compact-month, .staff-service-conditions) .directory-table tbody :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-body);
+  color: var(--text-strong);
+}
+:is(.staff-compact-month, .staff-service-conditions) .directory-table tbody tr:last-child > * { border-bottom: 0; }
+:is(.staff-compact-month, .staff-service-conditions) .directory-table tbody th { font-weight: 700; }
+:is(.staff-compact-month, .staff-service-conditions) .directory-table small { font-size: var(--text-caption); color: var(--text-neutral); }
+.staff-compact-month .directory-table :is(th, td) { padding: 12px; }
+.staff-compact-month .directory-table thead th { padding-block: 10px; }
+.staff-compact-month .directory-table input[type="checkbox"] { width: 22px; height: 22px; }
+.staff-compact-month .service-assignment-grade-column { width: 80px; }
+.staff-compact-month .directory-table tbody td:nth-child(4) { white-space: nowrap; }
+.staff-compact-month .service-assignment-empty { font-size: var(--text-small); color: var(--text-neutral); }
+.staff-compact-month tr.is-checked .service-assignment-empty { color: var(--warning-text); font-weight: 700; }
+.staff-compact-month .service-assignment-person strong { font-size: var(--text-body); }
+
+/* 월별 배정 카드: 제목과 보조 버튼 → 조회(월·보기·검색) → 한꺼번에 체크 순서로 묶는다. */
+.service-assignment-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.recipient-directory-workspace .service-assignment-title > div > span { display: block; color: var(--text-neutral); font-size: var(--text-small); }
+.service-assignment-utilities { display: flex; gap: 8px; flex-wrap: wrap; }
+.recipient-directory-workspace .list-toolbar .service-assignment-group { padding-top: 14px; border-top: 1px solid var(--line-soft); gap: 10px 12px; }
+.recipient-directory-workspace .list-toolbar .service-assignment-group-label { flex: 0 0 auto; min-width: 7.5em; color: var(--text-strong); font-size: var(--text-small); font-weight: 700; }
+.staff-compact-month .directory-period-filter { color: var(--text-strong); font-size: var(--text-body); }
+.recipient-directory-workspace .service-assignment-group .search-box { margin-left: 0; flex: 1 1 260px; max-width: 420px; }
+.staff-compact-month :is(.service-assignment-toolbar, .service-apply) .secondary-button:disabled,
+.staff-compact-month .service-apply .primary-button:disabled {
+  opacity: 1;
+  border: 1px dashed var(--line-rule);
+  background: var(--surface-tint-strong);
+  color: var(--text-neutral);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.staff-compact-month .service-apply strong { font-size: var(--text-emphasis); }
+.staff-compact-month .service-apply small { font-size: var(--text-caption); color: var(--text-neutral); }
+
+/* 불러오는 중·처리 중: 보라 막 대신 흰 막 위에 진한 글자로 무엇을 하는지 적는다. */
+.staff-compact-month > p[role="status"]:not(.service-notice) {
+  margin: 0;
+  padding: 20px;
+  border: 1px solid var(--line-rule);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: var(--text-body);
+  font-weight: 700;
+  text-align: center;
+}
+body:has(.staff-compact-month) .app-data-loading { background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text-strong); }
+body:has(.staff-compact-month) .app-data-loading strong { font-size: var(--text-subtitle); font-weight: 700; }
+body:has(.staff-compact-month) .app-data-loading small { font-size: var(--text-body); color: var(--text-neutral); }
+body:has(.staff-compact-month) .work-operation-status { font-size: var(--text-body); font-weight: 700; }
+body:has(.staff-compact-month) .work-operation-status.is-busy { color: var(--text-strong); border-color: var(--line-rule); }
+
+@media (max-width: 620px) {
+  .staff-compact-month .directory-table :is(th, td) { padding: 10px 6px; }
+  .staff-compact-month .directory-table table { min-width: 560px; }
+  .staff-compact-month .service-assignment-grade-column { width: 64px; }
+  .staff-compact-month .service-assignment-name-column { width: 76px; }
+  .service-assignment-title > div:first-child { flex-basis: 100%; }
+  .recipient-directory-workspace .list-toolbar .service-assignment-group-label { min-width: 0; }
+  .service-assignment-utilities { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .recipient-directory-workspace .service-assignment-group .search-box { max-width: none; flex-basis: auto; }
+}
