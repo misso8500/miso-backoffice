@@ -10,6 +10,7 @@ import './NavigationTabs.css';
 import PageHeading from './PageHeading';
 import LocationBar from './LocationBar';
 import { navGroups, viewTitles, type NavGroup, type ViewId } from './lib/navigation';
+import { useViewHistory, viewFromSearch } from './lib/view-history';
 import CopayRecipientPicker from './CopayRecipientPicker';
 import { copayRecipientPrefill, type CopayRecipientRequest } from './lib/copay-recipient';
 import {summarizePlan} from './lib/recipient-plan-summary';
@@ -125,16 +126,16 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [payrollBusy, setPayrollBusy] = useState(false);
   const [trainingDirty,setTrainingDirty]=useState(false),[trainingBusy,setTrainingBusy]=useState(false);
   const [periodicDirty,setPeriodicDirty]=useState(false),[periodicBusy,setPeriodicBusy]=useState(false);
-  const [copayOpened, setCopayOpened] = useState(false);
+  // Mounted on first visit and kept (its iframe holds unsaved input). Opening the app at ?view=copay is a first visit too.
+  const [copayOpened, setCopayOpened] = useState(() => viewFromSearch(window.location.search, 'recipients') === 'copay');
   const [copayDirty,setCopayDirty]=useState(false),[copayBusy,setCopayBusy]=useState(false);
   const [copayRecipientOrigin,setCopayRecipientOrigin]=useState<CopayRecipientRequest|null>(null);
   const [copayRecipientPicker,setCopayRecipientPicker]=useState<{row:CopayRecipientRequest;recipients:Recipient[]}|null>(null);
   const [copayRecipientRevision,setCopayRecipientRevision]=useState(0);
   const [copayLinkBusy,setCopayLinkBusy]=useState(false),[copayLinkError,setCopayLinkError]=useState('');
   const [copayPendingLink,setCopayPendingLink]=useState<{row:CopayRecipientRequest;recipient:Recipient}|null>(null);
-  const [activeView, setActiveViewState] = useState<ViewId>(
-    "recipients"
-  );
+  // The screen comes from ?view= so reload and a shared address open the same screen.
+  const [activeView, setActiveViewState] = useState<ViewId>(() => viewFromSearch(window.location.search, 'recipients'));
   // PC only: the menu can move from the sidebar to tabs across the top. Remembered per browser.
   const [navLayout, setNavLayout] = useState<'side' | 'top'>(() => { try { return localStorage.getItem('miso.navLayout') === 'top' ? 'top' : 'side'; } catch { return 'side'; } });
   const [wideScreen, setWideScreen] = useState(() => typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(min-width: 621px)').matches);
@@ -1297,6 +1298,8 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     }
     return true;
   }
+  const closeSheet = useCallback(() => setSheetGroup(null), []);
+  useViewHistory({ view: activeView, sheet: sheetGroup, go: goTo, closeSheet });
 
   return (
     <div className={`app-shell sidebar-preview${topNavigation ? ' nav-top' : ''}`}>
