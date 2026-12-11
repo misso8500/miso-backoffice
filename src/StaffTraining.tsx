@@ -5,6 +5,7 @@ import DocumentImageContent from './DocumentImageContent';
 import { requestJson } from './storage';
 import { requestDocument } from './RecipientDocuments';
 import { isDialogBackdropClick } from './lib/modal';
+import { completionCell, completionProgress } from './lib/staff-training-print';
 import './StaffTraining.css';
 
 type Required = boolean | 'birthYear';
@@ -114,11 +115,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
 
   const items = data?.items ?? [];
   const workers = useMemo(() => (data?.workers ?? []).filter(w => (scope === 'all' || w.december) && w.name.includes(query.trim())), [data, scope, query]);
-  const status = (worker: Worker) => {
-    const due = items.filter(item => worker.required[item.id] === true);
-    const done = due.filter(item => entryOf(worker, item.id));
-    return { due: due.length, done: done.length };
-  };
+  const status = (worker: Worker) => completionProgress(items.map(item => item.id), worker.required, id => entryOf(worker, id));
   const printable = workers.filter(w => w.credential.saved);
   const targets = (data?.workers ?? []).filter(w => w.december);
   const completeCount = targets.filter(w => { const s = status(w); return s.due === s.done; }).length;
@@ -128,6 +125,8 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
       <button type="button" className="secondary-button" disabled={certificateLoading} onClick={() => void loadCertificates()}><RefreshCw size={16} />{certificateLoading ? 'Drive 확인 중…' : 'Drive 수료증 다시 확인'}</button>
       <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => setDialog('session')}><Users size={16} />센터 대면 교육 기록</button>
       <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => setDialog('items')}><Settings size={16} />교육 항목</button>
+      <button type="button" className="secondary-button" disabled={busy || loading || !workers.length || pendingCount > 0} title={pendingCount ? '저장 후 인쇄해 주세요.' : undefined}
+        onClick={() => void printCompletions(year, scope === 'december' ? '12월 근무자' : '올해 서비스 제공 전체', query.trim(), items, workers.map(worker => ({ worker, progress: status(worker), entryOf: (id: string) => entryOf(worker, id) })))}><Printer size={16} />수료 현황 인쇄</button>
       {data?.credentialsEnabled && <button type="button" className="secondary-button" disabled={busy || loading || !printable.length} title={printable.length ? undefined : '표에 계정이 저장된 요양보호사가 없습니다.'} onClick={() => setDialog('print')}><Printer size={16} />계정 일괄 인쇄</button>}
     </PageHeading>
     <div className="training-toolbar">
@@ -490,10 +489,37 @@ async function printAccounts(year: number, sites: string[], rows: { worker: Work
       </tr>)}</tbody>
     </table>
   </>);
-  const frame = document.createElement('iframe'); frame.title = '교육 계정 인쇄'; frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-9999px;top:0;border:0';
-  frame.srcdoc = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${year}년 법정의무교육 사이트 계정</title><style>${accountPaperCss}</style></head><body>${markup}</body></html>`;
-  // The sheet holds passwords, so the frame goes as soon as printing ends (or after 5 minutes at most).
+  // The sheet holds passwords, so the frame goes as soon as printing ends.
+  printSheet(`${year}년 법정의무교육 사이트 계정`, accountPaperCss, markup);
+}
+
+// Prints a sheet from a hidden frame and removes the frame when printing ends (or after 5 minutes at most).
+function printSheet(title: string, css: string, markup: string) {
+  const frame = document.createElement('iframe'); frame.title = title; frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-9999px;top:0;border:0';
+  const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  frame.srcdoc = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${css}</style></head><body>${markup}</body></html>`;
   const cleanup = () => frame.remove();
   frame.onload = () => { frame.contentWindow?.addEventListener('afterprint', cleanup, { once: true }); frame.contentWindow?.focus(); frame.contentWindow?.print(); };
   document.body.appendChild(frame); setTimeout(cleanup, 300000);
+}
+
+const completionPaperCss = `@page{size:A4 landscape;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;color:#111;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:11px}h1{margin:0 0 4px;font-size:18px;color:#1f2d4d}p{margin:0 0 6px;font-size:10px;color:#444}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th,td{border:1px solid #555;padding:4px 2px;text-align:center;vertical-align:middle;font-size:10px;word-break:keep-all;overflow-wrap:anywhere}thead th{background:#e8ecf4;color:#1f2d4d;font-weight:700}tbody th{font-size:11px;text-align:left;padding-left:4px}tr{break-inside:avoid}.no{width:4%}.name{width:8%}.birth{width:5%}.progress{width:5%;font-weight:700}.progress.all{color:#1f5d2e}.missing{color:#a3261b;font-weight:700;background:#fbe1de}.unknown{color:#7a5200;background:#fff3d1}.none{color:#999}`;
+
+// Each caregiver now in the table, with every item of the year: completion date and method, or why it is blank.
+async function printCompletions(year: number, scopeLabel: string, query: string, items: Item[], rows: { worker: Worker; progress: { done: number; due: number }; entryOf: (itemId: string) => Entry | null }[]) {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const title = `${year}년 법정의무교육 수료 현황`;
+  const markup = renderToStaticMarkup(<>
+    <h1>{title}</h1>
+    <p>출력일 {today()} · {scopeLabel} {rows.length}명{query ? ` · 검색 ‘${query}’` : ''} · 수료 칸은 수료일(월.일)과 이수 방법, 수료 열은 필수 수료/대상입니다.</p>
+    <table>
+      <thead><tr><th className="no">No</th><th className="name">이름</th><th className="birth">생년</th>{items.map(item => <th key={item.id}>{item.name}</th>)}<th className="progress">수료</th></tr></thead>
+      <tbody>{rows.map(({ worker, progress, entryOf }, index) => <tr key={worker.key}>
+        <td className="no">{index + 1}</td><th className="name">{worker.name}</th><td className="birth">{worker.birthDate.slice(0, 4)}</td>
+        {items.map(item => { const cell = completionCell(entryOf(item.id), worker.required[item.id]); return <td key={item.id} className={cell.kind}>{cell.text}</td>; })}
+        <td className={`progress${progress.due && progress.done === progress.due ? ' all' : ''}`}>{progress.done}/{progress.due}</td>
+      </tr>)}</tbody>
+    </table>
+  </>);
+  printSheet(title, completionPaperCss, markup);
 }

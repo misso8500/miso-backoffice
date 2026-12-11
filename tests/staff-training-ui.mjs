@@ -53,6 +53,7 @@ try{
    await table.getByRole('button',{name:`${worker} 직장 내 성희롱 예방교육: 미수료. 수료 내역 입력`}).click();
    await editor.getByLabel('수료일').fill(`${year}-04-05`);await editor.getByLabel('이수 방법').selectOption('other');await editor.getByRole('button',{name:'수료 처리',exact:true}).click();
    const bar=page.getByRole('region',{name:'저장하지 않은 수료 내역'});await bar.getByText('저장하지 않은 수료 내역 2건').waitFor();
+   assert(await page.getByRole('button',{name:'수료 현황 인쇄',exact:true}).isDisabled(),'completion print is blocked while edits are unsaved');
    assert.equal(puts,0);
    await bar.getByRole('button',{name:'2건 한 번에 저장',exact:true}).click();await bar.waitFor({state:'detached'});
    assert.equal(puts,1);
@@ -106,6 +107,12 @@ try{
   }
   // Bulk print: the saved logins of everyone in the table go to one sheet; the password is asked only when not unlocked yet.
   await page.evaluate(()=>{window.__printed=[];new MutationObserver(list=>list.forEach(r=>r.addedNodes.forEach(n=>{if(n.tagName==='IFRAME'){window.__printed.push(n.srcdoc);n.onload=null;}}))).observe(document.body,{childList:true});});
+  // Completion sheet: everyone in the table with each item's completion date and method.
+  await page.getByRole('button',{name:'수료 현황 인쇄',exact:true}).click();
+  await page.waitForFunction(()=>window.__printed.length>0);
+  const status=(await page.evaluate(()=>window.__printed)).join('');
+  for(const text of [`${year}년 법정의무교육 수료 현황`,worker,'03.02 온라인','04.05 기타','센터 대면','미수료','12월 근무자 1명'])assert(status.includes(text),`completion sheet has ${text}`);
+  await page.evaluate(()=>{window.__printed=[];});
   await page.getByRole('button',{name:'계정 일괄 인쇄',exact:true}).click();
   const printing=page.getByRole('dialog',{name:'교육 계정 일괄 인쇄'});
   await printing.getByText(worker,{exact:true}).waitFor();
@@ -119,5 +126,5 @@ try{
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: December targets, Drive certificate preview, batched completions, center session, one encrypted account per training site with one-time unlock, bulk account print, desktop/mobile');
+ console.log('PASS: December targets, Drive certificate preview, batched completions, center session, one encrypted account per training site with one-time unlock, bulk account print, completion sheet print, desktop/mobile');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}
