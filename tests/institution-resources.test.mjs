@@ -34,6 +34,8 @@ test('guideline reader uses its own approvals and lists only PDF and images',asy
  assert.equal((await institutionGuidelineReader(guidelineFolder,{DRIVE_GUIDELINE_FOLDER_IDS:guidelineFolder},deps).tree()).files.length,2);
  assert.throws(()=>institutionGuidelineReader(guidelineFolder,{DRIVE_OFFICIAL_TEMPLATE_FOLDER_IDS:guidelineFolder,DRIVE_OFFICIAL_TEMPLATE_ROOT_IDS:root},deps),error=>error.status===403&&/평가·고시 자료 폴더가 승인되지 않았습니다/.test(error.message));
  assert.throws(()=>institutionTemplateReader(folder,{DRIVE_GUIDELINE_FOLDER_IDS:folder},deps),{status:403});
+ await assert.rejects(institutionGuidelineReader('outside_guideline_12345',{DRIVE_GUIDELINE_ROOT_IDS:root},deps).tree(),error=>error.status===403&&/평가·고시 자료 폴더가 승인되지 않았습니다/.test(error.message));
+ await assert.rejects(institutionGuidelineReader(guidelineFolder,{DRIVE_GUIDELINE_ROOT_IDS:root},deps).file('hwp_file_12345'),{status:404});
 });
 test('institution APIs require login and permission; attachment download returns correct name and bytes',async t=>{
  const {store}=setup(t,'sqlite'),before=process.env.AUTH_ALLOWED_EMAILS;process.env.AUTH_ALLOWED_EMAILS='actor@example.com';t.after(()=>{if(before===undefined)delete process.env.AUTH_ALLOWED_EMAILS;else process.env.AUTH_ALLOWED_EMAILS=before;});const current={me:{id:'actor'}},actor={id:'actor',email:'actor@example.com'},api={...store,members:async()=>current};
