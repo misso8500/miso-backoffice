@@ -122,10 +122,10 @@
 .payroll-stages {
   align-items: center;
   padding-bottom: .75rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid #ded9e7;
 }
 .payroll-legacy, .payroll-import {
-  color: var(--text-strong);
+  color: #594b70;
   font-size: .9rem;
 }
 .payroll-legacy[open], .payroll-import[open] {
@@ -142,7 +142,7 @@
   gap: .65rem 1rem;
 }
 .payroll-stage-heading h2 { font-size: 1.25rem; }
-.payroll-stage-heading p { margin-top: .25rem; color: var(--text-strong); }
+.payroll-stage-heading p { margin-top: .25rem; color: #60586b; }
 .payroll-list-tools {
   justify-content: flex-start;
   padding: .65rem .75rem;
@@ -156,19 +156,19 @@
   font-size: .9rem;
 }
 .payroll-compact {
-  border: 1px solid var(--line);
+  border: 1px solid #ded9e7;
   border-radius: .65rem;
   background: var(--surface);
 }
 .payroll-compact th, .payroll-compact td {
   padding: .55rem .7rem;
-  border-color: var(--line-soft);
+  border-color: #ede8f1;
 }
-.payroll-compact thead th { background: var(--surface-tint); }
+.payroll-compact thead th { background: #f4f0f8; }
 .payroll-compact tbody tr:last-child > * { border-bottom: 0; }
-.payroll-compact .is-selected { background: var(--surface-tint); }
+.payroll-compact .is-selected { background: #f7f3fc; }
 .payroll-compact .secondary-button { padding: .35rem .65rem; min-height: 2rem; }
-.payroll-compact small { display: block; color: var(--text-strong); }
+.payroll-compact small { display: block; color: #60586b; }
 .payroll-status {
   display: inline-block;
   padding: .2rem .55rem;
@@ -183,10 +183,10 @@
   max-height: 90vh;
   box-sizing: border-box;
   padding: 1rem;
-  border: 1px solid var(--line);
+  border: 1px solid #ded9e7;
   border-radius: .85rem;
   background: var(--surface);
-  color: var(--text-strong);
+  color: #30283b;
   box-shadow: 0 1rem 3rem #35274240;
 }
 .payroll-detail-dialog::backdrop { background: #30283b66; }

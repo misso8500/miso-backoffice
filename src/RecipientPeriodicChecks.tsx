@@ -157,7 +157,7 @@ export default function RecipientPeriodicChecks({ recipients, onDirty, onBusy }:
       <button type="button" className="secondary-button" disabled={busy} onClick={() => { if (window.confirm('저장하지 않은 평가 체크를 모두 취소할까요?')) setPending({}); }}>모두 취소</button>
       <button type="button" className="primary-button" disabled={busy} onClick={() => void saveAll()}>{busy ? '저장 중…' : `${pendingCount}건 한 번에 저장`}</button>
     </div>}
-    {loading && !data ? <p role="status">정기 평가 현황을 불러오는 중입니다.</p> : data && <div className="periodic-table-scroll ledger-scroll">
+    {loading && !data ? <p role="status">정기 평가 현황을 불러오는 중입니다.</p> : data && <div className="periodic-table-scroll">
       <table className="periodic-table">
         <caption className="sr-only">{year}년 {halfLabel} 수급자 정기 평가 현황</caption>
         <thead><tr>

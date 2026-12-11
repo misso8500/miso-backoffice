@@ -8,8 +8,8 @@
   height: 100dvh;
   min-height: 0;
   overflow-y: auto;
-  background: var(--surface-tint);
-  border-right: 1px solid var(--line);
+  background: #e9e1f5;
+  border-right: 1px solid #ded5ef;
   padding: 30px 18px 20px;
 }
 
@@ -18,7 +18,7 @@
 }
 
 .sidebar-preview .sidebar-identity strong {
-  color: var(--text-strong);
+  color: #40334f;
   font-size: 29px;
   font-weight: 850;
   letter-spacing: -1px;
@@ -26,7 +26,7 @@
 }
 
 .sidebar-preview .sidebar-identity span {
-  color: var(--text-secondary);
+  color: #655484;
   font-size: var(--text-small, 13px);
 }
 
@@ -54,7 +54,7 @@
   gap: 10px;
   padding: 12px;
   border-radius: 8px;
-  color: var(--text-secondary);
+  color: #655a73;
   font-size: var(--text-emphasis, 15px);
   font-weight: 650;
   text-align: left;
@@ -92,7 +92,7 @@
 
 .sidebar-preview .google-account > svg {
   margin-top: 2px;
-  color: var(--text-secondary);
+  color: #79638f;
 }
 
 .sidebar-preview .google-account strong {
@@ -100,7 +100,7 @@
 }
 
 .sidebar-preview .google-account small {
-  color: var(--text-secondary);
+  color: #796e85;
   font-size: var(--text-caption, 12px);
   line-height: 1.5;
 }
@@ -109,7 +109,7 @@
   grid-column: 2;
   justify-self: start;
   min-height: 30px;
-  border: 1px solid var(--line);
+  border: 1px solid #d1c2e3;
   background: var(--surface-tint-strong);
   padding: 5px 9px;
   font-size: var(--text-small, 13px);
@@ -121,14 +121,14 @@
   border: 0;
   background: transparent;
   padding: 0 4px;
-  color: var(--text-secondary);
+  color: #796e85;
   font-size: var(--text-caption, 12px);
 }
 
 .sidebar-preview .sidebar-preview-label {
   order: 4;
   padding: 0 4px;
-  color: var(--text-secondary);
+  color: #877794;
   font-size: var(--text-caption, 12px);
 }
 
@@ -182,7 +182,7 @@
 
 .sidebar-preview .view-tabs.sidebar-group-navigation { flex-direction:column;align-items:stretch;gap:8px; }
 .sidebar-group { min-width:0; }
-.sidebar-preview .view-tabs .sidebar-group-toggle { width:100%;justify-content:space-between;min-height:40px;padding:10px 4px;font-size:var(--text-small, 13px);color:var(--text-secondary);gap:5px; }
+.sidebar-preview .view-tabs .sidebar-group-toggle { width:100%;justify-content:space-between;min-height:40px;padding:10px 4px;font-size:var(--text-small, 13px);color:#79638f;gap:5px; }
 .sidebar-group-toggle > span { min-width:0;line-height:1.5; }
 .sidebar-group-toggle > svg { flex-shrink:0;transition:transform 150ms ease; }
 .sidebar-group-toggle[aria-expanded="false"] > svg { transform:rotate(-90deg); }
