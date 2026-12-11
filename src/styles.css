@@ -38,15 +38,15 @@
   --danger-text: #8a2d2d;
   --warning-text: #9a6700;
   /* Type scale for screen UI (docs/ui-style-conventions.md). Print forms keep their own sizes. */
-  --text-caption: 12px;
-  --text-small: 13px;
-  --text-body: 14px;
-  --text-emphasis: 15px;
-  --text-subtitle: 16px;
-  --text-title: 18px;
-  --text-section: 20px;
-  --text-heading: 24px;
-  --text-display: 28px;
+  --text-caption: 14px;
+  --text-small: 15px;
+  --text-body: 16px;
+  --text-emphasis: 17px;
+  --text-subtitle: 18px;
+  --text-title: 20px;
+  --text-section: 22px;
+  --text-heading: 26px;
+  --text-display: 30px;
 }
 
 * {
@@ -2172,3 +2172,12 @@ p {
   color: var(--muted);
   font-size: var(--text-body, 14px);
 }
+
+/* Wide tables (정기 평가·법정의무교육·급여대장·서비스 관리): scroll sideways inside the box, name column stays.
+   Only the four named tables carry the class; :where() keeps these rules below any screen rule. */
+:where(.wide-table-scroll) { overflow-x: auto; }
+:where(.wide-table-scroll) thead { background: var(--surface); }
+:where(.wide-table-scroll) thead > tr { background: inherit; }
+:where(.wide-table-scroll) tbody > tr { background: var(--surface); }
+:where(.wide-table-scroll) :where(thead, tbody) > tr > :where(th, td):first-child { position: sticky; left: 0; z-index: 1; background: inherit; }
+:where(.wide-table-scroll) thead > tr > :where(th, td):first-child { z-index: 3; }

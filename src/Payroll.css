@@ -248,3 +248,7 @@
   border: 1px solid var(--line);
   border-radius: .55rem;
 }
+
+/* Top toolbar buttons (저장 etc.) only; the 근무 추가 row and table buttons keep their size. */
+.payroll > .payroll-actions > button { min-height: 44px; }
+@media (max-width: 620px) { .payroll > .payroll-actions > button { min-height: 48px; } }

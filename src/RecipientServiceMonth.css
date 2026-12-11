@@ -4,3 +4,5 @@
 
 /* 라운딩 변경을 모아 한 번에 저장 */
 .rounding-pending { color:var(--warning-text);font-style:normal;font-weight:600; }
+
+.service-apply>button{min-height:44px}@media(max-width:620px){.service-apply>button{min-height:48px}}

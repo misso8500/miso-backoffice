@@ -30,3 +30,12 @@ test('screen CSS does not add hard-coded colors or font sizes', () => {
   assert.ok(now.pixelFontSizes <= LIMITS.pixelFontSizes, `px font sizes ${now.pixelFontSizes} > ${LIMITS.pixelFontSizes}: use var(--text-caption|small|body|emphasis)`);
   console.log(JSON.stringify(now));
 });
+
+test('text size variables are at least 14px and body text is 16px', () => {
+  const css = readFileSync(new URL('styles.css', dir), 'utf8');
+  const root = css.match(/:root\s*\{([^}]*)\}/)[1];
+  const size = name => Number(root.match(new RegExp(`--text-${name}:\\s*(\\d+(?:\\.\\d+)?)px`))?.[1]);
+  const names = ['caption', 'small', 'body', 'emphasis', 'subtitle', 'title', 'section', 'heading', 'display'];
+  for (const name of names) assert.ok(size(name) >= 14, `--text-${name} is ${size(name)}px, must be at least 14px`);
+  assert.equal(size('body'), 16, '--text-body must be 16px');
+});
