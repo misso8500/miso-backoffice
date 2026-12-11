@@ -1,4 +1,5 @@
 import {workError} from './work-tasks.mjs';
+import {recipientNotDeleted} from './recipient-deletions.mjs';
 
 // 수급자 정기 평가 현황. The evaluations themselves are entered in 롱텀케어; this store keeps only the date each
 // was done (or "해당 없음" with a reason), per recipient and year. Targets of a half are the recipients picked in
@@ -39,7 +40,7 @@ export function createPeriodicCheckStore(transaction){
         for(const row of (await q('SELECT month,recipient_ids FROM recipient_service_months WHERE month BETWEEN $1 AND $2 ORDER BY month',[from,to])).rows){
           for(const id of JSON.parse(row.recipient_ids||'[]'))months.set(id,[...(months.get(id)??[]),row.month]);
         }
-        const people=(await q('SELECT id,name,care_grade,service_start_date FROM recipients',[])).rows.filter(row=>months.has(row.id));
+        const people=(await q(`SELECT id,name,care_grade,service_start_date FROM recipients WHERE ${recipientNotDeleted()}`,[])).rows.filter(row=>months.has(row.id));
         const records=new Map((await q('SELECT * FROM recipient_periodic_checks WHERE year=$1',[year])).rows.map(row=>[row.recipient_id,row]));
         const found=(await q('SELECT * FROM recipient_periodic_meetings WHERE year=$1 AND half=$2',[year,half])).rows[0];
         const rows=people.map(row=>({recipientId:row.id,name:row.name,careGrade:row.care_grade||'',serviceStartDate:row.service_start_date||'',months:months.get(row.id),record:record(records.get(row.id))}))

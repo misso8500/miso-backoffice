@@ -10,7 +10,8 @@ const current={me:{id:'u1'}};
 function setup(t,mode='sqlite'){
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
   db.exec(`CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,care_grade TEXT,service_start_date TEXT,service_end_date TEXT);
-    CREATE TABLE recipient_service_months(month TEXT PRIMARY KEY,recipient_ids TEXT,version INTEGER,updated_by TEXT,updated_at TEXT);`);
+    CREATE TABLE recipient_service_months(month TEXT PRIMARY KEY,recipient_ids TEXT,version INTEGER,updated_by TEXT,updated_at TEXT);
+    CREATE TABLE recipient_deletions(recipient_id TEXT PRIMARY KEY,deleted_at TEXT);`);
   const schema=readFileSync(new URL('../server/work-task-schema.sql',import.meta.url),'utf8');
   db.exec(schema.slice(schema.indexOf('-- 수급자 정기 평가 현황')));
   db.exec(`INSERT INTO recipients VALUES('r-kim','김미소','3등급','2025-01-01','2027-12-31'),('r-lee','이미래','2등급','2025-05-01','2027-04-30'),('r-new','박새봄','4등급','2026-08-10','2028-08-09');
@@ -29,6 +30,11 @@ for(const mode of ['sqlite','postgres-adapter']){
     assert.deepEqual(first.meeting,{version:0,meetingDate:'',appliedDate:''});
     const second=await store.periodicChecks(2026,2);
     assert.deepEqual(second.rows.map(r=>[r.name,r.serviceStartDate]),[['김미소','2025-01-01'],['박새봄','2026-08-10']]);
+  });
+  test(`${mode}: deleted recipients are not evaluation targets`,async t=>{
+    const {db,store}=setup(t,mode);
+    db.exec("INSERT INTO recipient_deletions VALUES('r-lee','2026-09-01')");
+    assert.deepEqual((await store.periodicChecks(2026,1)).rows.map(r=>r.name),['김미소']);
   });
   test(`${mode}: check dates save together, the yearly item shows in both halves, a conflict saves nothing`,async t=>{
     const {store}=setup(t,mode);

@@ -365,7 +365,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   }, [activeView, fetchEmploymentContracts]);
 
   useEffect(() => {
-    if ((activeView === 'recipients' || activeView === 'staffServiceConnections') && !recipientRequest.current &&
+    if ((activeView === 'recipients' || activeView === 'staffServiceConnections' || activeView === 'periodicChecks') && !recipientRequest.current &&
       Date.now() - (recipientsReadAt.current ?? -Infinity) >= directoryFreshnessMs) void fetchRecipients();
   }, [activeView, fetchRecipients]);
 
