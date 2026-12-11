@@ -630,3 +630,27 @@ CREATE TABLE IF NOT EXISTS staff_training_credential_events (
 ALTER TABLE staff_training_credential_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON staff_training_credential_events FROM anon, authenticated;
 CREATE INDEX IF NOT EXISTS staff_training_events_user_idx ON staff_training_credential_events(user_id,kind,created_at);
+
+-- 수급자 정기 평가 현황: 롱텀케어에서 실시한 정기 평가의 실시일만 체크한다.
+CREATE TABLE IF NOT EXISTS recipient_periodic_checks (
+  year INTEGER NOT NULL,
+  recipient_id TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(year,recipient_id)
+);
+ALTER TABLE recipient_periodic_checks ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE recipient_periodic_checks FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS recipient_periodic_meetings (
+  year INTEGER NOT NULL,
+  half INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(year,half)
+);
+ALTER TABLE recipient_periodic_meetings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE recipient_periodic_meetings FROM anon, authenticated;
