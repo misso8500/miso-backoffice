@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
+import {openScreen} from './ui-navigation.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 const dir=await mkdtemp(join(tmpdir(),'miso-readable-size-ui-'));
 const auth=httpServer((req,res)=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({id:'google-a',email:'a@example.com',email_confirmed_at:'2026-01-01',app_metadata:{provider:'google'},identities:[{provider:'google'}],user_metadata:{full_name:'테스트 직원'}}));});
@@ -30,8 +31,7 @@ try{
   const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-  const menu=page.getByRole('navigation',{name:'관리 메뉴'});await menu.waitFor();
-  async function open(group,name){if(!(await menu.getByRole('button',{name,exact:true}).isVisible()))await menu.getByRole('button',{name:group,exact:true}).click();await menu.getByRole('button',{name,exact:true}).click();}
+  const open=(group,name)=>openScreen(page,name);
   const measuring=Boolean(process.env.PRINT_SIZES);
   if(!measuring)assert.equal(await page.evaluate(()=>getComputedStyle(document.body).fontSize),'16px','body text is 16px');
   const sizes=await page.evaluate(()=>Object.fromEntries(['caption','small','body','emphasis','subtitle','title','section','heading','display'].map(n=>{const e=document.createElement('i');e.style.fontSize=`var(--text-${n})`;document.body.append(e);const v=getComputedStyle(e).fontSize;e.remove();return [n,v];})));
@@ -69,7 +69,7 @@ try{
   assert((await box.boundingBox()).width>=22,'training table checkbox is at least 22px');
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'}).catch(()=>{});
   // 정기 평가 현황
-  await page.reload();await menu.waitFor();
+  await page.reload();
   await open('수급자','정기 평가 현황');
   await page.locator('.periodic-table').waitFor();
   await checkWide('.periodic-table-scroll.wide-table-scroll','periodic');
@@ -82,7 +82,7 @@ try{
   if(await pbox.count())assert((await pbox.boundingBox()).width>=22,'periodic checkbox is at least 22px');
   await page.keyboard.press('Escape');
   // 급여대장
-  await page.reload();await menu.waitFor();
+  await page.reload();
   await open('직원','급여대장');
   await page.getByRole('button',{name:'저장',exact:true}).waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'payroll: page does not scroll sideways');

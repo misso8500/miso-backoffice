@@ -6,3 +6,5 @@
 .rounding-pending { color:var(--warning-text);font-style:normal;font-weight:600; }
 
 .service-apply>button{min-height:44px}@media(max-width:620px){.service-apply>button{min-height:48px}}
+/* Phones: stay above the bottom tab bar (MobileTabBar). */
+@media(max-width:620px){.service-apply{bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom))}}

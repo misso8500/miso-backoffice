@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
+import {openScreen} from './ui-navigation.mjs';
 import {recurrenceToday} from '../shared/work-recurrence.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 const dir=await mkdtemp(join(tmpdir(),'miso-recipient-directory-')),dbPath=join(dir,'directory.sqlite');
@@ -29,8 +30,7 @@ try{
   const page=await browser.newPage({viewport}),errors=[];let confirms=true,writes=0;page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>void(confirms?dialog.accept():dialog.dismiss()));page.on('request',request=>{if(request.method()==='PUT'&&request.url().includes('/api/work/service-month?'))writes++;});
   await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(server.resolvedUrls.local[0]+'tests/fixtures/center-practice-ui.html');
-  {const group=page.getByRole('button',{name:'이번 달 방문요양',exact:true});if(await group.count())await group.click();}
-  await page.getByRole('button',{name:'서비스 매칭',exact:true}).click();
+  await openScreen(page,'서비스 매칭');
   const table=page.locator('.staff-compact-month .directory-table');
   const row=table.getByRole('row').filter({hasText:'서비스매칭 A'});
   const other=table.getByRole('row').filter({hasText:'서비스매칭 B'});
@@ -53,13 +53,13 @@ try{
   assert.equal(writes,1);
   const saved=await call('work/service-month?month='+month);
   assert.deepEqual(saved.rows.find(person=>person.id===ids[0]).workers.map(item=>[item.workerId,item.serviceType]),[[workerId,'가족'],[secondId,'방문']]);
-  await page.getByRole('button',{name:'서비스 관리',exact:true}).click();
+  await openScreen(page,'서비스 관리');
   const management=page.locator('.service-month-table');
   await management.getByRole('row').filter({hasText:'서비스매칭 A'}).waitFor();
   assert.equal(await management.getByRole('row').filter({hasText:'서비스매칭 B'}).count(),0);
   assert.equal(await management.getByRole('checkbox').count(),0);
   assert.equal(await management.getByRole('columnheader',{name:'요양보호사 · 서비스 구분'}).count(),0);
-  await page.getByRole('button',{name:'서비스 매칭',exact:true}).click();
+  await openScreen(page,'서비스 매칭');
   const monthInput=page.getByLabel('서비스 월');
   await monthInput.fill(alternate);
   await row.waitFor();
@@ -82,7 +82,7 @@ try{
   await dialog.getByRole('button',{name:'반영',exact:true}).click();
   await apply.click();await page.getByRole('status').filter({hasText:'선택과 요양보호사 매칭을 적용'}).waitFor();
   assert.deepEqual((await call('work/service-month?month='+month)).rows.find(person=>person.id===ids[0]).workers,[]);
-  await page.getByRole('button',{name:'서비스 관리',exact:true}).click();
+  await openScreen(page,'서비스 관리');
   await page.getByText('이 달에 요양보호사가 연결된 수급자가 없습니다.',{exact:false}).waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'table overflow must stay inside its scroller');
   assert.deepEqual(errors,[]);

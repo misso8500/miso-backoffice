@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
+import {openScreen} from './ui-navigation.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 const dir=await mkdtemp(join(tmpdir(),'miso-staff-training-ui-'));
 const auth=httpServer((req,res)=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({id:'google-a',email:'a@example.com',email_confirmed_at:'2026-01-01',app_metadata:{provider:'google'},identities:[{provider:'google'}],user_metadata:{full_name:'테스트 직원'}}));});
@@ -27,9 +28,7 @@ try{
   const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));let accept=true;page.on('dialog',d=>void(accept?d.accept():d.dismiss()));
   await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-  const menu=page.getByRole('navigation',{name:'관리 메뉴'});
-  if(!(await menu.getByRole('button',{name:'정기 평가 현황',exact:true}).isVisible()))await menu.getByRole('button',{name:'수급자',exact:true}).click();
-  await menu.getByRole('button',{name:'정기 평가 현황',exact:true}).click();
+  await openScreen(page,'정기 평가 현황');
   const screen=page.getByRole('region',{name:'정기 평가 현황'});
   await screen.getByLabel('조회 연도').selectOption('2026');await screen.getByRole('button',{name:'상반기',exact:true}).click();
   const table=screen.locator('.periodic-table');

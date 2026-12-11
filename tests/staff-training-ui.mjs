@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
+import {openScreen} from './ui-navigation.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 const dir=await mkdtemp(join(tmpdir(),'miso-staff-training-ui-'));
 const auth=httpServer((req,res)=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({id:'google-a',email:'a@example.com',email_confirmed_at:'2026-01-01',app_metadata:{provider:'google'},identities:[{provider:'google'}],user_metadata:{full_name:'테스트 직원'}}));});
@@ -32,10 +33,7 @@ try{
   await page.route(`**/api/work/training/${year}/certificates`,r=>r.fulfill({json:{year:Number(year),workers:{[key]:{profileId:'stub',folderName:worker,items:{privacy:[{id:'f1',name:`${year} 개인정보보호교육 수료증.png`,path:'',mimeType:'image/png'}]}}},errors:[]}}));
   await page.route('**/api/work/staff-directory/stub/documents/f1',r=>r.fulfill({contentType:'image/png',body:png}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-  const menu=page.getByRole('navigation',{name:'관리 메뉴'});
-  if(viewport.width<500){const toggle=page.getByRole('button',{name:/메뉴/}).first();if(await toggle.isVisible()&&!(await menu.getByRole('button',{name:'직원',exact:true}).isVisible()))await toggle.click();}
-  if(!(await menu.getByRole('button',{name:'법정의무교육',exact:true}).isVisible()))await menu.getByRole('button',{name:'직원',exact:true}).click();
-  await menu.getByRole('button',{name:'법정의무교육',exact:true}).click();
+  await openScreen(page,'법정의무교육');
   const table=page.locator('.training-table');
   await table.getByRole('rowheader',{name:new RegExp(worker)}).waitFor();
   await table.getByRole('rowheader',{name:new RegExp(worker)}).getByText('12월 근무',{exact:false}).waitFor();
