@@ -86,7 +86,7 @@ Drive `미분류` 폴더에 들어온 파일이 정식 이름 규칙에 맞는�
   - `POST /api/work/file-rules` 추가, `PUT /api/work/file-rules/:id` 수정(`version` 필수), `GET /api/work/file-rules/:id/events`
   - `GET /api/work/file-inbox` 검사 결과 `{ files: [{ id, name, mimeType, status, reason?, field?, rule?, canonicalName?, destination?, person?, personSource?: 'name'|'mapped', candidates? }], counts }`
   - `PUT /api/work/file-inbox/:fileId/target` `{ targetType, personId, version }` 매핑 저장, `DELETE` 같은 주소로 해제. 파일이 미분류 폴더 안에 있는지 서버가 다시 확인한다. 승인 사용자 모두 가능.
-  - 사람 목록은 기존 수급자·직원 기초정보 API를 쓴다(새 API 없음).
+  - 대상 고르기용 명부는 `GET /api/work/file-inbox` 응답의 `people`에 함께 담는다(이름·생년월일 6자리·상태). 근로자 명부는 직원 기초정보 프로필. Drive 폴더 ID는 보내지 않는다. (구현하며 변경: 화면이 다른 화면의 명부 상태에 기대지 않도록)
   - 응답 `Cache-Control: no-store`. 오류 문구는 기존 `work-api-error` 형식.
 
 ## 화면
