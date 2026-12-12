@@ -111,6 +111,23 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       return true;
     }
 
+    const fileRulePath=/^\/api\/work\/(file-rules|file-inbox)(?:\/([^/]+)(?:\/(events|target))?)?$/.exec(path);
+    if(fileRulePath){
+      const [,resource,rawId,action]=fileRulePath,id=rawId?decodeURIComponent(rawId):null;
+      if(resource==='file-rules'){
+        if(!id&&request.method==='GET')sendJson(response,200,await store.fileRules(current));
+        else if(!id&&request.method==='POST')sendJson(response,200,await store.saveFileRule(null,await readWorkBody(request,20000),current));
+        else if(id&&!action&&request.method==='PUT')sendJson(response,200,await store.saveFileRule(id,await readWorkBody(request,20000),current));
+        else if(id&&action==='events'&&request.method==='GET')sendJson(response,200,await store.fileRuleEvents(id));
+        else throw workError(405,'지원하지 않는 이름 규칙 요청입니다.');
+      }else{
+        if(!id&&request.method==='GET')sendJson(response,200,await store.fileInbox());
+        else if(id&&action==='target'&&request.method==='PUT')sendJson(response,200,await store.saveInboxTarget(id,await readWorkBody(request),current));
+        else if(id&&action==='target'&&request.method==='DELETE')sendJson(response,200,await store.removeInboxTarget(id,await readWorkBody(request)));
+        else throw workError(405,'지원하지 않는 미분류 검사 요청입니다.');
+      }
+      return true;
+    }
     if(path==='/api/work/prospect-document-files'){
       if(request.method!=='GET')throw workError(405,'파일 목록 조회만 지원합니다.');
       sendJson(response,200,await store.prospectDocumentFiles(new URL(request.url,'http://localhost').searchParams.get('folderId')));return true;

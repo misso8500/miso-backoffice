@@ -3,6 +3,7 @@ import {createCarePlanImportStore} from './care-plan-import.mjs';
 import {createRecipientBasicInfoStore} from './recipient-basic-info.mjs';
 import {createStaffCounselingStore} from './staff-counseling.mjs';
 import {createInstitutionStore} from './institution-resources.mjs';
+import {createFileRuleStore} from './file-rules.mjs';
 import {createRecipientImportStore} from './recipient-import.mjs';
 import {createProspectStore} from './prospects.mjs';
 import {createServicePauseStore, heldTaskSql, assertVisitAvailable} from './service-pauses.mjs';
@@ -135,6 +136,7 @@ function createWorkStore(transaction, canEdit) {
     ...createCarePlanImportStore(transaction),
     ...createStaffCounselingStore(transaction),
     ...createInstitutionStore(transaction),
+    ...createFileRuleStore(transaction),
     ...createProspectStore(transaction),
     ...createQuickMemoStore(transaction, createTask),
     ...createRfidStore(transaction),
@@ -276,6 +278,7 @@ export function createSqliteWorkStore(db, canEdit) {
   }
   db.exec(readFileSync(new URL('./prospects-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./institution-schema.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./file-rules-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./staff-counseling-schema.sql', import.meta.url), 'utf8'));
   if (!db.prepare('PRAGMA table_info(work_tasks)').all().some(column => column.name === 'roster_assignee_id')) db.exec('ALTER TABLE work_tasks ADD COLUMN roster_assignee_id TEXT REFERENCES work_assignees(id)');
   if (!db.prepare('PRAGMA table_info(work_tasks)').all().some(column => column.name === 'completed_at')) db.exec('ALTER TABLE work_tasks ADD COLUMN completed_at TEXT');

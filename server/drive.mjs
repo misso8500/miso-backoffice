@@ -117,6 +117,22 @@ export function createDriveReader(env = process.env, dependencies = {}) {
       }
       return { folderName: root.name, files };
     },
+    // Every file directly in the folder, of any type (subfolders are skipped). Used by the inbox check.
+    async children() {
+      const folder = await metadata(folderId);
+      if (folder.trashed || folder.mimeType !== 'application/vnd.google-apps.folder') throw new DriveError(404, '설정한 폴더를 사용할 수 없습니다.');
+      const files = [];
+      let pageToken = '', pageCount = 0;
+      do {
+        if (++pageCount > 4) throw new DriveError(422, '폴더의 파일은 300개까지 확인할 수 있습니다. 먼저 일부를 정리해 주세요.');
+        const data = await (await call('files', { q: `'${folderId}' in parents and trashed = false`, fields: 'nextPageToken,files(id,name,mimeType,size,md5Checksum)', pageSize: '100', includeItemsFromAllDrives: 'true', orderBy: 'name', ...(pageToken ? { pageToken } : {}) })).json();
+        files.push(...(data.files ?? []).filter(file => file.mimeType !== 'application/vnd.google-apps.folder')
+          .map(({ id, name, mimeType, size, md5Checksum }) => ({ id, name, mimeType, size, ...(md5Checksum ? { md5Checksum } : {}) })));
+        if (files.length > 300) throw new DriveError(422, '폴더의 파일은 300개까지 확인할 수 있습니다. 먼저 일부를 정리해 주세요.');
+        pageToken = data.nextPageToken;
+      } while (pageToken);
+      return { folderName: folder.name, files };
+    },
     async list() {
       const folder = await metadata(folderId);
       if (folder.trashed || folder.mimeType !== 'application/vnd.google-apps.folder') throw new DriveError(404, '설정한 폴더를 사용할 수 없습니다.');
