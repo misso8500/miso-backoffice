@@ -24,55 +24,88 @@ export function splitExtension(name) {
   return match ? { stem: match[1], ext: match[2].toLowerCase() } : { stem: text, ext: '' };
 }
 
-const fail = (reason, field) => ({ ok: false, reason, field });
+// The checks run in the order a name is built: 1 이름(생년월일) → 2 주제1 → 3 주제2 → 4 나머지(주제3·날짜·쪽).
+export const checkSteps = ['name', 'topic1', 'topic2', 'detail'];
+const stepOf = field => field === 'name' || field === 'topic1' || field === 'topic2' ? field : 'detail';
+const fail = (reason, field, extra = {}) => ({ ok: false, reason, field, step: stepOf(field), ...extra });
 
-/** Reads a canonical file name. Rules are matched by 주제1 + 주제2 (or a former 주제2 name). */
+/** 홍길동(700506) → { name: '홍길동', birth: '700506' }. Center documents use the name 센터 without a birth date. */
+export function parsePersonToken(token) {
+  const match = /^(.+)\((\d{6})\)$/.exec(squash(token));
+  return match ? { name: match[1], birth: match[2] } : { name: squash(token), birth: '' };
+}
+export const personToken = (name, birth) => birth ? `${squash(name)}(${birth})` : squash(name);
+
+const aliasesOf = rule => [...(rule.formerNames ?? []), ...(rule.keywords ?? [])].map(squash).filter(Boolean);
+
+/**
+ * Reads a canonical file name step by step. 주제2 must equal the rule's standard name exactly:
+ * a former name or keyword (성희롱) is reported as an error with the standard name (성희롱예방교육) to use.
+ */
 export function parseCanonicalName(name, rules) {
   const { stem, ext } = splitExtension(name);
   if (!ext) return fail('확장자가 없습니다', 'ext');
   if (!supportedExtensions.includes(ext)) return fail('지원하지 않는 형식입니다', 'ext');
   const tokens = stem.split('_').map(squash);
-  if (tokens.length < 3) return fail('칸이 부족합니다 (이름_주제1_주제2_날짜)', 'format');
   if (tokens.some(token => !token)) return fail('빈 칸이 있습니다 (밑줄이 연달아 있음)', 'format');
-  const [person, topic1, topic2] = tokens;
-  const matching = rules.filter(rule => squash(rule.topic1) === topic1 &&
-    [rule.topic2, ...(rule.formerNames ?? [])].some(value => squash(value) === topic2));
-  const rule = matching.find(item => item.active) ?? matching[0];
-  if (!rule) return fail(`규칙에 없는 주제입니다 (${topic1}_${topic2})`, 'topic');
-  if (!rule.active) return fail('중지된 규칙입니다', 'topic');
+  const person = parsePersonToken(tokens[0]);
+  const center = person.name === '센터' && !person.birth;
+  if (!center && !person.birth) return fail('이름 뒤에 생년월일 6자리가 없습니다. 예: 홍길동(700506)', 'name');
+  const [, topic1, topic2] = tokens;
+  const active = rules.filter(rule => rule.active);
+  if (!topic1) return fail('주제1(큰 주제)이 없습니다', 'topic1');
+  const inTopic = active.filter(rule => squash(rule.topic1) === topic1);
+  if (!inTopic.length) {
+    if (rules.some(rule => squash(rule.topic1) === topic1)) return fail('중지된 주제입니다', 'topic1');
+    return fail(`주제1(큰 주제) “${topic1}”이(가) 목록에 없습니다`, 'topic1');
+  }
+  if (!topic2) return fail('주제2(소주제)가 없습니다', 'topic2');
+  const rule = inTopic.find(item => squash(item.topic2) === topic2);
+  if (!rule) {
+    const alias = inTopic.find(item => aliasesOf(item).includes(topic2)) ?? inTopic.find(item => aliasesOf(item).some(term => topic2.includes(term)));
+    if (alias) return fail(`소주제 표기가 다릅니다: ${topic2} → ${alias.topic2}`, 'topic2', { suggestion: alias });
+    const elsewhere = active.find(item => squash(item.topic2) === topic2);
+    if (elsewhere) return fail(`“${topic2}”은(는) ${elsewhere.topic1}의 소주제입니다`, 'topic2', { suggestion: elsewhere });
+    if (rules.some(item => squash(item.topic1) === topic1 && squash(item.topic2) === topic2)) return fail('중지된 소주제입니다', 'topic2');
+    return fail(`${topic1}에 “${topic2}” 소주제가 없습니다`, 'topic2');
+  }
+  if (rule.targetType === 'center' && !center) return fail('센터 서류는 이름 칸에 “센터”를 씁니다', 'name', { suggestion: rule });
+  if (rule.targetType !== 'center' && center) return fail('이 서류는 사람 이름(생년월일)을 씁니다', 'name', { suggestion: rule });
   const rest = tokens.slice(3);
   let sub = '', date = '', period = null, page = '';
   const values = (rule.sub?.values ?? []).map(squash);
+  const detail = (reason, field) => fail(reason, field, { suggestion: rule });
   if (rule.sub?.mode === 'required') {
-    if (!values.includes(rest[0])) return fail(`세부 구분이 필요합니다 (${(rule.sub.values ?? []).join(', ')})`, 'sub');
+    if (!values.includes(rest[0])) return detail(`세부 구분이 필요합니다 (${(rule.sub.values ?? []).join(', ')})`, 'sub');
     sub = rest.shift();
   } else if (rule.sub?.mode === 'optional' && values.includes(rest[0])) sub = rest.shift();
   if (rule.dateFormat === 'issued') {
     const token = rest.shift();
-    if (!token) return fail('발행일이 없습니다 (YYYYMMDD)', 'date');
-    if (!validDate(token)) return fail('발행일 형식이 틀렸습니다 (YYYYMMDD)', 'date');
+    if (!token) return detail('발행일이 없습니다 (YYYYMMDD)', 'date');
+    if (!validDate(token)) return detail('발행일 형식이 틀렸습니다 (YYYYMMDD)', 'date');
     date = token;
   } else if (rule.dateFormat === 'period') {
     const token = rest.shift();
     const match = /^(\d{8})~(\d{8})$/.exec(token ?? '');
-    if (!token) return fail('인정기간이 없습니다 (YYYYMMDD~YYYYMMDD)', 'date');
-    if (!match || !validDate(match[1]) || !validDate(match[2])) return fail('인정기간 형식이 틀렸습니다 (YYYYMMDD~YYYYMMDD)', 'date');
-    if (match[1] > match[2]) return fail('인정기간 시작일이 종료일보다 늦습니다', 'date');
+    if (!token) return detail('인정기간이 없습니다 (YYYYMMDD~YYYYMMDD)', 'date');
+    if (!match || !validDate(match[1]) || !validDate(match[2])) return detail('인정기간 형식이 틀렸습니다 (YYYYMMDD~YYYYMMDD)', 'date');
+    if (match[1] > match[2]) return detail('인정기간 시작일이 종료일보다 늦습니다', 'date');
     period = { start: match[1], end: match[2] }; date = token;
   }
   if (rule.pages === 'multi') {
     const token = rest.shift();
-    if (!/^\d{2}$/.test(token ?? '') || token === '00') return fail('쪽 번호가 필요합니다 (01~99)', 'page');
+    if (!/^\d{2}$/.test(token ?? '') || token === '00') return detail('쪽 번호가 필요합니다 (01~99)', 'page');
     page = token;
   }
-  if (rest.length) return fail(`남는 칸이 있습니다 (${rest.join('_')})`, 'format');
-  return { ok: true, rule, personName: person, sub, date, period, page, ext };
+  if (rest.length) return detail(`남는 칸이 있습니다 (${rest.join('_')})`, 'format');
+  return { ok: true, rule, personName: person.name, birth: person.birth, sub, date, period, page, ext };
 }
 
-/** Rebuilds the canonical name, using the mapped person's directory name when given. */
-export function canonicalName(parsed, personName = parsed.personName) {
+/** Builds the canonical name from its parts. */
+export function canonicalName(parsed) {
   const { rule } = parsed;
-  const parts = [squash(personName), rule.topic1, rule.topic2, parsed.sub, parsed.date, parsed.page].filter(Boolean);
+  const who = rule.targetType === 'center' ? '센터' : personToken(parsed.personName, parsed.birth);
+  const parts = [who, rule.topic1, rule.topic2, parsed.sub, parsed.date, parsed.page].filter(Boolean);
   return `${parts.join('_')}.${parsed.ext}`;
 }
 
@@ -94,7 +127,7 @@ export function suggestRules(name, rules, limit = 3) {
   }).filter(item => item.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map(item => item.rule);
 }
 
-const forbidden = /[_/\\~]/;
+const forbidden = /[_/\\~()]/;
 const cleanList = (value, max) => Array.isArray(value)
   ? [...new Set(value.filter(item => typeof item === 'string').map(squash).filter(Boolean))].slice(0, max) : null;
 
@@ -105,7 +138,7 @@ export function normalizeRule(input) {
     const text = squash(value);
     if (!text) errors.push(`${label}을(를) 입력해 주세요.`);
     else if (text.length > 30) errors.push(`${label}은(는) 30자 이하로 입력해 주세요.`);
-    else if (forbidden.test(text)) errors.push(`${label}에는 _ / \\ ~ 를 쓸 수 없습니다.`);
+    else if (forbidden.test(text)) errors.push(`${label}에는 _ / \\ ~ ( ) 를 쓸 수 없습니다.`);
     return text;
   };
   const pick = (value, options, label) => {
@@ -117,15 +150,15 @@ export function normalizeRule(input) {
   const topic2 = name(input?.topic2, '주제2');
   const formerNames = cleanList(input?.formerNames ?? [], 20);
   const keywords = cleanList(input?.keywords ?? [], 10);
-  if (!formerNames || !keywords) errors.push('예전 이름과 찾는 단어 목록을 확인해 주세요.');
+  if (!formerNames || !keywords) errors.push('다른 표기와 찾는 단어 목록을 확인해 주세요.');
   for (const value of [...(formerNames ?? []), ...(keywords ?? [])]) {
-    if (value.length > 30 || forbidden.test(value)) { errors.push('예전 이름과 찾는 단어는 30자 이하, _ / \\ ~ 없이 입력해 주세요.'); break; }
+    if (value.length > 30 || forbidden.test(value)) { errors.push('다른 표기와 찾는 단어는 30자 이하, _ / \\ ~ ( ) 없이 입력해 주세요.'); break; }
   }
   const subMode = pick(input?.sub?.mode, subModes, '세부 구분 사용 여부');
   const subValues = subMode === 'none' ? [] : cleanList(input?.sub?.values ?? [], 20);
   if (!subValues) errors.push('세부 구분 값을 확인해 주세요.');
   else if (subMode !== 'none' && !subValues.length) errors.push('세부 구분 값을 하나 이상 입력해 주세요.');
-  for (const value of subValues ?? []) if (forbidden.test(value) || value.length > 30) { errors.push('세부 구분 값에는 _ / \\ ~ 를 쓸 수 없습니다.'); break; }
+  for (const value of subValues ?? []) if (forbidden.test(value) || value.length > 30) { errors.push('세부 구분 값에는 _ / \\ ~ ( ) 를 쓸 수 없습니다.'); break; }
   const dateFormat = pick(input?.dateFormat, dateFormats, '날짜 형식');
   const pages = pick(input?.pages, pageModes, '쪽 번호');
   const folder = String(input?.folder ?? '').normalize('NFC').trim();
@@ -148,7 +181,7 @@ const sampleDates = { issued: '20260302', period: '20260909~20280908', none: '' 
 /** Example file name and destination shown while a rule is being edited. */
 export function rulePreview(rule, personName = rule.targetType === 'center' ? '센터' : '홍길동') {
   const date = sampleDates[rule.dateFormat] ?? '';
-  const parsed = { rule, personName, sub: rule.sub?.mode === 'required' ? (rule.sub.values?.[0] ?? '') : '', date,
+  const parsed = { rule, personName, birth: rule.targetType === 'center' ? '' : '700506', sub: rule.sub?.mode === 'required' ? (rule.sub.values?.[0] ?? '') : '', date,
     period: rule.dateFormat === 'period' ? { start: '20260909', end: '20280908' } : null, page: rule.pages === 'multi' ? '01' : '', ext: 'jpg' };
   const folder = destinationFolder(rule, parsed);
   return { name: canonicalName(parsed), folder: rule.targetType === 'center' ? folder : `${personName}/${folder}` };

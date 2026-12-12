@@ -56,8 +56,9 @@ test('seed rules are inserted once and cover recipient, training and staff docum
   assert.equal(first.rules.length, seedRules().length);
   assert.equal((await store.fileRules(admin)).canEdit, true);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM work_file_naming_rules').get().n, seedRules().length);
-  const harassment = first.rules.find(rule => rule.topic2 === '직장내성희롱예방교육');
-  assert.deepEqual(harassment.formerNames, ['성희롱예방교육']);
+  const harassment = first.rules.find(rule => rule.topic2 === '성희롱예방교육');
+  assert.deepEqual(harassment.formerNames, ['직장내성희롱예방교육']);
+  assert.ok(harassment.keywords.includes('성희롱'));
   assert.equal(harassment.folder, '법정의무교육/{연도}');
   assert.equal(first.rules.find(rule => rule.topic2 === '장기요양인정서').dateFormat, 'period');
 });
@@ -85,41 +86,52 @@ test('rule editing: admin only, validation, duplicates, versions, former names a
 
 const file = (id, name, mimeType = 'application/pdf') => ({ id, name, mimeType });
 
-test('inbox check sorts files into ready, needs person, invalid and unsupported', async t => {
+test('inbox check runs name, topic and sub-topic steps and sorts files into four states', async t => {
   const files = [
-    file('f1', '홍길동_법정의무교육_성희롱예방교육_20260302.pdf'),
-    file('f2', '김수급_인정서류_장기요양인정서_20260909~20280908_01.jpg', 'image/jpeg'),
-    file('f3', '이같음_공통서류_신분증_01.png', 'image/png'),
-    file('f4', '없는사람_법정의무교육_개인정보보호교육_20260401.pdf'),
-    file('f5', 'KakaoTalk_성희롱 수료증.jpg', 'image/jpeg'),
-    file('f6', '근무표.hwp', 'application/x-hwp'),
-    file('f7', '오하늘_직원서류_근로계약서_20260301_01.jpg', 'image/jpeg'),
-    file('f8', '오하늘_직원서류_근로계약서_20260301_01.jpg', 'image/jpeg'),
-    file('f9', '김수급_법정의무교육_개인정보보호교육_20260401.pdf')
+    file('f1', '홍길동(700506)_법정의무교육_성희롱예방교육_20260302.pdf'),
+    file('f2', '김수급(400305)_인정서류_장기요양인정서_20260909~20280908_01.jpg', 'image/jpeg'),
+    file('f3', '홍길동_법정의무교육_성희롱예방교육_20260302.pdf'),
+    file('f4', '홍길동(700507)_법정의무교육_개인정보보호교육_20260401.pdf'),
+    file('f5', '홍길동(700506)_교육_성희롱예방교육_20260302.pdf'),
+    file('f6', '홍길동(700506)_법정의무교육_성희롱_20260302.pdf'),
+    file('f7', '근무표.hwp', 'application/x-hwp'),
+    file('f8', '오하늘(800101)_직원서류_근로계약서_20260301_01.jpg', 'image/jpeg'),
+    file('f9', '오하늘(800101)_직원서류_근로계약서_20260301_01.jpg', 'image/jpeg'),
+    file('f10', '이같음(410101)_공통서류_신분증_01.png', 'image/png'),
+    file('f11', '없는사람(500101)_법정의무교육_개인정보보호교육_20260401.pdf'),
+    file('f12', 'KakaoTalk_성희롱 수료증.jpg', 'image/jpeg')
   ];
   const { store, calls } = setup(t, files, { folders: { s1: 'folder_s1_123456' } });
   const result = await store.fileInbox();
   const by = Object.fromEntries(result.files.map(item => [item.id, item]));
+  const allOk = { name: 'ok', topic1: 'ok', topic2: 'ok', detail: 'ok' };
   assert.equal(result.configured, true);
   assert.equal(by.f1.status, 'ready');
-  assert.equal(by.f1.personSource, 'name');
-  assert.equal(by.f1.canonicalName, '홍길동_법정의무교육_직장내성희롱예방교육_20260302.pdf');
-  assert.equal(by.f1.destination, '홍길동/법정의무교육/2026/홍길동_법정의무교육_직장내성희롱예방교육_20260302.pdf');
-  assert.equal(by.f1.renamed, true);
+  assert.deepEqual(by.f1.steps, allOk);
+  assert.deepEqual(by.f1.person, { id: 's1', type: 'staff', name: '홍길동', birth: '700506' });
+  assert.equal(by.f1.destination, '홍길동/법정의무교육/2026/홍길동(700506)_법정의무교육_성희롱예방교육_20260302.pdf');
+  assert.equal(by.f1.renamed, undefined);
   assert.equal(by.f2.status, 'ready', 'saved recipient folder link is used');
-  assert.equal(by.f2.destination, '김수급/인정서류/20260909~20280908/김수급_인정서류_장기요양인정서_20260909~20280908_01.jpg');
-  assert.equal(by.f3.status, 'needsPerson');
-  assert.match(by.f3.reason, /같은 이름이 2명/);
-  assert.equal(by.f4.status, 'needsPerson');
-  assert.match(by.f4.reason, /명부에 없는 이름/);
-  assert.equal(by.f5.status, 'invalid');
-  assert.equal(by.f5.candidates[0].topic2, '직장내성희롱예방교육');
-  assert.equal(by.f6.status, 'unsupported');
-  assert.equal(by.f7.status, 'ready', 'staff profile folder link is used');
-  assert.equal(by.f7.duplicate, true);
+  assert.deepEqual(by.f3.steps, { name: 'error', topic1: 'skip', topic2: 'skip', detail: 'skip' });
+  assert.match(by.f3.reason, /생년월일 6자리/);
+  assert.equal(by.f4.status, 'invalid');
+  assert.deepEqual(by.f4.steps, { ...allOk, name: 'error' });
+  assert.equal(by.f4.reason, '생년월일이 명부와 다릅니다 (명부: 700506)');
+  assert.deepEqual(by.f5.steps, { name: 'ok', topic1: 'error', topic2: 'skip', detail: 'skip' });
+  assert.deepEqual(by.f6.steps, { name: 'ok', topic1: 'ok', topic2: 'error', detail: 'skip' });
+  assert.equal(by.f6.reason, '소주제 표기가 다릅니다: 성희롱 → 성희롱예방교육');
+  assert.equal(by.f6.suggestion.topic2, '성희롱예방교육');
+  assert.equal(by.f6.candidates[0].topic2, '성희롱예방교육');
+  assert.equal(by.f7.status, 'unsupported');
+  assert.equal(by.f8.status, 'ready', 'staff profile folder link is used');
   assert.equal(by.f8.duplicate, true);
-  assert.equal(by.f9.status, 'needsPerson', 'a recipient name does not match a staff rule');
-  assert.deepEqual(result.counts, { ready: 4, needsPerson: 3, invalid: 1, unsupported: 1 });
+  assert.equal(by.f9.duplicate, true);
+  assert.equal(by.f10.status, 'needsPerson', 'same name: no folder by name lookup');
+  assert.match(by.f10.reason, /폴더를 직접 연결/);
+  assert.equal(by.f11.reason, '근로자 명부에 없는 이름입니다');
+  assert.equal(by.f12.status, 'invalid');
+  assert.equal(by.f12.candidates[0].topic2, '성희롱예방교육');
+  assert.deepEqual(result.counts, { ready: 4, needsPerson: 1, invalid: 6, unsupported: 1 });
   assert.deepEqual(result.people.recipient.map(person => person.id), ['r1', 'r2', 'r3']);
   assert.deepEqual(result.people.recipient[0], { id: 'r1', type: 'recipient', name: '김수급', birth: '400305', info: '이용 중' });
   assert.equal(result.people.recipient[2].info, '계약 종료');
@@ -127,37 +139,15 @@ test('inbox check sorts files into ready, needs person, invalid and unsupported'
   assert.deepEqual([...new Set(calls)], [inbox]);
 });
 
-test('mapping a person overrides the name and is versioned', async t => {
-  const files = [file('f3', '이같음_공통서류_신분증_01.png', 'image/png'), file('f9', '김수급_법정의무교육_개인정보보호교육_20260401.pdf')];
-  const { db, store } = setup(t, files, { folders: { r2: 'folder_r2_123456', s1: 'folder_s1_123456' } });
-  await assert.rejects(store.saveInboxTarget('outside', { targetType: 'recipient', personId: 'r2', version: 0 }, staffUser), { status: 404 });
-  await assert.rejects(store.saveInboxTarget('f3', { targetType: 'recipient', personId: 'r4', version: 0 }, staffUser), { status: 404 }, 'deleted recipients cannot be mapped');
-  await assert.rejects(store.saveInboxTarget('f3', { targetType: 'admin', personId: 'r2', version: 0 }, staffUser), { status: 400 });
-  const mapped = await store.saveInboxTarget('f3', { targetType: 'recipient', personId: 'r2', version: 0 }, staffUser);
-  assert.equal(mapped.version, 1);
-  await assert.rejects(store.saveInboxTarget('f3', { targetType: 'recipient', personId: 'r3', version: 0 }, staffUser), { status: 409 });
-  let by = Object.fromEntries((await store.fileInbox()).files.map(item => [item.id, item]));
-  assert.equal(by.f3.status, 'needsPerson', 'same-name people need a linked folder, not a name lookup');
-  assert.match(by.f3.reason, /폴더를 직접 연결/);
-  db.exec("INSERT INTO recipient_documents VALUES('r2','folder_r2_123456','{}','1')");
-  by = Object.fromEntries((await store.fileInbox()).files.map(item => [item.id, item]));
-  assert.equal(by.f3.status, 'ready');
-  assert.equal(by.f3.personSource, 'mapped');
-  assert.equal(by.f3.targetVersion, 1);
-  // Mapping a staff member to a file named after a recipient fixes the name in the canonical file name.
-  await store.saveInboxTarget('f9', { targetType: 'staff', personId: 's1', version: 0 }, staffUser);
-  by = Object.fromEntries((await store.fileInbox()).files.map(item => [item.id, item]));
-  assert.equal(by.f9.status, 'ready');
-  assert.equal(by.f9.canonicalName, '홍길동_법정의무교육_개인정보보호교육_20260401.pdf');
-  // A recipient mapped to a staff rule is held for a person check.
-  await store.saveInboxTarget('f9', { targetType: 'recipient', personId: 'r1', version: 1 }, staffUser);
-  by = Object.fromEntries((await store.fileInbox()).files.map(item => [item.id, item]));
-  assert.equal(by.f9.status, 'needsPerson');
-  assert.match(by.f9.reason, /대상 종류가 규칙과 다릅니다/);
-  await assert.rejects(store.removeInboxTarget('f3', { version: 9 }), { status: 409 });
-  await store.removeInboxTarget('f3', { version: 1 });
-  by = Object.fromEntries((await store.fileInbox()).files.map(item => [item.id, item]));
-  assert.equal(by.f3.status, 'needsPerson');
+test('same name and birth date twice, and a missing birth date in the directory', async t => {
+  const { db, store } = setup(t, [file('f1', '이같음(410101)_공통서류_신분증_01.png', 'image/png'), file('f2', '박무생(600101)_법정의무교육_개인정보보호교육_20260401.pdf')]);
+  db.exec("UPDATE recipients SET birth_date='1941-01-01' WHERE id='r3'");
+  db.prepare('INSERT INTO staff_directory_profiles(id,payload,version,updated_by,updated_at) VALUES(?,?,1,?,?)').run('s3', JSON.stringify({ name: '박무생', birth: '' }), 'x', '2026-01-01');
+  const by = Object.fromEntries((await store.fileInbox()).files.map(item => [item.id, item]));
+  assert.equal(by.f1.status, 'needsPerson');
+  assert.match(by.f1.reason, /이름과 생년월일이 같은 수급자가 2명/);
+  assert.equal(by.f2.status, 'invalid');
+  assert.match(by.f2.reason, /명부에 박무생의 생년월일이 없습니다/);
 });
 
 test('without an inbox folder the check reports it is not configured', async t => {
@@ -165,5 +155,4 @@ test('without an inbox folder the check reports it is not configured', async t =
   const result = await store.fileInbox();
   assert.equal(result.configured, false);
   assert.deepEqual(calls, []);
-  await assert.rejects(store.saveInboxTarget('f1', { targetType: 'staff', personId: 's1', version: 0 }, staffUser), { status: 503 });
 });

@@ -129,7 +129,7 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   fileRules: {
     steps: [
       '드라이브 미분류 폴더에 파일을 넣고 [다시 검사]를 누릅니다.',
-      '사람 확인이 필요한 파일은 [대상 지정]으로 고릅니다.',
+      '틀린 파일은 [이름 짓기]로 단계별로 골라 이름을 만듭니다.',
       '서류 종류는 [이름 규칙]에서 만들고 고칩니다.',
     ],
     notHere: '파일 옮기기는 다음 단계에서 추가됩니다.',

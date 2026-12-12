@@ -655,7 +655,7 @@ CREATE TABLE IF NOT EXISTS recipient_periodic_meetings (
 ALTER TABLE recipient_periodic_meetings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE recipient_periodic_meetings FROM anon, authenticated;
 
--- 파일 정리: 이름 규칙과 미분류 폴더 파일의 대상 매핑
+-- 파일 정리: 이름 규칙과 변경 기록
 CREATE TABLE IF NOT EXISTS work_file_naming_rules (
  id TEXT PRIMARY KEY,payload TEXT NOT NULL,version INTEGER NOT NULL,
  updated_by TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL
@@ -665,13 +665,7 @@ CREATE TABLE IF NOT EXISTS work_file_naming_rule_events (
  actor TEXT NOT NULL,created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_work_file_naming_rule_events ON work_file_naming_rule_events(rule_id,created_at,id);
-CREATE TABLE IF NOT EXISTS work_file_inbox_targets (
- file_id TEXT PRIMARY KEY,target_type TEXT NOT NULL,person_id TEXT NOT NULL,version INTEGER NOT NULL,
- updated_by TEXT NOT NULL,updated_at TEXT NOT NULL
-);
 ALTER TABLE work_file_naming_rules ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE work_file_naming_rules FROM anon, authenticated;
 ALTER TABLE work_file_naming_rule_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE work_file_naming_rule_events FROM anon, authenticated;
-ALTER TABLE work_file_inbox_targets ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE work_file_inbox_targets FROM anon, authenticated;
