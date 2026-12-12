@@ -10,6 +10,7 @@ Drive `미분류` 폴더에 들어온 파일이 정식 이름 규칙에 맞는�
 - 목표
   - 이름 규칙 목록을 저장하고 화면에서 추가·수정·중지한다.
   - `미분류` 폴더 파일마다 “정식 이름 → 옮길 위치” 또는 “규칙 밖 → 이유와 후보 규칙”을 보여 준다.
+  - 파일의 대상(누구의 서류인지)을 **근로자·수급자 탭에서 검색해 골라** 매핑한다. 매핑은 앱 DB에만 저장한다.
   - 처음 규칙은 앱에 있는 서류 종류로 채운다. 법정의무교육 수료증 규칙을 가장 먼저 검증한다.
 - 비목표: 이름 바꾸기·이동·폴더 만들기·앱 서류 연결(2단계), PDF 변환(3단계), OCR(4단계), 사람 폴더 안 기존 파일 검사(6단계), 서비스 계정 권한 변경.
 - 실패로 볼 것
@@ -33,9 +34,12 @@ Drive `미분류` 폴더에 들어온 파일이 정식 이름 규칙에 맞는�
 3. 나머지 칸을 규칙대로 주제3 → 날짜 → 쪽 순서로 읽는다. 남는 칸이 있거나 모자라면 그 칸 이름으로 이유를 돌려준다.
 4. 결과: `{ ok: true, rule, personName, sub, date, period, page }` 또는 `{ ok: false, reason, field }`.
 
-## 대상 확인
+## 대상 확인과 매핑
 - 규칙의 대상 종류로 명부를 고른다: 수급자 → 수급자 기초정보, 근로자 → 직원 기초정보, 센터 → 이름 칸이 `센터`여야 한다.
 - 이름이 명부에 정확히 한 명이면 그 사람. 0명이면 “명부에 없는 이름”, 2명 이상이면 “같은 이름 N명 — 사람이 골라야 함”. (기존 `uniqueDrivePersonName`과 같은 정규화)
+- 파일 이름에서 한 명으로 정해지면 **자동 매핑**(표에 `이름에서` 표시). 그 밖에는 사람이 매핑한다. 자동 매핑도 사람이 바꿀 수 있다.
+- 사람이 매핑한 대상은 파일 이름보다 우선한다. 정식 이름의 이름 칸은 매핑한 사람의 명부 이름으로 다시 조립한다.
+- 매핑한 사람의 대상 종류와 규칙의 대상 종류가 다르면(근로자에게 수급자 규칙) “대상 종류가 규칙과 다름”으로 `needsPerson`.
 - 사람 폴더는 기존 `findDrivePersonFolder`(`DRIVE_RECIPIENT_*` / `DRIVE_STAFF_*`)로 찾는다. 못 찾으면 “사람 폴더 없음”으로 표시하고, 옮길 위치는 경로 글자로만 보인다.
 
 ## 옮길 위치 계산
@@ -46,6 +50,7 @@ Drive `미분류` 폴더에 들어온 파일이 정식 이름 규칙에 맞는�
 ## 규칙 저장
 - 표 `work_file_naming_rules (id TEXT PK, payload TEXT, version INTEGER, updated_by TEXT, created_at TEXT, updated_at TEXT)`. Postgres·SQLite 둘 다 시작 시 준비, Postgres는 RLS 켜고 anon/authenticated 권한 취소(기존 표와 같음).
 - payload: `{ targetType: 'recipient'|'staff'|'center', topic1, topic2, formerNames: [], sub: { mode: 'none'|'optional'|'required', values: [] }, dateFormat: 'issued'|'period'|'none', pages: 'none'|'multi', folder, link: { kind: 'recipientDocument'|'staffDocument'|'training'|'none', target }, keywords: [], active: boolean }`
+- 대상 매핑 `work_file_inbox_targets (file_id TEXT PK, target_type TEXT, person_id TEXT, version INTEGER, updated_by TEXT, updated_at TEXT)`. `target_type`은 `recipient` / `staff`, `person_id`는 수급자 ID 또는 직원 기초정보 ID. 매핑 해제는 행 삭제. 검사 때 미분류 폴더에 더 없는 파일의 행은 무시한다(지우지 않음, 2단계 이동 기록과 맞춘다).
 - 변경 기록 `work_file_naming_rule_events (id, rule_id, action, payload, actor, created_at)`: create / update / deactivate / activate.
 - 검사: 칸 글자에 `_ / \ ~` 금지, 각 30자 이하, 사용 중 규칙끼리 주제1+주제2(예전 이름 포함) 중복 금지, `{인정기간}`은 날짜 형식이 인정기간일 때만, 폴더 경로는 `..`·빈 칸·앞뒤 `/` 금지.
 - 수정은 버전 검사(다른 사람이 먼저 바꿨으면 409, 입력 유지). 삭제는 없고 `active: false`.
@@ -79,14 +84,23 @@ Drive `미분류` 폴더에 들어온 파일이 정식 이름 규칙에 맞는�
 - API
   - `GET /api/work/file-rules` 규칙 목록 + `canEdit`
   - `POST /api/work/file-rules` 추가, `PUT /api/work/file-rules/:id` 수정(`version` 필수), `GET /api/work/file-rules/:id/events`
-  - `GET /api/work/file-inbox` 검사 결과 `{ files: [{ id, name, mimeType, status, reason?, field?, rule?, canonicalName?, destination?, person?, candidates? }], counts }`
+  - `GET /api/work/file-inbox` 검사 결과 `{ files: [{ id, name, mimeType, status, reason?, field?, rule?, canonicalName?, destination?, person?, personSource?: 'name'|'mapped', candidates? }], counts }`
+  - `PUT /api/work/file-inbox/:fileId/target` `{ targetType, personId, version }` 매핑 저장, `DELETE` 같은 주소로 해제. 파일이 미분류 폴더 안에 있는지 서버가 다시 확인한다. 승인 사용자 모두 가능.
+  - 사람 목록은 기존 수급자·직원 기초정보 API를 쓴다(새 API 없음).
   - 응답 `Cache-Control: no-store`. 오류 문구는 기존 `work-api-error` 형식.
 
 ## 화면
 - 메뉴: 기관 서류 그룹에 `파일 정리` (view `fileRules`). 탭 두 개: `미분류 검사`, `이름 규칙`. 화면 안내 상자 문구 추가.
 - 미분류 검사 탭
   - 상단 숫자: 바로 옮길 수 있음 / 사람 확인 필요 / 이름 형식 오류 / 지원 안 함. 숫자를 누르면 그 상태만 보기.
-  - 표: 올린 이름 | 상태 | 정식 이름 → 옮길 위치 (또는 이유, 후보 규칙) . 이름 열 고정, 넓은 표 가로 스크롤(기존 규칙).
+  - 표: 올린 이름 | 대상 | 상태 | 정식 이름 → 옮길 위치 (또는 이유, 후보 규칙). 이름 열 고정, 넓은 표 가로 스크롤(기존 규칙).
+  - 대상 칸: 매핑된 사람 이름과 `근로자`/`수급자` 표시, 자동이면 `이름에서`. 칸의 `대상 지정`(또는 `바꾸기`)을 누르면 대상 고르기가 열린다.
+  - 대상 고르기 (대화상자, 휴대폰은 아래 시트)
+    - 탭 두 개: `수급자` | `근로자`. 처음 탭은 후보 규칙의 대상 종류, 모르면 `수급자`.
+    - 검색 칸: 이름으로 바로 거른다(초성 아님, 공백 무시). 처음 검색어는 파일 이름의 첫 칸.
+    - 목록 한 줄: 이름 · 생년월일 앞 6자리 · 수급자는 서비스 상태, 근로자는 직종. 같은 이름이 여럿일 때 구분용.
+    - 줄을 누르면 바로 저장하고 닫는다. 표의 그 행만 다시 계산한다. `대상 해제`로 매핑을 지운다.
+    - 다른 사람이 먼저 바꿨으면(409) 최신 매핑을 보여 주고 다시 고르게 한다.
   - `다시 검사` 버튼. “아직 옮기지 않습니다. 2단계에서 옮깁니다” 안내를 표 위에 한 줄.
 - 이름 규칙 탭
   - 표: 대상 | 주제1 | 주제2 | 날짜 | 넣을 폴더 | 앱 연결 | 사용. 중지된 규칙은 회색, `중지된 규칙 보기` 켜야 보임.
@@ -103,8 +117,8 @@ Drive `미분류` 폴더에 들어온 파일이 정식 이름 규칙에 맞는�
 - `tests/file-rules.test.mjs` (스토어, SQLite)
   - 처음 규칙 한 번만 들어감, 버전 충돌 409, 중복 주제 거부, 금지 문자 거부, 주제2 변경 시 예전 이름 누적, 관리자 아닌 사용자 403, 이벤트 기록.
 - `tests/file-inbox.test.mjs` (가짜 Drive)
-  - 상태 4종 분류, 같은 이름 두 명 → `needsPerson`, 정식 이름 중복 경고, 쓰기 API 호출 없음(가짜 클라이언트에 쓰기 메서드를 두지 않음).
-- `tests/file-rules-ui.mjs` (1440·390): 메뉴 → 파일 정리, 두 탭, 규칙 추가 대화상자 예시 갱신, 미분류 숫자 누르면 거르기.
+  - 상태 4종 분류, 같은 이름 두 명 → `needsPerson` → 매핑하면 `ready`, 매핑이 이름보다 우선, 근로자에게 수급자 규칙 → `needsPerson`, 폴더 밖 파일 매핑 거부, 매핑 버전 충돌 409, 정식 이름 중복 경고, 쓰기 API 호출 없음(가짜 클라이언트에 쓰기 메서드를 두지 않음).
+- `tests/file-rules-ui.mjs` (1440·390): 메뉴 → 파일 정리, 두 탭, 규칙 추가 대화상자 예시 갱신, 미분류 숫자 누르면 거르기, 대상 고르기에서 탭 전환·검색·선택 후 그 행의 대상과 상태가 바뀜.
 
 ## 설정 (서버 환경변수)
 | 변수 | 내용 |
