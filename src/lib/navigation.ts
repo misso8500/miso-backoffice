@@ -1,4 +1,4 @@
-export type ViewId = 'work'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'prospects'|'periodicChecks'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'payroll'|'institution';
+export type ViewId = 'work'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'prospects'|'periodicChecks'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'payroll'|'institution'|'fileRules';
 export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'; views: ViewId[] };
 
 export const navGroups: NavGroup[] = [
@@ -6,7 +6,7 @@ export const navGroups: NavGroup[] = [
   { id: 'month', title: '이번 달 방문요양', tabLabel: '이번 달', icon: 'CalendarDays', views: ['recipientServices', 'staffServiceConnections', 'visits', 'rfid', 'copay'] },
   { id: 'recipient', title: '수급자', tabLabel: '수급자', icon: 'UserRound', views: ['recipients', 'prospects', 'periodicChecks'] },
   { id: 'staff', title: '직원', tabLabel: '직원', icon: 'Users', views: ['staffDirectory', 'employmentContracts', 'records', 'staffCounseling', 'training', 'payroll'] },
-  { id: 'docs', title: '기관 서류', tabLabel: '서류', icon: 'FolderOpen', views: ['institution'] },
+  { id: 'docs', title: '기관 서류', tabLabel: '서류', icon: 'FolderOpen', views: ['institution', 'fileRules'] },
 ];
 
 export const viewTitles: Record<ViewId, string> = {
@@ -26,6 +26,7 @@ export const viewTitles: Record<ViewId, string> = {
   training: '법정의무교육',
   payroll: '급여대장',
   institution: '기관 연락처·공문 서식',
+  fileRules: '파일 정리',
 };
 
 export function groupOf(view: ViewId): NavGroup {

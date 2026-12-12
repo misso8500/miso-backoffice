@@ -23,6 +23,7 @@ const sources = {
   training: ['src/StaffTraining.tsx'],
   payroll: ['src/Payroll.tsx', 'src/PayrollWork.tsx', 'src/PayrollReview.tsx'],
   institution: ['src/InstitutionResources.tsx'],
+  fileRules: ['src/FileOrganizer.tsx'],
 };
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
