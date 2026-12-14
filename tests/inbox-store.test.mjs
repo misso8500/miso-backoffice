@@ -131,3 +131,27 @@ test('a job whose last success is older than 36 hours shows as a failure even wi
   assert.deepEqual(later.failures.map(f => [f.source, f.error]), [['mail', '마지막 성공 후 36시간이 지났습니다.'], ['notices', '접속 실패']]);
   assert.ok(!later.failures.some(f => f.source === 'digest'));
 });
+
+test('deleting the last linked post-it puts the item back to unreviewed; a stamped one keeps it scheduled', async t => {
+  const { store, a } = await setup(t);
+  await store.saveCollected([item(), item({ sourceKey: 'mail:2', subject: '두 번째' })]);
+  const [second, first] = await store.inboxList({ status: 'unreviewed' });
+  const done = await store.reviewInboxItem(first.id, { version: 1, decision: 'schedule', memos: [memo(a), memo(a, { title: '회신' })] }, a);
+  await store.deleteQuickMemo(done.memos[0].id, a);
+  assert.equal((await store.inboxItem(first.id)).status, 'scheduled');
+  assert.equal((await store.inboxItem(first.id)).version, 2);
+  await store.deleteQuickMemo(done.memos[1].id, a);
+  const back = await store.inboxItem(first.id);
+  assert.equal(back.status, 'unreviewed');
+  assert.equal(back.version, 3);
+  assert.equal(back.memos.length, 0);
+  assert.equal((await store.inboxSummary()).unreviewed, 2);
+  // deleting again is a no-op and does not bump the version
+  await store.deleteQuickMemo(done.memos[1].id, a);
+  assert.equal((await store.inboxItem(first.id)).version, 3);
+  // a stamped (closed) memo still counts as live, so deleting the other one keeps the item scheduled
+  const other = await store.reviewInboxItem(second.id, { version: 1, decision: 'schedule', memos: [memo(a, { title: '도장' }), memo(a, { title: '지울 것' })] }, a);
+  await store.closeQuickMemo(other.memos[0].id, { assigneeId: a.assignees[0].id }, a, false);
+  await store.deleteQuickMemo(other.memos[1].id, a);
+  assert.equal((await store.inboxItem(second.id)).status, 'scheduled');
+});
