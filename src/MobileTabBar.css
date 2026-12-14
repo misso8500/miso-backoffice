@@ -120,3 +120,6 @@
 @media (prefers-reduced-motion: reduce) {
   .mobile-sheet { animation: none; }
 }
+.nav-badge, .mobile-sheet-views .nav-badge { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-deep); font-size: var(--text-caption); font-weight: 650; white-space: nowrap; }
+.view-tabs .nav-badge { margin-left: auto; }
+.mobile-sheet-views > button.is-current .nav-badge { background: var(--on-accent); color: var(--accent-strong); }

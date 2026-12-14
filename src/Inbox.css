@@ -1,0 +1,70 @@
+/* 받은 연락: colors and text sizes come from the :root variables in styles.css. */
+.inbox { display: grid; gap: 14px; }
+.inbox-last-run { color: var(--text-secondary); font-size: var(--text-small); align-self: center; }
+.inbox-warning, .inbox-notice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 10px; font-size: var(--text-body); font-weight: 650; }
+.inbox-warning { color: var(--danger-text); background: color-mix(in srgb, var(--danger-text) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--danger-text) 35%, var(--surface)); }
+.inbox-notice { color: var(--success-text); background: color-mix(in srgb, var(--success-text) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--success-text) 30%, var(--surface)); }
+.inbox-error { margin: 8px 0 0; color: var(--danger-text); font-size: var(--text-body); font-weight: 650; }
+.inbox-empty { color: var(--text-secondary); font-size: var(--text-body); }
+
+.inbox-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.inbox-toolbar label { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--text-small); }
+.inbox-toolbar input[type="search"] { flex: 1 1 200px; min-width: 0; }
+.inbox-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
+.inbox-tabs button { padding: 6px 15px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--text-neutral); font: inherit; font-size: var(--text-body); cursor: pointer; }
+.inbox-tabs button[aria-selected="true"] { background: var(--accent-deep); border-color: var(--accent-deep); color: var(--on-accent); font-weight: 650; }
+
+.inbox-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; align-items: start; }
+.inbox-list ul, .inbox-files ul, .inbox-memos, .inbox-senders ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.inbox-row { display: grid; gap: 4px; width: 100%; text-align: left; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--text-strong); font: inherit; cursor: pointer; }
+.inbox-row:hover { background: var(--surface-tint); }
+.inbox-row.is-selected { background: var(--surface-selected); border-color: var(--line-accent); }
+.inbox-row-meta, .inbox-row-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-small); }
+.inbox-subject { font-size: var(--text-body); line-height: 1.5; overflow-wrap: anywhere; }
+.inbox-clips { display: inline-flex; align-items: center; gap: 3px; }
+.inbox-label { padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text-accent); font-size: var(--text-caption); font-weight: 650; }
+
+/* Status is a color and always a word too. */
+.inbox-status { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 7px; font-size: var(--text-small); font-weight: 650; background: var(--surface-tint-strong); color: var(--text-neutral); }
+.inbox-status b { font-weight: 700; }
+.inbox-status.is-new { background: var(--accent-soft); color: var(--accent-deep); }
+.inbox-status.is-done { background: color-mix(in srgb, var(--success-text) 12%, var(--surface)); color: var(--success-text); }
+.inbox-status.is-overdue, .inbox-status.is-today { background: color-mix(in srgb, var(--danger-text) 12%, var(--surface)); color: var(--danger-text); }
+.inbox-status.is-d3 { background: color-mix(in srgb, var(--warning-text) 22%, var(--surface)); color: var(--warning-text); }
+.inbox-status.is-d7 { background: color-mix(in srgb, var(--warning-text) 10%, var(--surface)); color: var(--warning-text); }
+
+.inbox-detail { display: grid; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.inbox-back { display: none; justify-self: start; align-items: center; gap: 4px; }
+.inbox-detail-head h2 { margin: 0 0 4px; font-size: var(--text-title); line-height: 1.4; overflow-wrap: anywhere; }
+.inbox-detail-head p { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-small); }
+.inbox-detail-head a { color: var(--accent-strong); font-size: var(--text-body); }
+.inbox-body { margin: 0; padding: 12px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-tint); border: 1px solid var(--line-soft); border-radius: 10px; font: inherit; font-size: var(--text-body); line-height: 1.7; color: var(--text-strong); }
+.inbox-files h3, .inbox-decision h3 { margin: 0 0 6px; font-size: var(--text-emphasis); }
+.inbox-files li, .inbox-memo, .inbox-senders li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--text-body); }
+.inbox-files small { color: var(--text-secondary); font-size: var(--text-caption); }
+
+.inbox-decision { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-tint); }
+.inbox-decision fieldset { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.inbox-decision legend { padding: 0; margin-bottom: 8px; font-size: var(--text-emphasis); font-weight: 650; color: var(--text-strong); }
+.inbox-kinds { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: var(--text-body); }
+.inbox-kinds label { display: inline-flex; align-items: center; gap: 6px; }
+.inbox-field { display: grid; gap: 4px; color: var(--text-secondary); font-size: var(--text-small); }
+.inbox-field input, .inbox-field select { width: 100%; }
+.inbox-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.inbox-memo { padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
+.inbox-memo > div:first-child { display: grid; gap: 4px; }
+.inbox-memo-edit { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.inbox-senders { padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; font-size: var(--text-body); }
+.inbox-senders summary { cursor: pointer; font-weight: 650; }
+.inbox-senders p { color: var(--text-secondary); font-size: var(--text-small); }
+.inbox-sender-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.inbox-sender-form input { flex: 1 1 180px; min-width: 0; }
+
+@media (max-width: 900px) { .inbox-layout { grid-template-columns: minmax(0, 1fr); } }
+/* Phones: the open item takes the place of the list; 목록으로 returns. */
+@media (max-width: 620px) {
+  .inbox.has-selection .inbox-list { display: none; }
+  .inbox:not(.has-selection) .inbox-detail { display: none; }
+  .inbox-back { display: inline-flex; }
+}

@@ -10,12 +10,14 @@ const icons: Record<NavGroup['icon'], typeof House> = { House, CalendarDays, Use
  * the others open a sheet listing their screens, with the account and 로그아웃 at the end.
  * App owns `sheetGroup` so the back button can close the sheet.
  */
-export default function MobileTabBar({ active, sheetGroup, onOpenSheet, onGo, account }: {
+export default function MobileTabBar({ active, sheetGroup, onOpenSheet, onGo, account, badges }: {
   active: ViewId;
   sheetGroup: NavGroup['id'] | null;
   onOpenSheet: (group: NavGroup['id'] | null) => void;
   onGo: (view: ViewId) => boolean;
   account: { name: string; email: string; onSignOut: () => void };
+  /** Short status text shown after a screen's name in the sheet (e.g. 미확인 3). */
+  badges?: Partial<Record<ViewId, string>>;
 }) {
   const current = groupOf(active).id, sheet = navGroups.find(group => group.id === sheetGroup) ?? null;
   const sheetRef = useRef<HTMLDivElement>(null), opener = useRef<HTMLButtonElement | null>(null);
@@ -51,7 +53,7 @@ export default function MobileTabBar({ active, sheetGroup, onOpenSheet, onGo, ac
       <div className="mobile-sheet-views">
         {sheet.views.map(view => <button key={view} type="button" className={view === active ? 'is-current' : ''}
           aria-current={view === active ? 'page' : undefined} onClick={() => { if (onGo(view)) onOpenSheet(null); }}>
-          {view === active ? `✓ ${viewTitles[view]} (지금 화면)` : viewTitles[view]}
+          {view === active ? `✓ ${viewTitles[view]} (지금 화면)` : viewTitles[view]}{badges?.[view] && <span className="nav-badge">{badges[view]}</span>}
         </button>)}
       </div>
       <div className="mobile-sheet-account">

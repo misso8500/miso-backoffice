@@ -11,6 +11,14 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '일한 사람의 도장을 누르면 기록이 남습니다.',
     ],
   },
+  inbox: {
+    steps: [
+      '[지금 가져오기]로 새 연락을 모읍니다.',
+      '미확인 연락을 열어 마감일을 정합니다.',
+      '[확인]을 누르면 포스트잇이 생깁니다.',
+    ],
+    notHere: '공단 서류 입력은 롱텀케어에서 합니다.',
+  },
   recipientServices: {
     steps: [
       '위에서 연도와 월을 고릅니다.',

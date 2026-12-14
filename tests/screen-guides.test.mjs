@@ -7,6 +7,7 @@ import { screenGuides, guideFolded, setGuideFolded } from '../src/lib/screen-gui
 // Where each screen's buttons and tabs are written. A [name] in a guide must be on that screen.
 const sources = {
   work: ['src/WorkHub.tsx', 'src/WorkQuickMemos.tsx'],
+  inbox: ['src/Inbox.tsx'],
   recipientServices: ['src/RecipientServiceMonth.tsx', 'src/RecipientRoundingCells.tsx'],
   staffServiceConnections: ['src/StaffServiceConnections.tsx', 'src/RecipientServiceMonth.tsx', 'src/ServiceWorkerMatching.tsx'],
   visits: ['src/WorkVisits.tsx'],

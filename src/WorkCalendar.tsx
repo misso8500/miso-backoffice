@@ -8,11 +8,13 @@ import { loadWorkCalendar, workToday, type WorkCalendarData, type WorkContext, t
 type Props = {
   context: WorkContext; tasks: WorkTask[]; date: string; view: 'week' | 'month'; assignee: string; revision: number; busy: boolean; editing: boolean; selectedId: string;
   onOpenTask: (task: WorkTask, date: string) => void; onComplete: (task: WorkTask) => void; onOpenDay: (date: string, assignee: string) => void;
+  /** Opens 받은 연락 at an item. A deadline from a mail or notice goes there instead of to the day. */
+  onOpenInbox?: (itemId: string) => void;
   onSelectDate: (date: string) => void;
 };
 const labels = { plan: '계획', execution: '수행', deadline: '마감' };
 const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
-export default function WorkCalendar({ context, tasks, date, view, assignee, revision, busy, editing, selectedId, onOpenTask, onComplete, onOpenDay, onSelectDate }: Props) {
+export default function WorkCalendar({ context, tasks, date, view, assignee, revision, busy, editing, selectedId, onOpenTask, onComplete, onOpenDay, onOpenInbox, onSelectDate }: Props) {
   const { from, to, dates } = workCalendarRange(date, view);
   const cachePath=`/api/work/calendar?${new URLSearchParams({from,to,assignee})}`;
   const [result, setResult] = useState<WorkCalendarData | null>(null);
@@ -43,7 +45,7 @@ export default function WorkCalendar({ context, tasks, date, view, assignee, rev
     const kind = entry.kinds.includes('execution') ? 'execution' : entry.kinds.includes('plan') ? 'plan' : entry.kinds.includes('deadline') ? 'deadline' : 'unplanned', task = entry.task;
     return <div key={entry.key} className={`work-calendar-item is-${kind} ${selectedId && selectedId === entry.taskId ? 'is-selected' : ''} ${task?.status === 'done' ? 'is-done' : ''}`}>
       {task && <input type="checkbox" aria-label={`${task.title} ${task.status === 'done' ? '완료 되돌리기' : '완료하기'}`} checked={task.status === 'done'} disabled={Boolean(task.onHold) || busy || editing || !task.canEdit || task.status === 'cancelled'} onChange={() => onComplete(task)}/>}
-      <button type="button" className="work-calendar-item-title" disabled={busy} onClick={() => task ? onOpenTask(task, day) : onOpenDay(day, context.assignees.some(p => p.id === entry.owner) ? entry.owner! : 'all')} aria-label={`${day} ${entry.title} ${task ? '상세 열기' : entry.memoId ? '마감 메모 열기' : '수행 기록 열기'}`}><strong>{entry.title}</strong><span className="work-calendar-item-meta">{entry.kinds.map(k => <small key={k} className={`is-${k}`}>{labels[k]}</small>)}<span>{name(entry.owner)}</span>{task?.status === 'done' && <span>완료</span>}</span></button>
+      <button type="button" className="work-calendar-item-title" disabled={busy} onClick={() => task ? onOpenTask(task, day) : entry.inboxItemId && onOpenInbox ? onOpenInbox(entry.inboxItemId) : onOpenDay(day, context.assignees.some(p => p.id === entry.owner) ? entry.owner! : 'all')} aria-label={`${day} ${entry.title} ${task ? '상세 열기' : entry.inboxItemId && onOpenInbox ? '원래 연락 열기' : entry.memoId ? '마감 메모 열기' : '수행 기록 열기'}`}><strong>{entry.title}</strong><span className="work-calendar-item-meta">{entry.kinds.map(k => <small key={k} className={`is-${k}`}>{labels[k]}</small>)}<span>{name(entry.owner)}</span>{task?.status === 'done' && <span>완료</span>}</span></button>
     </div>;
   }
   return <section className={`work-calendar work-calendar-${view} work-calendar-compact`} aria-label={view === 'week' ? '주간 업무' : '월간 업무'}>
