@@ -1,11 +1,11 @@
-export type ViewId = 'work'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'prospects'|'periodicChecks'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'payroll'|'institution';
+export type ViewId = 'work'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'prospects'|'periodicChecks'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution';
 export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'; views: ViewId[] };
 
 export const navGroups: NavGroup[] = [
   { id: 'work', title: '센터 업무', tabLabel: '센터업무', icon: 'House', views: ['work'] },
   { id: 'month', title: '이번 달 방문요양', tabLabel: '이번 달', icon: 'CalendarDays', views: ['recipientServices', 'staffServiceConnections', 'visits', 'rfid', 'copay'] },
   { id: 'recipient', title: '수급자', tabLabel: '수급자', icon: 'UserRound', views: ['recipients', 'prospects', 'periodicChecks'] },
-  { id: 'staff', title: '직원', tabLabel: '직원', icon: 'Users', views: ['staffDirectory', 'employmentContracts', 'records', 'staffCounseling', 'training', 'payroll'] },
+  { id: 'staff', title: '직원', tabLabel: '직원', icon: 'Users', views: ['staffDirectory', 'employmentContracts', 'records', 'staffCounseling', 'training', 'staffYearRoster', 'payroll'] },
   { id: 'docs', title: '기관 서류', tabLabel: '서류', icon: 'FolderOpen', views: ['institution'] },
 ];
 
@@ -24,6 +24,7 @@ export const viewTitles: Record<ViewId, string> = {
   records: '상근 근로자 관리',
   staffCounseling: '직원 상담일지',
   training: '법정의무교육',
+  staffYearRoster: '연도별 근무자 명단',
   payroll: '급여대장',
   institution: '기관 연락처·공문 서식',
 };
