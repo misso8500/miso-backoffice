@@ -10,12 +10,9 @@ export type RosterData = {
   year: number; institution: { name: string; address: string; representative: string };
   rows: RosterRow[]; needsReview: RosterReview[];
 };
-export type PaperTheme = { accent: string; accentSoft: string; text: string; line: string; muted: string };
+import { defaultPaperTheme, escapeHtml as escape, koreanDate, type PaperTheme } from './official-paper.ts';
 
-// Fallbacks match src/styles.css; the live values are read from :root when printing.
-export const defaultPaperTheme: PaperTheme = { accent: '#6f5a9f', accentSoft: '#f3edf9', text: '#45394e', line: '#d8c8e8', muted: '#78717f' };
-
-const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export { defaultPaperTheme, koreanDate, type PaperTheme };
 const dotted = (value: string) => value ? value.replaceAll('-', '. ') + '.' : '';
 const shortDate = (value: string) => value ? value.slice(5).replace('-', '.') : '';
 
@@ -28,11 +25,6 @@ export function jobCounts(rows: RosterRow[]): { job: string; count: number }[] {
 // 근무 기간 within the year: a whole year shows as 1.1.~12.31.
 export function periodText(row: RosterRow): string {
   return `${shortDate(row.periodStart)}~${shortDate(row.periodEnd)}`;
-}
-
-export function koreanDate(value: string): string {
-  const [y, m, d] = value.split('-').map(Number);
-  return `${y}년 ${m}월 ${d}일`;
 }
 
 export function paperCss(theme: PaperTheme = defaultPaperTheme): string {

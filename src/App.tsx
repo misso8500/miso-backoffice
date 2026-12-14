@@ -53,6 +53,7 @@ import {
   Calculator,
   GraduationCap,
   ListChecks,
+  Table2,
   ClipboardCheck,
   Pencil,
   Plus,
@@ -114,10 +115,11 @@ const RecipientPeriodicChecks = lazy(() => import('./RecipientPeriodicChecks'));
 const CopayManagement = lazy(() => import('./CopayManagement'));
 const StaffRecords = lazy(() => import('./StaffRecords'));
 const StaffYearRoster = lazy(() => import('./StaffYearRoster'));
+const RecipientStatus = lazy(() => import('./RecipientStatus'));
 
 const viewIcons: Record<ViewId, typeof ClipboardCheck> = {
   work: ClipboardCheck, recipientServices: ClipboardCheck, staffServiceConnections: Link2, visits: Car, rfid: ClipboardCheck, copay: Wallet,
-  recipients: Users, prospects: Users, periodicChecks: ClipboardCheck,
+  recipients: Users, prospects: Users, periodicChecks: ClipboardCheck, recipientStatus: Table2,
   staffDirectory: Users, employmentContracts: Briefcase, records: ClipboardCheck, staffCounseling: ClipboardCheck, training: GraduationCap, staffYearRoster: ListChecks, payroll: Calculator,
   institution: Briefcase,
 };
@@ -128,6 +130,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [payrollDirty, setPayrollDirty] = useState(false);
   const [payrollBusy, setPayrollBusy] = useState(false);
   const [trainingDirty,setTrainingDirty]=useState(false),[trainingBusy,setTrainingBusy]=useState(false);
+  const [recipientStatusDirty,setRecipientStatusDirty]=useState(false);
   const [periodicDirty,setPeriodicDirty]=useState(false),[periodicBusy,setPeriodicBusy]=useState(false);
   // Mounted on first visit and kept (its iframe holds unsaved input). Opening the app at ?view=copay is a first visit too.
   const [copayOpened, setCopayOpened] = useState(() => viewFromSearch(window.location.search, 'recipients') === 'copay');
@@ -181,6 +184,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     if(next!==activeView&&activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return false;
     if(next!==activeView && activeView==='payroll' && (payrollBusy || (payrollDirty && !window.confirm('저장하지 않은 급여 입력을 닫고 이동할까요?')))) return false;
     if(next!==activeView&&activeView==='periodicChecks'){if(periodicBusy)return false;if(periodicDirty&&!window.confirm('저장하지 않은 정기 평가 체크를 닫고 이동할까요?'))return false;}
+    if(next!==activeView&&activeView==='recipientStatus'&&recipientStatusDirty&&!window.confirm('저장하지 않은 수급자 현황표 변경을 버리고 이동할까요?'))return false;
     if(next!==activeView&&activeView==='training'){if(trainingBusy)return false;if(trainingDirty&&!window.confirm('저장하지 않은 법정의무교육 수료 내역을 닫고 이동할까요?'))return false;}
     if(next!==activeView&&activeView==='staffCounseling'){if(counselingBusy)return false;if(counselingDirty&&!window.confirm('저장하지 않은 직원 상담일지를 닫고 이동할까요?'))return false;}
     if(next!==activeView&&activeView==='institution'){if(institutionBusy)return false;if(institutionDirty&&!window.confirm('저장하지 않은 기관 자료 입력을 닫고 이동할까요?'))return false;}
@@ -201,10 +205,10 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     return true;
   }
   useEffect(()=>{
-    const warn=(event:BeforeUnloadEvent)=>{if(copayDirty||copayBusy||payrollDirty||payrollBusy||trainingDirty||periodicDirty){event.preventDefault();event.returnValue='';}};
+    const warn=(event:BeforeUnloadEvent)=>{if(copayDirty||copayBusy||payrollDirty||payrollBusy||trainingDirty||periodicDirty||recipientStatusDirty){event.preventDefault();event.returnValue='';}};
     window.addEventListener('beforeunload',warn);
     return()=>window.removeEventListener('beforeunload',warn);
-  },[copayDirty,copayBusy,payrollDirty,payrollBusy,trainingDirty,periodicDirty]);
+  },[copayDirty,copayBusy,payrollDirty,payrollBusy,trainingDirty,periodicDirty,recipientStatusDirty]);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [selectedRecipientId, setSelectedRecipientId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -1298,7 +1302,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     switch (view) {
       case 'staffServiceConnections': case 'staffDirectory': break;
       case 'recipients': clearContract(); closeContractCreate(); break;
-      case 'periodicChecks': case 'training': case 'staffYearRoster': clearRecipient(); break;
+      case 'periodicChecks': case 'training': case 'staffYearRoster': case 'recipientStatus': clearRecipient(); break;
       case 'employmentContracts': clearRecipient(); closeRecipientCreate(); break;
       case 'work': clearRecipient(); clearContract(); closeRecipientCreate(); closeContractCreate(); setIsQuickAddOpen(false); break;
       default: clearRecipient(); clearContract(); closeRecipientCreate(); closeContractCreate();
@@ -1368,7 +1372,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           onDirty={setServiceDirty} onBusy={setServiceBusy} onManageStaff={() => setActiveView('staffDirectory')}
           onReload={() => {void fetchEmploymentContracts();void fetchRecipients();}} onEdit={contract => {
             setServiceConditionMode(!contract.isDraft); openEmploymentRenewalPanel(contract,true);
-          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub /> : activeView === "recipients" ? (
+          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub /> : activeView === "recipients" ? (
           <section className="recipient-directory-workspace">
         <PageHeading guide="recipients" title={viewTitles.recipients} description="연락처·방문 주소·보호자·담당자를 확인하고 필요한 업무로 이어갑니다.">
           <div className="heading-actions">

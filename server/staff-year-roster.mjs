@@ -3,6 +3,7 @@
 // Dates come from the staff directory; when a profile has no 입사일, from its employment contracts.
 // People whose dates cannot decide membership are listed apart (needsReview), never dropped silently.
 import { workError } from './work-tasks.mjs';
+import { institutionInfo } from './institution-info.mjs';
 
 const validYear = year => Number.isInteger(year) && year >= 2000 && year <= 2999;
 const workerKey = row => {
@@ -168,10 +169,7 @@ export function createStaffYearRosterStore(transaction) {
         const matches = (await q('SELECT payload FROM recipient_service_workers WHERE month BETWEEN $1 AND $2', [`${year}-01`, `${year}-12`])).rows;
         const roleHistories = (await q('SELECT payload FROM staff_record_profiles', [])).rows
           .map(row => JSON.parse(row.payload)).map(value => ({ name: value.name, roles: value.employment?.roles ?? [] }));
-        // The institution details already saved on the 본인부담금 screen head the printed sheet.
-        const metaRow = (await q('SELECT payload FROM copay_months ORDER BY month DESC', [])).rows
-          .map(row => JSON.parse(row.payload).meta).find(meta => meta?.provider);
-        const institution = { name: metaRow?.provider ?? '', address: metaRow?.address ?? '', representative: metaRow?.representative ?? '' };
+        const institution = await institutionInfo(q);
         return { year, institution, ...rosterOf(year, { contracts, profiles, matches, roleHistories }) };
       });
     },
