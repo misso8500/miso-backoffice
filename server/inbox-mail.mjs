@@ -36,6 +36,8 @@ export async function parseMail(raw) {
   return {
     messageId: mail.messageId ?? null,
     from: mail.from?.text ?? '',
+    // 표시 이름 안에 주소를 넣어 발신처 검사를 속이지 못하게, 실제 주소(value[0].address)로 검사한다.
+    fromAddress: mail.from?.value?.[0]?.address ?? '',
     subject: mail.subject ?? '',
     text: (mail.text ?? '').trim() || htmlToText(mail.html || ''),
     date: mail.date ?? null,
@@ -81,7 +83,7 @@ export async function collectMail({ store, client, now = new Date(), limit = 30,
         items.push(unreadableItem(`mail:uid:${validity}:${message.uid}`, now));
         continue;
       }
-      const match = senderMatches(parsed.from, senders);
+      const match = senderMatches(parsed.fromAddress || parsed.from, senders);
       if (match) items.push(toItem(parsed, match.label, now));
     }
     const { saved } = await store.saveCollected(items);
