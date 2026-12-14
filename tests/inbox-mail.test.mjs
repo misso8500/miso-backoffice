@@ -121,3 +121,14 @@ test('collectMail saves a placeholder when a mail cannot be parsed', async t => 
   assert.equal(placeholder.attachmentCount, 0);
   assert.deepEqual(await collectMail({ store, client: fakeClient([batch]), now: NOW, parse }), { saved: 0, remaining: false });
 });
+
+test('a display name holding a registered address does not pass the sender check', async t => {
+  const store = await setup(t);
+  await store.saveInboxSender({ pattern: '@geumcheon.go.kr', label: '금천구청' });
+  const spoof = mail({ id: '<spoof@x>', from: '"<x@geumcheon.go.kr>" <a@evil.com>' });
+  assert.equal((await parseMail(spoof)).fromAddress, 'a@evil.com');
+  const batch = { messages: [{ uid: 1, raw: spoof }], cursor: '1:1', remaining: false };
+  assert.deepEqual(await collectMail({ store, client: fakeClient([batch]), now: NOW }), { saved: 0, remaining: false });
+  const genuine = { messages: [{ uid: 2, raw: mail({ id: '<real@x>' }) }], cursor: '1:2', remaining: false };
+  assert.deepEqual(await collectMail({ store, client: fakeClient([genuine]), now: NOW }), { saved: 1, remaining: false });
+});
