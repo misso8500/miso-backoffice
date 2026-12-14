@@ -43,7 +43,9 @@ test('list, summary, item, review and attachment download', async t => {
   const store = await setup(t);
   await store.saveCollected([item({ attachments: [
     { filename: '안내 (1).pdf', mimeType: 'application/pdf', size: 3, content: Buffer.from('pdf') },
-    { filename: 'a.html', mimeType: 'text/html', size: 3, content: Buffer.from('<b>') }] })]);
+    { filename: 'a.html', mimeType: 'text/html', size: 3, content: Buffer.from('<b>') },
+    { filename: 'x.svg', mimeType: 'image/svg+xml', size: 3, content: Buffer.from('<svg>') },
+    { filename: 'p.png', mimeType: 'IMAGE/PNG', size: 3, content: Buffer.from('png') }] })]);
   const list = await call(store, 'GET', '/api/work/inbox?status=unreviewed');
   assert.equal(list.status, 200); assert.equal(list.body.length, 1);
   const id = list.body[0].id;
@@ -51,8 +53,14 @@ test('list, summary, item, review and attachment download', async t => {
   assert.equal(summary.body.unreviewed, 1);
   assert.deepEqual(Object.keys(summary.body.lastSuccessAt), ['mail', 'notices', 'digest']);
   const detail = await call(store, 'GET', `/api/work/inbox/${id}`);
-  assert.equal(detail.body.attachments.length, 2);
+  assert.equal(detail.body.attachments.length, 4);
   const pdf = detail.body.attachments.find(a => a.filename.endsWith('.pdf')), html = detail.body.attachments.find(a => a.filename.endsWith('.html'));
+  const svg = detail.body.attachments.find(a => a.filename.endsWith('.svg')), png = detail.body.attachments.find(a => a.filename.endsWith('.png'));
+  const svgInline = await call(store, 'GET', `/api/work/inbox/attachments/${svg.id}?inline=1`);
+  assert.match(svgInline.headers['Content-Disposition'], /^attachment;/); assert.equal(svgInline.headers['Content-Type'], 'application/octet-stream');
+  const pngInline = await call(store, 'GET', `/api/work/inbox/attachments/${png.id}?inline=1`);
+  assert.match(pngInline.headers['Content-Disposition'], /^inline;/); assert.equal(pngInline.headers['Content-Type'], 'image/png');
+  assert.equal(pngInline.headers['Content-Security-Policy'], "sandbox; default-src 'none'");
   const download = await call(store, 'GET', `/api/work/inbox/attachments/${pdf.id}`);
   assert.equal(download.status, 200);
   assert.equal(download.headers['Content-Disposition'], `attachment; filename*=UTF-8''${encodeURIComponent('안내 (1).pdf').replace(/[()]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
@@ -87,24 +95,30 @@ test('collect runs mail then notices with injected adapters', async t => {
   assert.equal(calls[0], 'mail'); assert(calls.includes('notices'));
 });
 
-test('cron rejects wrong, missing and empty secrets; accepts the right one', async t => {
+test('cron rejects wrong, missing and empty secrets; accepts the right one and runs only its job', async t => {
   const store = await setup(t);
-  const sent = [];
-  const deps = { transport: { async send(m) { sent.push(m); } }, mailClient: { async fetchSince() { return { messages: [], cursor: null, remaining: 0 }; } }, fetchText: async () => '' };
+  await store.saveInboxSender({ pattern: '@geumcheon.go.kr', label: '금천구청' });
+  await store.saveCollected([item()]);
+  const ran = { mail: 0, notices: 0, digest: 0 };
+  const deps = { transport: { async send() { ran.digest++; } }, mailClient: { async fetchSince() { ran.mail++; return { messages: [], cursor: null, remaining: 0 }; } }, fetchText: async () => { ran.notices++; return ''; } };
   const run = async (method, url, authorization, secret) => {
     const r = res();
     const handled = await handleInboxCron(req(method, url, undefined, authorization ? { authorization } : {}), r, sendJson, { store, env: { CRON_SECRET: secret }, deps });
     return { handled, status: r.status, body: r.body };
   };
-  for (const path of ['mail', 'notices', 'digest']) {
-    const url = `/api/cron/inbox-${path}`;
+  for (const job of ['mail', 'notices', 'digest']) {
+    const url = `/api/cron/inbox-${job}`;
     assert.equal((await run('GET', url, 'Bearer wrong', 's3cret')).status, 401);
     assert.equal((await run('GET', url, 'Bearer s3cret-longer', 's3cret')).status, 401);
     assert.equal((await run('GET', url, undefined, 's3cret')).status, 401);
     assert.equal((await run('GET', url, 'Bearer ', '')).status, 401);
     assert.equal((await run('GET', url, 'Bearer undefined', undefined)).status, 401);
     assert.equal((await run('POST', url, 'Bearer s3cret', 's3cret')).status, 401);
+    assert.deepEqual(ran, { mail: 0, notices: 0, digest: 0 }, 'rejected requests must not run anything');
     assert.equal((await run('GET', url, 'Bearer s3cret', 's3cret')).status, 200);
+    assert.equal(ran[job] > 0, true, `${job} must run`);
+    for (const other of Object.keys(ran).filter(k => k !== job)) assert.equal(ran[other], 0, `${other} must not run for ${job}`);
+    for (const k of Object.keys(ran)) ran[k] = 0;
   }
   assert.equal((await run('GET', '/api/work/inbox', 'Bearer s3cret', 's3cret')).handled, false);
 });
