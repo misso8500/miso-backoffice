@@ -66,7 +66,11 @@ test('list, summary, item, review and attachment download', async t => {
   assert.equal(download.headers['Content-Disposition'], `attachment; filename*=UTF-8''${encodeURIComponent('안내 (1).pdf').replace(/[()]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
   assert.equal(download.headers['Cache-Control'], 'private, no-store'); assert.equal(download.headers['X-Content-Type-Options'], 'nosniff');
   assert.equal(download.raw.toString(), 'pdf');
-  assert.match((await call(store, 'GET', `/api/work/inbox/attachments/${pdf.id}?inline=1`)).headers['Content-Disposition'], /^inline;/);
+  const pdfInline = await call(store, 'GET', `/api/work/inbox/attachments/${pdf.id}?inline=1`);
+  assert.match(pdfInline.headers['Content-Disposition'], /^inline;/);
+  assert.doesNotMatch(pdfInline.headers['Content-Security-Policy'], /sandbox/); assert.match(pdfInline.headers['Content-Security-Policy'], /frame-ancestors 'self'/);
+  assert.match(download.headers['Content-Security-Policy'], /sandbox/);
+  assert.match(svgInline.headers['Content-Security-Policy'], /sandbox/);
   const htmlInline = await call(store, 'GET', `/api/work/inbox/attachments/${html.id}?inline=1`);
   assert.match(htmlInline.headers['Content-Disposition'], /^attachment;/); assert.equal(htmlInline.headers['Content-Type'], 'application/octet-stream');
   const reviewed = await call(store, 'POST', `/api/work/inbox/${id}/review`, { decision: 'none', version: 1 });
