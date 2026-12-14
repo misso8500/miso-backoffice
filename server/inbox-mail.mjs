@@ -5,6 +5,8 @@ import { simpleParser } from 'mailparser';
 const maxAttachmentBytes = 15 * 1024 * 1024;
 const firstRunDays = 14;
 const missingEnvMessage = '네이버 메일 접속 정보가 설정되지 않았습니다.';
+// Vercel 함수 제한(60초) 안에서 커서와 실행 기록을 남길 수 있게, 이 시간이 지나면 새 메일 내려받기를 시작하지 않는다.
+const timeBudgetMs = 40_000;
 
 export function extractAddress(from) {
   const text = String(from ?? '');
@@ -63,9 +65,11 @@ const toItem = (parsed, label, now) => {
 const unreadableItem = (sourceKey, now) => ({ kind: 'mail', sourceKey, label: '확인 필요', sender: '(알 수 없음)', subject: '(읽지 못한 메일)',
   bodyText: '이 메일을 읽지 못했습니다. 공용 네이버 메일함을 직접 열어 확인해 주세요.', linkUrl: null, receivedAt: now.toISOString(), attachments: [] });
 
-// client.fetchSince resolves { messages: { uid, raw }[], cursor, remaining, uidValidity? }.
+// client.fetchSince(cursor, sinceDate, limit, { accept, deadline }) resolves { messages: { uid, raw }[], cursor, remaining, uidValidity? }.
+// accept(address) picks which mails to download; deadline (clock ms) is when to stop starting new downloads.
 // uidValidity (string) keys the placeholder item saved for a mail that cannot be parsed.
-export async function collectMail({ store, client, now = new Date(), limit = 30, parse = parseMail }) {
+export async function collectMail({ store, client, now = new Date(), limit = 30, parse = parseMail, clock = Date.now, budgetMs = timeBudgetMs }) {
+  const deadline = clock() + budgetMs;
   try {
     const senders = await store.inboxSenders();
     if (!senders.length) {
@@ -74,7 +78,8 @@ export async function collectMail({ store, client, now = new Date(), limit = 30,
     }
     const { cursor } = await store.inboxRun('mail');
     const sinceDate = new Date(now.getTime() - firstRunDays * 24 * 60 * 60 * 1000);
-    const batch = await client.fetchSince(cursor, sinceDate, limit);
+    const accept = address => Boolean(senderMatches(address, senders));
+    const batch = await client.fetchSince(cursor, sinceDate, limit, { accept, deadline });
     const items = [];
     for (const message of batch.messages) {
       let parsed;
@@ -95,12 +100,12 @@ export async function collectMail({ store, client, now = new Date(), limit = 30,
   }
 }
 
-export function createNaverImapClient(env = process.env) {
+export function createNaverImapClient(env = process.env, { createImap = options => new ImapFlow(options), clock = Date.now } = {}) {
   return {
-    async fetchSince(cursor, sinceDate, limit) {
+    async fetchSince(cursor, sinceDate, limit, { accept = () => true, deadline = Infinity } = {}) {
       const user = env.NAVER_MAIL_USER, pass = env.NAVER_MAIL_PASSWORD;
       if (!user || !pass) throw new Error(missingEnvMessage);
-      const imap = new ImapFlow({ host: 'imap.naver.com', port: 993, secure: true, auth: { user, pass }, logger: false });
+      const imap = createImap({ host: 'imap.naver.com', port: 993, secure: true, auth: { user, pass }, logger: false });
       imap.on('error', () => {}); // a socket/TLS error rejects the pending command; without a listener Node would crash
       await imap.connect();
       try {
@@ -112,16 +117,22 @@ export function createNaverImapClient(env = process.env) {
           const lastSeen = sameMailbox ? Number(savedUid) : 0;
           const found = (sameMailbox ? await imap.search({ uid: `${lastSeen + 1}:*` }, { uid: true }) : await imap.search({ since: sinceDate }, { uid: true })) || [];
           const uids = found.filter(uid => uid > lastSeen).sort((a, b) => a - b);
-          const taken = uids.slice(0, limit);
+          // 봉투(보낸 주소)만 먼저 읽어 등록된 발신처 메일만 내려받는다. 30통 제한은 그 메일에만 센다.
+          const envelopes = uids.length ? await imap.fetchAll(uids, { uid: true, envelope: true }, { uid: true }) : [];
+          const senderOf = new Map(envelopes.map(message => [message.uid, message.envelope?.from?.[0]?.address ?? '']));
+          const matched = uids.filter(uid => accept(senderOf.get(uid) ?? ''));
           const messages = [];
-          for (const uid of taken) {
+          let stoppedAt = null, started = 0;
+          for (const uid of matched) {
+            if (started >= limit || clock() >= deadline) { stoppedAt = uid; break; }
+            started += 1;
             const message = await imap.fetchOne(uid, { source: true }, { uid: true });
             if (message?.source) messages.push({ uid, raw: message.source });
           }
-          const remaining = uids.length > taken.length;
-          const lastTaken = taken.length ? taken[taken.length - 1] : lastSeen;
-          // when nothing is left, skip past everything already in the mailbox so an empty window never re-scans from uid 1
-          const lastUid = remaining ? lastTaken : Math.max(lastTaken, Number(imap.mailbox.uidNext) - 1 || 0);
+          const remaining = stoppedAt !== null;
+          // stopping early resumes at the first mail not downloaded (anything before it was taken or not from a registered sender);
+          // otherwise skip past everything already in the mailbox so an empty window never re-scans from uid 1
+          const lastUid = remaining ? stoppedAt - 1 : Math.max(lastSeen, uids.at(-1) ?? 0, Number(imap.mailbox.uidNext) - 1 || 0);
           return { messages, cursor: `${validity}:${lastUid}`, remaining, uidValidity: validity };
         } finally {
           lock.release();
