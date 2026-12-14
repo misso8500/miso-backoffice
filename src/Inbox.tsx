@@ -1,7 +1,7 @@
 import './WorkHub.css';
 import './Inbox.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Paperclip, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CircleHelp, ExternalLink, Paperclip, Trash2, X } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
 import DateInput from './DateInput';
 import PageHeading from './PageHeading';
@@ -10,7 +10,7 @@ import { loadWorkContext, type WorkAssignee } from './lib/work-tasks';
 import {
   addInboxSender, canViewAttachment, collectInbox, deleteInboxSender, downloadInboxAttachment, editInboxMemo, failureLabels, loadInboxItem, loadInboxItems,
   loadInboxSenders, loadInboxSummary, markInboxNoDeadline, monthDay, reopenInboxItem, scheduleInboxItem, senderName, seoulMonthDay, seoulMonthDayTime, viewInboxAttachment,
-  type InboxDetail, type InboxItem, type InboxMemo, type InboxMemoInput, type InboxSender, type InboxStatus, type InboxSummary
+  type InboxConnection, type InboxDetail, type InboxItem, type InboxMemo, type InboxMemoInput, type InboxSender, type InboxSource, type InboxStatus, type InboxSummary
 } from './lib/inbox';
 
 type Tab = InboxStatus | 'all';
@@ -126,7 +126,7 @@ export default function Inbox({ initialItemId, onOpenBoard, onDirty, onBusy, onS
   const [assignees, setAssignees] = useState<WorkAssignee[]>([]);
   const [selectedId, setSelectedId] = useState(initialItemId ?? ''), [detail, setDetail] = useState<InboxDetail | null>(null), [detailError, setDetailError] = useState('');
   const [busy, setBusy] = useState(false), [actionError, setActionError] = useState(''), [notice, setNotice] = useState('');
-  const [adding, setAdding] = useState(false), [formDirty, setFormDirty] = useState(false);
+  const [adding, setAdding] = useState(false), [formDirty, setFormDirty] = useState(false), [showSources, setShowSources] = useState(false);
   const loadSeq = useRef(0);
 
   useEffect(() => { onBusy?.(busy); }, [busy, onBusy]);
@@ -180,14 +180,18 @@ export default function Inbox({ initialItemId, onOpenBoard, onDirty, onBusy, onS
   const lastRun = [summary?.lastSuccessAt.mail, summary?.lastSuccessAt.notices].filter(Boolean).sort().pop();
   const unreviewed = summary?.unreviewed ?? (tab === 'unreviewed' ? items?.length : undefined);
 
-  return <section className={`work-hub inbox${selectedId ? ' has-selection' : ''}`} aria-label="받은 연락">
-    <PageHeading guide="inbox" title="받은 연락" description="공용 메일함과 공단 게시글에서 모은 연락을 읽고, 마감이 있으면 할 일 포스트잇으로 이어갑니다.">
+  return <section className={`work-hub inbox${selectedId ? ' has-selection' : ''}`} aria-label="고시 확인">
+    <PageHeading guide="inbox" title="고시 확인" description="공단 공지·고시와 등록한 기관의 메일을 모아 읽고, 마감이 있으면 할 일 포스트잇으로 이어갑니다."
+      titleExtra={<button type="button" className="icon-button inbox-help-button" aria-label="가져오는 정보와 출처" aria-expanded={showSources} aria-controls="inbox-sources"
+        title="가져오는 정보와 출처" onClick={() => setShowSources(value => !value)}><CircleHelp size={20} aria-hidden="true"/></button>}>
       <span className="inbox-last-run">{lastRun ? `마지막 수집 ${seoulMonthDayTime(lastRun)}` : '아직 수집한 기록이 없습니다.'}</span>
       <button type="button" className="primary-button" disabled={busy} onClick={collect}>{busy ? '가져오는 중' : '지금 가져오기'}</button>
     </PageHeading>
     {summary?.failures.map(failure => <p key={failure.source} className="inbox-warning" role="alert"><AlertTriangle size={17} aria-hidden="true"/>
       {failureLabels[failure.source] ?? failure.source} 실패 (마지막 성공: {failure.lastSuccessAt ? seoulMonthDay(failure.lastSuccessAt) : '없음'})</p>)}
     {notice && <p className="inbox-notice" role="status">{notice}</p>}
+    {showSources && <SourcesHelp sources={summary?.sources ?? []} connection={summary?.connection} onClose={() => setShowSources(false)}/>}
+    {summary?.connection && <Connection connection={summary.connection} lastSuccessAt={summary.lastSuccessAt}/>}
 
     <div className="inbox-toolbar">
       <div className="inbox-tabs" role="tablist" aria-label="받은 연락 구분">
@@ -270,6 +274,63 @@ function Detail({ detail, assignees, nameOf, today, busy, error, adding, onBack,
       {!adding && error && <p className="inbox-error" role="alert">{error}</p>}
     </section>}
   </>;
+}
+
+const sourceNotes: Record<string, string> = {
+  'ltc-notice': '공지 목록 첫 페이지의 글 제목·날짜·원문 링크. 처음 연결할 때는 최근 14일 글만 가져옵니다.',
+  'nhis-law': '법령·고시 개정 목록의 제목·개정일·원문 링크. 처음 연결한 날 14일 전보다 오래된 개정은 가져오지 않습니다.',
+};
+/** The ? beside the title: what this screen can bring in, from where, and when. */
+function SourcesHelp({ sources, connection, onClose }: { sources: InboxSource[]; connection?: InboxConnection; onClose: () => void }) {
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close);
+  }, [onClose]);
+  return <section id="inbox-sources" className="inbox-sources" aria-labelledby="inbox-sources-title">
+    <header><h2 id="inbox-sources-title">가져오는 정보와 출처</h2>
+      <button type="button" className="icon-button" aria-label="출처 안내 닫기" onClick={onClose}><X size={18}/></button></header>
+    <ul>
+      {sources.map(source => <li key={source.key}>
+        <strong>{source.name}</strong> <span className="inbox-label">{source.label}</span>
+        <p>{sourceNotes[source.key] ?? '목록의 제목·날짜·원문 링크.'} 매일 새벽 4시 20분.</p>
+        <a href={source.url} target="_blank" rel="noopener noreferrer">출처 열기 <ExternalLink size={14} aria-hidden="true"/></a>
+      </li>)}
+      <li>
+        <strong>센터 공용 메일(네이버)</strong> <span className="inbox-label">메일</span>
+        <p>발신처 관리에 등록한 주소·도메인에서 온 메일의 보낸 사람·제목·본문·첨부(파일당 15MB까지). 매일 새벽 4시, 한 번에 30통까지. 메일함은 읽기만 하고 읽음 표시·삭제·이동은 하지 않습니다.</p>
+        <p className="inbox-sources-state">{connection?.mail.configured ? `연결된 계정: ${connection.mail.account}` : '아직 연결되지 않았습니다. 아래 메일 연동을 확인해 주세요.'}</p>
+      </li>
+      <li>
+        <strong>아침 요약 메일</strong>
+        <p>매일 새벽 4시 50분, 미확인 연락과 가까운 마감·수집 실패를 공용 메일로 보냅니다.</p>
+      </li>
+    </ul>
+    <p className="inbox-sources-out"><strong>가져오지 않는 것:</strong> 등록하지 않은 발신처의 메일, 공단 글의 첨부 파일(원문에서 엽니다), 15MB가 넘는 첨부의 내용, 공단 목록 두 번째 페이지부터의 글.</p>
+  </section>;
+}
+
+/** 메일 연동: is the shared mailbox connected, and how to connect it. Secrets stay in the server's environment. */
+function Connection({ connection, lastSuccessAt }: { connection: InboxConnection; lastSuccessAt: InboxSummary['lastSuccessAt'] }) {
+  const [open, setOpen] = useState(!connection.mail.configured);
+  const when = (value: string | null) => value ? seoulMonthDayTime(value) : '기록 없음';
+  const rows: { label: string; ok: boolean; text: string }[] = [
+    { label: '공용 메일 계정', ok: connection.mail.configured, text: connection.mail.configured ? `연결됨 · ${connection.mail.account}` : '연결 안 됨' },
+    { label: '등록한 발신처', ok: connection.senders > 0, text: connection.senders ? `${connection.senders}곳` : '없음 · 아래 발신처 관리에서 추가' },
+    { label: '매일 자동 가져오기', ok: connection.cron, text: connection.cron ? '켜짐 · 새벽 4시·4시 20분·4시 50분' : '꺼짐 · 지금 가져오기로만 수집' },
+    { label: '요약 메일의 화면 링크', ok: connection.appUrl, text: connection.appUrl ? '켜짐' : '꺼짐 · 링크 없이 보냄' },
+  ];
+  return <details className="inbox-connection" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>메일 연동 <span className={`inbox-connection-chip is-${connection.mail.configured ? 'on' : 'off'}`}>{connection.mail.configured ? '연결됨' : '연결 안 됨'}</span></summary>
+    <dl>{rows.map(row => <div key={row.label}><dt>{row.label}</dt><dd className={row.ok ? 'is-on' : 'is-off'}>{row.text}</dd></div>)}
+      <div><dt>마지막 성공</dt><dd>메일 {when(lastSuccessAt.mail)} · 공단 {when(lastSuccessAt.notices)} · 요약 {when(lastSuccessAt.digest)}</dd></div></dl>
+    <h3>연결하는 방법</h3>
+    <ol>
+      <li>센터 공용 네이버 메일에 로그인해 환경설정 → POP3/IMAP 설정에서 IMAP/SMTP 사용을 ‘사용함’으로 바꿉니다.</li>
+      <li>네이버 2단계 인증을 쓰고 있으면 애플리케이션 비밀번호를 하나 만듭니다. 일반 비밀번호 대신 이 비밀번호를 씁니다.</li>
+      <li>시스템 관리자에게 서버 환경변수 등록을 요청합니다: NAVER_MAIL_USER(메일 주소), NAVER_MAIL_PASSWORD(애플리케이션 비밀번호), CRON_SECRET(자동 실행 비밀값), MISO_APP_URL(이 화면 주소). 비밀번호는 보안을 위해 이 화면에서 입력받지 않습니다.</li>
+      <li>아래 발신처 관리에서 메일을 받을 기관 주소나 @도메인을 등록하고, 지금 가져오기로 연결을 확인합니다.</li>
+    </ol>
+  </details>;
 }
 
 function Senders({ onChanged }: { onChanged: () => void }) {

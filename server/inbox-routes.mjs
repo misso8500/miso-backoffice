@@ -1,11 +1,27 @@
 import { timingSafeEqual } from 'node:crypto';
 import { readWorkBody, workError } from './work-tasks.mjs';
 import { collectMail, createNaverImapClient } from './inbox-mail.mjs';
-import { collectNotices } from './inbox-notices.mjs';
+import { collectNotices, noticeSources } from './inbox-notices.mjs';
 import { sendDigest, createNaverSmtpTransport } from './inbox-digest.mjs';
 
 // SVG and anything scriptable must never render on the app origin, so the allowlist is exact.
 const inlineTypes = /^(application\/pdf|image\/(png|jpeg|gif|webp|bmp))$/i;
+
+// 메일 연동 상태 for the screen: which parts are set up, never the secrets themselves.
+// The shared account shows only its first three characters and the domain (mis***@naver.com).
+export function maskAccount(user) {
+  const value = (user ?? '').trim();
+  if (!value) return '';
+  const [name, domain = 'naver.com'] = value.split('@');
+  return `${name.slice(0, 3)}${name.length > 3 ? '***' : ''}@${domain}`;
+}
+export function connectionOf(env, senderCount) {
+  return {
+    mail: { configured: Boolean(env.NAVER_MAIL_USER?.trim() && env.NAVER_MAIL_PASSWORD), account: maskAccount(env.NAVER_MAIL_USER) },
+    appUrl: Boolean(env.MISO_APP_URL?.trim()), cron: Boolean(env.CRON_SECRET), senders: senderCount,
+  };
+}
+export const sourcesInfo = noticeSources.map(({ key, name, label, listUrl }) => ({ key, name, label, url: listUrl }));
 
 // Production adapters are built lazily so a missing environment only fails the run that needs it.
 const mailClientOf = (deps, env) => deps.mailClient ?? createNaverImapClient(env);
@@ -51,7 +67,9 @@ export async function handleInboxRequest(path, request, response, sendJson, stor
   if (rest === '/summary') {
     if (method !== 'GET') throw bad();
     const [summary, mail, notices, digest] = await Promise.all(['summary', 'mail', 'notices', 'digest'].map(key => key === 'summary' ? store.inboxSummary() : store.inboxRun(key)));
-    sendJson(response, 200, { ...summary, lastSuccessAt: { mail: mail.lastSuccessAt, notices: notices.lastSuccessAt, digest: digest.lastSuccessAt } });
+    const senders = await store.inboxSenders();
+    sendJson(response, 200, { ...summary, lastSuccessAt: { mail: mail.lastSuccessAt, notices: notices.lastSuccessAt, digest: digest.lastSuccessAt },
+      connection: connectionOf(env, senders.length), sources: sourcesInfo });
     return true;
   }
   if (rest === '/collect') {
