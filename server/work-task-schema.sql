@@ -139,7 +139,8 @@ CREATE TABLE IF NOT EXISTS recipient_service_workers (
 CREATE TABLE IF NOT EXISTS work_quick_memos (
   id TEXT PRIMARY KEY, title TEXT NOT NULL, related_name TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'unclassified', author_id TEXT NOT NULL REFERENCES work_members(id),
   author_name TEXT NOT NULL, created_at TEXT NOT NULL, closed_at TEXT, closed_by_name TEXT, deleted_at TEXT,
-  task_id TEXT REFERENCES work_tasks(id)
+  task_id TEXT REFERENCES work_tasks(id),
+  due_date TEXT, due_kind TEXT, assignee_id TEXT, inbox_item_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_work_quick_memos_open ON work_quick_memos(created_at DESC,id DESC) WHERE closed_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_work_quick_memos_closed ON work_quick_memos(closed_at DESC,id DESC) WHERE closed_at IS NOT NULL;

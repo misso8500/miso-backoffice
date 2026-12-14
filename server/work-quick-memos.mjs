@@ -1,17 +1,48 @@
 import { normalizeWorkTask, workCategories, workError } from './work-tasks.mjs';
 import { executionFromRow, journalEvent, planFromRow, workDate, workRequestId } from './work-journal.mjs';
 import { monthDates } from '../shared/work-traffic.mjs';
+import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
 const pageSize = 30;
-const selection = `SELECT m.id,m.author_id,m.title,m.related_name,m.category,m.author_name,m.created_at,m.closed_at,m.closed_by_name,m.task_id,
-  e.assignee_id AS stamp_assignee_id FROM work_quick_memos m LEFT JOIN work_executions e ON e.id=m.id`;
+const selection = `SELECT m.id,m.author_id,m.title,m.related_name,m.category,m.author_name,m.created_at,m.closed_at,m.closed_by_name,m.task_id,m.due_date,m.due_kind,m.assignee_id,m.inbox_item_id,
+  e.assignee_id AS stamp_assignee_id,i.label AS source_label FROM work_quick_memos m LEFT JOIN work_executions e ON e.id=m.id LEFT JOIN inbox_items i ON i.id=m.inbox_item_id`;
 const publicMemo = (row, viewerId) => ({
   id: row.id, title: row.title, relatedName: row.related_name, category: row.category || 'unclassified', authorName: row.author_name, createdAt: row.created_at,
-  closedAt: row.closed_at, closedByName: row.closed_by_name, taskId: row.task_id, stampAssigneeId: row.stamp_assignee_id ?? null,
+  closedAt: row.closed_at, closedByName: row.closed_by_name, taskId: row.task_id, dueDate: row.due_date ?? null, dueKind: row.due_kind ?? null,
+  assigneeId: row.assignee_id ?? null, inboxItemId: row.inbox_item_id ?? null, sourceLabel: row.source_label ?? null, stampAssigneeId: row.stamp_assignee_id ?? null,
   ...(viewerId ? { canDelete: !row.closed_at && row.author_id === viewerId } : {})
 });
 const seoulHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' });
 const seoulDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+const dueKinds = ['deadline', 'effective'];
+export function dueAssignee(value, current) {
+  if (value === undefined || value === null || value === '') return null;
+  if (!current.assignees.some(person => person.id === value)) throw workError(400, '지정된 세 명의 담당자 중에서 선택해 주세요.');
+  return value;
+}
+export function dueFields(dueDate, dueKind) {
+  if (dueDate === undefined || dueDate === null || dueDate === '') return { dueDate: null, dueKind: null };
+  const kind = dueKind ?? 'deadline';
+  if (!dueKinds.includes(kind)) throw workError(400, '마감 종류를 확인해 주세요.');
+  return { dueDate: workDate(dueDate), dueKind: kind };
+}
+export function memoTitle(value) {
+  const title = typeof value === 'string' ? value.trim() : '';
+  if (!title || title.length > 200 || /[\r\n]/.test(title)) throw workError(400, '메모를 한 줄로 200자까지 입력해 주세요.');
+  return title;
+}
+
+export async function insertQuickMemo(q, fields, current) {
+  const row = (await q(`INSERT INTO work_quick_memos(id,title,related_name,category,author_id,author_name,created_at,due_date,due_kind,assignee_id,inbox_item_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(id) DO NOTHING RETURNING *`,
+    [fields.id, fields.title, fields.relatedName ?? '', fields.category ?? 'unclassified', current.me.id, current.me.name, new Date().toISOString(),
+      fields.dueDate ?? null, fields.dueKind ?? null, fields.assigneeId ?? null, fields.inboxItemId ?? null])).rows[0];
+  if (row) return row;
+  const existing = (await q('SELECT * FROM work_quick_memos WHERE id=$1', [fields.id])).rows[0];
+  if (!existing) throw workError(404, '메모를 찾을 수 없습니다.');
+  return existing;
+}
 
 export function createQuickMemoStore(transaction, createTask) {
   async function read(q, id, lock = false) {
@@ -37,7 +68,8 @@ export function createQuickMemoStore(transaction, createTask) {
           const start = new Date(first + 'T00:00:00+09:00').toISOString();
           const end = new Date(last + 'T23:59:59.999+09:00').toISOString();
           values.push(start, end);
-          conditions.push(`m.created_at BETWEEN $${values.length - 1} AND $${values.length}`);
+          const inMonth = `m.created_at BETWEEN $${values.length - 1} AND $${values.length}`;
+          conditions.push(!closed && month === seoulToday().slice(0, 7) ? `(${inMonth} OR m.due_date IS NOT NULL)` : inMonth);
         }
         const { rows } = await q(`${selection} WHERE ${conditions.join(' AND ')}
           ORDER BY m.${order} DESC,m.id DESC LIMIT $1`, values);
@@ -55,13 +87,26 @@ export function createQuickMemoStore(transaction, createTask) {
       }
       const category = body.category ?? 'unclassified';
       if (!categories.includes(category)) throw workError(400, '업무 구분을 다시 선택해 주세요.');
+      const { dueDate, dueKind } = dueFields(body.dueDate, 'deadline');
+      const assigneeId = dueAssignee(body.assigneeId, current);
       return transaction(async q => {
-        const row = (await q(`INSERT INTO work_quick_memos(id,title,related_name,category,author_id,author_name,created_at)
-          VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING RETURNING *`,
-          [id, title, relatedName.trim(), category, current.me.id, current.me.name, new Date().toISOString()])).rows[0] ?? await read(q, id);
+        const row = await insertQuickMemo(q, { id, title, relatedName: relatedName.trim(), category, dueDate, dueKind, assigneeId, inboxItemId: null }, current);
         if (row.deleted_at) throw workError(409, '이미 삭제된 메모입니다.');
-        if (row.author_id !== current.me.id || row.title !== title || row.related_name !== relatedName.trim() || row.category !== category) throw workError(409, '이미 사용된 메모 저장 요청입니다.');
+        if (row.author_id !== current.me.id || row.title !== title || row.related_name !== relatedName.trim() || row.category !== category
+          || (row.due_date ?? null) !== dueDate || (row.assignee_id ?? null) !== assigneeId) throw workError(409, '이미 사용된 메모 저장 요청입니다.');
         return publicMemo(row);
+      });
+    },
+    async updateQuickMemoDue(id, body, current) {
+      const due = body.dueDate === undefined ? null : dueFields(body.dueDate, body.dueKind);
+      const assigneeId = body.assigneeId === undefined ? undefined : dueAssignee(body.assigneeId, current);
+      const title = body.title === undefined ? undefined : memoTitle(body.title);
+      return transaction(async q => {
+        const row = await read(q, workRequestId(id), true);
+        if (row.deleted_at || row.closed_at) throw workError(409, '완료되거나 삭제된 메모는 바꿀 수 없습니다.');
+        const saved = (await q('UPDATE work_quick_memos SET due_date=$1,due_kind=$2,assignee_id=$3,title=$4 WHERE id=$5 RETURNING *', [
+          due ? due.dueDate : row.due_date, due ? due.dueKind : row.due_kind, assigneeId === undefined ? row.assignee_id : assigneeId, title ?? row.title, row.id])).rows[0];
+        return publicMemo(saved, current.me.id);
       });
     },
     deleteQuickMemo(id, current) {
@@ -70,7 +115,17 @@ export function createQuickMemoStore(transaction, createTask) {
         if (row.author_id !== current.me.id) throw workError(403, '작성자만 포스트잇을 삭제할 수 있습니다.');
         if (row.closed_at) throw workError(409, '완료된 포스트잇은 삭제할 수 없습니다.');
         if (!row.deleted_at) {
-          await q("UPDATE work_quick_memos SET deleted_at=$1,title='',related_name='' WHERE id=$2", [new Date().toISOString(), id]);
+          const now = new Date().toISOString();
+          await q("UPDATE work_quick_memos SET deleted_at=$1,title='',related_name='' WHERE id=$2", [now, id]);
+          // 받은 연락에 연결된 마지막 포스트잇(삭제 안 된 것)이 지워지면 그 연락이 추적에서 조용히 빠지지 않게 미확인으로 되돌린다.
+          if (row.inbox_item_id) {
+            const item = (await q(`SELECT status FROM inbox_items WHERE id=$1${q.forUpdate ?? ''}`, [row.inbox_item_id])).rows[0];
+            const live = (await q('SELECT id FROM work_quick_memos WHERE inbox_item_id=$1 AND deleted_at IS NULL LIMIT 1', [row.inbox_item_id])).rows[0];
+            if (item?.status === 'scheduled' && !live) {
+              await q(`UPDATE inbox_items SET status='unreviewed',reviewed_by=$1,reviewed_at=$2,version=version+1 WHERE id=$3 RETURNING id`,
+                [current.me.id, now, row.inbox_item_id]);
+            }
+          }
         }
         return { id };
       });

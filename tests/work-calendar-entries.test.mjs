@@ -15,3 +15,16 @@ test('merge same-day records only for the same task and performer, preserving st
   assert.deepEqual(result[1].kinds, ['plan']); assert.equal(result[1].owner, 'b');
   assert.equal(result[2].taskId, null); assert.equal(result[2].title, '돌발 업무');
 });
+test('memo deadlines show beside a planned task on the same day without hiding either', () => {
+  const day = '2026-10-26';
+  const data = { plans: [{ id: 'p', taskId: 't', assigneeId: 'a', date: day, status: 'planned', snapshot: { title: '계획' } }], executions: [], deadlines: [],
+    memoDeadlines: [{ id: 'm1', title: '서류 제출', dueDate: day, dueKind: 'deadline', assigneeId: 'a', inboxItemId: 'i1' }, { id: 'm2', title: '개정', dueDate: day, dueKind: 'effective', assigneeId: null, inboxItemId: null }, { id: 'm3', title: '다른 날', dueDate: '2026-10-27', dueKind: 'deadline', assigneeId: 'a', inboxItemId: null }] };
+  const result = calendarDayEntries(data, [], day);
+  assert.equal(result.length, 3);
+  assert.deepEqual(result[0].kinds, ['plan']);
+  const memo = result.find(e => e.memoId === 'm1');
+  assert.deepEqual([memo.kinds, memo.taskId, memo.task, memo.inboxItemId, memo.title, memo.owner], [['deadline'], null, null, 'i1', '서류 제출', 'a']);
+  const effective = result.find(e => e.memoId === 'm2');
+  assert.equal(effective.title, '시행 개정'); assert.equal(effective.owner, null);
+  assert.equal(calendarDayEntries({ ...data, memoDeadlines: undefined }, [], day).length, 1);
+});

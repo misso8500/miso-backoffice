@@ -12,6 +12,7 @@ import ScreenGuide from './ScreenGuide';
 import LocationBar from './LocationBar';
 import { navGroups, viewTitles, type NavGroup, type ViewId } from './lib/navigation';
 import { useViewHistory, viewFromSearch } from './lib/view-history';
+import { loadInboxSummary } from './lib/inbox';
 import CopayRecipientPicker from './CopayRecipientPicker';
 import { copayRecipientPrefill, type CopayRecipientRequest } from './lib/copay-recipient';
 import {summarizePlan} from './lib/recipient-plan-summary';
@@ -68,7 +69,8 @@ import {
   UserRound,
   Users,
   Wallet,
-  X
+  X,
+  Inbox as InboxIcon,
 } from "lucide-react";
 import {
   createEmploymentContract,
@@ -108,6 +110,7 @@ const ProspectManagement = lazy(() => import('./ProspectManagement'));
 const WorkVisits = lazy(() => import('./WorkVisits'));
 const WorkRfid = lazy(() => import('./WorkRfid'));
 const WorkHub = lazy(() => import('./WorkHub'));
+const Inbox = lazy(() => import('./Inbox'));
 const RecipientServiceMonth = lazy(() => import('./RecipientServiceMonth'));
 const Payroll = lazy(() => import('./Payroll'));
 const StaffTraining = lazy(() => import('./StaffTraining'));
@@ -118,7 +121,7 @@ const StaffYearRoster = lazy(() => import('./StaffYearRoster'));
 const RecipientStatus = lazy(() => import('./RecipientStatus'));
 
 const viewIcons: Record<ViewId, typeof ClipboardCheck> = {
-  work: ClipboardCheck, recipientServices: ClipboardCheck, staffServiceConnections: Link2, visits: Car, rfid: ClipboardCheck, copay: Wallet,
+  work: ClipboardCheck, inbox: InboxIcon, recipientServices: ClipboardCheck, staffServiceConnections: Link2, visits: Car, rfid: ClipboardCheck, copay: Wallet,
   recipients: Users, prospects: Users, periodicChecks: ClipboardCheck, recipientStatus: Table2,
   staffDirectory: Users, employmentContracts: Briefcase, records: ClipboardCheck, staffCounseling: ClipboardCheck, training: GraduationCap, staffYearRoster: ListChecks, payroll: Calculator,
   institution: Briefcase,
@@ -126,6 +129,9 @@ const viewIcons: Record<ViewId, typeof ClipboardCheck> = {
 
 function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Promise<void> }) {
   const [recordsDirty, setRecordsDirty] = useState(false);
+  // 받은 연락: unsaved decision input, a save in progress, the menu badge, and the item a digest-mail link or 원래 연락 보기 points at.
+  const [inboxDirty,setInboxDirty]=useState(false),[inboxBusy,setInboxBusy]=useState(false),[inboxUnreviewed,setInboxUnreviewed]=useState<number|null>(null);
+  const [inboxItemId,setInboxItemId]=useState(()=>viewFromSearch(window.location.search,'recipients')==='inbox'?new URLSearchParams(window.location.search).get('item')||'':'');
   const [serviceDirty,setServiceDirty]=useState(false),[serviceBusy,setServiceBusy]=useState(false);
   const [payrollDirty, setPayrollDirty] = useState(false);
   const [payrollBusy, setPayrollBusy] = useState(false);
@@ -190,6 +196,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     if(next!==activeView&&activeView==='institution'){if(institutionBusy)return false;if(institutionDirty&&!window.confirm('저장하지 않은 기관 자료 입력을 닫고 이동할까요?'))return false;}
     if(next!==activeView&&activeView==='prospects'){if(prospectBusy)return false;if(prospectDirty&&!window.confirm('저장하지 않은 잠재고객 입력을 닫고 이동할까요?'))return false;}
     if(next!==activeView&&activeView==='visits'){if(visitsBusy)return false;if(visitsDirty&&!window.confirm('저장하지 않은 라운딩 입력을 닫고 이동할까요?'))return false;}
+    if(next!==activeView&&activeView==='inbox'){if(inboxBusy)return false;if(inboxDirty&&!window.confirm('저장하지 않은 확인 입력을 닫고 이동할까요?'))return false;}
     if(next!==activeView&&activeView==='rfid'&&rfidBusy&&!window.confirm('저장하지 않은 RFID 변경을 버리고 이동할까요?'))return false;
     if(next!==activeView&&activeView==='copay'&&copayBusy)return false;
     if(next!==activeView && (activeView==='recipientServices'||activeView==='staffServiceConnections')) {
@@ -205,10 +212,18 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     return true;
   }
   useEffect(()=>{
-    const warn=(event:BeforeUnloadEvent)=>{if(copayDirty||copayBusy||payrollDirty||payrollBusy||trainingDirty||periodicDirty||recipientStatusDirty){event.preventDefault();event.returnValue='';}};
+    const warn=(event:BeforeUnloadEvent)=>{if(inboxDirty||inboxBusy||copayDirty||copayBusy||payrollDirty||payrollBusy||trainingDirty||periodicDirty||recipientStatusDirty){event.preventDefault();event.returnValue='';}};
     window.addEventListener('beforeunload',warn);
     return()=>window.removeEventListener('beforeunload',warn);
-  },[copayDirty,copayBusy,payrollDirty,payrollBusy,trainingDirty,periodicDirty,recipientStatusDirty]);
+  },[inboxDirty,inboxBusy,copayDirty,copayBusy,payrollDirty,payrollBusy,trainingDirty,periodicDirty,recipientStatusDirty]);
+  // The menu badge: read at start and whenever the window comes back, so a collection done meanwhile shows up.
+  useEffect(()=>{
+    let active=true;
+    const refresh=()=>{void loadInboxSummary().then(value=>{if(active)setInboxUnreviewed(value.unreviewed);}).catch(()=>{});};
+    const visible=()=>{if(document.visibilityState==='visible')refresh();};
+    refresh();window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',visible);
+    return()=>{active=false;window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',visible);};
+  },[]);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [selectedRecipientId, setSelectedRecipientId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -1297,6 +1312,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
    */
   function goTo(view: ViewId): boolean {
     if (!setActiveView(view)) return false;
+    if (view !== 'inbox') setInboxItemId('');
     const clearRecipient = () => setSelectedRecipientId(null), clearContract = () => setSelectedEmploymentContractId(null);
     const closeRecipientCreate = () => setIsCreatePanelOpen(false), closeContractCreate = () => setIsEmploymentCreatePanelOpen(false);
     switch (view) {
@@ -1308,6 +1324,13 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       default: clearRecipient(); clearContract(); closeRecipientCreate(); closeContractCreate();
     }
     return true;
+  }
+  /** Opens 받은 연락, at one item when given (digest links and 원래 연락 보기). */
+  function openInbox(id?: string) {
+    if (activeView === 'inbox' && inboxDirty && !window.confirm('저장하지 않은 확인 입력을 닫고 이동할까요?')) return;
+    if (!goTo('inbox')) return;
+    setInboxDirty(false);
+    setInboxItemId(id ?? '');
   }
   const closeSheet = useCallback(() => setSheetGroup(null), []);
   useViewHistory({ view: activeView, sheet: sheetGroup, go: goTo, closeSheet });
@@ -1340,7 +1363,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
                 {group.views.map(view => { const Icon = viewIcons[view]; return (
                   <button key={view} type="button" className={activeView === view ? 'is-active' : ''}
                     aria-current={activeView === view ? 'page' : undefined} onClick={() => goTo(view)}>
-                    <Icon size={16} aria-hidden="true" />{viewTitles[view]}
+                    <Icon size={16} aria-hidden="true" />{viewTitles[view]}{view === 'inbox' && inboxUnreviewed ? <span className="nav-badge">미확인 {inboxUnreviewed}</span> : null}
                   </button>); })}
               </SidebarGroup>)}
           </nav>
@@ -1372,7 +1395,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           onDirty={setServiceDirty} onBusy={setServiceBusy} onManageStaff={() => setActiveView('staffDirectory')}
           onReload={() => {void fetchEmploymentContracts();void fetchRecipients();}} onEdit={contract => {
             setServiceConditionMode(!contract.isDraft); openEmploymentRenewalPanel(contract,true);
-          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub /> : activeView === "recipients" ? (
+          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub onOpenInbox={openInbox} /> : activeView === "inbox" ? <Inbox key={inboxItemId || 'list'} initialItemId={inboxItemId || undefined} onOpenBoard={() => goTo('work')} onDirty={setInboxDirty} onBusy={setInboxBusy} onSummary={setInboxUnreviewed}/> : activeView === "recipients" ? (
           <section className="recipient-directory-workspace">
         <PageHeading guide="recipients" title={viewTitles.recipients} description="연락처·방문 주소·보호자·담당자를 확인하고 필요한 업무로 이어갑니다.">
           <div className="heading-actions">
@@ -1631,7 +1654,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         )}
         </Suspense>
       </main>
-      {!wideScreen && <MobileTabBar active={activeView} sheetGroup={sheetGroup} onOpenSheet={setSheetGroup} onGo={goTo}
+      {!wideScreen && <MobileTabBar active={activeView} sheetGroup={sheetGroup} onOpenSheet={setSheetGroup} onGo={goTo} badges={inboxUnreviewed ? { inbox: `미확인 ${inboxUnreviewed}` } : undefined}
         account={{ name: authUser.name, email: authUser.email, onSignOut: () => void onSignOut() }} />}
 
       {isEmploymentGridOpen && <BasicEntryGrid mode="employment" existingContracts={employmentContracts}
