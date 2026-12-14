@@ -48,3 +48,4 @@ nav.year-roster-tabs > button.is-quiet:not([aria-current]) { color: var(--text-t
   .year-roster-toolbar label select { width: 100%; }
   .year-roster-summary { margin-left: 0; }
 }
+.year-roster a.secondary-button { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }

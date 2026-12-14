@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, ListChecks, Printer, RefreshCw, TriangleAlert } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, ListChecks, Printer, RefreshCw, TriangleAlert } from 'lucide-react';
 import PageHeading from './PageHeading';
 import { requestJson } from './storage';
 import { printSheet } from './lib/print-sheet';
@@ -62,6 +62,8 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
   return <section className="year-roster" aria-label="연도별 근무자 명단">
     <PageHeading guide="staffYearRoster" title="연도별 근무자 명단" description="그해 하루라도 재직한 직원을 입사일·퇴사일로 모읍니다. 기관 평가 제출용으로 인쇄하거나 엑셀로 받습니다.">
       <button type="button" className="secondary-button" disabled={loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={16} />새로고침</button>
+      {/* A blank form in the same layout, for filling in by hand or in 한글 when the system is down: in the heading so it shows even when the roster fails to load. Made by scripts/generate-staff-year-roster-hwpx.py. */}
+      <a className="secondary-button" href="/templates/staff-year-roster-form.hwpx" download="연도별_근무자_명단_빈서식.hwpx" title="시스템을 쓸 수 없을 때 한글(2014 이상)에서 채우는 빈 서식입니다."><FileText size={16} />빈 서식(한글)</a>
       <button type="button" className="primary-button" disabled={!ready} onClick={print}><Printer size={16} />명단 인쇄</button>
     </PageHeading>
 
@@ -109,7 +111,7 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
               </tr>)}</tbody>
             </table>
           </div>
-          <p className="year-roster-hint">정렬 규칙: 시설장 → 사회복지사 → 요양보호사 → 그 밖의 직종. 같은 직종 안에서는 입사일이 빠른 순입니다.</p>
+          <p className="year-roster-hint">정렬 규칙: 시설장 → 사회복지사 → 사무원 → 요양보호사 → 그 밖의 직종. 같은 직종 안에서는 입사일이 빠른 순입니다.</p>
         </>)}
 
       {tab === 'review' && (reviewCount === 0

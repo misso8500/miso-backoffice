@@ -11,19 +11,20 @@ const workerKey = row => {
 };
 const day = value => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') ? value : '';
 
-// Fixed roster order (센터 규칙): 시설장 always first, then 사회복지사, then 요양보호사, then any
-// other job (사무원 등). 직종 is free text, so 센터장·기관장 count as 시설장 too.
+// Fixed roster order (센터 규칙): 시설장 always first, then 사회복지사, 사무원, 요양보호사, then any
+// other job. 직종 is free text, so 센터장·기관장 count as 시설장 too.
 export function jobRank(job) {
   const text = (job ?? '').replace(/\s+/g, '');
   if (/시설장|센터장|기관장/.test(text)) return 0;
   if (text.includes('사회복지사')) return 1;
-  if (text.includes('요양보호사')) return 2;
-  return text ? 3 : 4;
+  if (text.includes('사무원')) return 2;
+  if (text.includes('요양보호사')) return 3;
+  return text ? 4 : 5;
 }
 
 // Within a rank: other jobs grouped by name, then 입사일 (longest-serving first), then 이름.
 export function compareRosterRows(a, b) {
-  return jobRank(a.job) - jobRank(b.job) || (jobRank(a.job) === 3 ? a.job.localeCompare(b.job, 'ko') : 0) ||
+  return jobRank(a.job) - jobRank(b.job) || (jobRank(a.job) === 4 ? a.job.localeCompare(b.job, 'ko') : 0) ||
     a.start.localeCompare(b.start) || a.name.localeCompare(b.name, 'ko') || a.key.localeCompare(b.key);
 }
 
