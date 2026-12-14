@@ -52,6 +52,7 @@ import {
   PanelTop,
   Calculator,
   GraduationCap,
+  ListChecks,
   ClipboardCheck,
   Pencil,
   Plus,
@@ -112,11 +113,12 @@ const StaffTraining = lazy(() => import('./StaffTraining'));
 const RecipientPeriodicChecks = lazy(() => import('./RecipientPeriodicChecks'));
 const CopayManagement = lazy(() => import('./CopayManagement'));
 const StaffRecords = lazy(() => import('./StaffRecords'));
+const StaffYearRoster = lazy(() => import('./StaffYearRoster'));
 
 const viewIcons: Record<ViewId, typeof ClipboardCheck> = {
   work: ClipboardCheck, recipientServices: ClipboardCheck, staffServiceConnections: Link2, visits: Car, rfid: ClipboardCheck, copay: Wallet,
   recipients: Users, prospects: Users, periodicChecks: ClipboardCheck,
-  staffDirectory: Users, employmentContracts: Briefcase, records: ClipboardCheck, staffCounseling: ClipboardCheck, training: GraduationCap, payroll: Calculator,
+  staffDirectory: Users, employmentContracts: Briefcase, records: ClipboardCheck, staffCounseling: ClipboardCheck, training: GraduationCap, staffYearRoster: ListChecks, payroll: Calculator,
   institution: Briefcase,
 };
 
@@ -1296,7 +1298,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     switch (view) {
       case 'staffServiceConnections': case 'staffDirectory': break;
       case 'recipients': clearContract(); closeContractCreate(); break;
-      case 'periodicChecks': case 'training': clearRecipient(); break;
+      case 'periodicChecks': case 'training': case 'staffYearRoster': clearRecipient(); break;
       case 'employmentContracts': clearRecipient(); closeRecipientCreate(); break;
       case 'work': clearRecipient(); clearContract(); closeRecipientCreate(); closeContractCreate(); setIsQuickAddOpen(false); break;
       default: clearRecipient(); clearContract(); closeRecipientCreate(); closeContractCreate();
@@ -1366,7 +1368,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           onDirty={setServiceDirty} onBusy={setServiceBusy} onManageStaff={() => setActiveView('staffDirectory')}
           onReload={() => {void fetchEmploymentContracts();void fetchRecipients();}} onEdit={contract => {
             setServiceConditionMode(!contract.isDraft); openEmploymentRenewalPanel(contract,true);
-          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub /> : activeView === "recipients" ? (
+          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub /> : activeView === "recipients" ? (
           <section className="recipient-directory-workspace">
         <PageHeading guide="recipients" title={viewTitles.recipients} description="연락처·방문 주소·보호자·담당자를 확인하고 필요한 업무로 이어갑니다.">
           <div className="heading-actions">
