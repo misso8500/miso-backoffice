@@ -13,9 +13,9 @@ test('location label is group › screen with menu names', () => {
   assert.deepEqual(locationLabel('visits'), {group:'이번 달 방문요양', screen:'라운딩'});
 });
 test('isViewId rejects unknown values', () => { assert.equal(isViewId('training'), true); assert.equal(isViewId('admin'), false); assert.equal(isViewId(undefined), false); });
-test('받은 연락 sits under 센터 업무', () => {
-  assert.equal(viewTitles.inbox, '받은 연락');
-  assert.deepEqual(locationLabel('inbox'), {group:'센터 업무', screen:'받은 연락'});
+test('고시 확인 (받은 연락) sits under 센터 업무', () => {
+  assert.equal(viewTitles.inbox, '고시 확인');
+  assert.deepEqual(locationLabel('inbox'), {group:'센터 업무', screen:'고시 확인'});
 });
 test('a group named like its screen shows the screen only', () => {
   assert.deepEqual(locationLabel('work'), {group:'', screen:'센터 업무'});

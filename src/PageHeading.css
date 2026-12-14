@@ -63,3 +63,6 @@
   .page-heading.workspace-page-heading :is(button, .primary-button, .secondary-button):not(.screen-guide *) { min-height: 48px; }
   .workspace-page-heading-actions > .heading-actions { width: 100%; }
 }
+
+/* A title with a small control beside it (e.g. the 고시 확인 sources help button). */
+.page-heading-title-row { display: flex; align-items: center; gap: 8px; }

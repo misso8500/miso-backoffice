@@ -49,7 +49,10 @@ async function mockApi(page, state) {
     const request = route.request(), url = new URL(request.url()), path = url.pathname, method = request.method();
     const json = (body, status = 200) => route.fulfill({ status, json: body });
     if (path === '/api/work/context') return json({ me: { id: 'a', name: '박준규' }, assignees: [{ id: 'a', name: '박준규' }, { id: 'b', name: '신수연' }], members: [], references: [], categories: ['staff'] });
-    if (path === '/api/work/inbox/summary') return json({ unreviewed: state.items.filter(i => i.status === 'unreviewed').length, failures: state.failures, lastSuccessAt: { mail: '2026-12-13T20:00:00Z', notices: '2026-12-13T19:00:00Z', digest: null } });
+    if (path === '/api/work/inbox/summary') return json({ unreviewed: state.items.filter(i => i.status === 'unreviewed').length, failures: state.failures, lastSuccessAt: { mail: '2026-12-13T20:00:00Z', notices: '2026-12-13T19:00:00Z', digest: null },
+      connection: { mail: { configured: false, account: '' }, appUrl: false, cron: true, senders: 2 },
+      sources: [{ key: 'ltc-notice', name: '노인장기요양보험 공지사항', label: '고시', url: 'https://www.longtermcare.or.kr/npbs/cms/board/board/Board.jsp?communityKey=B0163' },
+        { key: 'nhis-law', name: '공단 법령 고시 개정', label: '고시', url: 'https://www.nhis.or.kr/lm/lmxsrv/law/lawListManager.do?LAWGROUP=2' }] });
     if (path === '/api/work/inbox/collect') { state.requests.collect++; return json({ mail: { saved: 2, remaining: false }, notices: { saved: 1 } }); }
     if (path === '/api/work/inbox/senders') {
       if (method === 'POST') { const body = request.postDataJSON(); state.requests.senders.push(body); const row = { id: `s${state.senders.length + 1}`, ...body, createdAt: '2026-12-14T00:00:00Z' }; state.senders.push(row); return json(row, 201); }
@@ -95,6 +98,30 @@ try {
     assert.equal(await list.getByText('미확인', { exact: true }).count(), 3);
     assert.ok(await list.getByText('금천구청 노인복지과').count() === 1, 'sender shows the name, not the raw header');
     assert.equal(await page.getByLabel('이 화면에서 하는 일').count(), 1);
+    await page.getByRole('heading', { level: 1, name: '고시 확인' }).waitFor();
+
+    // ? beside the title: sources, what is collected and what is not.
+    const help = page.getByRole('button', { name: '가져오는 정보와 출처' });
+    assert.equal(await help.getAttribute('aria-expanded'), 'false');
+    await help.click();
+    const sources = page.getByRole('region', { name: '가져오는 정보와 출처' });
+    await sources.getByText('노인장기요양보험 공지사항').waitFor();
+    await sources.getByText('공단 법령 고시 개정').waitFor();
+    await sources.getByText('센터 공용 메일(네이버)').waitFor();
+    assert.equal(await sources.getByRole('link', { name: /출처 열기/ }).first().getAttribute('href'), 'https://www.longtermcare.or.kr/npbs/cms/board/board/Board.jsp?communityKey=B0163');
+    assert.equal(await sources.getByRole('link', { name: /출처 열기/ }).first().getAttribute('target'), '_blank');
+    await sources.getByText('아직 연결되지 않았습니다', { exact: false }).waitFor();
+    await sources.getByText('가져오지 않는 것:', { exact: false }).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await sources.count(), 0, 'Esc closes the panel');
+
+    // 메일 연동: open by default while the shared mailbox is not connected, with how to connect.
+    const connection = page.locator('details.inbox-connection');
+    assert.equal(await connection.evaluate(el => el.open), true);
+    await connection.getByText('연결 안 됨', { exact: true }).first().waitFor();
+    await connection.getByText('2곳', { exact: true }).waitFor();
+    await connection.getByText('NAVER_MAIL_PASSWORD', { exact: false }).waitFor();
+    assert.equal(await connection.locator('input[type="password"]').count(), 0, 'no password is asked on screen');
 
     // Other tabs: deadline / done / no deadline text, then search and label.
     await page.getByRole('tab', { name: '마감 있음' }).click();
@@ -267,7 +294,7 @@ try {
     await menu.getByRole('button', { name: /센터 업무/ }).click();
     await board.waitFor();
     menu = await openMenu();
-    await menu.getByRole('button', { name: /받은 연락/ }).click();
+    await menu.getByRole('button', { name: /고시 확인/ }).click();
     await page.getByRole('list', { name: '받은 연락 목록' }).waitFor();
     assert.equal(await page.getByRole('article', { name: '선택한 연락' }).getByRole('heading').count(), 0);
     assert.deepEqual(errors, []);

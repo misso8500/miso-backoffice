@@ -109,10 +109,10 @@ try{
   await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'기관 연락처·공문 서식'}).waitFor();
   assert.equal(await page.getByRole('dialog',{name:/화면 목록/}).count(),0,'no sheet for a single-screen group');
   assert.equal(await tabs.getByRole('button',{name:'서류',exact:true}).getAttribute('aria-current'),'true');
-  // 센터업무 holds two screens (이 달의 할 일, 받은 연락), so it opens a sheet.
+  // 센터업무 holds two screens (이 달의 할 일, 고시 확인), so it opens a sheet.
   await tabs.getByRole('button',{name:'센터업무',exact:true}).click();
-  await page.getByRole('dialog',{name:'센터 업무 화면 목록'}).getByRole('button',{name:'받은 연락',exact:true}).click();
-  await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'받은 연락'}).waitFor();
+  await page.getByRole('dialog',{name:'센터 업무 화면 목록'}).getByRole('button',{name:'고시 확인',exact:true}).click();
+  await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'고시 확인'}).waitFor();
 
   // A sticky save bar (서비스 관리 with an unsaved rounding change) and the last row stay above the tab bar.
   await tabs.getByRole('button',{name:'이번 달',exact:true}).click();

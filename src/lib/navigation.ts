@@ -11,7 +11,7 @@ export const navGroups: NavGroup[] = [
 
 export const viewTitles: Record<ViewId, string> = {
   work: '센터 업무',
-  inbox: '받은 연락',
+  inbox: '고시 확인',
   recipientServices: '서비스 관리',
   staffServiceConnections: '서비스 매칭',
   visits: '라운딩',

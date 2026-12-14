@@ -1,4 +1,4 @@
-/* 받은 연락: colors and text sizes come from the :root variables in styles.css. */
+/* 고시 확인 (받은 연락): colors and text sizes come from the :root variables in styles.css. */
 .inbox { display: grid; gap: 14px; }
 .inbox-last-run { color: var(--text-secondary); font-size: var(--text-small); align-self: center; }
 .inbox-warning, .inbox-notice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 10px; font-size: var(--text-body); font-weight: 650; }
@@ -68,3 +68,32 @@
   .inbox:not(.has-selection) .inbox-detail { display: none; }
   .inbox-back { display: inline-flex; }
 }
+
+/* ? beside the title and the 가져오는 정보와 출처 panel. */
+.inbox-help-button { flex: none; width: 36px; min-width: 36px; min-height: 36px; padding: 0; border-radius: 999px; color: var(--text-accent); }
+.inbox-help-button svg { flex: none; width: 22px; height: 22px; }
+.inbox-sources { padding: 14px 16px; background: var(--surface-tint); border: 1px solid var(--line-strong); border-radius: 12px; font-size: var(--text-body); }
+.inbox-sources header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inbox-sources h2 { margin: 0; font-size: var(--text-subtitle); color: var(--text-strong); }
+.inbox-sources ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.inbox-sources li { padding: 10px 12px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px; }
+.inbox-sources li p { margin: 4px 0 0; color: var(--text-secondary); font-size: var(--text-small); line-height: 1.6; }
+.inbox-sources li a { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--text-accent); font-size: var(--text-small); }
+.inbox-sources .inbox-sources-state { color: var(--text-accent); font-weight: 650; }
+.inbox-sources-out { margin: 10px 0 0; color: var(--text-secondary); font-size: var(--text-small); line-height: 1.6; }
+
+/* 메일 연동: connection status and how to connect. */
+.inbox-connection { padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; font-size: var(--text-body); }
+.inbox-connection summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 650; }
+.inbox-connection-chip { padding: 1px 8px; border-radius: 999px; font-size: var(--text-caption); font-weight: 650; }
+.inbox-connection-chip.is-on { color: var(--success-text); background: color-mix(in srgb, var(--success-text) 12%, var(--surface)); }
+.inbox-connection-chip.is-off { color: var(--warning-text); background: color-mix(in srgb, var(--warning-text) 12%, var(--surface)); }
+.inbox-connection dl { display: grid; gap: 6px; margin: 12px 0 0; }
+.inbox-connection dl div { display: grid; grid-template-columns: minmax(120px, 160px) 1fr; gap: 8px; }
+.inbox-connection dt { color: var(--text-secondary); font-size: var(--text-small); }
+.inbox-connection dd { margin: 0; font-size: var(--text-small); }
+.inbox-connection dd.is-on { color: var(--success-text); font-weight: 650; }
+.inbox-connection dd.is-off { color: var(--warning-text); font-weight: 650; }
+.inbox-connection h3 { margin: 14px 0 6px; font-size: var(--text-body); }
+.inbox-connection ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--text-secondary); font-size: var(--text-small); line-height: 1.6; }
+@media (max-width: 620px) { .inbox-connection dl div { grid-template-columns: 1fr; gap: 2px; } }

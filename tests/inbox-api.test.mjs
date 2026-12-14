@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createSqliteWorkStore } from '../server/work-task-stores.mjs';
 import { handleWorkTasks } from '../server/work-tasks.mjs';
-import { handleInboxCron } from '../server/inbox-routes.mjs';
+import { connectionOf, handleInboxCron, maskAccount, sourcesInfo } from '../server/inbox-routes.mjs';
 
 const user = { id: 'google-a', email: 'a@example.com', name: '센터장' };
 const outsider = { id: 'google-x', email: 'x@example.com' };
@@ -52,6 +52,8 @@ test('list, summary, item, review and attachment download', async t => {
   const summary = await call(store, 'GET', '/api/work/inbox/summary');
   assert.equal(summary.body.unreviewed, 1);
   assert.deepEqual(Object.keys(summary.body.lastSuccessAt), ['mail', 'notices', 'digest']);
+  assert.equal(typeof summary.body.connection.mail.configured, 'boolean');
+  assert.equal(summary.body.sources.length, 2);
   const detail = await call(store, 'GET', `/api/work/inbox/${id}`);
   assert.equal(detail.body.attachments.length, 4);
   const pdf = detail.body.attachments.find(a => a.filename.endsWith('.pdf')), html = detail.body.attachments.find(a => a.filename.endsWith('.html'));
@@ -125,4 +127,19 @@ test('cron rejects wrong, missing and empty secrets; accepts the right one and r
     for (const k of Object.keys(ran)) ran[k] = 0;
   }
   assert.equal((await run('GET', '/api/work/inbox', 'Bearer s3cret', 's3cret')).handled, false);
+});
+
+test('summary tells the screen what is connected, never the secrets', () => {
+  assert.equal(maskAccount('misso8500@naver.com'), 'mis***@naver.com');
+  assert.equal(maskAccount('misso8500'), 'mis***@naver.com');
+  assert.equal(maskAccount('ab'), 'ab@naver.com');
+  assert.equal(maskAccount(''), '');
+  const off = connectionOf({}, 0);
+  assert.deepEqual(off, { mail: { configured: false, account: '' }, appUrl: false, cron: false, senders: 0 });
+  const on = connectionOf({ NAVER_MAIL_USER: 'misso8500@naver.com', NAVER_MAIL_PASSWORD: 'app-pass-1234', MISO_APP_URL: 'https://x', CRON_SECRET: 's' }, 3);
+  assert.deepEqual(on, { mail: { configured: true, account: 'mis***@naver.com' }, appUrl: true, cron: true, senders: 3 });
+  assert.ok(!JSON.stringify(on).includes('app-pass-1234') && !JSON.stringify(on).includes('misso8500'));
+  assert.equal(connectionOf({ NAVER_MAIL_USER: 'a@naver.com' }, 0).mail.configured, false, 'a password is needed too');
+  assert.deepEqual(sourcesInfo.map(source => source.name), ['노인장기요양보험 공지사항', '공단 법령 고시 개정']);
+  assert.ok(sourcesInfo.every(source => /^https:\/\//.test(source.url) && !('parse' in source)));
 });

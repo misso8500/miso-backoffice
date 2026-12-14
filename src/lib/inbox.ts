@@ -14,7 +14,12 @@ export type InboxAttachment = { id: string; filename: string; mimeType: string; 
 export type InboxDetail = Omit<InboxItem, 'attachmentCount'> & { attachments: InboxAttachment[] };
 export type InboxSender = { id: string; pattern: string; label: string; createdAt: string };
 export type InboxFailure = { source: string; lastFailureAt: string | null; lastSuccessAt: string | null; error: string | null };
-export type InboxSummary = { unreviewed: number; failures: InboxFailure[]; lastSuccessAt: { mail: string | null; notices: string | null; digest: string | null } };
+export type InboxConnection = { mail: { configured: boolean; account: string }; appUrl: boolean; cron: boolean; senders: number };
+export type InboxSource = { key: string; name: string; label: string; url: string };
+export type InboxSummary = {
+  unreviewed: number; failures: InboxFailure[]; lastSuccessAt: { mail: string | null; notices: string | null; digest: string | null };
+  connection?: InboxConnection; sources?: InboxSource[];
+};
 export type InboxMemoInput = { title: string; dueDate: string; dueKind: 'deadline' | 'effective'; assigneeId: string };
 export type InboxCollectResult = { mail: { saved: number; remaining?: boolean }; notices: { saved: number } };
 
