@@ -45,6 +45,7 @@ const defaultFetchText = async url => {
   return response.text();
 };
 
+const shiftDate = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const startOf = postedAt => new Date(`${postedAt}T00:00:00+09:00`).toISOString();
 
 // 'notices' 한 줄의 커서에 출처별 마지막 게시일을 JSON으로 담는다. 옛 형식(날짜 한 줄)이나 빈 값은 "커서 없음"으로 본다.
@@ -59,7 +60,10 @@ export async function collectNotices({ store, fetchText = defaultFetchText, now 
   try {
     const cursors = readCursors((await store.inboxRun('notices')).cursor);
     const firstRunSince = seoulToday(new Date(now.getTime() - firstRunDays * 24 * 60 * 60 * 1000));
+    const today = seoulToday(now);
+    const firstRuns = { ...(cursors.firstRun && typeof cursors.firstRun === 'object' ? cursors.firstRun : {}) };
     const nextCursors = { ...cursors };
+    delete nextCursors.firstRun;
     const items = [];
     const failed = [];
     for (const source of noticeSources) {
@@ -67,8 +71,14 @@ export async function collectNotices({ store, fetchText = defaultFetchText, now 
         const rows = source.parse(await fetchText(source.listUrl), source.listUrl);
         if (!rows.length) throw new Error(parseFailure);
         const seen = cursors[source.key];
-        // 첫 실행은 14일. 이후 날짜 기준 출처는 커서 날짜부터, 개정일 순서가 게시일과 무관한 출처(allRowsAfterFirstRun)는 목록 전체를 읽고 중복 저장은 막는다.
-        const since = seen ? (source.allRowsAfterFirstRun ? '' : seen) : firstRunSince;
+        // 첫 실행은 14일. 이후 날짜 기준 출처는 커서 날짜부터 읽는다. 개정일 순서가 게시일과 무관한 출처(allRowsAfterFirstRun)는
+        // 목록 전체를 읽되 첫 실행일 14일 전보다 오래된 글은 받지 않는다(첫 실행 다음 날 옛 개정이 한꺼번에 미확인으로 들어오지 않게). 중복 저장은 막는다.
+        let since = seen || firstRunSince;
+        if (source.allRowsAfterFirstRun) {
+          const firstRunDate = typeof firstRuns[source.key] === 'string' ? firstRuns[source.key] : today;
+          firstRuns[source.key] = firstRunDate;
+          since = shiftDate(firstRunDate, -firstRunDays);
+        }
         let newest = seen || '';
         for (const row of rows) {
           if (row.postedAt > newest) newest = row.postedAt;
@@ -84,7 +94,7 @@ export async function collectNotices({ store, fetchText = defaultFetchText, now 
     const { saved } = await store.saveCollected(items);
     // 한 실행에 기록 한 줄. 출처가 하나라도 실패하면 실패로 남기되(마지막 성공일은 그대로), 성공한 출처의 커서는 함께 저장한다.
     // 실패한 출처의 커서는 이전 값 그대로다.
-    const cursor = JSON.stringify(nextCursors);
+    const cursor = JSON.stringify(Object.keys(firstRuns).length ? { ...nextCursors, firstRun: firstRuns } : nextCursors);
     await store.recordInboxRun('notices', failed.length ? { ok: false, cursor, error: failed.join(' / ') } : { ok: true, cursor });
     return { saved };
   } catch (error) {
