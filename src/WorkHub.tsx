@@ -19,7 +19,7 @@ const setupViews = [
 ] as const;
 type SetupView = typeof setupViews[number]['id'];
 
-export default function WorkHub() {
+export default function WorkHub({ onOpenInbox }: { onOpenInbox?: (id: string) => void }) {
   const [setup, setSetup] = useState<SetupView | null>(null);
   const [context, setContext] = useState<WorkContext | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,7 +62,7 @@ export default function WorkHub() {
     </LocationBar>
 
     <WorkQuickMemos key={month} active={!inSetup} month={month} onMonthChange={setMonth}
-      draft={draft} setDraft={setDraft} request={memoRequest} onBusy={setBusy}/>
+      draft={draft} setDraft={setDraft} request={memoRequest} onBusy={setBusy} onOpenInbox={onOpenInbox}/>
 
     {inSetup && error && <p role="alert">{error} <button type="button" className="secondary-button"
       onClick={() => setAttempt(value => value + 1)}>다시 불러오기</button></p>}

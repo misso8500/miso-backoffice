@@ -19,6 +19,7 @@ function RecordFixture({ calendar }: { calendar: boolean }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [inboxOpened, setInboxOpened] = useState('');
   useEffect(() => {
     void loadWorkContext().then(setContext);
     if (calendar) void loadWorkTasks().then(setTasks);
@@ -36,8 +37,9 @@ function RecordFixture({ calendar }: { calendar: boolean }) {
       <button type="button" aria-current={view === 'month' ? 'page' : undefined} onClick={() => setView('month')}>월간</button>
       <WorkCalendar context={context} tasks={tasks} date={date} view={view} assignee="all" revision={revision}
         busy={busy} editing={editing} selectedId={selected} onOpenTask={item => setSelected(item.id)}
-        onSelectDate={() => {}} onOpenDay={setDate}
+        onSelectDate={() => {}} onOpenDay={setDate} onOpenInbox={setInboxOpened}
         onComplete={item => void completeWorkTask(item).then(saved => { save(saved); setUndo(saved); })}/>
+      <output id="inbox-opened">{inboxOpened}</output>
       {undo && <button type="button" onClick={() => void completeWorkTask(undo, true).then(saved => { save(saved); setUndo(null); })}>완료 되돌리기</button>}
       {task && <div className="work-detail-slot"><aside className="work-task-detail work-detail-sidebar" aria-label="선택한 업무 상세">
         <button type="button" aria-label="업무 상세 닫기" onClick={() => setSelected('')}>닫기</button>
