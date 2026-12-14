@@ -1,19 +1,25 @@
 import { workError, newWorkId } from './work-tasks.mjs';
 import { dueAssignee, dueFields, insertQuickMemo, memoTitle } from './work-quick-memos.mjs';
 import { deadlineBucket } from '../shared/inbox-deadlines.mjs';
+import { senderMatches } from './inbox-mail.mjs';
 
-const statuses = ['unreviewed', 'scheduled', 'no_deadline'];
+const statuses = ['unreviewed', 'scheduled', 'no_deadline', 'dismissed'];
 const sources = ['mail', 'notices', 'digest'];
 const addressPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const domainPattern = /^@[^\s@]+\.[^\s@]+$/;
 const maxMemosPerReview = 20;
 const staleAfterMs = 36 * 60 * 60 * 1000;
 const staleMessage = '마지막 성공 후 36시간이 지났습니다.';
+const maxBatch = 200;
+const dayMs = 24 * 60 * 60 * 1000;
+const staleItemMessage = '다른 사용자가 이미 처리했습니다. 목록을 다시 불러와 주세요.';
 
 const senderRow = row => ({ id: row.id, pattern: row.pattern, label: row.label, createdAt: row.created_at });
 const itemRow = row => ({ id: row.id, kind: row.kind, sourceKey: row.source_key, label: row.label, sender: row.sender, subject: row.subject,
   bodyText: row.body_text, linkUrl: row.link_url ?? null, receivedAt: row.received_at, status: row.status, reviewedBy: row.reviewed_by ?? null,
-  reviewedAt: row.reviewed_at ?? null, version: Number(row.version), createdAt: row.created_at });
+  reviewedAt: row.reviewed_at ?? null, reviewedByName: row.reviewed_by_name ?? null, version: Number(row.version), createdAt: row.created_at,
+  dismissedReason: row.dismissed_reason ?? null, dismissedRule: row.dismissed_rule ?? null, dismissedRuleId: row.dismissed_rule_id ?? null });
+const filterRow = row => ({ id: row.id, field: row.field, pattern: row.pattern, createdAt: row.created_at });
 const linkedMemo = row => ({ id: row.id, title: row.title, dueDate: row.due_date ?? null, dueKind: row.due_kind ?? null, assigneeId: row.assignee_id ?? null,
   closedAt: row.closed_at ?? null, closedByName: row.closed_by_name ?? null, inboxItemId: row.inbox_item_id });
 const attachmentRow = row => ({ id: row.id, filename: row.filename, mimeType: row.mime_type, size: Number(row.size), skippedReason: row.skipped_reason ?? null,
@@ -34,6 +40,54 @@ const text = (value, label, max) => {
   return v;
 };
 
+// 제목은 공백을 하나로 줄이고 앞뒤를 자른 뒤 대소문자 없이 비교한다.
+const squash = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+/** How a rule reads on screen and in a dismissed item's reason: 제목에 "(광고)" / 보낸 주소 "@x.kr". */
+export const filterDescription = filter => `${filter.field === 'subject' ? '제목에' : '보낸 주소'} "${filter.pattern}"`;
+/** The first rule a collected item matches, or null. Sender rules only apply to mail. */
+export function filterMatch(item, filters) {
+  const subject = squash(item.subject).toLowerCase();
+  for (const filter of filters) {
+    if (filter.field === 'subject' && subject.includes(squash(filter.pattern).toLowerCase())) return filter;
+    if (filter.field === 'sender' && item.kind === 'mail' && senderMatches(item.sender, [{ pattern: filter.pattern, label: '' }])) return filter;
+  }
+  return null;
+}
+function filterInput(body) {
+  const field = body?.field;
+  if (field !== 'subject' && field !== 'sender') throw workError(400, '규칙 종류를 확인해 주세요.');
+  const raw = typeof body?.pattern === 'string' ? squash(body.pattern) : '';
+  if (!raw || raw.length > 100) throw workError(400, '규칙에 쓸 말을 100자 이내로 입력해 주세요.');
+  if (field === 'subject') return { field, pattern: raw };
+  const pattern = raw.toLowerCase();
+  if (!addressPattern.test(pattern) && !domainPattern.test(pattern)) throw workError(400, '메일 주소(a@b.kr) 또는 도메인(@b.kr) 형식으로 입력해 주세요.');
+  return { field, pattern };
+}
+function itemRefs(body, verb) {
+  const items = body?.items;
+  if (!Array.isArray(items) || !items.length || items.length > maxBatch) throw workError(400, `${verb} 연락을 1건 이상 ${maxBatch}건 이하로 골라 주세요.`);
+  if (items.some(ref => typeof ref?.id !== 'string' || !ref.id || !Number.isInteger(ref.version))) throw workError(400, `${verb} 연락을 확인해 주세요.`);
+  if (new Set(items.map(ref => ref.id)).size !== items.length) throw workError(400, `같은 연락이 두 번 들어 있습니다.`);
+  return items;
+}
+const liveFilters = async q => (await q('SELECT * FROM inbox_filters WHERE deleted_at IS NULL ORDER BY created_at,id', [])).rows;
+// 살아 있는 같은 규칙이 있으면 그것을, 없으면 새로 넣은 규칙을 돌려준다.
+async function addFilter(q, input) {
+  const same = (await liveFilters(q)).find(row => row.field === input.field && row.pattern.toLowerCase() === input.pattern.toLowerCase());
+  if (same) return { row: same, existed: true };
+  const row = (await q('INSERT INTO inbox_filters(id,field,pattern,created_at) VALUES($1,$2,$3,$4) RETURNING *', [newWorkId(), input.field, input.pattern, new Date().toISOString()])).rows[0];
+  return { row, existed: false };
+}
+// Locks every chosen item and checks it before anything changes, so one problem cancels the whole batch.
+async function lockItems(q, refs, allowed, statusMessage) {
+  for (const ref of refs) {
+    const row = (await q(`SELECT id,status,version FROM inbox_items WHERE id=$1${q.forUpdate ?? ''}`, [ref.id])).rows[0];
+    if (!row) throw workError(404, '받은 연락을 찾을 수 없습니다. 목록을 다시 불러와 주세요.');
+    if (ref.version !== Number(row.version)) throw workError(409, staleItemMessage);
+    if (!allowed.includes(row.status)) throw workError(409, statusMessage(row.status));
+  }
+}
+
 export function createInboxStore(transaction) {
   const memosFor = async (q, ids) => {
     const byItem = new Map(ids.map(id => [id, []]));
@@ -45,10 +99,11 @@ export function createInboxStore(transaction) {
     return byItem;
   };
   const detail = async (q, id) => {
-    const row = (await q('SELECT * FROM inbox_items WHERE id=$1', [id])).rows[0];
+    const row = (await q(`SELECT i.*,m.name AS reviewed_by_name FROM inbox_items i LEFT JOIN work_members m ON m.id=i.reviewed_by WHERE i.id=$1`, [id])).rows[0];
     if (!row) throw workError(404, '받은 연락을 찾을 수 없습니다.');
+    const ruleActive = row.dismissed_rule_id ? Boolean((await q('SELECT id FROM inbox_filters WHERE id=$1 AND deleted_at IS NULL', [row.dismissed_rule_id])).rows[0]) : false;
     const attachments = (await q('SELECT id,filename,mime_type,size,skipped_reason,(content IS NOT NULL) AS has_content FROM inbox_attachments WHERE item_id=$1 ORDER BY filename,id', [id])).rows;
-    return { ...itemRow(row), attachments: attachments.map(attachmentRow), memos: (await memosFor(q, [id])).get(id) };
+    return { ...itemRow(row), dismissedRuleActive: ruleActive, attachments: attachments.map(attachmentRow), memos: (await memosFor(q, [id])).get(id) };
   };
 
   return {
@@ -72,14 +127,64 @@ export function createInboxStore(transaction) {
         return { id };
       });
     },
+    inboxFilters() {
+      return transaction(async q => (await liveFilters(q)).map(filterRow));
+    },
+    async saveInboxFilter(body) {
+      const input = filterInput(body);
+      return transaction(async q => {
+        const { row, existed } = await addFilter(q, input);
+        if (existed) throw workError(409, '이미 있는 규칙입니다.');
+        return filterRow(row);
+      });
+    },
+    deleteInboxFilter(id) {
+      return transaction(async q => {
+        const row = (await q('SELECT id,deleted_at FROM inbox_filters WHERE id=$1', [id])).rows[0];
+        if (!row) throw workError(404, '규칙을 찾을 수 없습니다.');
+        if (!row.deleted_at) await q('UPDATE inbox_filters SET deleted_at=$1 WHERE id=$2 RETURNING id', [new Date().toISOString(), id]);
+        return { id };
+      });
+    },
+    async dismissInboxItems(body, current) {
+      const refs = itemRefs(body, '정리할');
+      const rule = body.rule == null ? null : filterInput(body.rule);
+      return transaction(async q => {
+        await lockItems(q, refs, ['unreviewed', 'no_deadline'], status => status === 'scheduled'
+          ? '포스트잇이 이어진 연락은 정리할 수 없습니다.' : '이미 정리된 연락이 섞여 있습니다. 목록을 다시 불러와 주세요.');
+        const added = rule ? (await addFilter(q, rule)).row : null;
+        const now = new Date().toISOString();
+        for (const ref of refs) {
+          await q(`UPDATE inbox_items SET status='dismissed',dismissed_reason='manual',dismissed_rule=NULL,dismissed_rule_id=NULL,reviewed_by=$1,reviewed_at=$2,version=version+1
+            WHERE id=$3 RETURNING id`, [current.me.id, now, ref.id]);
+        }
+        return { dismissed: refs.length, ...(added ? { rule: filterRow(added) } : {}) };
+      });
+    },
+    async restoreInboxItems(body, current) {
+      const refs = itemRefs(body, '되돌릴');
+      return transaction(async q => {
+        await lockItems(q, refs, ['dismissed'], () => '정리된 연락만 되돌릴 수 있습니다. 목록을 다시 불러와 주세요.');
+        const now = new Date().toISOString();
+        for (const ref of refs) {
+          await q(`UPDATE inbox_items SET status='unreviewed',dismissed_reason=NULL,dismissed_rule=NULL,dismissed_rule_id=NULL,reviewed_by=$1,reviewed_at=$2,version=version+1
+            WHERE id=$3 RETURNING id`, [current.me.id, now, ref.id]);
+        }
+        return { restored: refs.length };
+      });
+    },
     saveCollected(items) {
       return transaction(async q => {
         let saved = 0;
+        const filters = await liveFilters(q);
         for (const input of items) {
-          const id = newWorkId();
-          const row = (await q(`INSERT INTO inbox_items(id,kind,source_key,label,sender,subject,body_text,link_url,received_at,status,version,created_at)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'unreviewed',1,$10) ON CONFLICT(source_key) DO NOTHING RETURNING id`,
-          [id, input.kind, input.sourceKey, input.label, input.sender, input.subject, input.bodyText ?? '', input.linkUrl ?? null, input.receivedAt, new Date().toISOString()])).rows[0];
+          const id = newWorkId(), now = new Date().toISOString();
+          // 규칙에 맞는 연락은 지우지 않고 정리됨으로 넣는다(처음 맞은 규칙 하나만 기록).
+          const hit = filterMatch(input, filters);
+          const row = (await q(`INSERT INTO inbox_items(id,kind,source_key,label,sender,subject,body_text,link_url,received_at,status,version,created_at,reviewed_at,dismissed_reason,dismissed_rule,dismissed_rule_id)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,1,$11,$12,$13,$14,$15) ON CONFLICT(source_key) DO NOTHING RETURNING id`,
+          [id, input.kind, input.sourceKey, input.label, input.sender, input.subject, input.bodyText ?? '', input.linkUrl ?? null, input.receivedAt,
+            hit ? 'dismissed' : 'unreviewed', now, hit ? now : null, hit ? 'rule' : null, hit ? filterDescription(hit) : null, hit ? hit.id : null])).rows[0];
           if (!row) continue;
           saved += 1;
           for (const file of input.attachments ?? []) {
@@ -119,7 +224,9 @@ export function createInboxStore(transaction) {
         const conditions = [], values = [];
         if (status !== 'all') { values.push(status); conditions.push(`i.status=$${values.length}`); }
         if (label) { values.push(label); conditions.push(`i.label=$${values.length}`); }
-        const { rows } = await q(`SELECT i.*,(SELECT COUNT(*) FROM inbox_attachments a WHERE a.item_id=i.id) AS attachment_count FROM inbox_items i
+        if (status === 'all') conditions.push("i.status<>'dismissed'");
+        const { rows } = await q(`SELECT i.*,m.name AS reviewed_by_name,(SELECT COUNT(*) FROM inbox_attachments a WHERE a.item_id=i.id) AS attachment_count
+          FROM inbox_items i LEFT JOIN work_members m ON m.id=i.reviewed_by
           ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''} ORDER BY i.received_at DESC,i.id DESC`, values);
         const memos = await memosFor(q, rows.map(row => row.id));
         return rows.map(row => ({ ...itemRow(row), attachmentCount: Number(row.attachment_count), memos: memos.get(row.id) }));
@@ -149,7 +256,8 @@ export function createInboxStore(transaction) {
       return transaction(async q => {
         const row = (await q(`SELECT * FROM inbox_items WHERE id=$1${q.forUpdate ?? ''}`, [id])).rows[0];
         if (!row) throw workError(404, '받은 연락을 찾을 수 없습니다.');
-        if (!Number.isInteger(body.version) || body.version !== Number(row.version)) throw workError(409, '다른 사용자가 이미 처리했습니다. 목록을 다시 불러와 주세요.');
+        if (!Number.isInteger(body.version) || body.version !== Number(row.version)) throw workError(409, staleItemMessage);
+        if (row.status === 'dismissed') throw workError(409, '먼저 미확인으로 되돌려 주세요.');
         if (decision === 'none' && row.status !== 'unreviewed') throw workError(409, '확인 전인 항목만 "마감 없음"으로 정할 수 있습니다.');
         if (decision === 'reopen' && row.status !== 'no_deadline') throw workError(409, '"마감 없음"인 항목만 다시 열 수 있습니다.');
         if (decision === 'schedule' && row.status === 'no_deadline') throw workError(409, '"마감 없음" 항목은 먼저 다시 열어 주세요.');
@@ -165,7 +273,8 @@ export function createInboxStore(transaction) {
     inboxSummary(now = new Date()) {
       return transaction(async q => {
         const unreviewed = Number((await q("SELECT COUNT(*) AS n FROM inbox_items WHERE status='unreviewed'", [])).rows[0].n);
-        return { unreviewed, failures: await runFailures(q, now) };
+        const dismissed = Number((await q("SELECT COUNT(*) AS n FROM inbox_items WHERE status='dismissed'", [])).rows[0].n);
+        return { unreviewed, dismissed, failures: await runFailures(q, now) };
       });
     },
     digestData(today, now = new Date()) {
@@ -178,7 +287,10 @@ export function createInboxStore(transaction) {
         for (const memo of memos) result[deadlineBucket(memo.dueDate, today, memo.dueKind ?? 'deadline')]?.push(memo);
         const unreviewed = (await q("SELECT id,label,subject,received_at FROM inbox_items WHERE status='unreviewed' ORDER BY received_at ASC,id", [])).rows
           .map(row => ({ id: row.id, label: row.label, subject: row.subject, receivedAt: row.received_at }));
-        return { ...result, unreviewed };
+        // 지난 24시간 안에 규칙으로 정리되어 저장된 것(되돌린 것은 빠진다).
+        const autoDismissed = Number((await q("SELECT COUNT(*) AS n FROM inbox_items WHERE status='dismissed' AND dismissed_reason='rule' AND reviewed_at>$1",
+          [new Date(now.getTime() - dayMs).toISOString()])).rows[0].n);
+        return { ...result, unreviewed, autoDismissed };
       });
     }
   };

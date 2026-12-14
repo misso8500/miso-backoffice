@@ -88,7 +88,7 @@ test('oversize attachment has no content (404)', async t => {
 test('inboxSummary reports failures until a later success', async t => {
   const { store } = await setup(t);
   await store.saveCollected([item()]);
-  assert.deepEqual(await store.inboxSummary(), { unreviewed: 1, failures: [] });
+  assert.deepEqual(await store.inboxSummary(), { unreviewed: 1, dismissed: 0, failures: [] });
   await store.recordInboxRun('mail', { ok: false, error: '설정 안 됨' });
   const failed = await store.inboxSummary();
   assert.equal(failed.failures.length, 1);
