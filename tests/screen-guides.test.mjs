@@ -21,6 +21,7 @@ const sources = {
   records: ['src/StaffRecords.tsx', 'src/StaffAttendanceTable.tsx'],
   staffCounseling: ['src/StaffCounseling.tsx', 'src/StaffCounselingPaper.tsx'],
   training: ['src/StaffTraining.tsx'],
+  staffYearRoster: ['src/StaffYearRoster.tsx'],
   payroll: ['src/Payroll.tsx', 'src/PayrollWork.tsx', 'src/PayrollReview.tsx'],
   institution: ['src/InstitutionResources.tsx'],
 };

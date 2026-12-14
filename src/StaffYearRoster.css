@@ -1,0 +1,49 @@
+.year-roster-toolbar { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: end; padding: 16px 20px; background: var(--surface-tint); border: 1px solid var(--line); border-radius: 14px; }
+.year-roster-toolbar label { display: grid; gap: 6px; min-width: 180px; font-size: var(--text-small); color: var(--text-secondary); }
+.year-roster-year { display: flex; align-items: center; gap: 8px; }
+.year-roster-year strong { min-width: 72px; text-align: center; font-size: var(--text-title); color: var(--text-strong); }
+.year-roster-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; font-size: var(--text-small); }
+.year-roster-summary span { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text-secondary); }
+.year-roster-summary strong { color: var(--text-strong); }
+.year-roster-basis, .year-roster-hint { margin: 10px 2px; font-size: var(--text-small); line-height: 1.7; color: var(--text-tertiary); }
+.year-roster-empty { margin: 16px 2px; color: var(--text-secondary); }
+.year-roster-hint.is-warning { color: var(--warning-text); }
+.year-roster-link { padding: 0; border: 0; background: none; color: var(--text-accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+nav.year-roster-tabs { margin: 16px 0 4px; padding: 12px; border-radius: 12px; background: var(--surface-selected); }
+nav.year-roster-tabs > button { display: inline-flex; align-items: center; gap: 7px; }
+nav.year-roster-tabs > button small { font-size: var(--text-caption, 12px); opacity: .8; }
+nav.year-roster-tabs > button.has-issue:not([aria-current]) { color: var(--warning-text); font-weight: 600; }
+nav.year-roster-tabs > button.is-quiet:not([aria-current]) { color: var(--text-tertiary); }
+
+.year-roster-paper-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 14px 0 0; }
+.year-roster-paper-actions p { flex: 1 1 320px; margin: 0; font-size: var(--text-small); color: var(--text-tertiary); }
+
+.year-roster-review { margin: 14px 0; padding: 14px 18px; border: 1px solid var(--line-strong); border-left: 4px solid var(--warning-text); border-radius: 12px; background: var(--surface); }
+.year-roster-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.year-roster-review h2 { margin: 0; font-size: var(--text-subtitle); color: var(--warning-text); }
+.year-roster-review-head p { flex: 1 1 320px; margin: 0; font-size: var(--text-small); color: var(--text-secondary); line-height: 1.6; }
+.year-roster-review ul { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.year-roster-review li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 10px; border-radius: 8px; background: var(--surface-tint); font-size: var(--text-small); }
+.year-roster-review li strong { color: var(--text-strong); font-size: var(--text-body); }
+.year-roster-review li span { color: var(--text-tertiary); }
+.year-roster-review li em { flex-basis: 100%; font-style: normal; color: var(--warning-text); }
+
+.year-roster-preview { margin: 14px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface-tint); }
+.year-roster-preview iframe { display: block; width: 100%; height: min(80dvh, 1180px); border: 0; }
+
+.year-roster-scroll { margin-top: 14px; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.year-roster-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.year-roster-table th, .year-roster-table td { padding: 10px 12px; border-bottom: 1px solid var(--line-soft); text-align: left; white-space: nowrap; }
+.year-roster-table thead th { position: sticky; top: 0; background: var(--surface-tint-strong); color: var(--text-strong); font-weight: 600; border-bottom: 1px solid var(--line-rule); }
+.year-roster-table tbody th { color: var(--text-strong); font-size: var(--text-body); }
+.year-roster-table tbody tr:hover > * { background: var(--surface-tint); }
+.year-roster-table .is-number { text-align: right; width: 56px; }
+.year-roster-current { color: var(--text-accent); font-weight: 600; }
+.year-roster-note { display: inline-block; margin: 0 4px 2px 0; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text-accent); font-size: var(--text-caption); }
+
+@media (max-width: 620px) {
+  .year-roster-toolbar label { flex: 1 1 100%; }
+  .year-roster-toolbar label select { width: 100%; }
+  .year-roster-summary { margin-left: 0; }
+}
