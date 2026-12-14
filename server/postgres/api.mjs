@@ -1,6 +1,7 @@
 import {prepareRecipientCareNumber,duplicateCareNumberMessage} from '../recipient-care-number.mjs';
 import {prepareRecipientContact} from '../recipient-contact.mjs';
 import { handleWorkTasks } from "../work-tasks.mjs";
+import { handleInboxCron } from "../inbox-routes.mjs";
 import { recipientNotDeleted } from '../recipient-deletions.mjs';
 import { createPostgresWorkStore } from "../work-task-stores.mjs";
 import { handleRecipientPlans, guardProfilePlanFields } from "../recipient-plans.mjs";
@@ -822,6 +823,7 @@ export const handlePostgresRequest = async (request, response) => {
   }
 
   try {
+    if (await handleInboxCron(request, response, sendJson, { store: workStore, env: process.env })) return;
     const authentication = await handleAuthRequest(request, response, sendJson);
     if (authentication.handled) return;
     if (await handleWorkTasks(request, response, sendJson, workStore, authentication.user)) return;

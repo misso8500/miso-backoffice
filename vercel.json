@@ -4,7 +4,8 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "server/postgres/schema.sql"
+      "includeFiles": "server/postgres/schema.sql",
+      "maxDuration": 60
     }
   },
   "headers": [
@@ -20,5 +21,10 @@
       "source": "/api/:path*",
       "destination": "/api/index?__miso_path=:path*"
     }
+  ],
+  "crons": [
+    { "path": "/api/cron/inbox-mail", "schedule": "0 19 * * *" },
+    { "path": "/api/cron/inbox-notices", "schedule": "20 19 * * *" },
+    { "path": "/api/cron/inbox-digest", "schedule": "50 19 * * *" }
   ]
 }
