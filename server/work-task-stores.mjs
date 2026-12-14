@@ -264,13 +264,41 @@ function createWorkStore(transaction, canEdit) {
   };
 }
 
+// 정리됨(dismissed) 상태가 생기기 전에 만든 SQLite 표: 열은 ALTER로 더하고, 상태 CHECK는 SQLite가 고칠 수 없으므로 표를 새로 만들어 옮긴다.
+function migrateInboxItems(db, inboxSchema) {
+  const columns = db.prepare('PRAGMA table_info(inbox_items)').all();
+  for (const name of ['dismissed_reason', 'dismissed_rule', 'dismissed_rule_id']) {
+    if (!columns.some(column => column.name === name)) db.exec(`ALTER TABLE inbox_items ADD COLUMN ${name} TEXT`);
+  }
+  if (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='inbox_items'").get().sql.includes("'dismissed'")) return;
+  const definition = /CREATE TABLE IF NOT EXISTS inbox_items \(([\s\S]*?)\n\);/.exec(inboxSchema)[1];
+  const index = /CREATE INDEX IF NOT EXISTS idx_inbox_items_status[^;]*;/.exec(inboxSchema)[0];
+  const foreignKeys = db.prepare('PRAGMA foreign_keys').get().foreign_keys;
+  db.exec('PRAGMA foreign_keys=OFF');
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec(`CREATE TABLE inbox_items_new (${definition}\n)`);
+      const names = db.prepare('PRAGMA table_info(inbox_items_new)').all().map(column => column.name).join(',');
+      db.exec(`INSERT INTO inbox_items_new(${names}) SELECT ${names} FROM inbox_items;
+        DROP TABLE inbox_items;
+        ALTER TABLE inbox_items_new RENAME TO inbox_items;
+        ${index}`);
+      if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('inbox_items migration broke a foreign key');
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  } finally { if (foreignKeys) db.exec('PRAGMA foreign_keys=ON'); }
+}
+
 export function createSqliteWorkStore(db, canEdit) {
   db.exec(readFileSync(new URL('./care-plan-import-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./payroll-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./staff-directory-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./copay-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./work-task-schema.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./inbox-schema.sql', import.meta.url), 'utf8'));
+  const inboxSchema = readFileSync(new URL('./inbox-schema.sql', import.meta.url), 'utf8');
+  db.exec(inboxSchema);
+  migrateInboxItems(db, inboxSchema);
   const memoColumns = db.prepare('PRAGMA table_info(work_quick_memos)').all();
   if (!memoColumns.some(column => column.name === 'related_name')) {
     db.exec("ALTER TABLE work_quick_memos ADD COLUMN related_name TEXT NOT NULL DEFAULT ''");
