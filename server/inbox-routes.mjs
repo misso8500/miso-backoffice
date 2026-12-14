@@ -4,7 +4,8 @@ import { collectMail, createNaverImapClient } from './inbox-mail.mjs';
 import { collectNotices } from './inbox-notices.mjs';
 import { sendDigest, createNaverSmtpTransport } from './inbox-digest.mjs';
 
-const inlineTypes = /^(application\/pdf|image\/[a-z0-9.+-]+)$/i;
+// SVG and anything scriptable must never render on the app origin, so the allowlist is exact.
+const inlineTypes = /^(application\/pdf|image\/(png|jpeg|gif|webp|bmp))$/i;
 
 // Production adapters are built lazily so a missing environment only fails the run that needs it.
 const mailClientOf = (deps, env) => deps.mailClient ?? createNaverImapClient(env);
@@ -21,14 +22,16 @@ async function runDigest(store, deps, env) {
 }
 
 export function attachmentHeaders({ filename, mimeType, content }, inline) {
-  const type = String(mimeType || 'application/octet-stream');
-  const showInline = inline && inlineTypes.test(type);
+  const type = String(mimeType || '').trim().toLowerCase();
+  const safe = inlineTypes.test(type);
+  const showInline = inline && safe;
   return {
-    'Content-Type': showInline ? type : (inlineTypes.test(type) ? type : 'application/octet-stream'),
+    'Content-Type': safe ? type : 'application/octet-stream',
     'Content-Length': content.length,
     'Content-Disposition': `${showInline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(filename ?? 'attachment').replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
     'Cache-Control': 'private, no-store',
-    'X-Content-Type-Options': 'nosniff'
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "sandbox; default-src 'none'"
   };
 }
 
