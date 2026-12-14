@@ -5,7 +5,7 @@ export type RosterRow = {
   key: string; profileId: string | null; name: string; birthDate: string; job: string;
   start: string; end: string; periodStart: string; periodEnd: string; months: number; notes: string[]; dateSource: string;
 };
-export type RosterReview = { key: string; profileId: string | null; name: string; birthDate: string; job: string; reason: string };
+export type RosterReview = { key: string; profileId: string | null; name: string; birthDate: string; job: string; reason: string; inRoster: boolean };
 export type RosterData = {
   year: number; institution: { name: string; address: string; representative: string };
   rows: RosterRow[]; needsReview: RosterReview[];

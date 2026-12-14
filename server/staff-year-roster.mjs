@@ -39,7 +39,23 @@ function contractDates(contracts) {
   return { start: starts[0] ?? '', end: !ends.length || ends.some(value => !value) ? '' : ends.sort().at(-1) };
 }
 
-export function rosterOf(year, { contracts, profiles, matches }) {
+const nameKey = value => (value ?? '').normalize('NFC').replace(/\s+/g, '');
+
+// The job a person held in the year: the last 상근 근로자 발령 (roles: [{from, title}]) on or before
+// the end of their period that year, and the changes made inside the period ("MM.DD 사무원→사회복지사").
+export function yearJob(roles, periodStart, periodEnd, fallback) {
+  const sorted = [...roles].filter(role => day(role?.from) && role.title).sort((a, b) => a.from.localeCompare(b.from));
+  const held = sorted.filter(role => role.from <= periodEnd);
+  if (!held.length) return { job: fallback, changes: [] };
+  const changes = [];
+  held.forEach((role, index) => {
+    const before = held[index - 1];
+    if (before && role.from > periodStart && before.title !== role.title) changes.push(`${role.from.slice(5).replace('-', '.')} ${before.title}→${role.title}`);
+  });
+  return { job: held.at(-1).title, changes };
+}
+
+export function rosterOf(year, { contracts, profiles, matches, roleHistories = [] }) {
   const first = `${year}-01-01`, last = `${year}-12-31`;
   const groups = new Map();
   for (const row of contracts) {
@@ -84,8 +100,19 @@ export function rosterOf(year, { contracts, profiles, matches }) {
     }
   }
 
+  // 상근 근로자 직함 이력 is stored per 센터업무 담당자, linked here only by name. A name that two
+  // directory people or two 상근 records share cannot be linked safely.
+  const historiesByName = new Map();
+  for (const item of roleHistories) {
+    if (!Array.isArray(item?.roles) || !item.roles.length) continue;
+    const key = nameKey(item.name);
+    if (key) historiesByName.set(key, [...(historiesByName.get(key) ?? []), item.roles]);
+  }
+  const peopleByName = new Map();
+  for (const person of people) peopleByName.set(nameKey(person.name), (peopleByName.get(nameKey(person.name)) ?? 0) + 1);
+
   const rows = [], needsReview = [];
-  const review = (person, reason) => needsReview.push({ key: person.key, profileId: person.profileId, name: person.name || '이름 없음', birthDate: person.birthDate, job: person.job, reason });
+  const review = (person, reason, inRoster = false) => needsReview.push({ key: person.key, profileId: person.profileId, name: person.name || '이름 없음', birthDate: person.birthDate, job: person.job, reason, inRoster });
   for (const person of people) {
     if (!person.start) {
       // A blank 입사일 matters only for someone who may have worked this year.
@@ -105,8 +132,17 @@ export function rosterOf(year, { contracts, profiles, matches }) {
     if (person.end && person.end <= last) notes.push(`${year}년 퇴사`);
     if (person.status === '휴직') notes.push('휴직');
     if (person.dateSource === 'contract') notes.push('계약 기준');
+    let job = person.job;
+    const histories = historiesByName.get(nameKey(person.name)) ?? [];
+    if (histories.length === 1 && peopleByName.get(nameKey(person.name)) === 1) {
+      const held = yearJob(histories[0], periodStart, periodEnd, person.job);
+      job = held.job;
+      notes.push(...held.changes);
+    } else if (histories.length) {
+      review(person, `같은 이름이 여러 명이라 상근 근로자 직함 이력을 연결하지 못했습니다. 명단에는 직원 기초정보 직종(${person.job || '없음'})으로 들어갔습니다.`, true);
+    }
     rows.push({
-      key: person.key, profileId: person.profileId, name: person.name, birthDate: person.birthDate, job: person.job,
+      key: person.key, profileId: person.profileId, name: person.name, birthDate: person.birthDate, job,
       start: person.start, end: person.end, periodStart, periodEnd, months: monthsTouched(periodStart, periodEnd), notes, dateSource: person.dateSource,
     });
   }
@@ -129,11 +165,13 @@ export function createStaffYearRosterStore(transaction) {
           FROM employment_contracts`, [])).rows;
         const profiles = (await q('SELECT id,anchor_contract_id,payload FROM staff_directory_profiles ORDER BY id', [])).rows;
         const matches = (await q('SELECT payload FROM recipient_service_workers WHERE month BETWEEN $1 AND $2', [`${year}-01`, `${year}-12`])).rows;
+        const roleHistories = (await q('SELECT payload FROM staff_record_profiles', [])).rows
+          .map(row => JSON.parse(row.payload)).map(value => ({ name: value.name, roles: value.employment?.roles ?? [] }));
         // The institution details already saved on the 본인부담금 screen head the printed sheet.
         const metaRow = (await q('SELECT payload FROM copay_months ORDER BY month DESC', [])).rows
           .map(row => JSON.parse(row.payload).meta).find(meta => meta?.provider);
         const institution = { name: metaRow?.provider ?? '', address: metaRow?.address ?? '', representative: metaRow?.representative ?? '' };
-        return { year, institution, ...rosterOf(year, { contracts, profiles, matches }) };
+        return { year, institution, ...rosterOf(year, { contracts, profiles, matches, roleHistories }) };
       });
     },
   };

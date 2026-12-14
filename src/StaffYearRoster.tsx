@@ -43,7 +43,7 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
   const ready = Boolean(data) && !loading && rows.length > 0;
 
   const print = () => { if (paper) printSheet(`${year}년도 근무자 명단`, paper.css, paper.markup); };
-  const reviewCount = data?.needsReview.length ?? 0;
+  const reviewCount = data?.needsReview.length ?? 0, excludedCount = data?.needsReview.filter(item => !item.inRoster).length ?? 0;
 
   async function downloadExcel() {
     if (!data) return;
@@ -93,7 +93,7 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
       {tab === 'roster' && (rows.length === 0
         ? <p className="year-roster-empty">{year}년에 재직한 직원이 없습니다. 직원 기초정보의 입사일·퇴사일을 확인해 주세요.</p>
         : <>
-          {reviewCount > 0 && <p className="year-roster-hint is-warning">날짜를 확인해야 하는 직원 {reviewCount}명은 이 명단에 들어 있지 않습니다. <button type="button" className="year-roster-link" onClick={() => setTab('review')}>확인하러 가기</button></p>}
+          {excludedCount > 0 && <p className="year-roster-hint is-warning">날짜를 확인해야 하는 직원 {excludedCount}명은 이 명단에 들어 있지 않습니다. <button type="button" className="year-roster-link" onClick={() => setTab('review')}>확인하러 가기</button></p>}
           <div className="year-roster-scroll wide-table-scroll">
             <table className="year-roster-table">
               <caption className="sr-only">{year}년 근무자 명단</caption>
@@ -117,11 +117,11 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
         : <section className="year-roster-review" aria-labelledby="year-roster-review-title">
           <div className="year-roster-review-head">
             <h2 id="year-roster-review-title">날짜 확인 필요 {reviewCount}명</h2>
-            <p>날짜가 비었거나 맞지 않아 명단에 넣을지 판단하지 못했습니다. 인쇄·엑셀에는 들어가지 않습니다. 직원 기초정보에서 날짜를 고친 뒤 새로고침해 주세요.</p>
+            <p>날짜가 비었거나 맞지 않은 직원은 명단·인쇄·엑셀에서 빠집니다. ‘명단에 포함됨’ 표시가 있는 직원은 명단에 들어갔지만 내용을 확인해야 합니다. 직원 기초정보에서 고친 뒤 새로고침해 주세요.</p>
             <button type="button" className="secondary-button" onClick={onOpenStaffDirectory}>직원 기초정보 열기</button>
           </div>
           <ul>{data.needsReview.map(item => <li key={item.key + item.reason}>
-            <strong>{item.name}</strong><span>{[item.birthDate, item.job].filter(Boolean).join(' · ')}{!item.profileId ? ' · 근로계약만 있음' : ''}</span>
+            <strong>{item.name}</strong>{item.inRoster && <span className="year-roster-included">명단에 포함됨</span>}<span>{[item.birthDate, item.job].filter(Boolean).join(' · ')}{!item.profileId ? ' · 근로계약만 있음' : ''}</span>
             <em>{item.reason}</em>
           </li>)}</ul>
         </section>)}

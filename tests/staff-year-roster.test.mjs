@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { createStaffYearRosterStore, monthsTouched, rosterOf } from '../server/staff-year-roster.mjs';
+import { createStaffYearRosterStore, monthsTouched, rosterOf, yearJob } from '../server/staff-year-roster.mjs';
 import { paperMarkup, periodText } from '../src/lib/staff-year-roster.ts';
 
 const profile = (id, payload, anchor = null) => ({ id, anchor_contract_id: anchor, payload: JSON.stringify({ name: id, birth: '1970-01-01', job: '요양보호사', status: '재직', ...payload }) });
@@ -72,6 +72,33 @@ test('fixed order: 시설장 first, then 사회복지사, 요양보호사, other
   assert.deepEqual(names(result), ['센터장', '시설장', '관리책임자', '복지사', '요양먼저', '요양늦게', '사무원A', '조리원', '직종없음']);
 });
 
+test('황영상: 2024-10 사무원 입사, 2026-01 사회복지사 발령 — each year shows the job held that year', () => {
+  const profiles = [profile('황영상', { job: '사회복지사', start: '2024-10-28' }), profile('복지사', { job: '사회복지사', start: '2020-01-01' })];
+  const roleHistories = [{ name: '황 영상', roles: [{ from: '2024-10-28', title: '사무원' }, { from: '2026-01-01', title: '사회복지사' }] }];
+  const row = year => rosterOf(year, { contracts: [], matches: [], profiles, roleHistories }).rows.find(item => item.name === '황영상');
+  assert.deepEqual([row(2024).job, row(2024).notes], ['사무원', ['2024년 입사']]);
+  assert.deepEqual([row(2025).job, row(2025).notes], ['사무원', []]);
+  assert.deepEqual([row(2026).job, row(2026).notes], ['사회복지사', []], 'promoted on 1 January: the whole year is 사회복지사');
+  assert.deepEqual(rosterOf(2025, { contracts: [], matches: [], profiles, roleHistories }).rows.map(item => item.name), ['복지사', '황영상'], '2025: sorted as 사무원, after 사회복지사');
+});
+
+test('a change inside the year: year-end job on one row, the change in 비고', () => {
+  assert.deepEqual(yearJob([{ from: '2023-02-01', title: '사무원' }, { from: '2025-07-01', title: '사회복지사' }], '2025-01-01', '2025-12-31', '사회복지사'),
+    { job: '사회복지사', changes: ['07.01 사무원→사회복지사'] });
+  assert.deepEqual(yearJob([{ from: '2023-02-01', title: '사무원' }, { from: '2025-07-01', title: '사회복지사' }], '2025-01-01', '2025-05-31', '사회복지사'),
+    { job: '사무원', changes: [] }, 'left before the promotion');
+  assert.deepEqual(yearJob([{ from: '2027-01-01', title: '사무원' }], '2025-01-01', '2025-12-31', '요양보호사'), { job: '요양보호사', changes: [] }, 'no 발령 yet: directory job');
+});
+
+test('a name two people share is not linked; the person stays on the roster and is flagged', () => {
+  const result = rosterOf(2025, { contracts: [], matches: [], roleHistories: [{ name: '김하나', roles: [{ from: '2020-01-01', title: '사무원' }] }], profiles: [
+    profile('a', { name: '김하나', job: '사회복지사', start: '2020-01-01' }), profile('b', { name: '김하나', job: '요양보호사', start: '2021-01-01' }),
+  ] });
+  assert.deepEqual(result.rows.map(row => row.job), ['사회복지사', '요양보호사']);
+  assert.equal(result.needsReview.length, 2);
+  assert.ok(result.needsReview.every(item => item.inRoster && /같은 이름/.test(item.reason)));
+});
+
 test('months touched and the period text', () => {
   assert.equal(monthsTouched('2025-03-31', '2025-04-01'), 2);
   assert.equal(periodText({ periodStart: '2025-01-01', periodEnd: '2025-12-31' }), '01.01~12.31');
@@ -83,8 +110,10 @@ test('the store reads all three sources and the institution details from 본인�
     CREATE TABLE staff_directory_profiles(id TEXT PRIMARY KEY,anchor_contract_id TEXT,payload TEXT);
     CREATE TABLE recipient_service_workers(month TEXT,recipient_id TEXT,payload TEXT);
     CREATE TABLE copay_months(month TEXT PRIMARY KEY,payload TEXT);
+    CREATE TABLE staff_record_profiles(owner_id TEXT PRIMARY KEY,staff_id TEXT,payload TEXT,version INTEGER);
     INSERT INTO employment_contracts VALUES('c-1','김요양','1966-03-01','요양보호사','2024-02-01',NULL,'');
     INSERT INTO staff_directory_profiles VALUES('p-1','c-1','{"name":"김요양","birth":"1966-03-01","job":"요양보호사","start":"2024-02-01","end":"","status":"재직"}');
+    INSERT INTO staff_record_profiles VALUES('records:s1','s1','{"name":"김요양","employment":{"roles":[{"from":"2024-02-01","title":"사무원"}]}}',1),('records:s2','s2','{"name":"기록만"}',1);
     INSERT INTO copay_months VALUES('2025-11','{"meta":{"provider":"미소 노인재가복지센터","address":"서울","representative":"홍길동"}}'),('2025-12','{"meta":{"provider":""}}');`);
   const transaction = fn => fn(async (sql, values = []) => {
     const params = [];
@@ -94,6 +123,7 @@ test('the store reads all three sources and the institution details from 본인�
   const result = await store.staffYearRoster('2025');
   assert.deepEqual(result.institution, { name: '미소 노인재가복지센터', address: '서울', representative: '홍길동' });
   assert.deepEqual(names(result), ['김요양']);
+  assert.equal(result.rows[0].job, '사무원', '상근 근로자 직함 이력 is read');
   assert.ok(!('resident_registration_number' in result.rows[0]));
   await assert.rejects(() => store.staffYearRoster('99'), /연도/);
 
