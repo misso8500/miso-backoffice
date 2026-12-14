@@ -1,0 +1,114 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { createSqliteWorkStore } from '../server/work-task-stores.mjs';
+
+const userA = { id: 'google-a', email: 'a@example.com', name: '센터장' };
+
+async function setup(t) {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`PRAGMA foreign_keys=ON;
+    CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,is_draft INTEGER,enabled INTEGER);
+    CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,contract_start_date TEXT,contract_end_date TEXT,is_draft INTEGER,enabled INTEGER);`);
+  t.after(() => db.close());
+  const store = createSqliteWorkStore(db, () => true);
+  return { db, store, a: await store.members(userA, ['a@example.com']) };
+}
+const item = (over = {}) => ({ kind: 'mail', sourceKey: 'mail:1', label: '금천구청', sender: '"금천구청" <a@geumcheon.go.kr>', subject: '서류 제출 안내',
+  bodyText: '본문', linkUrl: null, receivedAt: '2026-12-10T01:00:00.000Z', attachments: [], ...over });
+const memo = (a, over = {}) => ({ title: '제출', dueDate: '2026-12-20', dueKind: 'deadline', assigneeId: a.assignees[0].id, ...over });
+
+test('senders are lowercased and validated', async t => {
+  const { store } = await setup(t);
+  const s = await store.saveInboxSender({ pattern: '@GeumCheon.go.kr', label: '금천구청' });
+  assert.equal(s.pattern, '@geumcheon.go.kr');
+  await assert.rejects(store.saveInboxSender({ pattern: 'geumcheon', label: 'x' }), { status: 400 });
+  await assert.rejects(store.saveInboxSender({ pattern: 'a@b.kr', label: '' }), { status: 400 });
+  assert.equal((await store.inboxSenders()).length, 1);
+  await store.deleteInboxSender(s.id);
+  assert.equal((await store.inboxSenders()).length, 0);
+});
+
+test('same sourceKey is saved once', async t => {
+  const { store } = await setup(t);
+  assert.deepEqual(await store.saveCollected([item(), item()]), { saved: 1 });
+  assert.deepEqual(await store.saveCollected([item()]), { saved: 0 });
+  assert.equal((await store.inboxList({ status: 'all' })).length, 1);
+});
+
+test('schedule creates linked post-its, adds more, and shows the source label', async t => {
+  const { store, a } = await setup(t);
+  await store.saveCollected([item({ attachments: [{ filename: 'a.pdf', mimeType: 'application/pdf', size: 3, content: Buffer.from('abc'), skippedReason: null }] })]);
+  const [listed] = await store.inboxList({ status: 'unreviewed' });
+  assert.equal(listed.attachmentCount, 1);
+  assert.equal(listed.version, 1);
+  await assert.rejects(store.reviewInboxItem(listed.id, { version: 1, decision: 'schedule', memos: [] }, a), { status: 400 });
+  const done = await store.reviewInboxItem(listed.id, { version: 1, decision: 'schedule', memos: [memo(a), memo(a, { title: '회신' })] }, a);
+  assert.equal(done.status, 'scheduled');
+  assert.equal(done.version, 2);
+  assert.equal(done.memos.length, 2);
+  const board = (await store.quickMemos(false, null, null, a.me.id)).items;
+  assert.equal(board.length, 2);
+  assert(board.every(m => m.inboxItemId === listed.id && m.sourceLabel === '금천구청' && m.category === 'unclassified'));
+  const more = await store.reviewInboxItem(listed.id, { version: 2, decision: 'schedule', memos: [memo(a, { title: '추가' })] }, a);
+  assert.equal(more.memos.length, 3);
+  assert.equal((await store.inboxList({ status: 'scheduled' }))[0].memos.length, 3);
+  await assert.rejects(store.reviewInboxItem(listed.id, { version: 3, decision: 'schedule', memos: [memo(a, { assigneeId: 'x' })] }, a), { status: 400 });
+  assert.equal((await store.inboxItem(listed.id)).attachments[0].filename, 'a.pdf');
+  assert.equal('content' in (await store.inboxItem(listed.id)).attachments[0], false);
+  assert.equal((await store.inboxAttachment((await store.inboxItem(listed.id)).attachments[0].id)).content.toString(), 'abc');
+});
+
+test('none, reopen, stale version', async t => {
+  const { store, a } = await setup(t);
+  await store.saveCollected([item()]);
+  const id = (await store.inboxList({ status: 'all' }))[0].id;
+  await assert.rejects(store.reviewInboxItem(id, { version: 9, decision: 'none' }, a), { status: 409 });
+  await assert.rejects(store.reviewInboxItem(id, { version: 1, decision: 'reopen' }, a), { status: 409 });
+  const none = await store.reviewInboxItem(id, { version: 1, decision: 'none' }, a);
+  assert.equal(none.status, 'no_deadline');
+  assert.equal(none.reviewedBy, a.me.id);
+  await assert.rejects(store.reviewInboxItem(id, { version: 2, decision: 'none' }, a), { status: 409 });
+  assert.equal((await store.reviewInboxItem(id, { version: 2, decision: 'reopen' }, a)).status, 'unreviewed');
+  await store.reviewInboxItem(id, { version: 3, decision: 'schedule', memos: [memo(a)] }, a);
+  await assert.rejects(store.reviewInboxItem(id, { version: 4, decision: 'reopen' }, a), { status: 409 });
+  await assert.rejects(store.reviewInboxItem('nope', { version: 1, decision: 'none' }, a), { status: 404 });
+});
+
+test('oversize attachment has no content (404)', async t => {
+  const { store } = await setup(t);
+  await store.saveCollected([item({ attachments: [{ filename: 'big.zip', mimeType: 'application/zip', size: 20_000_000, content: null, skippedReason: 'too_large' }] })]);
+  const id = (await store.inboxList({ status: 'all' }))[0].id;
+  const att = (await store.inboxItem(id)).attachments[0];
+  assert.equal(att.skippedReason, 'too_large');
+  await assert.rejects(store.inboxAttachment(att.id), { status: 404 });
+});
+
+test('inboxSummary reports failures until a later success', async t => {
+  const { store } = await setup(t);
+  await store.saveCollected([item()]);
+  assert.deepEqual(await store.inboxSummary(), { unreviewed: 1, failures: [] });
+  await store.recordInboxRun('mail', { ok: false, error: '설정 안 됨' });
+  const failed = await store.inboxSummary();
+  assert.equal(failed.failures.length, 1);
+  assert.equal(failed.failures[0].source, 'mail');
+  assert.equal(failed.failures[0].error, '설정 안 됨');
+  await store.recordInboxRun('mail', { ok: true, cursor: '5' });
+  assert.equal((await store.inboxSummary()).failures.length, 0);
+  assert.equal((await store.inboxRun('mail')).cursor, '5');
+  assert.equal((await store.inboxRun('notices')).cursor, null);
+});
+
+test('digestData buckets open dated memos and lists unreviewed oldest first', async t => {
+  const { store, a } = await setup(t);
+  for (const [title, dueDate] of [['지난', '2026-12-10'], ['오늘', '2026-12-15'], ['사흘', '2026-12-18'], ['이레', '2026-12-22'], ['먼', '2027-02-01'], ['도장', '2026-12-16']]) {
+    await store.createQuickMemo({ title, dueDate, requestId: crypto.randomUUID() }, a);
+  }
+  const stamp = (await store.quickMemos(false, null, null, a.me.id)).items.find(m => m.title === '도장');
+  await store.closeQuickMemo(stamp.id, { assigneeId: a.assignees[0].id }, a, false);
+  await store.saveCollected([item({ sourceKey: 'k2', receivedAt: '2026-12-12T00:00:00.000Z' }), item({ sourceKey: 'k1', receivedAt: '2026-12-11T00:00:00.000Z' })]);
+  const d = await store.digestData('2026-12-15');
+  assert.deepEqual([d.overdue, d.today, d.d3, d.d7].map(l => l.map(m => m.title)), [['지난'], ['오늘'], ['사흘'], ['이레']]);
+  assert.deepEqual(d.unreviewed.map(i => i.receivedAt), ['2026-12-11T00:00:00.000Z', '2026-12-12T00:00:00.000Z']);
+  assert.deepEqual(d.failures, []);
+});

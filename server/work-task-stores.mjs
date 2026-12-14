@@ -28,6 +28,7 @@ import { createStaffRecordStore } from './staff-records.mjs';
 import { createStaffDirectoryStore } from './staff-directory.mjs';
 import { createPayrollStore } from './payroll.mjs';
 import { createCopayStore } from './copay-store.mjs';
+import { createInboxStore } from './inbox-store.mjs';
 
 const member = row => ({ id: row.id, name: row.name, email: row.email, linked: Boolean(row.auth_id) });
 const task = row => ({ id: row.id, requesterId: row.requester_id, assigneeId: row.roster_assignee_id ?? row.assignee_id,
@@ -139,6 +140,7 @@ function createWorkStore(transaction, canEdit) {
     ...createInstitutionStore(transaction),
     ...createProspectStore(transaction),
     ...createQuickMemoStore(transaction, createTask),
+    ...createInboxStore(transaction),
     ...createRfidStore(transaction),
     ...createCopayStore(transaction),
     ...createPayrollStore(transaction),
@@ -268,6 +270,7 @@ export function createSqliteWorkStore(db, canEdit) {
   db.exec(readFileSync(new URL('./staff-directory-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./copay-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./work-task-schema.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./inbox-schema.sql', import.meta.url), 'utf8'));
   const memoColumns = db.prepare('PRAGMA table_info(work_quick_memos)').all();
   if (!memoColumns.some(column => column.name === 'related_name')) {
     db.exec("ALTER TABLE work_quick_memos ADD COLUMN related_name TEXT NOT NULL DEFAULT ''");
