@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createSqliteWorkStore } from '../server/work-task-stores.mjs';
+import { buildDigest } from '../server/inbox-digest.mjs';
 
 const userA = { id: 'google-a', email: 'a@example.com', name: '센터장' };
 
@@ -154,4 +155,24 @@ test('deleting the last linked post-it puts the item back to unreviewed; a stamp
   await store.closeQuickMemo(other.memos[0].id, { assigneeId: a.assignees[0].id }, a, false);
   await store.deleteQuickMemo(other.memos[1].id, a);
   assert.equal((await store.inboxItem(second.id)).status, 'scheduled');
+});
+
+test('digest shows 시행일 post-its only up to their date and never as 지난 마감', async t => {
+  const { store, a } = await setup(t);
+  await store.saveCollected([item()]);
+  const [listed] = await store.inboxList({ status: 'unreviewed' });
+  await store.reviewInboxItem(listed.id, { version: 1, decision: 'schedule', memos: [
+    memo(a, { title: '지난 시행', dueDate: '2026-12-10', dueKind: 'effective' }),
+    memo(a, { title: '오늘 시행', dueDate: '2026-12-15', dueKind: 'effective' }),
+    memo(a, { title: '곧 시행', dueDate: '2026-12-17', dueKind: 'effective' }),
+    memo(a, { title: '지난 마감', dueDate: '2026-12-10' })] }, a);
+  const d = await store.digestData('2026-12-15');
+  assert.deepEqual([d.overdue, d.today, d.d3, d.d7].map(l => l.map(m => m.title)), [['지난 마감'], ['오늘 시행'], ['곧 시행'], []]);
+  const digest = buildDigest(d, '2026-12-15');
+  assert.match(digest.text, /오늘 시행 · 시행 12\/15/);
+  assert.doesNotMatch(digest.text, /지난 시행/);
+  // after its date a 시행일 post-it no longer appears or counts
+  const later = await store.digestData('2026-12-18');
+  assert.deepEqual([later.overdue, later.today, later.d3, later.d7].map(l => l.map(m => m.title)), [['지난 마감'], [], [], []]);
+  assert.equal(buildDigest(later, '2026-12-18').subject, '[미소] 미확인 0 · 마감 D-3 0 · 오늘 마감 0');
 });

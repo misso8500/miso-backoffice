@@ -174,7 +174,8 @@ export function createInboxStore(transaction) {
         const memos = (await q(`SELECT id,title,due_date,due_kind,assignee_id,closed_at,closed_by_name,inbox_item_id FROM work_quick_memos
           WHERE due_date IS NOT NULL AND closed_at IS NULL AND deleted_at IS NULL ORDER BY due_date,created_at,id`, [])).rows.map(linkedMemo);
         const result = { failures, overdue: [], today: [], d3: [], d7: [] };
-        for (const memo of memos) result[deadlineBucket(memo.dueDate, today)]?.push(memo);
+        // 지난 시행일은 'later'가 되어 요약에서 빠진다(지난 마감·제목 건수에 들어가지 않는다).
+        for (const memo of memos) result[deadlineBucket(memo.dueDate, today, memo.dueKind ?? 'deadline')]?.push(memo);
         const unreviewed = (await q("SELECT id,label,subject,received_at FROM inbox_items WHERE status='unreviewed' ORDER BY received_at ASC,id", [])).rows
           .map(row => ({ id: row.id, label: row.label, subject: row.subject, receivedAt: row.received_at }));
         return { ...result, unreviewed };

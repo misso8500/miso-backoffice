@@ -304,7 +304,7 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
       {openItems.filter(memo => shown === 'all' || memo.category === shown).map(memo => <li className="work-note" key={memo.id} data-tone={toneOf(memo.category, categories)}>
         <div className="work-note-copy"><span className="work-note-category">{categoryName(memo.category, categories)}{memo.sourceLabel && <span className="memo-source">{memo.sourceLabel}</span>}</span><strong>{memo.title}</strong>{memo.relatedName && <span className="work-note-related">관련자 · {memo.relatedName}</span>}
           {memo.dueDate && <span className="work-note-deadline">
-            <span className={`memo-due is-${deadlineBucket(memo.dueDate, today)}`}>{deadlineLabel(memo.dueDate, today, memo.dueKind ?? 'deadline')}</span>
+            <span className={`memo-due is-${deadlineBucket(memo.dueDate, today, memo.dueKind ?? 'deadline')}`}>{deadlineLabel(memo.dueDate, today, memo.dueKind ?? 'deadline')}</span>
             {assigneeName(memo.assigneeId) && <span className="memo-assignee">{assigneeName(memo.assigneeId)}</span>}
           </span>}</div>
         <small>{memo.authorName} · {time.format(new Date(memo.createdAt))}{monthOf(memo.createdAt) !== month && <> · <span className="memo-carried">{Number(monthOf(memo.createdAt).slice(5))}월에 붙임</span></>}</small>

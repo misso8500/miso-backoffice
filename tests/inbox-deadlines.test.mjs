@@ -26,3 +26,12 @@ test('d7 and later labels keep the D-n form; past effective dates never say мІАл
   assert.equal(daysUntil('2026-12-14', t), -1);
   assert.equal(daysUntil(t, t), 0);
 });
+
+test('effective dates are never overdue: past ones fall back to the neutral bucket', () => {
+  const t = '2026-12-15';
+  assert.equal(deadlineBucket('2026-12-14', t, 'effective'), 'later');
+  assert.equal(deadlineBucket('2026-12-15', t, 'effective'), 'today');
+  assert.equal(deadlineBucket('2026-12-18', t, 'effective'), 'd3');
+  assert.equal(deadlineBucket('2026-12-22', t, 'effective'), 'd7');
+  assert.equal(deadlineBucket('2026-12-14', t, 'deadline'), 'overdue');
+});

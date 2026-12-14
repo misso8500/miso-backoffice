@@ -34,7 +34,7 @@ function statusOf(item: Pick<InboxItem, 'status' | 'memos'>, nameOf: (id: string
   const next = open[0], effective = next.dueKind === 'effective', days = daysUntil(next.dueDate!, today);
   const chip = effective ? undefined : days < 0 ? '마감 지남' : days === 0 ? '오늘 마감' : days <= 7 ? `D-${days}` : undefined;
   const more = open.length > 1 ? ` 외 ${open.length - 1}` : '';
-  return { text: `${effective ? '시행' : '마감'} ${monthDay(next.dueDate!)} · ${nameOf(next.assigneeId)}${more}`, tone: deadlineBucket(next.dueDate!, today), chip };
+  return { text: `${effective ? '시행' : '마감'} ${monthDay(next.dueDate!)} · ${nameOf(next.assigneeId)}${more}`, tone: deadlineBucket(next.dueDate!, today, next.dueKind ?? 'deadline'), chip };
 }
 
 function StatusBadge({ status }: { status: Status }) {
