@@ -1,0 +1,112 @@
+import { timingSafeEqual } from 'node:crypto';
+import { readWorkBody, workError } from './work-tasks.mjs';
+import { collectMail, createNaverImapClient } from './inbox-mail.mjs';
+import { collectNotices } from './inbox-notices.mjs';
+import { sendDigest, createNaverSmtpTransport } from './inbox-digest.mjs';
+
+const inlineTypes = /^(application\/pdf|image\/[a-z0-9.+-]+)$/i;
+
+// Production adapters are built lazily so a missing environment only fails the run that needs it.
+const mailClientOf = (deps, env) => deps.mailClient ?? createNaverImapClient(env);
+const transportOf = (deps, env) => deps.transport ?? createNaverSmtpTransport(env);
+
+async function runMail(store, deps, env) {
+  return collectMail({ store, client: mailClientOf(deps, env) });
+}
+async function runNotices(store, deps) {
+  return collectNotices({ store, ...(deps.fetchText ? { fetchText: deps.fetchText } : {}) });
+}
+async function runDigest(store, deps, env) {
+  return sendDigest({ store, transport: transportOf(deps, env), appUrl: env.MISO_APP_URL ?? '' });
+}
+
+export function attachmentHeaders({ filename, mimeType, content }, inline) {
+  const type = String(mimeType || 'application/octet-stream');
+  const showInline = inline && inlineTypes.test(type);
+  return {
+    'Content-Type': showInline ? type : (inlineTypes.test(type) ? type : 'application/octet-stream'),
+    'Content-Length': content.length,
+    'Content-Disposition': `${showInline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(filename ?? 'attachment').replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff'
+  };
+}
+
+export async function handleInboxRequest(path, request, response, sendJson, store, current, deps = {}, env = process.env) {
+  if (path !== '/api/work/inbox' && !path.startsWith('/api/work/inbox/')) return false;
+  const method = request.method;
+  const query = new URL(request.url ?? '/', 'http://localhost').searchParams;
+  const rest = path.slice('/api/work/inbox'.length);
+  const bad = () => workError(405, '지원하지 않는 요청입니다.');
+
+  if (rest === '') {
+    if (method !== 'GET') throw bad();
+    sendJson(response, 200, await store.inboxList({ status: query.get('status') ?? undefined, label: query.get('label') || undefined }));
+    return true;
+  }
+  if (rest === '/summary') {
+    if (method !== 'GET') throw bad();
+    const [summary, mail, notices, digest] = await Promise.all(['summary', 'mail', 'notices', 'digest'].map(key => key === 'summary' ? store.inboxSummary() : store.inboxRun(key)));
+    sendJson(response, 200, { ...summary, lastSuccessAt: { mail: mail.lastSuccessAt, notices: notices.lastSuccessAt, digest: digest.lastSuccessAt } });
+    return true;
+  }
+  if (rest === '/collect') {
+    if (method !== 'POST') throw bad();
+    const mail = await runMail(store, deps, env);
+    const notices = await runNotices(store, deps);
+    sendJson(response, 200, { mail, notices });
+    return true;
+  }
+  if (rest === '/senders') {
+    if (method === 'GET') sendJson(response, 200, await store.inboxSenders());
+    else if (method === 'POST') sendJson(response, 201, await store.saveInboxSender(await readWorkBody(request, 4096)));
+    else throw bad();
+    return true;
+  }
+  const sender = /^\/senders\/([^/]+)$/.exec(rest);
+  if (sender) {
+    if (method !== 'DELETE') throw bad();
+    sendJson(response, 200, await store.deleteInboxSender(decodeURIComponent(sender[1])));
+    return true;
+  }
+  const attachment = /^\/attachments\/([^/]+)$/.exec(rest);
+  if (attachment) {
+    if (method !== 'GET') throw bad();
+    const file = await store.inboxAttachment(decodeURIComponent(attachment[1]));
+    response.writeHead(200, attachmentHeaders(file, query.get('inline') === '1'));
+    response.end(file.content);
+    return true;
+  }
+  const review = /^\/([^/]+)\/review$/.exec(rest);
+  if (review) {
+    if (method !== 'POST') throw bad();
+    sendJson(response, 200, await store.reviewInboxItem(decodeURIComponent(review[1]), await readWorkBody(request, 20000), current));
+    return true;
+  }
+  const item = /^\/([^/]+)$/.exec(rest);
+  if (item) {
+    if (method !== 'GET') throw bad();
+    sendJson(response, 200, await store.inboxItem(decodeURIComponent(item[1])));
+    return true;
+  }
+  throw workError(404, '업무 API를 찾을 수 없습니다.');
+}
+
+const secretMatches = (header, secret) => {
+  if (!secret) return false;
+  const given = Buffer.from(String(header ?? '')), wanted = Buffer.from(`Bearer ${secret}`);
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+};
+
+export async function handleInboxCron(request, response, sendJson, { store, env = process.env, deps = {} }) {
+  const path = new URL(request.url ?? '/', 'http://localhost').pathname;
+  const job = /^\/api\/cron\/inbox-(mail|notices|digest)$/.exec(path)?.[1];
+  if (!job) return false;
+  if (request.method !== 'GET' || !secretMatches(request.headers?.authorization, env.CRON_SECRET)) {
+    sendJson(response, 401, { error: '인증이 필요합니다.' });
+    return true;
+  }
+  const result = job === 'mail' ? await runMail(store, deps, env) : job === 'notices' ? await runNotices(store, deps) : await runDigest(store, deps, env);
+  sendJson(response, 200, { job, result });
+  return true;
+}

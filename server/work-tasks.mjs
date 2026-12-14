@@ -2,6 +2,7 @@ import {sendInstitutionFile} from './institution-resources.mjs';
 import { randomUUID } from 'node:crypto';
 import { canManageCategories } from './work-recurrence.mjs';
 import { recurrenceToday } from '../shared/work-recurrence.mjs';
+import { handleInboxRequest } from './inbox-routes.mjs';
 
 // Last day each store generated recurring tasks on (see handleWorkTasks).
 const recurringEnsured = new WeakMap();
@@ -48,7 +49,7 @@ export async function readWorkBody(request, maxSize = 40000) {
   catch { throw workError(400, '입력 형식을 확인해 주세요.'); }
 }
 
-export async function handleWorkTasks(request, response, sendJson, store, user) {
+export async function handleWorkTasks(request, response, sendJson, store, user, deps = {}) {
   const path = new URL(request.url ?? '/', 'http://localhost').pathname;
   if (path !== '/api/work' && !path.startsWith('/api/work/')) return false;
   try {
@@ -56,6 +57,7 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
     const emails = allowedWorkEmails();
     if (!emails.includes(user.email?.toLowerCase())) throw workError(403, '업무 공간 사용 권한이 없습니다.');
     const current = await store.members(user, emails);
+    if (await handleInboxRequest(path, request, response, sendJson, store, current, deps)) return true;
     const memoPath = /^\/api\/work\/quick-memos(?:\/([^/]+)(?:\/(complete|convert))?)?$/.exec(path);
     if (memoPath) {
       const [, id, action] = memoPath;
