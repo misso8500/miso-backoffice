@@ -2,18 +2,22 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type FormEvent
 import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { moveWorkCalendar } from '../shared/work-calendar.mjs';
 import { fixedWorkAssignees } from '../shared/work-assignees.mjs';
+import { deadlineBucket, deadlineLabel, seoulToday } from '../shared/inbox-deadlines.mjs';
+import DateInput from './DateInput';
 import PageHeading from './PageHeading';
 import { viewTitles } from './lib/navigation';
 import { requestJson } from './storage';
 import { workToday } from './lib/work-tasks';
 
-type Draft = { title: string; relatedName: string; category: string };
+type Draft = { title: string; relatedName: string; category: string; dueDate: string; assigneeId: string };
 type Attempt = Draft & { id: string };
-type Memo = Draft & { id: string; authorName: string; createdAt: string; closedAt: string | null; closedByName: string | null; stampAssigneeId: string | null; canDelete?: boolean };
+type Memo = Draft & { id: string; authorName: string; createdAt: string; closedAt: string | null; closedByName: string | null; stampAssigneeId: string | null; canDelete?: boolean;
+  dueDate?: string | null; dueKind?: 'deadline' | 'effective' | null; assigneeId?: string | null; inboxItemId?: string | null; sourceLabel?: string | null };
 type Category = { id: string; name: string; active: boolean };
 type MemoPage = { items: Memo[]; next: string | null; categories?: Category[] };
 const matches = (draft: Draft, attempt: Attempt) =>
-  draft.title.trim() === attempt.title && draft.relatedName.trim() === attempt.relatedName && draft.category === attempt.category;
+  draft.title.trim() === attempt.title && draft.relatedName.trim() === attempt.relatedName && draft.category === attempt.category
+  && draft.dueDate === attempt.dueDate && draft.assigneeId === attempt.assigneeId;
 
 // Each work category is a post-it paper colour. The six built-in categories keep a fixed colour;
 // categories added later take the next colour in turn.
@@ -37,14 +41,17 @@ function insertMemo(page: MemoPage | null, memo: Memo): MemoPage {
   return { items: items.slice(0, 30), next: items.length > 30 ? items[29].id : page.next };
 }
 
+const seoulMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' });
+const monthOf = (iso: string) => seoulMonth.format(new Date(iso)).slice(0, 7);
+const assigneeName = (id?: string | null) => fixedWorkAssignees.find(person => person.id === id)?.name;
 const endpoint = '/api/work/quick-memos';
 const stamps = fixedWorkAssignees.map(person => ({ id: person.id, label: person.order === 0 ? '센터장' : person.name }));
 const time = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const errorText = (error: unknown) => error instanceof Error ? error.message : '메모 요청을 처리하지 못했습니다.';
 
-export default function WorkQuickMemos({ active, month, onMonthChange, draft, setDraft, request, onBusy }: {
+export default function WorkQuickMemos({ active, month, onMonthChange, draft, setDraft, request, onBusy, onOpenInbox }: {
   active: boolean; month: string; onMonthChange: (month: string) => void; onBusy: (busy: boolean) => void;
-  draft: Draft; setDraft: Dispatch<SetStateAction<Draft>>; request: RefObject<Attempt | null>;
+  draft: Draft; setDraft: Dispatch<SetStateAction<Draft>>; request: RefObject<Attempt | null>; onOpenInbox?: (id: string) => void;
 }) {
   const [pending, setPending] = useState(false);
   const [saving, setSaving] = useState<Attempt | null>(null);
@@ -72,6 +79,7 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
   const readRevision = useRef(0);
   const historyRevision = useRef(0);
   const thisMonth = workToday().slice(0, 7);
+  const today = seoulToday();
 
   const load = useCallback(async (cursor: string | null = null) => {
     const revision = ++readRevision.current;
@@ -140,7 +148,7 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
     const relatedName = draft.relatedName.trim();
     if (!value || lock.current || month !== thisMonth) return;
     const attempt = request.current && matches(draft, request.current)
-      ? request.current : { title: value, relatedName, category: draft.category, id: crypto.randomUUID() };
+      ? request.current : { title: value, relatedName, category: draft.category, dueDate: draft.dueDate, assigneeId: draft.assigneeId, id: crypto.randomUUID() };
     if (failed && !matches(draft, failed)) return;
     save(attempt);
   }
@@ -153,10 +161,11 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
     void write(async () => {
       try {
         const memo = await requestJson<Memo>(endpoint, { method: 'POST', body: JSON.stringify({
-          title: attempt.title, relatedName: attempt.relatedName, category: attempt.category, requestId: attempt.id
+          title: attempt.title, relatedName: attempt.relatedName, category: attempt.category, requestId: attempt.id,
+          ...(attempt.dueDate ? { dueDate: attempt.dueDate } : {}), ...(attempt.assigneeId ? { assigneeId: attempt.assigneeId } : {})
         }) });
         // The category stays picked, so several notes of one kind can go up in a row.
-        setDraft(previous => matches(previous, attempt) ? { ...previous, title: '', relatedName: '' } : previous);
+        setDraft(previous => matches(previous, attempt) ? { ...previous, title: '', relatedName: '', dueDate: '', assigneeId: '' } : previous);
         request.current = null;
         setStatus('포스트잇을 붙였습니다.');
         if (before || !open) void load();
@@ -273,6 +282,13 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
             }}/>
           <label className="work-note-name"><span>관련자</span><input placeholder="이름 (선택)" value={draft.relatedName} maxLength={80}
             onChange={event => setDraft({ ...draft, relatedName: event.target.value })}/></label>
+          <div className="work-note-due">
+            <label><span>마감일 (선택)</span><DateInput value={draft.dueDate} onChange={event => setDraft({ ...draft, dueDate: event.target.value })}/></label>
+            <label><span>담당자 (선택)</span><select value={draft.assigneeId} onChange={event => setDraft({ ...draft, assigneeId: event.target.value })}>
+              <option value="">담당자 미정</option>
+              {fixedWorkAssignees.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+            </select></label>
+          </div>
           <div className="work-note-submit">
             <button type="submit" className="primary-button work-note-action" disabled={pending || !draft.title.trim() || Boolean(failed && !matches(draft, failed))}>
               <Plus size={16} aria-hidden="true"/>붙이기
@@ -286,8 +302,13 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
         <small role="status">저장 중…</small>
       </li>}
       {openItems.filter(memo => shown === 'all' || memo.category === shown).map(memo => <li className="work-note" key={memo.id} data-tone={toneOf(memo.category, categories)}>
-        <div className="work-note-copy"><span className="work-note-category">{categoryName(memo.category, categories)}</span><strong>{memo.title}</strong>{memo.relatedName && <span className="work-note-related">관련자 · {memo.relatedName}</span>}</div>
-        <small>{memo.authorName} · {time.format(new Date(memo.createdAt))}</small>
+        <div className="work-note-copy"><span className="work-note-category">{categoryName(memo.category, categories)}{memo.sourceLabel && <span className="memo-source">{memo.sourceLabel}</span>}</span><strong>{memo.title}</strong>{memo.relatedName && <span className="work-note-related">관련자 · {memo.relatedName}</span>}
+          {memo.dueDate && <span className="work-note-deadline">
+            <span className={`memo-due is-${deadlineBucket(memo.dueDate, today)}`}>{deadlineLabel(memo.dueDate, today, memo.dueKind ?? 'deadline')}</span>
+            {assigneeName(memo.assigneeId) && <span className="memo-assignee">{assigneeName(memo.assigneeId)}</span>}
+          </span>}</div>
+        <small>{memo.authorName} · {time.format(new Date(memo.createdAt))}{monthOf(memo.createdAt) !== month && <> · <span className="memo-carried">{Number(monthOf(memo.createdAt).slice(5))}월에 붙임</span></>}</small>
+        {memo.inboxItemId && onOpenInbox && <button type="button" className="work-note-source-link" onClick={() => onOpenInbox(memo.inboxItemId!)}>원래 연락 보기</button>}
         <div className="work-note-actions"><button type="button" className="secondary-button work-note-action"
           disabled={pending} aria-expanded={stampNote === memo.id} onClick={event => {
             completionButton.current = event.currentTarget;
