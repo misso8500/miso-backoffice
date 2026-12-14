@@ -95,8 +95,10 @@ export function createInboxStore(transaction) {
           await q(`INSERT INTO inbox_runs(source,cursor,last_success_at) VALUES($1,$2,$3)
             ON CONFLICT(source) DO UPDATE SET cursor=COALESCE($2,inbox_runs.cursor),last_success_at=$3,last_error=NULL RETURNING source`, [source, result.cursor ?? null, now]);
         } else {
-          await q(`INSERT INTO inbox_runs(source,last_failure_at,last_error) VALUES($1,$2,$3)
-            ON CONFLICT(source) DO UPDATE SET last_failure_at=$2,last_error=$3 RETURNING source`, [source, now, String(result.error ?? '알 수 없는 오류').slice(0, 500)]);
+          // 실패여도 일부 출처가 읽혔으면 커서는 저장한다(last_success_at은 건드리지 않는다).
+          await q(`INSERT INTO inbox_runs(source,cursor,last_failure_at,last_error) VALUES($1,$2,$3,$4)
+            ON CONFLICT(source) DO UPDATE SET cursor=COALESCE($2,inbox_runs.cursor),last_failure_at=$3,last_error=$4 RETURNING source`,
+          [source, result.cursor ?? null, now, String(result.error ?? '알 수 없는 오류').slice(0, 500)]);
         }
         return { source };
       });
