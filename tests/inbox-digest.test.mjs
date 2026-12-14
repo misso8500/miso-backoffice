@@ -81,3 +81,37 @@ test('missing env is a recorded failure', async () => {
   assert.equal(runs[0][1].ok, false);
   assert.match(runs[0][1].error, /설정되지 않았습니다/);
 });
+
+test('without appUrl the digest has no links and the run is recorded as a failure', async () => {
+  const d = buildDigest(full, today, '');
+  assert.ok(!d.text.includes('/?view='));
+  assert.ok(!d.html.includes('href'));
+  assert.match(d.text, /U1제목/);
+  const sent = [], runs = [];
+  const store = { digestData: async () => full, recordInboxRun: async (...a) => runs.push(a) };
+  assert.deepEqual(await sendDigest({ store, transport: { send: async m => sent.push(m) }, appUrl: '' }), { sent: true });
+  assert.equal(sent.length, 1);
+  assert.deepEqual(runs, [['digest', { ok: false, error: '앱 주소(MISO_APP_URL)가 설정되지 않았습니다.' }]]);
+});
+
+test('with appUrl links are present and the run is ok; send error wins over missing url', async () => {
+  const d = buildDigest(full, today, app);
+  assert.ok(d.html.includes(`href="${app}/?view=inbox&amp;item=u1"`));
+  const runs = [];
+  const store = { digestData: async () => full, recordInboxRun: async (...a) => runs.push(a) };
+  await sendDigest({ store, transport: { send: async () => {} }, appUrl: app });
+  assert.deepEqual(runs, [['digest', { ok: true }]]);
+  runs.length = 0;
+  await sendDigest({ store, transport: { send: async () => { throw new Error('smtp down'); } }, appUrl: '' });
+  assert.deepEqual(runs, [['digest', { ok: false, error: 'smtp down' }]]);
+});
+
+test('html sections carry a status color together with the label text', () => {
+  const { html } = buildDigest(full, today, app);
+  const colors = { '수집 실패 경고': '#c62828', '지난 마감': '#c62828', '오늘 마감': '#c62828', 'D-3 이내 마감': '#e65100', 'D-7 이내 마감': '#f9a825', '미확인 받은 연락': '#616161' };
+  for (const [label, color] of Object.entries(colors)) {
+    const heading = html.match(new RegExp(`<h3[^>]*>[^]*?${label}[^]*?</h3>`))?.[0];
+    assert.ok(heading, `${label} heading`);
+    assert.ok(heading.includes(color), `${label} color`);
+  }
+});
