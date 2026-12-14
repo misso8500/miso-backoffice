@@ -107,3 +107,17 @@ test('collectMail records failure without throwing', async t => {
 test('naver client reports missing settings', async () => {
   await assert.rejects(createNaverImapClient({}).fetchSince(null, NOW, 30), { message: '네이버 메일 접속 정보가 설정되지 않았습니다.' });
 });
+
+test('collectMail saves a placeholder when a mail cannot be parsed', async t => {
+  const store = await setup(t);
+  await store.saveInboxSender({ pattern: '@geumcheon.go.kr', label: '금천구청' });
+  const parse = async raw => { if (raw.toString() === 'bad') throw new Error('broken'); return parseMail(raw); };
+  const batch = { messages: [{ uid: 7, raw: Buffer.from('bad') }, { uid: 8, raw: mail({ id: '<ok@x>' }) }], cursor: '99:8', remaining: false, uidValidity: '99' };
+  assert.deepEqual(await collectMail({ store, client: fakeClient([batch, batch]), now: NOW, parse }), { saved: 2, remaining: false });
+  const list = await store.inboxList({ status: 'unreviewed' });
+  const placeholder = list.find(i => i.label === '확인 필요');
+  assert.equal(placeholder.sourceKey, 'mail:uid:99:7');
+  assert.equal(placeholder.subject, '(읽지 못한 메일)');
+  assert.equal(placeholder.attachmentCount, 0);
+  assert.deepEqual(await collectMail({ store, client: fakeClient([batch]), now: NOW, parse }), { saved: 0, remaining: false });
+});

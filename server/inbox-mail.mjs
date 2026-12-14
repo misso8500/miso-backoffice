@@ -58,7 +58,12 @@ const toItem = (parsed, label, now) => {
   return { kind: 'mail', sourceKey, label, sender: parsed.from, subject: parsed.subject, bodyText: parsed.text, linkUrl: null, receivedAt, attachments };
 };
 
-export async function collectMail({ store, client, now = new Date(), limit = 30 }) {
+const unreadableItem = (sourceKey, now) => ({ kind: 'mail', sourceKey, label: '확인 필요', sender: '(알 수 없음)', subject: '(읽지 못한 메일)',
+  bodyText: '이 메일을 읽지 못했습니다. 공용 네이버 메일함을 직접 열어 확인해 주세요.', linkUrl: null, receivedAt: now.toISOString(), attachments: [] });
+
+// client.fetchSince resolves { messages: { uid, raw }[], cursor, remaining, uidValidity? }.
+// uidValidity (string) keys the placeholder item saved for a mail that cannot be parsed.
+export async function collectMail({ store, client, now = new Date(), limit = 30, parse = parseMail }) {
   try {
     const senders = await store.inboxSenders();
     if (!senders.length) {
@@ -71,7 +76,11 @@ export async function collectMail({ store, client, now = new Date(), limit = 30 
     const items = [];
     for (const message of batch.messages) {
       let parsed;
-      try { parsed = await parseMail(message.raw); } catch { continue; }
+      try { parsed = await parse(message.raw); } catch {
+        const validity = batch.uidValidity ?? String(batch.cursor ?? '').split(':')[0];
+        items.push(unreadableItem(`mail:uid:${validity}:${message.uid}`, now));
+        continue;
+      }
       const match = senderMatches(parsed.from, senders);
       if (match) items.push(toItem(parsed, match.label, now));
     }
@@ -90,6 +99,7 @@ export function createNaverImapClient(env = process.env) {
       const user = env.NAVER_MAIL_USER, pass = env.NAVER_MAIL_PASSWORD;
       if (!user || !pass) throw new Error(missingEnvMessage);
       const imap = new ImapFlow({ host: 'imap.naver.com', port: 993, secure: true, auth: { user, pass }, logger: false });
+      imap.on('error', () => {}); // a socket/TLS error rejects the pending command; without a listener Node would crash
       await imap.connect();
       try {
         const lock = await imap.getMailboxLock('INBOX', { readOnly: true });
@@ -106,7 +116,11 @@ export function createNaverImapClient(env = process.env) {
             const message = await imap.fetchOne(uid, { source: true }, { uid: true });
             if (message?.source) messages.push({ uid, raw: message.source });
           }
-          return { messages, cursor: `${validity}:${taken.length ? taken[taken.length - 1] : lastSeen}`, remaining: uids.length > taken.length };
+          const remaining = uids.length > taken.length;
+          const lastTaken = taken.length ? taken[taken.length - 1] : lastSeen;
+          // when nothing is left, skip past everything already in the mailbox so an empty window never re-scans from uid 1
+          const lastUid = remaining ? lastTaken : Math.max(lastTaken, Number(imap.mailbox.uidNext) - 1 || 0);
+          return { messages, cursor: `${validity}:${lastUid}`, remaining, uidValidity: validity };
         } finally {
           lock.release();
         }
