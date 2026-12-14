@@ -47,11 +47,11 @@ test('first run keeps only the last 14 days; same posts twice are saved once', a
   const store = await setup(t);
   const ltcOnly = both;
   assert.deepEqual(await collectNotices({ store, fetchText: fetchBy(ltcOnly), now: NOW }), { saved: 4 });
-  // nhis has now run once, so its whole page is taken (older revisions included); a third run adds nothing
-  assert.deepEqual(await collectNotices({ store, fetchText: fetchBy(ltcOnly), now: NOW }), { saved: 4 });
+  // later nhis runs read the whole page but keep the 14-day floor from the first run, so older revisions never flood in
   assert.deepEqual(await collectNotices({ store, fetchText: fetchBy(ltcOnly), now: NOW }), { saved: 0 });
+  assert.deepEqual(await collectNotices({ store, fetchText: fetchBy(ltcOnly), now: new Date('2026-12-20T00:00:00.000Z') }), { saved: 0 });
   const items = await store.inboxList({ status: 'all' });
-  assert.equal(items.length, 8);
+  assert.equal(items.length, 4);
   const first = items.find(item => item.subject.includes('낙상예방'));
   assert.equal(first.kind, 'notice');
   assert.equal(first.sender, '국민건강보험공단');
@@ -59,7 +59,7 @@ test('first run keeps only the last 14 days; same posts twice are saved once', a
   assert.equal(first.bodyText, '');
   assert.match(first.linkUrl, /search_boardId=6564$/);
   const run = await store.inboxRun('notices');
-  assert.deepEqual(JSON.parse(run.cursor), { 'ltc-notice': '2026-12-14', 'nhis-law': '2026-10-01' });
+  assert.deepEqual(JSON.parse(run.cursor), { 'ltc-notice': '2026-12-14', 'nhis-law': '2026-10-01', firstRun: { 'nhis-law': '2026-12-14' } });
   assert.equal(run.lastError, null);
 });
 
@@ -82,13 +82,16 @@ test('cursor is per source: an nhis revision older than the newest ltc post is s
   const stale = new Date('2026-10-05T00:00:00.000Z');
   // first run in October: nhis rows (2026-10-01 and earlier) are inside 14 days only if dated >= 2026-09-21
   await collectNotices({ store, fetchText: fetchBy({ [ltc.listUrl]: ltcHtml, [nhis.listUrl]: nhisHtml }), now: stale });
-  await store.recordInboxRun('notices', { ok: true, cursor: JSON.stringify({ 'ltc-notice': '2026-12-14', 'nhis-law': '2026-10-01' }) });
-  const newer = nhisHtml.replace(/20260729/g, '20260801');
+  const firstRun = { 'nhis-law': '2026-10-05' };
+  await store.recordInboxRun('notices', { ok: true, cursor: JSON.stringify({ 'ltc-notice': '2026-12-14', 'nhis-law': '2026-10-01', firstRun }) });
+  // a revision dated after the first-run floor (2026-09-21) but before the nhis cursor and the newest ltc post is still collected
+  const newer = nhisHtml.replace(/20260729/g, '20260925');
   const result = await collectNotices({ store, fetchText: fetchBy({ [ltc.listUrl]: ltcHtml, [nhis.listUrl]: newer }), now: NOW });
   const subjects = (await store.inboxList({ status: 'all' })).map(item => item.linkUrl);
-  assert.ok(subjects.some(url => url.endsWith('#rev-20260801')), 'older-dated nhis revision collected');
-  assert.ok(result.saved >= 1);
-  assert.deepEqual(JSON.parse((await store.inboxRun('notices')).cursor), { 'ltc-notice': '2026-12-14', 'nhis-law': '2026-10-01' });
+  assert.ok(subjects.some(url => url.endsWith('#rev-20260925')), 'older-dated nhis revision collected');
+  assert.ok(!subjects.some(url => url.endsWith('#rev-20260901') || url.endsWith('#rev-20260828')), 'revisions before the first-run floor skipped');
+  assert.equal(result.saved, 1);
+  assert.deepEqual(JSON.parse((await store.inboxRun('notices')).cursor), { 'ltc-notice': '2026-12-14', 'nhis-law': '2026-10-01', firstRun });
 });
 
 test('empty or unrecognised list is a failure, not "no new posts"', async t => {
@@ -111,7 +114,7 @@ test('ltc failing does not block nhis (item saved) and the failed source keeps i
   const run = await store.inboxRun('notices');
   assert.match(run.lastError, /노인장기요양보험 공지사항/);
   assert.doesNotMatch(run.lastError, /공단 법령/);
-  assert.deepEqual(JSON.parse(run.cursor), { 'ltc-notice': '2026-12-01', 'nhis-law': '2026-10-01' });
+  assert.deepEqual(JSON.parse(run.cursor), { 'ltc-notice': '2026-12-01', 'nhis-law': '2026-10-01', firstRun: { 'nhis-law': '2026-10-05' } });
 });
 
 test('nhis failing does not block ltc (items saved) and names nhis only', async t => {
@@ -160,4 +163,11 @@ test('a partial failure is still reported and the working source cursor still mo
   assert.match(failure.error, /공단 법령/);
   assert.equal((await store.inboxRun('notices')).lastSuccessAt, null);
   assert.deepEqual(JSON.parse((await store.inboxRun('notices')).cursor), { 'ltc-notice': '2026-12-14' });
+});
+
+test('an nhis cursor without a first-run date falls back to the 14-day floor from now', async t => {
+  const store = await setup(t);
+  await store.recordInboxRun('notices', { ok: true, cursor: JSON.stringify({ 'nhis-law': '2026-07-01' }) });
+  assert.deepEqual(await collectNotices({ store, fetchText: fetchBy({ ...both, [ltc.listUrl]: new Error('down') }), now: NOW }), { saved: 0 });
+  assert.deepEqual(JSON.parse((await store.inboxRun('notices')).cursor), { 'nhis-law': '2026-10-01', firstRun: { 'nhis-law': '2026-12-14' } });
 });
