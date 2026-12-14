@@ -7,7 +7,8 @@ const sources = ['mail', 'notices', 'digest'];
 const addressPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const domainPattern = /^@[^\s@]+\.[^\s@]+$/;
 const maxMemosPerReview = 20;
-const failedRuns = `SELECT * FROM inbox_runs WHERE last_failure_at IS NOT NULL AND (last_success_at IS NULL OR last_failure_at > last_success_at) ORDER BY source`;
+const staleAfterMs = 36 * 60 * 60 * 1000;
+const staleMessage = '마지막 성공 후 36시간이 지났습니다.';
 
 const senderRow = row => ({ id: row.id, pattern: row.pattern, label: row.label, createdAt: row.created_at });
 const itemRow = row => ({ id: row.id, kind: row.kind, sourceKey: row.source_key, label: row.label, sender: row.sender, subject: row.subject,
@@ -18,6 +19,15 @@ const linkedMemo = row => ({ id: row.id, title: row.title, dueDate: row.due_date
 const attachmentRow = row => ({ id: row.id, filename: row.filename, mimeType: row.mime_type, size: Number(row.size), skippedReason: row.skipped_reason ?? null,
   hasContent: Boolean(row.has_content) });
 const failureRow = row => ({ source: row.source, lastFailureAt: row.last_failure_at, lastSuccessAt: row.last_success_at ?? null, error: row.last_error ?? null });
+// 기록된 실패와 함께, 실행 중 시간·메모리 제한으로 죽어 아무 기록도 못 남긴 작업도 보이도록 마지막 성공이 36시간보다 오래되면 실패로 본다.
+const runFailures = async (q, now) => {
+  const rows = (await q('SELECT * FROM inbox_runs ORDER BY source', [])).rows;
+  return rows.flatMap(row => {
+    if (row.last_failure_at && (!row.last_success_at || row.last_failure_at > row.last_success_at)) return [failureRow(row)];
+    if (row.last_success_at && now.getTime() - Date.parse(row.last_success_at) > staleAfterMs) return [{ ...failureRow(row), error: staleMessage }];
+    return [];
+  });
+};
 const text = (value, label, max) => {
   const v = typeof value === 'string' ? value.trim() : '';
   if (!v || v.length > max) throw workError(400, `${label}을(를) ${max}자 이내로 입력해 주세요.`);
@@ -152,15 +162,15 @@ export function createInboxStore(transaction) {
         return detail(q, id);
       });
     },
-    inboxSummary() {
+    inboxSummary(now = new Date()) {
       return transaction(async q => {
         const unreviewed = Number((await q("SELECT COUNT(*) AS n FROM inbox_items WHERE status='unreviewed'", [])).rows[0].n);
-        return { unreviewed, failures: (await q(failedRuns, [])).rows.map(failureRow) };
+        return { unreviewed, failures: await runFailures(q, now) };
       });
     },
-    digestData(today) {
+    digestData(today, now = new Date()) {
       return transaction(async q => {
-        const failures = (await q(failedRuns, [])).rows.map(failureRow);
+        const failures = await runFailures(q, now);
         const memos = (await q(`SELECT id,title,due_date,due_kind,assignee_id,closed_at,closed_by_name,inbox_item_id FROM work_quick_memos
           WHERE due_date IS NOT NULL AND closed_at IS NULL AND deleted_at IS NULL ORDER BY due_date,created_at,id`, [])).rows.map(linkedMemo);
         const result = { failures, overdue: [], today: [], d3: [], d7: [] };

@@ -112,3 +112,22 @@ test('digestData buckets open dated memos and lists unreviewed oldest first', as
   assert.deepEqual(d.unreviewed.map(i => i.receivedAt), ['2026-12-11T00:00:00.000Z', '2026-12-12T00:00:00.000Z']);
   assert.deepEqual(d.failures, []);
 });
+
+test('a job whose last success is older than 36 hours shows as a failure even with no failure recorded', async t => {
+  const { db, store } = await setup(t);
+  const now = new Date('2026-12-15T00:00:00.000Z');
+  await store.recordInboxRun('mail', { ok: true, cursor: '1:5' });
+  await store.recordInboxRun('notices', { ok: true, cursor: '{}' });
+  db.prepare('UPDATE inbox_runs SET last_success_at=? WHERE source=?').run('2026-12-13T11:59:00.000Z', 'mail');
+  db.prepare('UPDATE inbox_runs SET last_success_at=? WHERE source=?').run('2026-12-13T12:01:00.000Z', 'notices');
+  const summary = await store.inboxSummary(now);
+  assert.deepEqual(summary.failures, [{ source: 'mail', lastFailureAt: null, lastSuccessAt: '2026-12-13T11:59:00.000Z', error: '마지막 성공 후 36시간이 지났습니다.' }]);
+  const digest = await store.digestData('2026-12-15', now);
+  assert.deepEqual(digest.failures.map(f => [f.source, f.error]), [['mail', '마지막 성공 후 36시간이 지났습니다.']]);
+  // a recorded failure keeps its own message; a job that never ran is not stale
+  await store.recordInboxRun('notices', { ok: false, error: '접속 실패' });
+  db.prepare('UPDATE inbox_runs SET last_success_at=? WHERE source=?').run('2026-12-10T00:00:00.000Z', 'notices');
+  const later = await store.inboxSummary(now);
+  assert.deepEqual(later.failures.map(f => [f.source, f.error]), [['mail', '마지막 성공 후 36시간이 지났습니다.'], ['notices', '접속 실패']]);
+  assert.ok(!later.failures.some(f => f.source === 'digest'));
+});
