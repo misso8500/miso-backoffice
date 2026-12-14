@@ -5,29 +5,29 @@ import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
 const pageSize = 30;
 const selection = `SELECT m.id,m.author_id,m.title,m.related_name,m.category,m.author_name,m.created_at,m.closed_at,m.closed_by_name,m.task_id,m.due_date,m.due_kind,m.assignee_id,m.inbox_item_id,
-  e.assignee_id AS stamp_assignee_id FROM work_quick_memos m LEFT JOIN work_executions e ON e.id=m.id`;
+  e.assignee_id AS stamp_assignee_id,i.label AS source_label FROM work_quick_memos m LEFT JOIN work_executions e ON e.id=m.id LEFT JOIN inbox_items i ON i.id=m.inbox_item_id`;
 const publicMemo = (row, viewerId) => ({
   id: row.id, title: row.title, relatedName: row.related_name, category: row.category || 'unclassified', authorName: row.author_name, createdAt: row.created_at,
   closedAt: row.closed_at, closedByName: row.closed_by_name, taskId: row.task_id, dueDate: row.due_date ?? null, dueKind: row.due_kind ?? null,
-  assigneeId: row.assignee_id ?? null, inboxItemId: row.inbox_item_id ?? null, stampAssigneeId: row.stamp_assignee_id ?? null,
+  assigneeId: row.assignee_id ?? null, inboxItemId: row.inbox_item_id ?? null, sourceLabel: row.source_label ?? null, stampAssigneeId: row.stamp_assignee_id ?? null,
   ...(viewerId ? { canDelete: !row.closed_at && row.author_id === viewerId } : {})
 });
 const seoulHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' });
 const seoulDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 const dueKinds = ['deadline', 'effective'];
-function dueAssignee(value, current) {
+export function dueAssignee(value, current) {
   if (value === undefined || value === null || value === '') return null;
   if (!current.assignees.some(person => person.id === value)) throw workError(400, '지정된 세 명의 담당자 중에서 선택해 주세요.');
   return value;
 }
-function dueFields(dueDate, dueKind) {
+export function dueFields(dueDate, dueKind) {
   if (dueDate === undefined || dueDate === null || dueDate === '') return { dueDate: null, dueKind: null };
   const kind = dueKind ?? 'deadline';
   if (!dueKinds.includes(kind)) throw workError(400, '마감 종류를 확인해 주세요.');
   return { dueDate: workDate(dueDate), dueKind: kind };
 }
-function memoTitle(value) {
+export function memoTitle(value) {
   const title = typeof value === 'string' ? value.trim() : '';
   if (!title || title.length > 200 || /[\r\n]/.test(title)) throw workError(400, '메모를 한 줄로 200자까지 입력해 주세요.');
   return title;
