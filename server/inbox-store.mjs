@@ -2,6 +2,7 @@ import { workError, newWorkId } from './work-tasks.mjs';
 import { dueAssignee, dueFields, insertQuickMemo, memoTitle } from './work-quick-memos.mjs';
 import { deadlineBucket } from '../shared/inbox-deadlines.mjs';
 import { senderMatches } from './inbox-mail.mjs';
+import { filterDescription } from '../shared/inbox-filters.mjs';
 
 const statuses = ['unreviewed', 'scheduled', 'no_deadline', 'dismissed'];
 const sources = ['mail', 'notices', 'digest'];
@@ -42,8 +43,6 @@ const text = (value, label, max) => {
 
 // 제목은 공백을 하나로 줄이고 앞뒤를 자른 뒤 대소문자 없이 비교한다.
 const squash = value => String(value ?? '').replace(/\s+/g, ' ').trim();
-/** How a rule reads on screen and in a dismissed item's reason: 제목에 "(광고)" / 보낸 주소 "@x.kr". */
-export const filterDescription = filter => `${filter.field === 'subject' ? '제목에' : '보낸 주소'} "${filter.pattern}"`;
 /** The first rule a collected item matches, or null. Sender rules only apply to mail. */
 export function filterMatch(item, filters) {
   const subject = squash(item.subject).toLowerCase();

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createSqliteWorkStore } from '../server/work-task-stores.mjs';
 import { filterMatch } from '../server/inbox-store.mjs';
+import { filterDescription, ruleBadge, suggestRule } from '../shared/inbox-filters.mjs';
 
 const userA = { id: 'google-a', email: 'a@example.com', name: '박준규' };
 
@@ -224,4 +225,16 @@ test('Postgres schema has the dismissed status, its columns and the protected fi
   assert.ok(pg.includes('ALTER TABLE inbox_filters ENABLE ROW LEVEL SECURITY;'));
   assert.ok(pg.includes('REVOKE ALL ON TABLE inbox_filters FROM anon, authenticated;'));
   assert.match(pg, /INSERT INTO inbox_filters\(id,field,pattern,created_at\) VALUES\('filter-ad','subject','\(광고\)',[^)]*\) ON CONFLICT\(id\) DO NOTHING;/);
+});
+
+test('screen words for rules: description, reason badge and what the dialog fills in for one item', () => {
+  assert.equal(filterDescription({ field: 'subject', pattern: '(광고)' }), '제목에 "(광고)"');
+  assert.equal(filterDescription({ field: 'sender', pattern: '@x.kr' }), '보낸 주소 "@x.kr"');
+  assert.equal(ruleBadge('제목에 "(광고)"'), '자동 · 제목 "(광고)"');
+  assert.equal(ruleBadge('보낸 주소 "@x.kr"'), '자동 · 보낸 주소 "@x.kr"');
+  assert.deepEqual(suggestRule([{ kind: 'mail', sender: '"쇼핑몰" <Promo@Shop.KR>', subject: '할인 안내' }]), { field: 'sender', pattern: '@shop.kr' });
+  assert.deepEqual(suggestRule([{ kind: 'mail', sender: 'promo@shop.kr', subject: ' (광고) 할인' }]), { field: 'subject', pattern: '(광고)' });
+  assert.deepEqual(suggestRule([{ kind: 'notice', sender: '국민건강보험공단', subject: '(광고) 홍보' }]), { field: 'subject', pattern: '(광고)' });
+  assert.deepEqual(suggestRule([{ kind: 'notice', sender: '국민건강보험공단', subject: '개정 고시' }]), { field: 'subject', pattern: '' });
+  assert.deepEqual(suggestRule([{ kind: 'mail', sender: 'a@b.kr', subject: 'x' }, { kind: 'mail', sender: 'c@b.kr', subject: 'y' }]), { field: 'subject', pattern: '' }, 'nothing is guessed for several items');
 });

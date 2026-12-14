@@ -3,21 +3,27 @@ import { requestJson } from '../storage';
 import { workApiError } from '../../shared/work-api-error.mjs';
 import { downloadApiFile } from './download-file';
 
-export type InboxStatus = 'unreviewed' | 'scheduled' | 'no_deadline';
+export type InboxStatus = 'unreviewed' | 'scheduled' | 'no_deadline' | 'dismissed';
 export type InboxMemo = { id: string; title: string; dueDate: string | null; dueKind: 'deadline' | 'effective' | null; assigneeId: string | null; closedAt: string | null; closedByName: string | null; inboxItemId: string };
 export type InboxItem = {
   id: string; kind: 'mail' | 'notice'; sourceKey: string; label: string; sender: string; subject: string; bodyText: string; linkUrl: string | null;
   receivedAt: string; status: InboxStatus; reviewedBy: string | null; reviewedAt: string | null; version: number; createdAt: string;
   attachmentCount: number; memos: InboxMemo[];
+  /** Who dismissed it by hand; null for a rule. */
+  reviewedByName?: string | null;
+  dismissedReason?: 'rule' | 'manual' | null; dismissedRule?: string | null; dismissedRuleId?: string | null;
 };
 export type InboxAttachment = { id: string; filename: string; mimeType: string; size: number; skippedReason: string | null; hasContent: boolean };
-export type InboxDetail = Omit<InboxItem, 'attachmentCount'> & { attachments: InboxAttachment[] };
+export type InboxDetail = Omit<InboxItem, 'attachmentCount'> & { attachments: InboxAttachment[]; dismissedRuleActive?: boolean };
 export type InboxSender = { id: string; pattern: string; label: string; createdAt: string };
+export type InboxFilterField = 'subject' | 'sender';
+export type InboxFilter = { id: string; field: InboxFilterField; pattern: string; createdAt: string };
+export type InboxItemRef = Pick<InboxItem, 'id' | 'version'>;
 export type InboxFailure = { source: string; lastFailureAt: string | null; lastSuccessAt: string | null; error: string | null };
 export type InboxConnection = { mail: { configured: boolean; account: string }; appUrl: boolean; cron: boolean; senders: number };
 export type InboxSource = { key: string; name: string; label: string; url: string };
 export type InboxSummary = {
-  unreviewed: number; failures: InboxFailure[]; lastSuccessAt: { mail: string | null; notices: string | null; digest: string | null };
+  unreviewed: number; dismissed?: number; failures: InboxFailure[]; lastSuccessAt: { mail: string | null; notices: string | null; digest: string | null };
   connection?: InboxConnection; sources?: InboxSource[];
 };
 export type InboxMemoInput = { title: string; dueDate: string; dueKind: 'deadline' | 'effective'; assigneeId: string };
@@ -36,6 +42,13 @@ export const collectInbox = () => request<InboxCollectResult>(`${base}/collect`,
 export const loadInboxSenders = () => request<InboxSender[]>(`${base}/senders`);
 export const addInboxSender = (pattern: string, label: string) => request<InboxSender>(`${base}/senders`, post({ pattern, label }));
 export const deleteInboxSender = (id: string) => request<{ id: string }>(`${base}/senders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const loadInboxFilters = () => request<InboxFilter[]>(`${base}/filters`);
+export const addInboxFilter = (field: InboxFilterField, pattern: string) => request<InboxFilter>(`${base}/filters`, post({ field, pattern }));
+export const deleteInboxFilter = (id: string) => request<{ id: string }>(`${base}/filters/${encodeURIComponent(id)}`, { method: 'DELETE' });
+const refsOf = (items: InboxItemRef[]) => items.map(({ id, version }) => ({ id, version }));
+export const dismissInboxItems = (items: InboxItemRef[], rule?: { field: InboxFilterField; pattern: string }) =>
+  request<{ dismissed: number; rule?: InboxFilter }>(`${base}/dismiss`, post({ items: refsOf(items), ...(rule ? { rule } : {}) }));
+export const restoreInboxItems = (items: InboxItemRef[]) => request<{ restored: number }>(`${base}/restore`, post({ items: refsOf(items) }));
 export const scheduleInboxItem = (item: Pick<InboxDetail, 'id' | 'version'>, memos: InboxMemoInput[]) =>
   request<InboxDetail>(`${base}/${encodeURIComponent(item.id)}/review`, post({ decision: 'schedule', version: item.version, memos }));
 export const markInboxNoDeadline = (item: Pick<InboxDetail, 'id' | 'version'>) =>
