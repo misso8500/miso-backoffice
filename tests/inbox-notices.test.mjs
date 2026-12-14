@@ -133,3 +133,31 @@ test('fetch exception never escapes and is recorded', async t => {
   const run = await store.inboxRun('notices');
   assert.match(run.lastError, /timeout/);
 });
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+test('all sources failing is reported in the summary with the earlier success date kept', async t => {
+  const store = await setup(t);
+  await collectNotices({ store, fetchText: fetchBy(both), now: NOW });
+  const earlier = (await store.inboxRun('notices')).lastSuccessAt;
+  assert.ok(earlier);
+  await pause(5);
+  const down = { [ltc.listUrl]: new Error('network down'), [nhis.listUrl]: new Error('network down') };
+  await collectNotices({ store, fetchText: fetchBy(down), now: NOW });
+  const run = await store.inboxRun('notices');
+  assert.equal(run.lastSuccessAt, earlier);
+  const failure = (await store.inboxSummary()).failures.find(f => f.source === 'notices');
+  assert.ok(failure, 'notices failure reported');
+  assert.equal(failure.lastSuccessAt, earlier);
+  assert.ok((await store.digestData('2026-12-14')).failures.some(f => f.source === 'notices'));
+});
+
+test('a partial failure is still reported and the working source cursor still moves', async t => {
+  const store = await setup(t);
+  await collectNotices({ store, fetchText: fetchBy({ [ltc.listUrl]: ltcHtml, [nhis.listUrl]: new Error('boom') }), now: NOW });
+  const failure = (await store.inboxSummary()).failures.find(f => f.source === 'notices');
+  assert.ok(failure, 'partial failure reported');
+  assert.match(failure.error, /공단 법령/);
+  assert.equal((await store.inboxRun('notices')).lastSuccessAt, null);
+  assert.deepEqual(JSON.parse((await store.inboxRun('notices')).cursor), { 'ltc-notice': '2026-12-14' });
+});

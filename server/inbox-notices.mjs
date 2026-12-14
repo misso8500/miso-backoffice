@@ -82,10 +82,10 @@ export async function collectNotices({ store, fetchText = defaultFetchText, now 
       }
     }
     const { saved } = await store.saveCollected(items);
-    // recordInboxRun은 실패(ok:false)일 때 커서를 저장하지 않는다. 일부 출처만 실패해도 성공한 출처의 커서는 올려야 하므로
-    // 먼저 성공으로 커서를 저장하고, 실패가 있으면 이어서 실패를 기록한다. 실패한 출처의 커서는 이전 값 그대로다.
-    await store.recordInboxRun('notices', { ok: true, cursor: JSON.stringify(nextCursors) });
-    if (failed.length) await store.recordInboxRun('notices', { ok: false, error: failed.join(' / ') });
+    // 한 실행에 기록 한 줄. 출처가 하나라도 실패하면 실패로 남기되(마지막 성공일은 그대로), 성공한 출처의 커서는 함께 저장한다.
+    // 실패한 출처의 커서는 이전 값 그대로다.
+    const cursor = JSON.stringify(nextCursors);
+    await store.recordInboxRun('notices', failed.length ? { ok: false, cursor, error: failed.join(' / ') } : { ok: true, cursor });
     return { saved };
   } catch (error) {
     await store.recordInboxRun('notices', { ok: false, error: error?.message ?? String(error) }).catch(() => {});
