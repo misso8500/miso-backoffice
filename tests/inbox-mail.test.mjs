@@ -132,3 +132,63 @@ test('a display name holding a registered address does not pass the sender check
   const genuine = { messages: [{ uid: 2, raw: mail({ id: '<real@x>' }) }], cursor: '1:2', remaining: false };
   assert.deepEqual(await collectMail({ store, client: fakeClient([genuine]), now: NOW }), { saved: 1, remaining: false });
 });
+
+const env = { NAVER_MAIL_USER: 'center@naver.com', NAVER_MAIL_PASSWORD: 'pw' };
+const fakeImap = ({ uids, from, uidNext, onDownload = () => {} }) => {
+  const log = { locks: [], envelopeRanges: [], downloads: [] };
+  const imap = {
+    mailbox: null,
+    on() {}, async connect() {}, async logout() {},
+    async getMailboxLock(path, options) { log.locks.push({ path, options }); imap.mailbox = { uidValidity: 7n, uidNext }; return { release() {} }; },
+    async search(query) { log.search = query; return uids; },
+    async fetchAll(range, query) {
+      log.envelopeRanges.push({ range, query });
+      return range.map(uid => ({ uid, envelope: { from: [{ name: '', address: from[uid] }] } }));
+    },
+    async fetchOne(uid, query) { log.downloads.push(uid); assert.deepEqual(query, { source: true }); onDownload(uid); return { uid, source: Buffer.from(`raw-${uid}`) }; }
+  };
+  return { imap, log };
+};
+const registered = address => /@geumcheon\.go\.kr$/.test(address);
+const from5 = { 1: 'a@geumcheon.go.kr', 2: 'ad@shop.com', 3: 'b@geumcheon.go.kr', 4: 'news@letter.com', 5: 'c@geumcheon.go.kr', 6: 'ad@shop.com' };
+
+test('naver client reads envelopes first and downloads only registered senders, the limit counting matches only', async () => {
+  const { imap, log } = fakeImap({ uids: [1, 2, 3, 4, 5, 6], from: from5, uidNext: 7 });
+  const client = createNaverImapClient(env, { createImap: () => imap });
+  const first = await client.fetchSince(null, NOW, 2, { accept: registered });
+  assert.deepEqual(log.locks, [{ path: 'INBOX', options: { readOnly: true } }]);
+  assert.deepEqual(log.envelopeRanges.map(r => r.range), [[1, 2, 3, 4, 5, 6]]);
+  assert.equal(log.envelopeRanges[0].query.envelope, true);
+  assert.deepEqual(log.downloads, [1, 3]);
+  assert.deepEqual(first.messages.map(m => m.uid), [1, 3]);
+  assert.equal(first.remaining, true);
+  assert.equal(first.cursor, '7:4', 'non-matching uid 4 before the next match is passed over');
+  const { imap: next, log: nextLog } = fakeImap({ uids: [5, 6], from: from5, uidNext: 7 });
+  const second = await createNaverImapClient(env, { createImap: () => next }).fetchSince(first.cursor, NOW, 2, { accept: registered });
+  assert.deepEqual(nextLog.downloads, [5]);
+  assert.equal(second.remaining, false);
+  assert.equal(second.cursor, '7:6', 'trailing non-matching mail advances the cursor');
+});
+
+test('naver client stops starting downloads once the time budget is spent and saves where it stopped', async () => {
+  let now = 1000;
+  const { imap, log } = fakeImap({ uids: [1, 2, 3, 5], from: from5, uidNext: 6, onDownload: () => { now += 30_000; } });
+  const client = createNaverImapClient(env, { createImap: () => imap, clock: () => now });
+  const result = await client.fetchSince(null, NOW, 30, { accept: registered, deadline: 1000 + 40_000 });
+  assert.deepEqual(log.downloads, [1, 3]);
+  assert.deepEqual(result.messages.map(m => m.uid), [1, 3]);
+  assert.equal(result.remaining, true);
+  assert.equal(result.cursor, '7:4');
+});
+
+test('collectMail hands the client its sender check and a 40-second budget, and records the run', async t => {
+  const store = await setup(t);
+  await store.saveInboxSender({ pattern: '@geumcheon.go.kr', label: '금천구청' });
+  const calls = [];
+  const client = { async fetchSince(cursor, sinceDate, limit, options) { calls.push(options); return { messages: [], cursor: '7:9', remaining: true }; } };
+  assert.deepEqual(await collectMail({ store, client, now: NOW, clock: () => 5000 }), { saved: 0, remaining: true });
+  assert.equal(calls[0].accept('kim@geumcheon.go.kr'), true);
+  assert.equal(calls[0].accept('spam@evil.com'), false);
+  assert.equal(calls[0].deadline, 45_000);
+  assert.equal((await store.inboxRun('mail')).cursor, '7:9');
+});
