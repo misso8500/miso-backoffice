@@ -193,6 +193,19 @@ export async function handleWorkTasks(request, response, sendJson, store, user) 
       else throw workError(405,'지원하지 않는 정기 평가 현황 요청입니다.');
       return true;
     }
+    const statusPath=/^\/api\/work\/recipient-year-status\/(\d{4})$/.exec(path);
+    if(statusPath){
+      if(request.method==='GET')sendJson(response,200,await store.recipientYearStatus(statusPath[1]));
+      else if(request.method==='PUT')sendJson(response,200,await store.saveRecipientYearStatus(statusPath[1],await readWorkBody(request,400000),current));
+      else throw workError(405,'지원하지 않는 수급자 현황 요청입니다.');
+      return true;
+    }
+    const monthStatusPath=/^\/api\/work\/recipient-month-status\/(\d{4}-\d{2})$/.exec(path);
+    if(monthStatusPath){
+      if(request.method!=='GET')throw workError(405,'지원하지 않는 월별 수급자 현황 요청입니다.');
+      sendJson(response,200,await store.recipientMonthStatus(monthStatusPath[1]));
+      return true;
+    }
     const rosterPath=/^\/api\/work\/staff-year-roster\/(\d{4})$/.exec(path);
     if(rosterPath){
       if(request.method!=='GET')throw workError(405,'지원하지 않는 근무자 명단 요청입니다.');

@@ -1,0 +1,65 @@
+.year-status .year-roster-summary .is-alert strong { color: var(--danger-text); }
+
+.year-status-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.year-status-table th, .year-status-table td { padding: 9px 8px; border-bottom: 1px solid var(--line-soft); text-align: center; white-space: nowrap; }
+.year-status-table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-tint-strong); color: var(--text-strong); font-weight: 600; border-bottom: 1px solid var(--line-rule); }
+.year-status-table thead th small { display: block; font-size: var(--text-caption); font-weight: 400; color: var(--warning-text); }
+.year-status-table .year-status-name { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left; box-shadow: 1px 0 0 var(--line); }
+.year-status-table thead .year-status-name { z-index: 3; background: var(--surface-tint-strong); }
+.year-status-table tbody th { color: var(--text-strong); font-size: var(--text-body); }
+.year-status-table tbody tr:hover > * { background-color: var(--surface-tint); }
+.year-status-table .is-number { text-align: right; }
+.year-status-month { min-width: 44px; }
+.year-status-cell { font-size: var(--text-emphasis); }
+.year-status-cell.is-matched { color: var(--text-accent); }
+.year-status-cell.is-unmatched { color: var(--danger-text); font-weight: 700; background: color-mix(in srgb, var(--danger-text) 8%, transparent); }
+.year-status-table .is-alert { color: var(--danger-text); font-weight: 700; }
+.year-status-table tfoot th, .year-status-table tfoot td { background: var(--surface-tint); color: var(--text-strong); font-weight: 600; border-top: 1px solid var(--line-rule); }
+.year-status-table tfoot th { text-align: left; }
+
+.year-status-unmatched-month em { color: var(--text-secondary) !important; }
+.year-status-preview iframe { height: min(80dvh, 860px); }
+
+.year-status-views { display: flex; gap: 8px; margin: 0 0 14px; }
+.year-status-views button { display: inline-flex; align-items: center; gap: 6px; }
+.year-status-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; justify-content: flex-end; }
+.year-status a.secondary-button { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+
+.year-status-cell { padding: 2px !important; }
+.year-status-cell-button { width: 100%; min-width: 36px; min-height: 36px; padding: 4px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.year-status-cell-button:hover:not(:disabled), .year-status-cell-button:focus-visible { background: var(--accent-soft); outline: 2px solid var(--line-accent); outline-offset: -2px; }
+.year-status-cell.is-pending .year-status-cell-button { outline: 2px dashed var(--warning-text); outline-offset: -3px; }
+.year-status-month-link { padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--text-accent); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.year-status-month-link:hover, .year-status-month-link:focus-visible { background: var(--surface-selected); }
+
+.year-status-save-bar { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); font-size: var(--text-small); }
+.year-status-save-bar span { flex: 1 1 200px; color: var(--warning-text); font-weight: 600; }
+
+.year-status-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 2px; }
+.year-status-add select { min-width: 240px; }
+.year-status-add small { font-size: var(--text-caption); color: var(--text-tertiary); }
+
+.year-status-rounding { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: var(--text-caption); font-weight: 600; background: var(--surface-blue); color: var(--text-secondary); }
+.year-status-rounding.is-coordinating { background: color-mix(in srgb, var(--danger-text) 10%, transparent); color: var(--danger-text); }
+.year-status-rounding.is-paperwork { background: color-mix(in srgb, var(--warning-text) 12%, transparent); color: var(--warning-text); }
+.year-status-rounding.is-visited { background: color-mix(in srgb, var(--success-text) 12%, transparent); color: var(--success-text); }
+.year-status-month-table td { white-space: nowrap; }
+
+.year-status-dialog { width: min(520px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text-strong); box-shadow: var(--shadow); }
+.year-status-dialog::backdrop { background: var(--backdrop); }
+.year-status-dialog > * { margin: 0; padding: 0 20px; }
+.year-status-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px 10px; border-bottom: 1px solid var(--line-soft); }
+.year-status-dialog h2 { font-size: var(--text-subtitle); }
+.year-status-dialog h3 { margin: 14px 0 8px; font-size: var(--text-body); }
+.year-status-dialog h3 small { margin-left: 6px; font-weight: 400; color: var(--text-tertiary); font-size: var(--text-caption); }
+.year-status-dialog-check { display: flex; align-items: center; gap: 8px; margin-top: 16px !important; font-weight: 600; font-size: var(--text-body); }
+.year-status-dialog-check input { width: 18px; height: 18px; accent-color: var(--accent-strong); }
+.year-status-dialog ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.year-status-dialog li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface-tint); }
+.year-status-dialog li span { flex: 1 1 140px; display: grid; }
+.year-status-dialog li small { font-size: var(--text-caption); color: var(--text-tertiary); }
+.year-status-dialog-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.year-status-dialog-add select { flex: 1 1 220px; }
+.year-status-dialog-add button, .year-status-dialog li button { display: inline-flex; align-items: center; gap: 4px; }
+.year-status-dialog-note { margin-top: 12px !important; font-size: var(--text-small); line-height: 1.6; color: var(--text-tertiary); }
+.year-status-dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding: 12px 20px 16px; border-top: 1px solid var(--line-soft); }

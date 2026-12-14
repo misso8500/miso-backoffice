@@ -3,20 +3,12 @@ import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, ListChecks, 
 import PageHeading from './PageHeading';
 import { requestJson } from './storage';
 import { printSheet } from './lib/print-sheet';
-import { defaultPaperTheme, jobCounts, paperCss, paperMarkup, periodText, rosterWorkbook, type PaperTheme, type RosterData } from './lib/staff-year-roster';
+import { jobCounts, paperCss, paperMarkup, periodText, rosterWorkbook, type RosterData } from './lib/staff-year-roster';
+import { liveTheme, previewDocument } from './lib/official-paper';
 import './StaffYearRoster.css';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
 const failure = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
-
-// The printed sheet uses the system's own purple, read from :root so it follows theme changes.
-function liveTheme(): PaperTheme {
-  const style = getComputedStyle(document.documentElement), read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-  return {
-    accent: read('--accent-strong', defaultPaperTheme.accent), accentSoft: read('--surface-tint-strong', defaultPaperTheme.accentSoft),
-    text: read('--text-strong', defaultPaperTheme.text), line: read('--line-strong', defaultPaperTheme.line), muted: read('--text-tertiary', defaultPaperTheme.muted),
-  };
-}
 
 export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffDirectory: () => void }) {
   // Evaluations usually cover the previous year.
@@ -137,8 +129,7 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
           <button type="button" className="primary-button" disabled={!ready} onClick={print}><Printer size={16} />이대로 인쇄</button>
         </div>
         {ready && paper ? <div className="year-roster-preview">
-          <iframe title={`${year}년도 근무자 명단 미리보기`} srcDoc={`<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>${paper.css}
-html{background:#e9e5ee}body{width:210mm;min-height:297mm;margin:16px auto;padding:16mm 14mm 14mm;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.15)}</style></head><body>${paper.markup}</body></html>`} />
+          <iframe title={`${year}년도 근무자 명단 미리보기`} srcDoc={previewDocument(paper.css, paper.markup, { width: '210mm', height: '297mm', padding: '16mm 14mm 14mm' })} />
         </div> : <p className="year-roster-empty">명단에 직원이 없어 미리볼 공문이 없습니다.</p>}
       </>}
     </>}
