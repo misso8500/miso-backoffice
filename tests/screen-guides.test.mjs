@@ -22,6 +22,7 @@ const sources = {
   staffCounseling: ['src/StaffCounseling.tsx', 'src/StaffCounselingPaper.tsx'],
   training: ['src/StaffTraining.tsx'],
   staffYearRoster: ['src/StaffYearRoster.tsx'],
+  recipientStatus: ['src/RecipientStatus.tsx', 'src/RecipientYearStatus.tsx', 'src/RecipientMonthStatus.tsx', 'src/RecipientStatusCellEditor.tsx'],
   payroll: ['src/Payroll.tsx', 'src/PayrollWork.tsx', 'src/PayrollReview.tsx'],
   institution: ['src/InstitutionResources.tsx'],
 };
