@@ -115,7 +115,17 @@ export function createQuickMemoStore(transaction, createTask) {
         if (row.author_id !== current.me.id) throw workError(403, '작성자만 포스트잇을 삭제할 수 있습니다.');
         if (row.closed_at) throw workError(409, '완료된 포스트잇은 삭제할 수 없습니다.');
         if (!row.deleted_at) {
-          await q("UPDATE work_quick_memos SET deleted_at=$1,title='',related_name='' WHERE id=$2", [new Date().toISOString(), id]);
+          const now = new Date().toISOString();
+          await q("UPDATE work_quick_memos SET deleted_at=$1,title='',related_name='' WHERE id=$2", [now, id]);
+          // 받은 연락에 연결된 마지막 포스트잇(삭제 안 된 것)이 지워지면 그 연락이 추적에서 조용히 빠지지 않게 미확인으로 되돌린다.
+          if (row.inbox_item_id) {
+            const item = (await q(`SELECT status FROM inbox_items WHERE id=$1${q.forUpdate ?? ''}`, [row.inbox_item_id])).rows[0];
+            const live = (await q('SELECT id FROM work_quick_memos WHERE inbox_item_id=$1 AND deleted_at IS NULL LIMIT 1', [row.inbox_item_id])).rows[0];
+            if (item?.status === 'scheduled' && !live) {
+              await q(`UPDATE inbox_items SET status='unreviewed',reviewed_by=$1,reviewed_at=$2,version=version+1 WHERE id=$3 RETURNING id`,
+                [current.me.id, now, row.inbox_item_id]);
+            }
+          }
         }
         return { id };
       });
