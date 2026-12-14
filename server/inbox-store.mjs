@@ -78,8 +78,9 @@ async function addFilter(q, input) {
   return { row, existed: false };
 }
 // Locks every chosen item and checks it before anything changes, so one problem cancels the whole batch.
+// Rows are locked in id order so two overlapping batches cannot deadlock each other on Postgres.
 async function lockItems(q, refs, allowed, statusMessage) {
-  for (const ref of refs) {
+  for (const ref of [...refs].sort((a, b) => a.id.localeCompare(b.id))) {
     const row = (await q(`SELECT id,status,version FROM inbox_items WHERE id=$1${q.forUpdate ?? ''}`, [ref.id])).rows[0];
     if (!row) throw workError(404, '받은 연락을 찾을 수 없습니다. 목록을 다시 불러와 주세요.');
     if (ref.version !== Number(row.version)) throw workError(409, staleItemMessage);
