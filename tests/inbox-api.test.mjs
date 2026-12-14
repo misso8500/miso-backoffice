@@ -143,3 +143,47 @@ test('summary tells the screen what is connected, never the secrets', () => {
   assert.deepEqual(sourcesInfo.map(source => source.name), ['노인장기요양보험 공지사항', '공단 법령 고시 개정']);
   assert.ok(sourcesInfo.every(source => /^https:\/\//.test(source.url) && !('parse' in source)));
 });
+
+test('dismissed list, batch dismiss with a rule, restore, filters and summary', async t => {
+  const store = await setup(t);
+  await store.saveCollected([item({ sourceKey: 'ad', subject: '(광고) 특가' }), item({ sourceKey: 'a', subject: '안내 1', receivedAt: '2026-12-11T01:00:00.000Z' }),
+    item({ sourceKey: 'b', subject: '안내 2' })]);
+  const all = await call(store, 'GET', '/api/work/inbox?status=all');
+  assert.deepEqual(all.body.map(i => i.sourceKey), ['a', 'b'], '전체 leaves out dismissed items');
+  const dismissed = await call(store, 'GET', '/api/work/inbox?status=dismissed');
+  assert.equal(dismissed.status, 200);
+  assert.deepEqual([dismissed.body[0].dismissedReason, dismissed.body[0].dismissedRule, dismissed.body[0].dismissedRuleId], ['rule', '제목에 "(광고)"', 'filter-ad']);
+  assert.equal((await call(store, 'GET', '/api/work/inbox/summary')).body.dismissed, 1);
+  assert.equal((await call(store, 'GET', `/api/work/inbox/${dismissed.body[0].id}`)).body.dismissedRuleActive, true);
+  const blocked = await call(store, 'POST', `/api/work/inbox/${dismissed.body[0].id}/review`, { decision: 'none', version: 1 });
+  assert.deepEqual([blocked.status, blocked.body.error], [409, '먼저 미확인으로 되돌려 주세요.']);
+
+  const refs = all.body.map(i => ({ id: i.id, version: i.version }));
+  assert.equal((await call(store, 'POST', '/api/work/inbox/dismiss', { items: [] })).status, 400);
+  assert.equal((await call(store, 'POST', '/api/work/inbox/dismiss', { items: [refs[0], { ...refs[1], version: 5 }] })).status, 409);
+  assert.equal((await call(store, 'GET', '/api/work/inbox?status=unreviewed')).body.length, 2, 'a conflict cancels all');
+  assert.equal((await call(store, 'GET', '/api/work/inbox/dismiss')).status, 405);
+  const done = await call(store, 'POST', '/api/work/inbox/dismiss', { items: refs, rule: { field: 'sender', pattern: '@geumcheon.go.kr' } });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal(done.body.dismissed, 2);
+  assert.equal(done.body.rule.pattern, '@geumcheon.go.kr');
+  const manual = (await call(store, 'GET', '/api/work/inbox?status=dismissed')).body.find(i => i.sourceKey === 'a');
+  assert.deepEqual([manual.dismissedReason, manual.reviewedByName, manual.version], ['manual', '센터장', 2]);
+
+  assert.equal((await call(store, 'POST', '/api/work/inbox/restore', { items: [{ id: manual.id, version: 1 }] })).status, 409);
+  const restored = await call(store, 'POST', '/api/work/inbox/restore', { items: [{ id: manual.id, version: 2 }] });
+  assert.deepEqual([restored.status, restored.body], [200, { restored: 1 }]);
+  assert.equal((await call(store, 'GET', '/api/work/inbox/summary')).body.unreviewed, 1);
+
+  const filters = await call(store, 'GET', '/api/work/inbox/filters');
+  assert.deepEqual(filters.body.map(f => f.pattern), ['(광고)', '@geumcheon.go.kr']);
+  assert.equal((await call(store, 'POST', '/api/work/inbox/filters', { field: 'subject', pattern: '(광고)' })).status, 409);
+  assert.equal((await call(store, 'POST', '/api/work/inbox/filters', { field: 'sender', pattern: 'nope' })).status, 400);
+  const added = await call(store, 'POST', '/api/work/inbox/filters', { field: 'subject', pattern: '세미나 안내' });
+  assert.equal(added.status, 201);
+  assert.equal((await call(store, 'DELETE', `/api/work/inbox/filters/${added.body.id}`)).status, 200);
+  assert.equal((await call(store, 'DELETE', `/api/work/inbox/filters/${added.body.id}`)).status, 200, 'already deleted is fine');
+  assert.equal((await call(store, 'PUT', `/api/work/inbox/filters/${added.body.id}`)).status, 405);
+  assert.equal((await call(store, 'GET', '/api/work/inbox/filters')).body.length, 2);
+  assert.equal((await call(store, 'GET', '/api/work/inbox?status=nope')).status, 400);
+});
