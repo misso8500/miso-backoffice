@@ -35,7 +35,7 @@ const parseNhisLaw = (html, baseUrl) => unique(rowsOf(html).flatMap(row => {
 export const noticeSources = [
   { key: 'ltc-notice', name: '노인장기요양보험 공지사항', label: '고시',
     listUrl: 'https://www.longtermcare.or.kr/npbs/cms/board/board/Board.jsp?communityKey=B0163&menuId=npe0000002786&bKey=B0163', parse: parseLongTermCare },
-  { key: 'nhis-law', name: '공단 법령 고시 개정', label: '고시',
+  { key: 'nhis-law', name: '공단 법령 고시 개정', label: '고시', allRowsAfterFirstRun: true,
     listUrl: 'https://www.nhis.or.kr/lm/lmxsrv/law/lawListManager.do?LAWGROUP=2&SEARCH_SORT=7', parse: parseNhisLaw }
 ];
 
@@ -47,30 +47,45 @@ const defaultFetchText = async url => {
 
 const startOf = postedAt => new Date(`${postedAt}T00:00:00+09:00`).toISOString();
 
+// 'notices' 한 줄의 커서에 출처별 마지막 게시일을 JSON으로 담는다. 옛 형식(날짜 한 줄)이나 빈 값은 "커서 없음"으로 본다.
+const readCursors = raw => {
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+};
+
 export async function collectNotices({ store, fetchText = defaultFetchText, now = new Date() }) {
   try {
-    const { cursor } = await store.inboxRun('notices');
-    const since = cursor || seoulToday(new Date(now.getTime() - firstRunDays * 24 * 60 * 60 * 1000));
+    const cursors = readCursors((await store.inboxRun('notices')).cursor);
+    const firstRunSince = seoulToday(new Date(now.getTime() - firstRunDays * 24 * 60 * 60 * 1000));
+    const nextCursors = { ...cursors };
     const items = [];
     const failed = [];
-    let newest = cursor || '';
     for (const source of noticeSources) {
       try {
         const rows = source.parse(await fetchText(source.listUrl), source.listUrl);
         if (!rows.length) throw new Error(parseFailure);
+        const seen = cursors[source.key];
+        // 첫 실행은 14일. 이후 날짜 기준 출처는 커서 날짜부터, 개정일 순서가 게시일과 무관한 출처(allRowsAfterFirstRun)는 목록 전체를 읽고 중복 저장은 막는다.
+        const since = seen ? (source.allRowsAfterFirstRun ? '' : seen) : firstRunSince;
+        let newest = seen || '';
         for (const row of rows) {
           if (row.postedAt > newest) newest = row.postedAt;
           if (row.postedAt < since) continue;
           items.push({ kind: 'notice', sourceKey: `notice:${row.url}`, label: source.label, sender, subject: row.title, bodyText: '',
             linkUrl: row.url, receivedAt: startOf(row.postedAt), attachments: [] });
         }
+        nextCursors[source.key] = newest;
       } catch (error) {
         failed.push(`${source.name}: ${error?.message ?? String(error)}`);
       }
     }
     const { saved } = await store.saveCollected(items);
-    // 실패한 출처가 있으면 커서를 올리지 않는다. 다음 실행이 같은 구간을 다시 읽어도 중복 저장은 없다.
-    await store.recordInboxRun('notices', failed.length ? { ok: false, error: failed.join(' / ') } : { ok: true, cursor: newest });
+    // recordInboxRun은 실패(ok:false)일 때 커서를 저장하지 않는다. 일부 출처만 실패해도 성공한 출처의 커서는 올려야 하므로
+    // 먼저 성공으로 커서를 저장하고, 실패가 있으면 이어서 실패를 기록한다. 실패한 출처의 커서는 이전 값 그대로다.
+    await store.recordInboxRun('notices', { ok: true, cursor: JSON.stringify(nextCursors) });
+    if (failed.length) await store.recordInboxRun('notices', { ok: false, error: failed.join(' / ') });
     return { saved };
   } catch (error) {
     await store.recordInboxRun('notices', { ok: false, error: error?.message ?? String(error) }).catch(() => {});

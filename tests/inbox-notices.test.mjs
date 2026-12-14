@@ -45,10 +45,13 @@ test('nhis law parser reads name, revision date and absolute link per revision',
 
 test('first run keeps only the last 14 days; same posts twice are saved once', async t => {
   const store = await setup(t);
-  assert.deepEqual(await collectNotices({ store, fetchText: fetchBy(both), now: NOW }), { saved: 4 });
-  assert.deepEqual(await collectNotices({ store, fetchText: fetchBy(both), now: NOW }), { saved: 0 });
+  const ltcOnly = both;
+  assert.deepEqual(await collectNotices({ store, fetchText: fetchBy(ltcOnly), now: NOW }), { saved: 4 });
+  // nhis has now run once, so its whole page is taken (older revisions included); a third run adds nothing
+  assert.deepEqual(await collectNotices({ store, fetchText: fetchBy(ltcOnly), now: NOW }), { saved: 4 });
+  assert.deepEqual(await collectNotices({ store, fetchText: fetchBy(ltcOnly), now: NOW }), { saved: 0 });
   const items = await store.inboxList({ status: 'all' });
-  assert.equal(items.length, 4);
+  assert.equal(items.length, 8);
   const first = items.find(item => item.subject.includes('낙상예방'));
   assert.equal(first.kind, 'notice');
   assert.equal(first.sender, '국민건강보험공단');
@@ -56,14 +59,36 @@ test('first run keeps only the last 14 days; same posts twice are saved once', a
   assert.equal(first.bodyText, '');
   assert.match(first.linkUrl, /search_boardId=6564$/);
   const run = await store.inboxRun('notices');
-  assert.equal(run.cursor, '2026-12-14');
+  assert.deepEqual(JSON.parse(run.cursor), { 'ltc-notice': '2026-12-14', 'nhis-law': '2026-10-01' });
   assert.equal(run.lastError, null);
 });
 
-test('later runs take only posts from the cursor day on', async t => {
+test('later runs take ltc posts from its cursor day on', async t => {
   const store = await setup(t);
-  await store.recordInboxRun('notices', { ok: true, cursor: '2026-12-09' });
+  await store.recordInboxRun('notices', { ok: true, cursor: JSON.stringify({ 'ltc-notice': '2026-12-09' }) });
   assert.deepEqual(await collectNotices({ store, fetchText: fetchBy({ ...both, [nhis.listUrl]: '' }), now: NOW }), { saved: 4 });
+});
+
+test('a legacy plain-date or garbage cursor counts as no cursor (14-day first run)', async t => {
+  for (const cursor of ['2026-12-09', 'not json', '[1]']) {
+    const store = await setup(t);
+    await store.recordInboxRun('notices', { ok: true, cursor });
+    assert.deepEqual(await collectNotices({ store, fetchText: fetchBy({ ...both, [nhis.listUrl]: '' }), now: NOW }), { saved: 4 });
+  }
+});
+
+test('cursor is per source: an nhis revision older than the newest ltc post is still collected after its first run', async t => {
+  const store = await setup(t);
+  const stale = new Date('2026-10-05T00:00:00.000Z');
+  // first run in October: nhis rows (2026-10-01 and earlier) are inside 14 days only if dated >= 2026-09-21
+  await collectNotices({ store, fetchText: fetchBy({ [ltc.listUrl]: ltcHtml, [nhis.listUrl]: nhisHtml }), now: stale });
+  await store.recordInboxRun('notices', { ok: true, cursor: JSON.stringify({ 'ltc-notice': '2026-12-14', 'nhis-law': '2026-10-01' }) });
+  const newer = nhisHtml.replace(/20260729/g, '20260801');
+  const result = await collectNotices({ store, fetchText: fetchBy({ [ltc.listUrl]: ltcHtml, [nhis.listUrl]: newer }), now: NOW });
+  const subjects = (await store.inboxList({ status: 'all' })).map(item => item.linkUrl);
+  assert.ok(subjects.some(url => url.endsWith('#rev-20260801')), 'older-dated nhis revision collected');
+  assert.ok(result.saved >= 1);
+  assert.deepEqual(JSON.parse((await store.inboxRun('notices')).cursor), { 'ltc-notice': '2026-12-14', 'nhis-law': '2026-10-01' });
 });
 
 test('empty or unrecognised list is a failure, not "no new posts"', async t => {
@@ -72,20 +97,33 @@ test('empty or unrecognised list is a failure, not "no new posts"', async t => {
   const run = await store.inboxRun('notices');
   assert.match(run.lastError, /공단 목록을 읽지 못했습니다\(구조 변경 가능\)/);
   assert.ok(run.lastFailureAt);
-  assert.equal(run.lastSuccessAt, null);
 });
 
-test('one failing source does not block the other; failed source is named', async t => {
+test('ltc failing does not block nhis (item saved) and the failed source keeps its old cursor', async t => {
   const store = await setup(t);
-  const pages = { [ltc.listUrl]: new Error('network down'), [nhis.listUrl]: nhisHtml };
-  const result = await collectNotices({ store, fetchText: fetchBy(pages), now: NOW });
-  assert.equal(result.saved, 0);
+  await store.recordInboxRun('notices', { ok: true, cursor: JSON.stringify({ 'ltc-notice': '2026-12-01' }) });
+  const inRange = new Date('2026-10-05T00:00:00.000Z');
+  const result = await collectNotices({ store, fetchText: fetchBy({ [ltc.listUrl]: new Error('network down'), [nhis.listUrl]: nhisHtml }), now: inRange });
+  assert.equal(result.saved, 2);
+  const items = await store.inboxList({ status: 'all' });
+  assert.equal(items.length, 2);
+  assert.ok(items.every(item => item.label === '고시' && /#rev-\d{8}$/.test(item.linkUrl)));
   const run = await store.inboxRun('notices');
   assert.match(run.lastError, /노인장기요양보험 공지사항/);
   assert.doesNotMatch(run.lastError, /공단 법령/);
-  assert.equal(run.cursor, null);
-  const other = await collectNotices({ store, fetchText: fetchBy({ [ltc.listUrl]: ltcHtml, [nhis.listUrl]: new Error('boom') }), now: NOW });
-  assert.equal(other.saved, 4);
+  assert.deepEqual(JSON.parse(run.cursor), { 'ltc-notice': '2026-12-01', 'nhis-law': '2026-10-01' });
+});
+
+test('nhis failing does not block ltc (items saved) and names nhis only', async t => {
+  const store = await setup(t);
+  const result = await collectNotices({ store, fetchText: fetchBy({ [ltc.listUrl]: ltcHtml, [nhis.listUrl]: new Error('boom') }), now: NOW });
+  assert.equal(result.saved, 4);
+  const items = await store.inboxList({ status: 'all' });
+  assert.ok(items.every(item => item.label === '고시' && item.linkUrl.includes('search_boardId=')));
+  const run = await store.inboxRun('notices');
+  assert.match(run.lastError, /공단 법령/);
+  assert.doesNotMatch(run.lastError, /노인장기요양보험 공지사항/);
+  assert.deepEqual(JSON.parse(run.cursor), { 'ltc-notice': '2026-12-14' });
 });
 
 test('fetch exception never escapes and is recorded', async t => {
