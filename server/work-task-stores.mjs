@@ -11,6 +11,7 @@ import { createRfidStore } from './work-rfid.mjs';
 import { createVisitStore } from './work-visits.mjs';
 import { createRecipientServiceMonthStore } from './recipient-service-months.mjs';
 import { createStaffTrainingStore } from './staff-training.mjs';
+import { createStaffYearRosterStore } from './staff-year-roster.mjs';
 import { createPeriodicCheckStore } from './recipient-periodic-checks.mjs';
 import {visitDesignId} from './visit-work-link.mjs';
 import {roundingValue} from './recipient-service-rounding.mjs';
@@ -143,6 +144,7 @@ function createWorkStore(transaction, canEdit) {
     ...createStaffDirectoryStore(transaction),
     ...createPeriodicCheckStore(transaction),
     ...createStaffTrainingStore(transaction, id => createStaffDirectoryStore(transaction).staffDriveDocuments(id)),
+    ...createStaffYearRosterStore(transaction),
     ...createRecipientServiceMonthStore(transaction),
     ...createServiceRoundingStore(transaction,task,event),
     // Selection, caregiver matching and rounding edits made on the service screen are saved

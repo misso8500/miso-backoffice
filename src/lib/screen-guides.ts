@@ -111,6 +111,13 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '점검 때는 [수료 현황 인쇄]로 한 장에 뽑습니다.',
     ],
   },
+  staffYearRoster: {
+    steps: [
+      '위에서 연도를 고릅니다.',
+      '날짜 확인 필요 탭에 사람이 있으면 [직원 기초정보 열기]로 가서 고칩니다.',
+      '[공문 미리보기] 탭에서 확인하고 [명단 인쇄]나 [엑셀 내려받기]를 누릅니다.',
+    ],
+  },
   payroll: {
     steps: [
       '귀속월을 고르고 [서비스 시간 확인]을 봅니다.',
