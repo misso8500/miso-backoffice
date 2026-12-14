@@ -271,7 +271,7 @@ function migrateInboxItems(db, inboxSchema) {
     if (!columns.some(column => column.name === name)) db.exec(`ALTER TABLE inbox_items ADD COLUMN ${name} TEXT`);
   }
   if (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='inbox_items'").get().sql.includes("'dismissed'")) return;
-  const definition = /CREATE TABLE IF NOT EXISTS inbox_items \(([\s\S]*?)\n\);/.exec(inboxSchema)[1];
+  const definition = /CREATE TABLE IF NOT EXISTS inbox_items \(([\s\S]*?)\r?\n\);/.exec(inboxSchema)[1];
   const index = /CREATE INDEX IF NOT EXISTS idx_inbox_items_status[^;]*;/.exec(inboxSchema)[0];
   const foreignKeys = db.prepare('PRAGMA foreign_keys').get().foreign_keys;
   db.exec('PRAGMA foreign_keys=OFF');
@@ -284,7 +284,7 @@ function migrateInboxItems(db, inboxSchema) {
         DROP TABLE inbox_items;
         ALTER TABLE inbox_items_new RENAME TO inbox_items;
         ${index}`);
-      if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('inbox_items migration broke a foreign key');
+      if (db.prepare('PRAGMA foreign_key_check(inbox_attachments)').all().length) throw new Error('inbox_items migration broke a foreign key');
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   } finally { if (foreignKeys) db.exec('PRAGMA foreign_keys=ON'); }

@@ -213,12 +213,12 @@ export default function Inbox({ initialItemId, onOpenBoard, onDirty, onBusy, onS
       setDismissing(false);
       if (result.rule) setFiltersKey(key => key + 1);
       await afterBatch(chosen.map(item => item.id), `${result.dismissed}건을 정리했습니다.`);
-    } catch (cause) { setDialogError(fail(cause, '정리하지 못했습니다.')); } finally { setBusy(false); }
+    } catch (cause) { setDialogError(fail(cause, '정리하지 못했습니다.')); void refreshList(tab); } finally { setBusy(false); }
   }
   async function restoreChosen() {
     setBusy(true); setBatchError(''); setNotice('');
     try { const result = await restoreInboxItems(chosen); await afterBatch(chosen.map(item => item.id), `${result.restored}건을 되돌렸습니다.`); }
-    catch (cause) { setBatchError(fail(cause, '되돌리지 못했습니다.')); } finally { setBusy(false); }
+    catch (cause) { setBatchError(fail(cause, '되돌리지 못했습니다.')); void refreshList(tab); } finally { setBusy(false); }
   }
   const reloadDetail = () => { if (selectedId) void loadInboxItem(selectedId).then(setDetail).catch(() => {}); };
   const lastRun = [summary?.lastSuccessAt.mail, summary?.lastSuccessAt.notices].filter(Boolean).sort().pop();
