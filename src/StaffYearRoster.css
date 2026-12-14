@@ -27,6 +27,7 @@ nav.year-roster-tabs > button.is-quiet:not([aria-current]) { color: var(--text-t
 .year-roster-review li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 10px; border-radius: 8px; background: var(--surface-tint); font-size: var(--text-small); }
 .year-roster-review li strong { color: var(--text-strong); font-size: var(--text-body); }
 .year-roster-review li span { color: var(--text-tertiary); }
+.year-roster-review li span.year-roster-included { padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text-accent); font-size: var(--text-caption); }
 .year-roster-review li em { flex-basis: 100%; font-style: normal; color: var(--warning-text); }
 
 .year-roster-preview { margin: 14px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface-tint); }
