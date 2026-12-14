@@ -62,14 +62,14 @@ test('people whose dates cannot decide membership go to needsReview, not the ros
   assert.ok(!result.needsReview.some(item => item.name === 'c-quiet' || item.name === '퇴사자입사일없음'), 'blank dates of someone with no sign of working this year are not flagged');
 });
 
-test('fixed order: 시설장 first, then 사회복지사, 요양보호사, other jobs; 입사일 order within a job', () => {
+test('fixed order: 시설장, 사회복지사, 사무원, 요양보호사, other jobs; 입사일 order within a job', () => {
   const p = (id, job, start) => profile(id, { job, start });
   const result = rosterOf(2025, { contracts: [], matches: [], profiles: [
     p('사무원A', '사무원', '2010-01-01'), p('요양늦게', '요양보호사', '2024-01-01'), p('요양먼저', '요양보호사', '2015-01-01'),
     p('복지사', '사회복지사', '2023-01-01'), p('시설장', '시설장', '2025-03-01'), p('센터장', ' 센터장 ', '2024-01-01'),
     p('조리원', '조리원', '2009-01-01'), p('직종없음', '', '2001-01-01'), p('관리책임자', '사회복지사(관리책임자)', '2022-01-01'),
   ] });
-  assert.deepEqual(names(result), ['센터장', '시설장', '관리책임자', '복지사', '요양먼저', '요양늦게', '사무원A', '조리원', '직종없음']);
+  assert.deepEqual(names(result), ['센터장', '시설장', '관리책임자', '복지사', '사무원A', '요양먼저', '요양늦게', '조리원', '직종없음']);
 });
 
 test('황영상: 2024-10 사무원 입사, 2026-01 사회복지사 발령 — each year shows the job held that year', () => {
