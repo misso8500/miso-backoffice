@@ -31,7 +31,8 @@ export function attachmentHeaders({ filename, mimeType, content }, inline) {
     'Content-Disposition': `${showInline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(filename ?? 'attachment').replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
     'Cache-Control': 'private, no-store',
     'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "sandbox; default-src 'none'"
+    // Chromium's PDF viewer does not load inside a CSP-sandboxed document, so inline PDFs get a sandbox-free policy.
+    'Content-Security-Policy': showInline && type === 'application/pdf' ? "default-src 'none'; frame-ancestors 'self'" : "sandbox; default-src 'none'"
   };
 }
 
