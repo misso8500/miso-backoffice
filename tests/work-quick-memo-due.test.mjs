@@ -62,3 +62,23 @@ test('due edit', async t => {
   await store.closeQuickMemo(memo.id, { assigneeId: a.assignees[0].id }, a, false);
   await assert.rejects(store.updateQuickMemoDue(memo.id, { dueDate: '2026-12-25' }, a), { status: 409 });
 });
+
+test('calendar lists open due memos in range, hides stamped and deleted, filters by assignee', async t => {
+  const { db, store, a } = await setup(t);
+  const [x, y] = a.assignees;
+  const make = (title, extra) => store.createQuickMemo({ title, requestId: randomUUID(), ...extra }, a);
+  const open = await make('열림', { dueDate: '2026-12-20', assigneeId: x.id });
+  const none = await make('미정', { dueDate: '2026-12-21' });
+  db.prepare("UPDATE work_quick_memos SET due_kind='effective' WHERE id=?").run(none.id);
+  const stamped = await make('도장', { dueDate: '2026-12-22', assigneeId: x.id });
+  const deleted = await make('삭제', { dueDate: '2026-12-23', assigneeId: x.id });
+  await make('범위 밖', { dueDate: '2027-02-01' }); await make('마감 없음');
+  db.prepare('UPDATE work_quick_memos SET closed_at=? WHERE id=?').run(new Date().toISOString(), stamped.id);
+  db.prepare('UPDATE work_quick_memos SET deleted_at=? WHERE id=?').run(new Date().toISOString(), deleted.id);
+  const ids = async assignee => (await store.calendar('2026-12-01', '2026-12-31', assignee, a)).memoDeadlines.map(m => m.id);
+  assert.deepEqual(await ids('all'), [open.id, none.id]);
+  assert.deepEqual(await ids(x.id), [open.id]);
+  assert.deepEqual(await ids(y.id), []);
+  assert.deepEqual(await ids('unassigned'), [none.id]);
+  assert.deepEqual((await store.calendar('2026-12-01', '2026-12-31', 'all', a)).memoDeadlines[1], { id: none.id, title: '미정', dueDate: '2026-12-21', dueKind: 'effective', assigneeId: null, inboxItemId: null });
+});
