@@ -278,6 +278,9 @@ export function createSqliteWorkStore(db, canEdit) {
   if (!memoColumns.some(column => column.name === 'category')) {
     db.exec("ALTER TABLE work_quick_memos ADD COLUMN category TEXT NOT NULL DEFAULT 'unclassified'");
   }
+  for (const name of ['due_date', 'due_kind', 'assignee_id', 'inbox_item_id']) {
+    if (!memoColumns.some(column => column.name === name)) db.exec(`ALTER TABLE work_quick_memos ADD COLUMN ${name} TEXT`);
+  }
   db.exec(readFileSync(new URL('./prospects-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./institution-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./staff-counseling-schema.sql', import.meta.url), 'utf8'));
