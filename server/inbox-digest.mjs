@@ -48,7 +48,7 @@ export function buildDigest(data, today, appUrl = '') {
 export async function sendDigest({ store, transport, now = new Date(), appUrl = process.env.MISO_APP_URL ?? '' }) {
   try {
     const today = seoulToday(now);
-    const digest = buildDigest(await store.digestData(today), today, appUrl);
+    const digest = buildDigest(await store.digestData(today, now), today, appUrl);
     if (digest) await transport.send(digest);
     const noAppUrl = Boolean(digest) && !String(appUrl ?? '').trim();
     await store.recordInboxRun('digest', noAppUrl ? { ok: false, error: missingAppUrlMessage } : { ok: true });
