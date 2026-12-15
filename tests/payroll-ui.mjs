@@ -180,15 +180,25 @@ const scenarios=[
   assert.equal(await page.getByRole('button',{name:'확정',exact:true}).isDisabled(),true,'확인 필요가 있으면 확정 비활성');
   // 급여 정보가 없는 근로자: 표시하고, 창에서 그대로 한 번에 저장할 수 있다.
   await row('다명초안').getByText('급여 정보 필요',{exact:true}).waitFor();
+  // 급여 정보가 없거나 가입하지 않은 사람에게는 "다음 달에도 이 금액"이 없다(급여 정보를 새로 만들지 않는다).
+  await page.getByRole('button',{name:'다명초안 국민연금',exact:true}).click();
+  let noKeep=page.getByRole('dialog',{name:'다명초안 · 국민연금'});await noKeep.waitFor();
+  assert.equal(await noKeep.getByLabel('다음 달에도 이 금액').count(),0,'급여 정보 없음 → 체크 없음');
+  await noKeep.getByRole('button',{name:'닫기',exact:true}).click();
   await page.getByRole('button',{name:'다명초안 급여 정보',exact:true}).click();
   let profileDialog=page.getByRole('dialog',{name:'다명초안 급여 정보'});
   await profileDialog.getByRole('button',{name:'이대로 저장',exact:true}).click();await profileDialog.waitFor({state:'hidden'});
   assert.equal(await row('다명초안').getByText('급여 정보 필요',{exact:true}).count(),0);
+  await page.getByRole('button',{name:'다명초안 장기요양',exact:true}).click();
+  noKeep=page.getByRole('dialog',{name:'다명초안 · 장기요양'});await noKeep.waitFor();
+  assert.equal(await noKeep.getByLabel('다음 달에도 이 금액').count(),0,'미가입 → 체크 없음');
+  await noKeep.getByRole('button',{name:'닫기',exact:true}).click();
 
   // 국민연금 칸을 고친다.
   await page.getByRole('button',{name:'가명보호 국민연금',exact:true}).click();
   const cell=page.getByRole('dialog',{name:'가명보호 · 국민연금'});await cell.waitFor();
   await cell.getByText(/과세대상 1,300,000원 × 4\.75%/).waitFor();
+  assert.equal(await cell.getByLabel('다음 달에도 이 금액').count(),1,'가입한 사람은 체크가 있다');
   await cell.getByLabel('금액',{exact:true}).fill('121790');
   await cell.getByRole('button',{name:'적용',exact:true}).click();await cell.waitFor({state:'hidden'});
   const pension=page.getByRole('button',{name:'가명보호 국민연금',exact:true});
@@ -230,6 +240,14 @@ const scenarios=[
   await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
   assert.equal(await page.getByLabel('가명보호 가명수급 가 근무시간',{exact:true}).isDisabled(),true,'확정하면 1단계는 읽기 전용');
 
+  // 확정한 달의 급여 정보는 읽기 전용이다.
+  await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
+  await page.getByRole('button',{name:'가명보호 급여 정보',exact:true}).click();
+  const frozen=page.getByRole('dialog',{name:'가명보호 급여 정보'});await frozen.waitFor();
+  await frozen.getByText(/확정할 때 쓴 값입니다/).waitFor();
+  assert.equal(await frozen.getByLabel('고용보험 가입',{exact:true}).isDisabled(),true);
+  assert.equal(await frozen.getByRole('button',{name:'저장',exact:true}).count(),0);
+  await frozen.getByRole('button',{name:'닫기',exact:true}).click();
   // 확정 해제는 사유가 있어야 한다.
   await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
   await page.getByRole('button',{name:'확정 해제',exact:true}).click();
@@ -239,6 +257,31 @@ const scenarios=[
   await reopen.getByRole('button',{name:'해제',exact:true}).click();
   await page.getByText('상태 작성 중').waitFor();
   assert.equal((await call('work/payroll?month=2026-05')).history.at(-1).reason,'근무시간 정정');
+ },
+ // 6: 본인부담금·연도 설정을 못 불러오면 알리고 확정·설정 저장을 막는다. 가족요양 수급자 중복은 확인 필요.
+ async function loadFailureAndFamilyDuplicate({page}){
+  const [a,b]=[workerKeyOf('가명보호','1970-01-01'),workerKeyOf('라명가족','1975-05-05')];
+  await call('work/payroll?month=2026-04','PUT',{version:0,overrides:{},rows:[
+   hourRow({workerKey:a,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:'pay-r-a',recipientName:'가명수급 가',care:'가족',hours:20}),
+   hourRow({workerKey:b,workerName:'라명가족',birth:'1975-05-05',contractId:'pay-c-visit',recipientId:'pay-r-a',recipientName:'가명수급 가',care:'가족',hours:20})]});
+  let failing=true;
+  await page.route(/\/api\/work\/(copay\?month=2026-04|payroll\/settings\?year=2026)/,route=>failing?route.fulfill({status:500,contentType:'application/json',body:'{"error":"test"}'}):route.continue());
+  await openMonth(page,'2026-04');
+  await page.getByText('본인부담금·연도 설정을 불러오지 못했습니다 — 다시 조회해 주세요.').first().waitFor();
+  await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'확정',exact:true}).isDisabled(),true,'불러오지 못하면 확정 불가');
+  await page.getByRole('button',{name:'연도 설정',exact:true}).click();
+  const settings=page.getByRole('dialog',{name:'2026년 급여 설정'});
+  assert.equal(await settings.getByRole('button',{name:'설정 저장',exact:true}).isDisabled(),true,'불러오지 못하면 설정 저장 불가');
+  await settings.getByRole('button',{name:'닫기',exact:true}).click();
+  failing=false;
+  await page.getByRole('button',{name:'다시 조회',exact:true}).click();
+  await page.getByText(/을 불러오지 못했습니다/).first().waitFor({state:'hidden'});
+  const table=page.getByRole('table',{name:'2026-04 급여대장'});await table.waitFor();
+  assert.equal(await page.getByText(/을 불러오지 못했습니다/).count(),0,'다시 조회하면 안내가 사라진다');
+  for(const name of ['가명보호','라명가족'])
+   assert.match(await table.locator('tbody tr[data-worker]').filter({hasText:name}).innerText(),/가족요양 수급자 중복/);
+  assert.equal(await page.getByRole('button',{name:'확정',exact:true}).isDisabled(),true,'중복이 있으면 확정 불가');
  },
 ];
 

@@ -68,6 +68,8 @@ function emptyPay() { return { base: 0, weeklyHoliday: 0, annualLeave: 0, holida
 type Props = {
   month: string; status: PayrollStatus; lines: LedgerLine[]; rows: HourRow[]; settings: PayrollSettings; copays: Record<string, number>;
   profileOf: (key: string) => WorkerProfile; missingProfile: (key: string) => boolean;
+  /** "다음 달에도 이 금액": 저장한 급여 정보가 있고 그 보험에 가입한 사람만 */
+  canFix: (key: string, field: FixedKey) => boolean;
   /** 작성 중이고 저장 중이 아니면 칸을 고칠 수 있다. */
   editable: boolean; busy: boolean; confirmBlock: string;
   onOverride: (key: string, path: string, value: number | null) => void;
@@ -75,7 +77,7 @@ type Props = {
   onProfile: (key: string) => void; onConfirm: () => void; onReopen: (reason: string) => Promise<boolean>;
 };
 
-export default function PayrollLedger({ month, status, lines, rows, settings, copays, profileOf, missingProfile, editable, busy, confirmBlock,
+export default function PayrollLedger({ month, status, lines, rows, settings, copays, profileOf, missingProfile, canFix, editable, busy, confirmBlock,
   onOverride, onFixed, onProfile, onConfirm, onReopen }: Props) {
   const [open, setOpen] = useState<string[]>([]);
   const [cell, setCell] = useState<{ key: string; path: string } | null>(null);
@@ -168,6 +170,7 @@ export default function PayrollLedger({ month, status, lines, rows, settings, co
       label={ledgerColumns.find(column => column.key === cell.path)?.label ?? cell.path}
       basis={cellBasis(cell.path, editing, rowsOf(cell.key), profileOf(cell.key), settings, copays)}
       fixed={fixedKeyOf(cell.path) ? profileOf(cell.key).fixedDeductions?.[fixedKeyOf(cell.path)!] ?? null : null}
+      canKeep={fixedKeyOf(cell.path) ? canFix(cell.key, fixedKeyOf(cell.path)!) : false}
       onClose={() => setCell(null)}
       onApply={async (value, keep) => {
         const field = fixedKeyOf(cell.path);
@@ -189,18 +192,18 @@ export default function PayrollLedger({ month, status, lines, rows, settings, co
   </section>;
 }
 
-function CellDialog({ line, path, label, basis, fixed, onApply, onReset, onClose }: {
-  line: LedgerLine; path: string; label: string; basis: string[]; fixed: number | null;
+function CellDialog({ line, path, label, basis, fixed, canKeep, onApply, onReset, onClose }: {
+  line: LedgerLine; path: string; label: string; basis: string[]; fixed: number | null; canKeep: boolean;
   onApply: (value: number, keep: boolean) => Promise<void>; onReset: () => Promise<void>; onClose: () => void;
 }) {
   const current = Number(ledgerValue(line, path) ?? 0);
   const overridden = line.overridden.includes(path);
   const [text, setText] = useState(String(current));
-  const [keep, setKeep] = useState(fixed != null);
+  const [keep, setKeep] = useState(canKeep && fixed != null);
   const [working, setWorking] = useState(false);
   const value = Number(text);
   const valid = text.trim() !== '' && Number.isFinite(value) && Math.abs(value) <= 9999999999;
-  const insurance = Boolean(fixedKeyOf(path));
+  const insurance = canKeep;
   const run = async (action: () => Promise<void>) => { setWorking(true); try { await action(); } finally { setWorking(false); } };
   return <dialog className="payroll-detail-dialog" ref={node => { if (node && !node.open) node.showModal(); }} aria-labelledby="payroll-cell-title" onCancel={onClose}>
     <div className="payroll-stage-heading"><h3 id="payroll-cell-title">{line.workerName} · {label}</h3>

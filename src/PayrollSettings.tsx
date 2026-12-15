@@ -25,7 +25,11 @@ export function parseTaxTable(text: string): { rows: TaxRow[]; error: string } {
 }
 
 /** 연도 설정 창: 귀속월 연도의 최저시급·요율·간이세액표 */
-export default function PayrollSettings({ year, entry, onSaved, onClose }: { year: number; entry: Entry; onSaved: (entry: Entry) => void; onClose: () => void }) {
+export default function PayrollSettings({ year, entry, onSaved, onClose, blocked = '' }: {
+  year: number; entry: Entry; onSaved: (entry: Entry) => void; onClose: () => void;
+  /** 설정을 불러오지 못했을 때의 안내: 기본값으로 덮어쓰지 않게 저장을 막는다. */
+  blocked?: string;
+}) {
   const [form, setForm] = useState<Record<string, string>>(() => Object.fromEntries([
     ...wholeFields.map(([key]) => [key, String(entry.settings[key])]),
     ...rateFields.map(([key]) => [key, toPercent(entry.settings[key] as number)])]));
@@ -71,8 +75,9 @@ export default function PayrollSettings({ year, entry, onSaved, onClose }: { yea
     </div>
     <label>명세서 안내문<textarea rows={3} maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} /></label>
     {error && <p role="alert">{error}</p>}
+    {blocked && <p role="alert">{blocked}</p>}
     <footer className="payroll-actions">
-      <button type="button" className="primary-button" disabled={saving} onClick={() => void save()}>설정 저장</button>
+      <button type="button" className="primary-button" disabled={saving || Boolean(blocked)} onClick={() => void save()}>설정 저장</button>
     </footer>
   </dialog>;
 }
