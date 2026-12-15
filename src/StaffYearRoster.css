@@ -98,3 +98,8 @@ nav.year-roster-tabs > button.is-quiet:not([aria-current]) { color: var(--text-t
 .year-roster-orientation .secondary-button:first-child{border-radius:var(--radius-control,8px) 0 0 var(--radius-control,8px)}
 .year-roster-orientation .secondary-button:last-child{border-radius:0 var(--radius-control,8px) var(--radius-control,8px) 0;margin-left:-1px}
 .year-roster-orientation .secondary-button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-strong);font-weight:700}
+.year-roster-orientation .secondary-button[aria-pressed="true"]{border-color:var(--accent-strong);z-index:1}
+.year-roster-orientation .secondary-button svg{margin-right:2px}
+/* Which orientation the output buttons will use, shown on the buttons themselves. */
+.year-roster-orientation-tag{margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);font-size:var(--text-small,13px);font-weight:700;line-height:1.5}
+.primary-button .year-roster-orientation-tag{background:rgba(255,255,255,.22);color:inherit}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, ListChecks, Printer, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, ListChecks, Printer, RefreshCw, TriangleAlert } from 'lucide-react';
 import PageHeading from './PageHeading';
 import { requestJson } from './storage';
 import { printSheet } from './lib/print-sheet';
@@ -141,11 +141,11 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
       {/* A blank form in the same layout, for filling in by hand or in 한글 when the system is down: in the heading so it shows even when the roster fails to load. Made by scripts/generate-staff-year-roster-hwpx.py. */}
       {/* 용지 방향: one choice for [명단 인쇄], the Excel page setup and the blank 한글 form. */}
       <div className="year-roster-orientation" role="group" aria-label="용지 방향">
-        {(['landscape', 'portrait'] as const).map(value => <button key={value} type="button" className="secondary-button" aria-pressed={orientation === value} onClick={() => setOrientation(value)}>{orientationLabels[value]}</button>)}
+        {(['landscape', 'portrait'] as const).map(value => <button key={value} type="button" className="secondary-button" aria-pressed={orientation === value} onClick={() => setOrientation(value)}>{orientation === value && <Check size={15} aria-hidden="true" />}{orientationLabels[value]}</button>)}
       </div>
-      <a className="secondary-button" href={blankForm.href} download={blankForm.download} title={`시스템을 쓸 수 없을 때 한글(2014 이상)에서 채우는 서류 확인 빈 서식입니다(A4 ${orientationLabels[orientation]}).`}><FileText size={16} />빈 서식(한글)</a>
-      <button type="button" className="secondary-button" disabled={!ready || Boolean(output)} aria-busy={output === 'excel'} onClick={() => void outputDocuments('excel')}><FileSpreadsheet size={16} />{output === 'excel' ? '서류 확인 중…' : '엑셀 내려받기'}</button>
-      <button type="button" className="primary-button" disabled={!ready || Boolean(output)} aria-busy={output === 'print'} onClick={() => void outputDocuments('print')}><Printer size={16} />{output === 'print' ? '서류 확인 중…' : '명단 인쇄'}</button>
+      <a className="secondary-button" href={blankForm.href} download={blankForm.download} title={`시스템을 쓸 수 없을 때 한글(2014 이상)에서 채우는 서류 확인 빈 서식입니다(A4 ${orientationLabels[orientation]}).`}><FileText size={16} />빈 서식(한글)<span className="year-roster-orientation-tag">{orientationLabels[orientation]}</span></a>
+      <button type="button" className="secondary-button" disabled={!ready || Boolean(output)} aria-busy={output === 'excel'} onClick={() => void outputDocuments('excel')}><FileSpreadsheet size={16} />{output === 'excel' ? '서류 확인 중…' : <>엑셀 내려받기<span className="year-roster-orientation-tag">{orientationLabels[orientation]}</span></>}</button>
+      <button type="button" className="primary-button" disabled={!ready || Boolean(output)} aria-busy={output === 'print'} onClick={() => void outputDocuments('print')}><Printer size={16} />{output === 'print' ? '서류 확인 중…' : <>명단 인쇄<span className="year-roster-orientation-tag">{orientationLabels[orientation]}</span></>}</button>
     </PageHeading>
 
     <div className="year-roster-toolbar">

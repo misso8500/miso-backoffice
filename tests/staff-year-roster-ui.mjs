@@ -72,7 +72,7 @@ async function gotoYear(page,year){
 // ── Scenarios ───────────────────────────────────────────────────────────────
 const scenarios=[
   ['blank forms: documents form at top, 공문 form in 공문 tab',async({page})=>{
-    const top=page.getByRole('link',{name:'빈 서식(한글)',exact:true});
+    const top=page.getByRole('link',{name:/^빈 서식\(한글\)\s*(가로|세로)$/});
     assert.equal(await top.getAttribute('href'),'/templates/staff-year-documents-form.hwpx');
     assert.equal(await top.getAttribute('download'),'근무자_서류확인_빈서식.hwpx');
     const asset=await page.request.get(new URL('/templates/staff-year-documents-form.hwpx',page.url()).href);
@@ -185,7 +185,7 @@ const scenarios=[
     await page.getByRole('button',{name:'다음 연도',exact:true}).click();
     await rowOf(page,'가명일').getByText('확인 중…',{exact:true}).first().waitFor();
     const heading=page.locator('.workspace-page-heading-actions');
-    await heading.getByRole('button',{name:'명단 인쇄',exact:true}).click();
+    await heading.getByRole('button',{name:/^명단 인쇄\s*(가로|세로)$/}).click();
     await page.waitForTimeout(200);
     assert.equal(await page.evaluate(()=>window.__printed.length),0,'nothing is printed before the documents arrive');
     release();
@@ -212,7 +212,7 @@ const scenarios=[
   }],
   ['top excel download is the document table',async({page})=>{
     await rowOf(page,'가명일').getByRole('button',{name:'가명일 근로계약서: ✓',exact:true}).waitFor();
-    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('.workspace-page-heading-actions').getByRole('button',{name:'엑셀 내려받기',exact:true}).click()]);
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('.workspace-page-heading-actions').getByRole('button',{name:/^엑셀 내려받기\s*(가로|세로)$/}).click()]);
     assert.equal(download.suggestedFilename(),'근무자서류확인_2026.xlsx');
     const {default:{Workbook}}=await import('exceljs');const book=new Workbook();
     await book.xlsx.load(await readFile(await download.path()));
@@ -222,7 +222,7 @@ const scenarios=[
     assert.match(String(sheet.getRow(6).values.slice(1).join(' ')),/폴더 없음 \d+ · .*서류 확인 시각 .* · 출력일 \d{4}-\d{2}-\d{2}/);
     // With a 직종 filter the file and title name the 직종.
     await page.getByLabel('직종').selectOption('사회복지사');
-    const [filtered]=await Promise.all([page.waitForEvent('download'),page.locator('.workspace-page-heading-actions').getByRole('button',{name:'엑셀 내려받기',exact:true}).click()]);
+    const [filtered]=await Promise.all([page.waitForEvent('download'),page.locator('.workspace-page-heading-actions').getByRole('button',{name:/^엑셀 내려받기\s*(가로|세로)$/}).click()]);
     assert.equal(filtered.suggestedFilename(),'근무자서류확인_2026_사회복지사.xlsx');
     const part=new Workbook();await part.xlsx.load(await readFile(await filtered.path()));
     assert.match(part.getWorksheet('서류 확인').headerFooter.oddHeader,/2026년 근무자 서류 확인 \(사회복지사\)/);
@@ -246,12 +246,15 @@ const scenarios=[
     assert.equal(await group.getByRole('button',{name:'가로',exact:true}).getAttribute('aria-pressed'),'true');
     await group.getByRole('button',{name:'세로',exact:true}).click();
     assert.equal(await group.getByRole('button',{name:'세로',exact:true}).getAttribute('aria-pressed'),'true');
-    const blank=heading.getByRole('link',{name:'빈 서식(한글)',exact:true});
+    for(const label of ['명단 인쇄','엑셀 내려받기'])await heading.getByRole('button',{name:new RegExp(`^${label}\\s*세로$`)}).waitFor();
+    await heading.getByRole('link',{name:/^빈 서식\(한글\)\s*세로$/}).waitFor();
+    assert.equal(await group.locator('[aria-pressed="true"] svg').count(),1,'the chosen orientation shows a check');
+    const blank=heading.getByRole('link',{name:/^빈 서식\(한글\)\s*(가로|세로)$/});
     assert.equal(await blank.getAttribute('href'),'/templates/staff-year-documents-form-portrait.hwpx');
     assert.equal(await blank.getAttribute('download'),'근무자_서류확인_빈서식_세로.hwpx');
     assert.ok((await page.request.get(new URL('/templates/staff-year-documents-form-portrait.hwpx',page.url()).href)).ok(),'portrait form is served');
     await page.evaluate(()=>{window.__printed=[];if(!window.__printWatch){window.__printWatch=true;new MutationObserver(list=>list.forEach(r=>r.addedNodes.forEach(n=>{if(n.tagName==='IFRAME'){window.__printed.push({title:n.title,srcdoc:n.srcdoc});n.onload=null;}}))).observe(document.body,{childList:true});}});
-    await heading.getByRole('button',{name:'명단 인쇄',exact:true}).click();
+    await heading.getByRole('button',{name:/^명단 인쇄\s*(가로|세로)$/}).click();
     await page.waitForFunction(()=>window.__printed.length>=1);
     const printed=(await page.evaluate(()=>window.__printed)).at(-1);
     assert.match(printed.srcdoc,/size:A4 portrait/);
@@ -262,7 +265,7 @@ const scenarios=[
     const pdf=await sheet.pdf({preferCSSPageSize:true,printBackground:true});
     assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1,'four people fit one portrait page');
     await sheet.close();
-    const [download]=await Promise.all([page.waitForEvent('download'),heading.getByRole('button',{name:'엑셀 내려받기',exact:true}).click()]);
+    const [download]=await Promise.all([page.waitForEvent('download'),heading.getByRole('button',{name:/^엑셀 내려받기\s*(가로|세로)$/}).click()]);
     const {default:{Workbook}}=await import('exceljs');const book=new Workbook();await book.xlsx.load(await readFile(await download.path()));
     assert.equal(book.getWorksheet('서류 확인').pageSetup.orientation,'portrait');
     await group.getByRole('button',{name:'가로',exact:true}).click();
@@ -282,6 +285,12 @@ try{
   await openScreen(page,'연도별 근무자 명단');
   await page.locator('.year-roster-year strong').waitFor();
   for(const [name,run] of scenarios){await run({page,browser});console.log(`ok - ${name}`);}
+  if(process.env.ROSTER_HEADING_SCREENSHOT){
+    await gotoYear(page,2026);
+    await page.locator('.workspace-page-heading-actions').getByRole('group',{name:'용지 방향'}).getByRole('button',{name:'세로',exact:true}).click();
+    await page.locator('.workspace-page-heading-actions').screenshot({path:process.env.ROSTER_HEADING_SCREENSHOT});
+    await page.locator('.workspace-page-heading-actions').getByRole('group',{name:'용지 방향'}).getByRole('button',{name:'가로',exact:true}).click();
+  }
   if(process.env.ROSTER_UI_SCREENSHOT){
     await gotoYear(page,2026);
     if(await page.locator('details.year-roster-drive-guide[open]').count())await page.locator('details.year-roster-drive-guide summary').click();
