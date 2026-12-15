@@ -18,16 +18,8 @@ const thisMonth = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul
 /** 원본 '계' 행이 없거나 가져온 줄 합과 다르면 그 달은 따로 확인해야 가져온다. */
 export const needsCheck = (m: HistoryImportMonth) => !m.sourceTotals || !m.difference || m.difference.gross !== 0 || m.difference.net !== 0;
 
-function stateOf(m: HistoryImportMonth, upTo: string) {
-  if (!m.skip) return '가져올 예정';
-  if (m.month > upTo) {
-    const from = shiftMonth(upTo, 1);
-    return `${from.slice(0, 4) === m.month.slice(0, 4) ? `${Number(from.slice(5))}월` : monthName(from)} 이후라 제외`;
-  }
-  if (m.status === 'confirmed') return '이미 확정이라 건너뜀';
-  if (m.status === 'imported') return '이미 가져와 건너뜀';
-  return '작성 중이라 건너뜀';
-}
+/** 건너뛰는 이유는 서버가 정한 문구를 그대로 보인다. */
+const stateOf = (m: HistoryImportMonth) => m.skip ? `제외: ${m.skip}` : '가져올 예정';
 
 const readFile = (file: File) => new Promise<string>((resolve, reject) => {
   const reader = new FileReader();
@@ -68,7 +60,7 @@ export default function PayrollHistoryImport({ onImported, onClose }: { onImport
     setWorking(true); setError('');
     try {
       const done = await importPayrollHistory({ ...source, upTo, apply: true, acknowledged: true });
-      setResult(done); setPreview(null); setSource(null); onImported();
+      setResult(done); setPreview(null); setSource(null); setChecked([]); setAcknowledged(false); onImported();
     } catch (cause) { setError(cause instanceof Error ? cause.message : '가져오지 못했습니다.'); }
     finally { setWorking(false); }
   }
@@ -101,7 +93,7 @@ export default function PayrollHistoryImport({ onImported, onClose }: { onImport
         <caption className="payroll-visually-hidden">지난 급여 미리보기</caption>
         <thead><tr>{['월', '인원', '지급총액', '실지급액', '원본 합계', '차이', '상태'].map(name => <th scope="col" key={name}>{name}</th>)}</tr></thead>
         <tbody>{preview.months.map(m => {
-          const different = needsCheck(m), state = stateOf(m, upTo);
+          const different = needsCheck(m), state = stateOf(m);
           return <tr key={m.month} data-month={m.month} className={different ? 'is-different' : undefined}>
             <th scope="row">{monthName(m.month)}</th>
             <td className="is-number">{m.totals.count}명</td>
@@ -109,7 +101,7 @@ export default function PayrollHistoryImport({ onImported, onClose }: { onImport
             <td className="is-number">{won(m.totals.net)}</td>
             <td className="is-number">{m.sourceTotals ? <>지급 {won(m.sourceTotals.gross)}<br />실지급 {won(m.sourceTotals.net)}</> : '계 행 없음'}</td>
             <td className="is-number">{m.difference ? <>지급 {signed(m.difference.gross)}<br />실지급 {signed(m.difference.net)}</> : '대조 못 함'}</td>
-            <td title={m.skip || undefined}>{state}
+            <td>{state}
               {different && !m.skip && <label className="payroll-inline"><input type="checkbox" checked={checked.includes(m.month)}
                 onChange={event => setChecked(event.target.checked ? [...checked, m.month] : checked.filter(item => item !== m.month))} />원본 합계와 다른 걸 확인했습니다</label>}
             </td>
