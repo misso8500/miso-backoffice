@@ -3,8 +3,7 @@ import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, ListChecks, 
 import PageHeading from './PageHeading';
 import { requestJson } from './storage';
 import { printSheet } from './lib/print-sheet';
-import { jobCounts, loadYearDocuments, paperCss, paperMarkup, rosterWorkbook, type DocColumn, type PersonDocs, type RosterData, type RosterRow, type YearDocuments } from './lib/staff-year-roster';
-import { documentsComplete } from '../shared/roster-documents.mjs';
+import { documentsPaperCss, documentsPaperMarkup, documentsSummary, documentsWorkbook, jobCounts, loadYearDocuments, paperCss, paperMarkup, rosterWorkbook, type DocColumn, type PersonDocs, type RosterData, type RosterRow, type YearDocuments } from './lib/staff-year-roster';
 import RosterDocumentDialog, { docColumns } from './RosterDocumentDialog';
 import { liveTheme, previewDocument } from './lib/official-paper';
 import './StaffYearRoster.css';
@@ -38,6 +37,9 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
   // [새로 확인] bumps docsTick and sets refreshNext; the next request consumes it, so later year changes use the cache.
   const [docsTick, setDocsTick] = useState(0);
   const refreshNext = useRef(false);
+  // The request the screen is waiting on, so printing before it answers reuses it instead of asking again.
+  const docsRequest = useRef<{ year: number; promise: Promise<YearDocuments> } | null>(null);
+  const [output, setOutput] = useState<'' | 'print' | 'excel'>('');
   const [opened, setOpened] = useState<{ row: RosterRow; column: DocColumn } | null>(null);
 
   useEffect(() => {
@@ -55,7 +57,9 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
     setDocs(null); setDocsError(''); setOpened(null);
     const refresh = refreshNext.current;
     refreshNext.current = false;
-    loadYearDocuments(year, refresh, controller.signal)
+    const promise = loadYearDocuments(year, refresh, controller.signal);
+    docsRequest.current = { year, promise };
+    promise
       .then(value => { if (!controller.signal.aborted) setDocs(value); })
       .catch(cause => { if (!controller.signal.aborted) setDocsError(failure(cause, '서류를 확인하지 못했습니다.')); });
     return () => controller.abort();
@@ -69,19 +73,7 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
   const ready = Boolean(data) && !loading && rows.length > 0;
 
   const docsOf = (row: RosterRow): PersonDocs | undefined => docs?.year === year ? docs.people[row.key] : undefined;
-  const docSummary = useMemo(() => {
-    const result = { working: 0, joined: 0, complete: 0, noFolder: 0, unclassified: 0 };
-    for (const row of rows) {
-      if (row.status === '입사') result.joined++; else result.working++;
-      const person = docs?.year === year ? docs.people[row.key] : undefined;
-      if (person?.status === 'no-folder') result.noFolder++;
-      if (person?.status === 'ok') {
-        if (documentsComplete(person)) result.complete++;
-        result.unclassified += person.unclassified;
-      }
-    }
-    return result;
-  }, [rows, docs, year]);
+  const docSummary = useMemo(() => documentsSummary(docs?.year === year ? docs : null, rows), [rows, docs, year]);
 
   function docCells(row: RosterRow) {
     const person = docsOf(row);
@@ -100,26 +92,53 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
   const print = () => { if (paper) printSheet(`${year}년도 근무자 명단`, paper.css, paper.markup); };
   const reviewCount = data?.needsReview.length ?? 0, excludedCount = data?.needsReview.filter(item => !item.inRoster).length ?? 0;
 
+  function saveWorkbook(buffer: ArrayBuffer, fileName: string) {
+    const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = fileName;
+    document.body.append(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  // 공문 미리보기 tab: the evaluation letter as Excel.
   async function downloadExcel() {
     if (!data) return;
     setBusy(true); setError('');
-    try {
-      const buffer = await rosterWorkbook(data, rows);
-      const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      const link = document.createElement('a');
-      link.href = url; link.download = `근무자명단_${data.year}${job ? `_${job}` : ''}.xlsx`;
-      document.body.append(link); link.click(); link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-    } catch (cause) { setError(failure(cause, '엑셀 파일을 만들지 못했습니다.')); }
+    try { saveWorkbook(await rosterWorkbook(data, rows), `근무자명단_${data.year}${job ? `_${job}` : ''}.xlsx`); }
+    catch (cause) { setError(failure(cause, '엑셀 파일을 만들지 못했습니다.')); }
     finally { setBusy(false); }
   }
 
+  // 서류 결과 shown on screen; if they have not arrived, wait for the screen's own request (no forced refresh).
+  async function documentsFor(shownYear: number): Promise<YearDocuments> {
+    if (docs?.year === shownYear) return docs;
+    const pending = docsRequest.current;
+    if (pending?.year === shownYear && !docsError) {
+      try { return await pending.promise; } catch { /* aborted or failed: ask once more below (the server cache answers fast) */ }
+    }
+    return await loadYearDocuments(shownYear);
+  }
+
+  // Top [명단 인쇄]·[엑셀 내려받기]: the 서류 확인 표 for the shown year and 직종.
+  async function outputDocuments(kind: 'print' | 'excel') {
+    if (!data || output) return;
+    const shown = { data, rows, year };
+    setOutput(kind); setError('');
+    try {
+      const result = await documentsFor(shown.year);
+      if (kind === 'print') printSheet(`${shown.year}년 근무자 서류 확인`, documentsPaperCss(liveTheme()), documentsPaperMarkup(shown.data, result, shown.rows, today()));
+      else saveWorkbook(await documentsWorkbook(shown.data, result, shown.rows), `근무자서류확인_${shown.year}.xlsx`);
+    } catch (cause) { setError(failure(cause, kind === 'print' ? '서류를 확인하지 못해 인쇄하지 못했습니다.' : '엑셀 파일을 만들지 못했습니다.')); }
+    finally { setOutput(''); }
+  }
+
   return <section className="year-roster" aria-label="연도별 근무자 명단">
-    <PageHeading guide="staffYearRoster" title="연도별 근무자 명단" description="그해 하루라도 재직한 직원을 입사일·퇴사일로 모읍니다. 기관 평가 제출용으로 인쇄하거나 엑셀로 받습니다.">
+    <PageHeading guide="staffYearRoster" title="연도별 근무자 명단" description="그해 근무한 직원의 자격증·건강검진·범죄조회·근로계약서 제출 여부를 드라이브 폴더에서 확인합니다. 기관 평가용 공문은 공문 미리보기 탭에서 뽑습니다.">
       <button type="button" className="secondary-button" disabled={loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={16} />새로고침</button>
       {/* A blank form in the same layout, for filling in by hand or in 한글 when the system is down: in the heading so it shows even when the roster fails to load. Made by scripts/generate-staff-year-roster-hwpx.py. */}
       <a className="secondary-button" href="/templates/staff-year-roster-form.hwpx" download="연도별_근무자_명단_빈서식.hwpx" title="시스템을 쓸 수 없을 때 한글(2014 이상)에서 채우는 빈 서식입니다."><FileText size={16} />빈 서식(한글)</a>
-      <button type="button" className="primary-button" disabled={!ready} onClick={print}><Printer size={16} />명단 인쇄</button>
+      <button type="button" className="secondary-button" disabled={!ready || Boolean(output)} aria-busy={output === 'excel'} onClick={() => void outputDocuments('excel')}><FileSpreadsheet size={16} />{output === 'excel' ? '서류 확인 중…' : '엑셀 내려받기'}</button>
+      <button type="button" className="primary-button" disabled={!ready || Boolean(output)} aria-busy={output === 'print'} onClick={() => void outputDocuments('print')}><Printer size={16} />{output === 'print' ? '서류 확인 중…' : '명단 인쇄'}</button>
     </PageHeading>
 
     <div className="year-roster-toolbar">
