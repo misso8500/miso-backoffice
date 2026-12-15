@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveTerms, buildMonthRows, migrateLegacyRows, previousHours, workerKeyOf } from '../src/lib/payroll.ts';
+
+// 가명 합성 자료만 사용한다.
+const term = (id, wageType, wageAmount, extra = {}) => ({ id, wageType, wageAmount, nonTaxableMealAllowance: 0, nonTaxableVehicleAllowance: 0, otherNonTaxablePay: 0, ...extra });
+const condition = (termId, recipientId, extra = {}) => ({
+  termId, recipientId, serviceType: '방문요양', familyCare: false, matchingStatus: 'active', statusDate: '',
+  effectiveStartDate: '2026-01-01', effectiveEndDate: '2026-12-31', workDays: '', workStartTime: '', workEndTime: '', breakMinutes: 0,
+  monthlyHourLimit: 0, vehicleSupportPerVisit: 0, changeReason: '', documentStatus: 'confirmed', ...extra
+});
+const contract = (extra = {}) => ({
+  id: 'c1', workerName: '가나다', workerBirthDate: '1970-01-01', residentRegistrationNumber: '', primaryBank: '', bankAccountNumber: '',
+  workerAddress: '', jobTitle: '요양보호사', employmentType: '', workplaceType: 'recipient_home', workplace: '', recipientAssignments: [],
+  contractStartDate: '2026-01-01', contractEndDate: '2026-12-31', workDays: '', workStartTime: '', workEndTime: '', breakMinutes: 0,
+  wageType: '시급', wageAmount: 13000, nonTaxableVehicleAllowance: 0, nonTaxableMealAllowance: 0, taxableExtraPay: 0,
+  paymentDate: '', insuranceStatus: '', insuranceSnapshots: [], enabled: true, createdAt: '', updatedAt: '',
+  contractTerms: [term('t1', '시급', 13000, { otherNonTaxablePay: 5000 }), term('t2', '시급', 13500)],
+  workConditions: { monthlyTravelAllowance: 30000, history: [], conditions: [
+    condition('t1', 'r1', { vehicleSupportPerVisit: 2000 }), condition('t2', 'r2')] },
+  ...extra
+});
+const recipients = [{ id: 'r1', name: '마바사', serviceType: '방문요양' }, { id: 'r2', name: '아자차', serviceType: '방문요양' }];
+const row = (recipientId, care = '방문', fixed = false) => ({ contractId: 'c1', recipientId, care, fixed });
+
+test('resolveTerms picks the condition for recipient, care and period', () => {
+  const c = contract();
+  assert.deepEqual(resolveTerms(row('r1'), c, '2026-11'),
+    { wage: 13000, taxableExtra: 0, meal: 0, otherNonTaxable: 5000, travel: 30000, vehiclePerVisit: 2000 });
+  assert.equal(resolveTerms(row('r2'), c, '2026-11').wage, 13500);
+  assert.equal(resolveTerms(row('r1', '가족'), c, '2026-11'), null);
+  const ended = contract({ contractEndDate: '', workConditions: { ...c.workConditions, conditions: [condition('t1', 'r1', { effectiveEndDate: '2026-06-30' })] } });
+  assert.equal(resolveTerms(row('r1'), ended, '2026-11'), null);
+  assert.equal(resolveTerms(row('r1'), ended, '2026-06').wage, 13000);
+  const overlap = contract({ workConditions: { ...c.workConditions, conditions: [condition('t1', 'r1'), condition('t2', 'r1')] } });
+  assert.equal(resolveTerms(row('r1'), overlap, '2026-11'), null);
+  assert.equal(resolveTerms(row('r1'), undefined, '2026-11'), null);
+  const family = contract({ workConditions: { ...c.workConditions, conditions: [condition('t2', 'r1', { familyCare: true, serviceType: '' })] } });
+  assert.equal(resolveTerms(row('r1', '가족'), family, '2026-11').wage, 13500);
+  assert.equal(resolveTerms(row('r1', '방문'), family, '2026-11'), null);
+  const old = contract({ contractTerms: [], workConditions: undefined, wageAmount: 12500, nonTaxableMealAllowance: 100000 });
+  assert.deepEqual(resolveTerms(row('r1'), old, '2026-11'),
+    { wage: 12500, taxableExtra: 0, meal: 100000, otherNonTaxable: 0, travel: 0, vehiclePerVisit: 0 });
+});
+
+test('monthly contract terms include taxable extra and travel', () => {
+  const monthly = contract({ id: 'c2', wageType: '월급', wageAmount: 2156880, taxableExtraPay: 200000,
+    contractTerms: [term('m1', '월급', 2156880, { nonTaxableMealAllowance: 200000 })],
+    workConditions: { monthlyTravelAllowance: 50000, history: [], conditions: [] } });
+  assert.deepEqual(resolveTerms({ contractId: 'c2', recipientId: '', care: '상근직', fixed: true }, monthly, '2026-11'),
+    { wage: 2156880, taxableExtra: 200000, meal: 200000, otherNonTaxable: 0, travel: 50000, vehiclePerVisit: 0 });
+});
+
+test('buildMonthRows keeps typed hours and refreshes terms', () => {
+  const roster = [
+    { id: 'r1', name: '마바사', checked: true, workers: [{ workerId: 'c1', serviceType: '방문요양' }] },
+    { id: 'r2', name: '아자차', checked: true, workers: [{ workerId: 'c1', serviceType: '방문요양' }] },
+    { id: 'r3', name: '빠짐', checked: false, workers: [{ workerId: 'c1', serviceType: '방문요양' }] }];
+  const monthly = contract({ id: 'c2', workerName: '하하하', workerBirthDate: '19800202', wageType: '월급', wageAmount: 2156880,
+    contractTerms: [term('m1', '월급', 2156880)], workConditions: { monthlyTravelAllowance: 0, history: [], conditions: [] } });
+  const draft = contract({ id: 'c3', isDraft: true, workerName: '초안', wageType: '월급', contractTerms: [term('m2', '월급', 1)] });
+  const first = buildMonthRows('2026-11', roster, [contract(), monthly, draft], recipients, []);
+  assert.equal(first.length, 3);
+  const [a, b, m] = first;
+  assert.deepEqual([a.workerName, a.birth, a.recipientId, a.recipientName, a.care, a.contractId, a.fixed, a.hours, a.holidayHours, a.laborDayHours],
+    ['가나다', '1970-01-01', 'r1', '마바사', '방문', 'c1', false, null, 0, 0]);
+  assert.equal(a.workerKey, workerKeyOf('가나다', '1970-01-01'));
+  assert.equal(a.terms.wage, 13000);
+  assert.equal(b.terms.wage, 13500);
+  assert.deepEqual([m.workerName, m.birth, m.care, m.fixed, m.recipientId, m.contractId, m.terms.wage], ['하하하', '1980-02-02', '상근직', true, '', 'c2', 2156880]);
+  assert.ok(first.every(item => typeof item.id === 'string' && item.id));
+
+  const typed = first.map(item => item.id === a.id ? { ...item, hours: 54, visits: 12 } : item);
+  const raised = contract({ contractTerms: [term('t1', '시급', 14000), term('t2', '시급', 13500)] });
+  const next = buildMonthRows('2026-11', roster, [raised, monthly], recipients, typed);
+  assert.equal(next.length, 3);
+  const kept = next.find(item => item.id === a.id);
+  assert.equal(kept.hours, 54);
+  assert.equal(kept.visits, 12);
+  assert.equal(kept.terms.wage, 14000);
+});
+
+test('legacy minutes become half-hour steps', () => {
+  const legacy = { workRows: [
+    { id: 'x', date: '', worker: '가나다', birth: '19700101', recipient: '마바사', care: '방문요양', minutes: 3270, holiday: 100, fixed: false,
+      recipientId: 'r1', contractId: 'c1', source: '', inputs: { expected: 20, visits: 18, laborDay: null, vehicle: 4, extra: null, fullAttendance: false, longevity: 0.5, intensive: null, copay: null } },
+    { id: 'y', date: '', worker: '가나다', birth: '1970-01-01', recipient: '아자차', care: '방문요양', minutes: null, holiday: null, fixed: false,
+      recipientId: 'r2', contractId: 'c1', source: '' }] };
+  const rows = migrateLegacyRows(legacy, '2026-11', [contract()], recipients);
+  assert.equal(rows.length, 2);
+  const [a, b] = rows;
+  assert.deepEqual([a.hours, a.holidayHours, a.laborDayHours, a.expectedVisits, a.visits, a.fullAttendance, a.vehicleTrips, a.longevityRatio, a.educationPay],
+    [54.5, 1.5, 0, 20, 18, false, 4, 0.5, 0]);
+  assert.deepEqual([a.workerName, a.birth, a.recipientName, a.care, a.terms.wage], ['가나다', '1970-01-01', '마바사', '방문', 13000]);
+  assert.deepEqual([b.hours, b.holidayHours, b.vehicleTrips, b.fullAttendance], [null, 0, 0, null]);
+  assert.deepEqual(migrateLegacyRows(null, '2026-11', [], recipients), []);
+  assert.deepEqual(migrateLegacyRows({ entries: [] }, '2026-11', [], recipients), []);
+  const prev = previousHours(rows);
+  assert.equal(prev.get(`${a.workerKey}|r1|방문`), 54.5);
+  assert.equal(prev.get(`${a.workerKey}|r2|방문`), null);
+});
+
+test('legacy rows for the same worker, recipient and care are summed into one row', () => {
+  const day = (date, minutes) => ({ id: date, date, worker: '가나다', birth: '1970-01-01', recipient: '마바사', care: '방문요양', minutes, holiday: null,
+    fixed: false, recipientId: 'r1', contractId: 'c1', source: '' });
+  const rows = migrateLegacyRows({ workRows: [day('2026-11-02', 100), day('2026-11-03', 110)] }, '2026-11', [contract()], recipients);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].hours, 3.5);
+});
+
+test('worker key matches the old review key', () => {
+  assert.equal(workerKeyOf(' 홍 길동', '19700101'), JSON.stringify(['홍길동', '1970-01-01']));
+});
