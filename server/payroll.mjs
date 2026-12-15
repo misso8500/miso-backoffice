@@ -1,5 +1,6 @@
 import { workError } from './work-tasks.mjs';
 import { defaultPayrollSettings, workerLedger } from '../shared/payroll-rules.mjs';
+import { parsePayrollLedgerWorkbook } from './payroll-history-import.mjs';
 
 // 급여 월 저장 구조 2: 근무시간 행·덮어쓰기를 저장하고, 확정 시 서버가 다시 계산해 스냅샷으로 잠근다.
 // 옛 payload(entries/workRows/reviews 또는 배열)는 legacy로 그대로 보존한다.
@@ -245,6 +246,58 @@ export function createPayrollStore(transaction) {
         return { ...old, status: 'draft', snapshot: null,
           history: [...old.history, { at: new Date().toISOString(), by: current.me.id, action: 'reopen', reason, previousSnapshot: old.snapshot }] };
       }));
+    },
+    async importPayrollHistory(body, current) {
+      if (!isObject(body) || typeof body.file !== 'string' || body.file.length > 2800000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(body.file)) invalid('2MB 이하의 엑셀 파일을 선택해 주세요.');
+      const filename = typeof body.filename === 'string' ? body.filename.trim().slice(0, 200) : '';
+      const apply = body.apply === true;
+      if (apply && body.acknowledged !== true) invalid('미리보기에서 월별 합계를 확인한 뒤 가져와 주세요.');
+      const upTo = apply || body.upTo !== undefined ? checkMonth(body.upTo) : null;
+      const parsed = await parsePayrollLedgerWorkbook(Buffer.from(body.file, 'base64'));
+      return transaction(async q => {
+        const existing = new Map();
+        for (const { month } of parsed.months) {
+          const row = (await q(`SELECT * FROM payroll_months WHERE month=$1${apply ? q.forUpdate || '' : ''}`, [month])).rows[0];
+          existing.set(month, unpackMonth(row));
+        }
+        const skipReason = month => {
+          const old = existing.get(month);
+          if (upTo && month > upTo) return `${upTo} 이후 달은 가져오지 않습니다(제품에서 계산).`;
+          if (old.status === 'confirmed') return '이미 확정한 달입니다.';
+          if (old.status === 'imported') return '이미 가져온 달입니다.';
+          if (old.rows.length) return '작성 중인 근무시간 행이 있습니다. 행을 비운 뒤 가져와 주세요.';
+          return '';
+        };
+        const months = parsed.months.map(m => ({ month: m.month, sheet: m.sheet, lines: m.lines, totals: m.totals, sourceTotals: m.sourceTotals,
+          status: existing.get(m.month).status, skip: skipReason(m.month) }));
+        const result = { months, corrections: parsed.corrections, taxTable: parsed.taxTable, ignoredSheets: parsed.skipped, warnings: parsed.warnings };
+        if (!apply) return result;
+        const targets = months.filter(m => !m.skip);
+        const skipped = months.filter(m => m.skip).map(m => ({ month: m.month, reason: m.skip }));
+        // 간이세액표는 그 해 설정이 비어 있을 때만 채운다. 검증은 연도 설정 저장과 같은 함수로 한다.
+        const settingsByYear = new Map(), taxTableFilled = [];
+        for (const year of new Set(targets.map(m => Number(m.month.slice(0, 4))))) {
+          let { version, settings } = await readSettings(q, year);
+          if (parsed.taxTable && !settings.taxTable?.length) {
+            settings = normalizeSettings(year, { ...settings, taxTable: parsed.taxTable });
+            await writeVersioned(q, 'payroll_settings', 'year', year, version, settings, current);
+            taxTableFilled.push(year);
+          }
+          settingsByYear.set(year, settings);
+        }
+        const at = new Date().toISOString(), imported = [];
+        for (const m of targets) {
+          const corrections = parsed.corrections.filter(c => c.month === m.month);
+          await writeMonth(q, m.month, existing.get(m.month).version, current, old => ({ ...old, status: 'imported', rows: [], overrides: {},
+            snapshot: { settings: settingsByYear.get(Number(m.month.slice(0, 4))), lines: m.lines, profiles: {}, copays: {}, confirmedAt: at, confirmedBy: current.me.id },
+            corrections: [...old.corrections, ...corrections],
+            history: [...old.history, { at, by: current.me.id, action: 'import', filename, sheet: m.sheet, totals: m.totals, sourceTotals: m.sourceTotals, corrections: corrections.length }] }));
+          imported.push(m.month);
+        }
+        const correctionsSkipped = parsed.corrections.filter(c => !imported.includes(c.month))
+          .map(c => ({ month: c.month, workerName: c.workerName, reason: '이 달을 이번에 가져오지 않아 정정 기록을 붙이지 않았습니다.' }));
+        return { ...result, imported, skipped, correctionsSkipped, taxTableFilled };
+      });
     },
     async payrollSettings(year) {
       const y = checkYear(year);
