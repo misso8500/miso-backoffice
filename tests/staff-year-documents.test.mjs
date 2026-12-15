@@ -112,6 +112,22 @@ test('no more than 4 reads at once', async () => {
   assert.equal(max, 4);
 });
 
+test('concurrent requests share one Drive read per 직원', async () => {
+  let calls = 0;
+  const store = createStaffYearDocumentsStore(setup(), async id => {
+    calls++;
+    await new Promise(resolve => setTimeout(resolve, 5));
+    return complete(id);
+  });
+  const [a, b, c] = await Promise.all([store.staffYearDocuments('2026', {}), store.staffYearDocuments('2025', {}), store.staffYearDocuments('2026', { refresh: true })]);
+  assert.equal(calls, 9, 'one read per 직원 while a read is in flight');
+  assert.equal(a.people['profile:p-1'].status, 'ok');
+  assert.equal(b.year, 2025);
+  assert.deepEqual(c.people, a.people);
+  await store.staffYearDocuments('2026', { refresh: true });
+  assert.equal(calls, 18, 'a later refresh reads again');
+});
+
 test('no sensitive fields', async () => {
   const store = createStaffYearDocumentsStore(setup(), async id => complete(id));
   const json = JSON.stringify(await store.staffYearDocuments('2026', {}));

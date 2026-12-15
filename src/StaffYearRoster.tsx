@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, ListChecks, 
 import PageHeading from './PageHeading';
 import { requestJson } from './storage';
 import { printSheet } from './lib/print-sheet';
-import { documentsPaperCss, documentsPaperMarkup, documentsSummary, documentsWorkbook, jobCounts, loadYearDocuments, paperCss, paperMarkup, rosterWorkbook, type DocColumn, type PersonDocs, type RosterData, type RosterRow, type YearDocuments } from './lib/staff-year-roster';
+import { documentsFileName, documentsPaperCss, documentsPaperMarkup, documentsSummary, documentsTitle, documentsWorkbook, jobCounts, loadYearDocuments, paperCss, paperMarkup, rosterWorkbook, type DocColumn, type PersonDocs, type RosterData, type RosterRow, type YearDocuments } from './lib/staff-year-roster';
 import RosterDocumentDialog, { docColumns } from './RosterDocumentDialog';
 import { liveTheme, previewDocument } from './lib/official-paper';
 import './StaffYearRoster.css';
@@ -122,12 +122,12 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
   // Top [명단 인쇄]·[엑셀 내려받기]: the 서류 확인 표 for the shown year and 직종.
   async function outputDocuments(kind: 'print' | 'excel') {
     if (!data || output) return;
-    const shown = { data, rows, year };
+    const shown = { data, rows, year, job };
     setOutput(kind); setError('');
     try {
       const result = await documentsFor(shown.year);
-      if (kind === 'print') printSheet(`${shown.year}년 근무자 서류 확인`, documentsPaperCss(liveTheme()), documentsPaperMarkup(shown.data, result, shown.rows, today()));
-      else saveWorkbook(await documentsWorkbook(shown.data, result, shown.rows), `근무자서류확인_${shown.year}.xlsx`);
+      if (kind === 'print') printSheet(documentsTitle(shown.year, shown.job), documentsPaperCss(liveTheme()), documentsPaperMarkup(shown.data, result, shown.rows, today(), shown.job));
+      else saveWorkbook(await documentsWorkbook(shown.data, result, shown.rows, today(), shown.job), documentsFileName(shown.year, shown.job));
     } catch (cause) { setError(failure(cause, kind === 'print' ? '서류를 확인하지 못해 인쇄하지 못했습니다.' : '엑셀 파일을 만들지 못했습니다.')); }
     finally { setOutput(''); }
   }
