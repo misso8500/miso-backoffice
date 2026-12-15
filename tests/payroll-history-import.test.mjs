@@ -42,6 +42,16 @@ const deductions=([tax,local,pension,health,care,employment])=>Object.fromEntrie
 const janRow={values:{'번호':1,'성명':'가명 병','주민번호':new Date(Date.UTC(1975,4,5)),'구분':'방문요양','근무시간':60,'기본급':600000,'서비스\n수급자':'수급자을','계약\n시급':13000,
   '주휴수당|시간':3,'주휴수당|금액':120000,'연차수당':36000,'비과세\n급여등':200000,'지급총액':956000,'비과세\n제외\n(4대보험\n신고금액)':756000,
   ...deductions([0,0,35910,26800,3520,6800]),'공제액':73030,'본인\n부담금':0,'실지급액':882970,'퇴직금':63000,'고용\n(회사)':8690,'산재\n(회사)':0}};
+// 1월 실제 배치: 두 행 근로자의 아래 행은 번호(A)·성명(B) 모두 빈 칸(병합 아님), 지급총액 수식은 첫 행에 두 행 범위로.
+// 표 끝은 A='계', B='N 명'(성명 칸에 인원), 지급총액 = SUM(위 행들).
+const janRows=[janRow,
+  {values:{'번호':2,'성명':'가명 정','주민번호':new Date(Date.UTC(1985,2,3)),'구분':'방문요양','근무시간':30,'기본급':300000,'서비스\n수급자':'수급자무','계약\n시급':12000,
+    '주휴수당|금액':60000,'지급총액':{formula:'SUM(F11:F12,I11:O12)',result:600000},'비과세\n제외\n(4대보험\n신고금액)':600000,
+    ...deductions([0,0,28500,0,0,0]),'공제액':28500,'본인\n부담금':0,'실지급액':571500}},
+  {values:{'구분':'방문요양','근무시간':20,'기본급':200000,'서비스\n수급자':'수급자기','주휴수당|금액':40000}},
+  {values:{'번호':'계','성명':'2 명','지급총액':{formula:'SUM(P10:P12)',result:1556000},'실지급액':{formula:'SUM(Z10:Z12)',result:1454470}}},
+  {values:{}}
+];
 // 10월(33칸): 가명갑 한 행, 가명을 두 행 병합
 const octRows=[
   {values:{'번호':1,'성명':'가명갑','주민번호':'700101-2000000','구분':'방문요양','근무시간':50,'기본급':500000,'서비스\n수급자':'수급자갑','계약\n시급':13000,
@@ -51,22 +61,27 @@ const octRows=[
     '주휴수당|금액':50000,'연차수당':20000,'비과세\n식대':100000,'지급총액':{formula:'SUM(F11:F12,J11:R12)',result:720000},'비과세\n제외\n(4대보험\n신고금액)':620000,
     ...deductions([0,0,29450,22290,2920,5580]),'공제액':{formula:'SUM(U11:Z11)',result:60240},'본인\n부담금':150000,'실지급액':{formula:'S11-AA11-AB11',result:509760}}},
   {values:{'구분':'방문요양','근무시간':20,'기본급':200000,'서비스\n수급자':'수급자정','계약\n시급':12000,'주휴수당|금액':40000,'연차수당':10000}},
-  {values:{'성명':'합계','지급총액':1390000,'실지급액':1115040}},
+  // 10월 실제 배치: A='계'(성명 빈 칸) 다음 직종별 소계 3행(A 직종, D 'N 명'), 그 뒤 빈 행.
+  {values:{'번호':'계','지급총액':{formula:'SUM(S67:S69)',result:1390000},'실지급액':{formula:'SUM(AC67:AC69)',result:1115040}}},
+  {values:{'번호':'센터장','구분':'0 명','지급총액':0,'실지급액':0}},
+  {values:{'번호':'사회복지사','구분':'1 명','지급총액':670000,'실지급액':605280}},
+  {values:{'번호':'요양보호사','구분':'1 명','지급총액':{formula:'SUM(S11:S12)',result:720000},'실지급액':509760}},
   {values:{}},
-  {values:{'성명':'총 2명'}}
+  {values:{'성명':'가명무','근무시간':10,'기본급':100000,'지급총액':100000}}
 ];
 const fixRows=[
   {merge:1,mergeCols:[2,3],values:{'번호':'4월','성명':'가명갑','주민번호':'700101-2000000','지급총액':670000,'실지급액':605280}},
   {values:{'번호':'4월(수정)','지급총액':700000,'실지급액':635030,'차액 지급':29750}}
 ];
 
+const endRow=(gross,net)=>({values:{'번호':'계','지급총액':gross,'실지급액':net}});
 async function fixture(){
   const w=new ExcelJS.Workbook();
-  ledger(w,'2026년 1월',JAN,[janRow]);
-  ledger(w,'2026년 3월',JAN,[janRow]);
-  ledger(w,'2026년 4월',JAN,[janRow]);
+  ledger(w,'2026년 1월',JAN,janRows);
+  ledger(w,'2026년 3월',JAN,[janRow,endRow(956000,882970)]);
+  ledger(w,'2026년 4월',JAN,[janRow,endRow(956000,882970)]);
   ledger(w,'2026년 10월',OCT,octRows);
-  ledger(w,'2026년 11월',OCT,[octRows[0]]);
+  ledger(w,'2026년 11월',OCT,[octRows[0],endRow(670000,605280)]);
   const t=w.addWorksheet('갑근세');
   for(let d=1;d<=11;d++)t.getCell(5,d+2).value=d;
   t.addRow([]);
@@ -101,6 +116,32 @@ test('merged names combine rows and totals rows are skipped',async()=>{
   assert.deepEqual(b.recipients,['수급자병','수급자정']);assert.equal(b.care,'가족요양/방문요양');
   assert.equal(b.birth,'1980-02-02');
   assert.deepEqual(oct.totals,{gross:1390000,net:1115040,count:2});assert.deepEqual(oct.sourceTotals,{gross:1390000,net:1115040});
+  assert.deepEqual(oct.difference,{gross:0,net:0});
+});
+
+test('January layout: blank continuation rows join the worker above and the 계 row ends the table',async()=>{
+  const d=await parsePayrollLedgerWorkbook(await fixture());
+  const jan=d.months.find(m=>m.month==='2026-01');
+  assert.equal(jan.lines.length,2);
+  const b=jan.lines.find(l=>l.workerName==='가명 정');
+  assert.equal(b.gross,600000);assert.equal(b.items.base,500000);assert.equal(b.items.weeklyHoliday,100000);assert.equal(b.hours,50);
+  assert.deepEqual(b.recipients,['수급자무','수급자기']);
+  assert.deepEqual(jan.totals,{gross:1556000,net:1454470,count:2});assert.deepEqual(jan.sourceTotals,{gross:1556000,net:1454470});
+  assert.ok(!d.warnings.some(w=>/지급 항목 합/.test(w)));
+});
+
+test('source totals come only from the 계 row: mismatch and missing row are reported',async()=>{
+  const w=new ExcelJS.Workbook();
+  ledger(w,'2026년 1월',JAN,[janRow,endRow(999000,882970)]);
+  ledger(w,'2026년 2월',JAN,[janRow]);
+  const d=await parsePayrollLedgerWorkbook(Buffer.from(await w.xlsx.writeBuffer()));
+  const [jan,feb]=d.months;
+  assert.deepEqual(jan.sourceTotals,{gross:999000,net:882970});assert.equal(jan.totals.gross,956000);
+  assert.deepEqual(jan.difference,{gross:-43000,net:0});
+  assert.ok(d.warnings.some(x=>/2026년 1월: 원본 '계' 행/.test(x)));
+  assert.equal(feb.sourceTotals,null);assert.equal(feb.difference,null);
+  assert.ok(d.warnings.some(x=>/2026년 2월: 시트의 '계' 행을 찾지 못해/.test(x)));
+  assert.ok(!d.warnings.some(x=>/\d{6}-?\d{7}/.test(x)));
 });
 
 test('imported amounts equal source cells to the won',async()=>{
@@ -142,7 +183,7 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: preview writes no
   const {db,store,current}=setup(mode);try{
     const upload={file:(await fixture()).toString('base64'),filename:'급여대장 모음.xlsx'};
     const preview=await store.importPayrollHistory(upload,current);
-    assert.equal(preview.months.length,5);assert.equal(preview.months.find(m=>m.month==='2026-10').totals.count,2);
+    assert.equal(preview.months.length,5);assert.equal(preview.months.find(m=>m.month==='2026-10').totals.count,2);assert.deepEqual(preview.months.find(m=>m.month==='2026-10').difference,{gross:0,net:0});
     assert.equal(db.prepare('SELECT COUNT(*) n FROM payroll_months').get().n,0);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM payroll_settings').get().n,0);
     await assert.rejects(store.importPayrollHistory({...upload,apply:true,upTo:'2026-10'},current),e=>e.status===400);

@@ -6,7 +6,6 @@ import { workError } from './work-tasks.mjs';
 
 const MONTH_SHEET = /^(\d{4})년\s*(\d{1,2})월$/;
 const CORRECTION_SHEET = /^(\d{4})년\s*급여\s*착오분$/;
-const TOTAL_NAME = /^(합계|총계|소계|총?\d+명)$/;
 const compact = value => String(value ?? '').replace(/\s/g, '');
 
 function raw(cell) {
@@ -108,35 +107,50 @@ const DEDUCTION_KEYS = ['incomeTax', 'localTax', 'pension', 'health', 'care', 'e
 const SUM_FIELDS = ['hours', ...ITEM_KEYS.map(k => `items.${k}`), 'gross', 'taxable', ...DEDUCTION_KEYS.map(k => `deductions.${k}`),
   'deductionTotal', 'copay', 'net', 'severance', 'paid', 'employer.employment', 'employer.accident'];
 const round = n => Math.round(n * 1000) / 1000;
+const won = n => n === null || n === undefined ? '-' : Number(n).toLocaleString('ko-KR');
 
 // 시트의 데이터 행을 사람 단위 묶음으로 읽는다.
+// - A열 '계'(합계·총계·소계) 행에서 표가 끝난다. 그 행의 지급총액·실지급액이 시트 합계이고, 아래 행(직종별 소계 등)은 모두 무시한다.
+// - A열이 번호가 아닌 글자이거나, 구분(D) 또는 성명 칸이 'N 명'인 행은 무시하고 이름을 이어 쓰지 않는다.
+// - A열이 비었거나 병합 아래 칸이고 성명도 비었거나 병합 아래 칸인 행만 바로 위 근로자에 이어 붙인다.
+const END_MARK = /^(계|합계|총계|소계)$/;
+const COUNT_MARK = /^(총)?\d+명$/;
 function readGroups(sheet, columns, start, warnings) {
   const groups = [];
   let totals = null, current = null;
   const cell = (r, key) => columns[key] ? sheet.getCell(r, columns[key]) : null;
+  const slave = (c, r) => Boolean(c && c.isMerged && c.master.row !== r);
   for (let r = start; r <= sheet.rowCount; r++) {
-    const nameCell = cell(r, 'name');
+    const nameCell = cell(r, 'name'), noCell = sheet.getCell(r, columns.no ?? 1);
     const name = nameCell ? text(nameCell).replace(/\s+/g, ' ') : '';
-    const no = text(cell(r, 'no'));
+    const no = compact(text(noCell)), nameMark = compact(name), careMark = compact(text(cell(r, 'care')));
     const values = {};
     let hasValue = false;
-    for (const key of SUM_FIELDS) {
-      const c = cell(r, key);
-      if (!c) continue;
-      const n = number(c);
-      if (Number.isNaN(n)) { warnings.push(`${sheet.name} ${r}행: ${key} 칸의 값이 숫자가 아니어서 0으로 봤습니다.`); continue; }
-      if (n !== null) { values[key] = n; hasValue = true; }
+    const readValues = () => {
+      for (const key of SUM_FIELDS) {
+        const c = cell(r, key);
+        if (!c) continue;
+        const n = number(c);
+        if (Number.isNaN(n)) { warnings.push(`${sheet.name} ${r}행: 숫자가 아닌 금액 칸이 있어 0으로 봤습니다.`); continue; }
+        if (n !== null) { values[key] = n; hasValue = true; }
+      }
+    };
+    if (END_MARK.test(no) || /^(합계|총계)$/.test(nameMark)) {
+      readValues();
+      totals = { gross: values.gross ?? null, net: values.net ?? null };
+      break;
     }
-    if (TOTAL_NAME.test(compact(name))) {
-      if (/^(합계|총계)$/.test(compact(name)) && !totals) totals = { gross: values.gross ?? 0, net: values.net ?? 0 };
-      current = null;
+    const noSlave = slave(noCell, r), nameSlave = slave(nameCell, r);
+    if ((no && !noSlave && !/^\d+$/.test(no)) || COUNT_MARK.test(careMark) || COUNT_MARK.test(nameMark) || END_MARK.test(nameMark)) { current = null; continue; }
+    readValues();
+    const blankNo = !no || noSlave, blankName = !name || nameSlave;
+    if (blankNo && blankName) {
+      if (current && (hasValue || text(cell(r, 'care')) || text(cell(r, 'recipients')))) current.rows.push({ r, values });
+      else { if (hasValue) warnings.push(`${sheet.name} ${r}행: 번호와 성명이 없는 행은 제외했습니다. 금액이 있으면 원본을 확인해 주세요.`); current = null; }
       continue;
     }
-    const continued = nameCell && ((nameCell.isMerged && nameCell.master.row !== r) || (!name && no));
-    if (!name && !no) { if (hasValue) warnings.push(`${sheet.name} ${r}행: 번호와 성명이 없는 행은 제외했습니다. 금액이 있으면 원본을 확인해 주세요.`); current = null; continue; }
-    if (continued && current) current.rows.push({ r, values });
-    else if (name) groups.push(current = { name, no, rows: [{ r, values }], first: r });
-    else { warnings.push(`${sheet.name} ${r}행: 성명이 없는 행은 제외했습니다.`); current = null; }
+    if (!name || nameSlave) { warnings.push(`${sheet.name} ${r}행: 성명이 없는 행은 제외했습니다.`); current = null; continue; }
+    groups.push(current = { name, no, rows: [{ r, values }], first: r });
   }
   return { groups, totals, cell };
 }
@@ -158,7 +172,7 @@ function toLine(sheet, group, cell, warnings) {
   const items = Object.fromEntries(ITEM_KEYS.map(k => [k, v[`items.${k}`] ?? 0]));
   const itemSum = round(PAY_KEYS.reduce((a, k) => a + items[k], 0));
   const gross = v.gross ?? itemSum;
-  if (v.gross !== undefined && v.gross !== itemSum) warnings.push(`${sheet.name} ${group.name}: 지급총액(${gross})이 지급 항목 합(${itemSum})과 다릅니다. 원본 지급총액을 씁니다.`);
+  if (v.gross !== undefined && v.gross !== itemSum) warnings.push(`${sheet.name} ${group.first}행 ${group.name}: 지급총액(${won(gross)})이 지급 항목 합(${won(itemSum)})과 다릅니다. 원본 지급총액을 씁니다.`);
   const nonTaxable = items.vehicle + items.meal + items.otherNonTaxable;
   const deductions = Object.fromEntries(DEDUCTION_KEYS.map(k => [k, v[`deductions.${k}`] ?? 0]));
   const deductionTotal = v.deductionTotal ?? round(DEDUCTION_KEYS.reduce((a, k) => a + deductions[k], 0));
@@ -239,9 +253,12 @@ export async function parsePayrollLedgerWorkbook(buffer) {
     for (const line of lines) { if (keys.has(line.workerKey)) warnings.push(`${name} ${line.workerName}: 같은 이름·생년월일이 두 번 나옵니다.`); keys.add(line.workerKey); }
     const sum = key => round(lines.reduce((a, l) => a + l[key], 0));
     const lineTotals = { gross: sum('gross'), net: sum('net'), count: lines.length };
-    const sourceTotals = totals ?? { gross: lineTotals.gross, net: lineTotals.net };
-    if (sourceTotals.gross !== lineTotals.gross || sourceTotals.net !== lineTotals.net) warnings.push(`${name}: 시트 합계와 줄 합이 다릅니다. 줄별 금액을 확인해 주세요.`);
-    months.push({ month: key, sheet: name, lines, totals: lineTotals, sourceTotals });
+    // 시트 합계는 원본의 '계' 행에서만 읽는다. 줄 합으로 대신하지 않는다.
+    const sourceTotals = totals;
+    const difference = sourceTotals ? { gross: sourceTotals.gross === null ? null : round(lineTotals.gross - sourceTotals.gross), net: sourceTotals.net === null ? null : round(lineTotals.net - sourceTotals.net) } : null;
+    if (!sourceTotals) warnings.push(`${name}: 시트의 '계' 행을 찾지 못해 원본 합계와 대조하지 못했습니다.`);
+    else if (difference.gross || difference.net) warnings.push(`${name}: 원본 '계' 행(지급총액 ${won(sourceTotals.gross)}, 실지급액 ${won(sourceTotals.net)})과 가져온 줄 합(지급총액 ${won(lineTotals.gross)}, 실지급액 ${won(lineTotals.net)})이 다릅니다.`);
+    months.push({ month: key, sheet: name, lines, totals: lineTotals, sourceTotals, difference });
   }
   months.sort((a, b) => a.month.localeCompare(b.month));
   if (!months.length) throw workError(400, '`YYYY년 M월` 이름의 급여대장 시트를 찾지 못했습니다.');
