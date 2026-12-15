@@ -4,6 +4,7 @@
 export type RosterRow = {
   key: string; profileId: string | null; name: string; birthDate: string; job: string;
   start: string; end: string; periodStart: string; periodEnd: string; months: number; notes: string[]; dateSource: string;
+  status: '재직중' | '입사'; jobLabel: string;
 };
 export type RosterReview = { key: string; profileId: string | null; name: string; birthDate: string; job: string; reason: string; inRoster: boolean };
 export type RosterData = {
@@ -11,6 +12,22 @@ export type RosterData = {
   rows: RosterRow[]; needsReview: RosterReview[];
 };
 import { defaultPaperTheme, escapeHtml as escape, koreanDate, type PaperTheme } from './official-paper.ts';
+import type { DocCell } from '../../shared/roster-documents.mjs';
+
+// 서류 확인 (GET /api/work/staff-year-roster/:year/documents), keyed by RosterRow.key.
+export type DocColumn = 'certificate' | 'health' | 'criminal' | 'contract';
+export type { DocCell };
+export type PersonDocs =
+  | ({ status: 'ok'; folderUrl: string; yearFolderUrl: string | null; unclassified: number } & Record<DocColumn, DocCell>)
+  | { status: 'no-folder' }
+  | { status: 'error'; message?: string };
+export type YearDocuments = { year: number; checkedAt: string; people: Record<string, PersonDocs> };
+
+// storage is loaded lazily so node tests can import this file without the browser auth module.
+export async function loadYearDocuments(year: number, refresh = false, signal?: AbortSignal): Promise<YearDocuments> {
+  const { requestJson } = await import('../storage');
+  return requestJson<YearDocuments>(`/api/work/staff-year-roster/${year}/documents${refresh ? '?refresh=1' : ''}`, { signal });
+}
 
 export { defaultPaperTheme, koreanDate, type PaperTheme };
 const dotted = (value: string) => value ? value.replaceAll('-', '. ') + '.' : '';

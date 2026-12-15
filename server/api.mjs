@@ -3,6 +3,7 @@ import {prepareRecipientContact} from './recipient-contact.mjs';
 import { handleWorkTasks } from "./work-tasks.mjs";
 import { recipientNotDeleted, backfillRecipientDeletions } from './recipient-deletions.mjs';
 import { createSqliteWorkStore } from "./work-task-stores.mjs";
+import { workStoreOptions } from "./work-store-options.mjs";
 import { handleRecipientPlans, guardProfilePlanFields } from "./recipient-plans.mjs";
 import { createSqlitePlanStore } from "./recipient-plan-stores.mjs";
 import { prepareServicePeriod } from "./service-period.mjs";
@@ -1170,7 +1171,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS recipient_documents (
   recipient_id TEXT PRIMARY KEY REFERENCES recipients(id), folder_id TEXT NOT NULL UNIQUE,
   payload TEXT NOT NULL, version TEXT NOT NULL
 )`);
-const workStore = createSqliteWorkStore(db, () => true);
+const workStore = createSqliteWorkStore(db, () => true, workStoreOptions);
 
 const server = createServer(async (request, response) => {
   if (request.method === "OPTIONS") {
