@@ -1,0 +1,146 @@
+// 급여 화면 UI 시나리오: 임시 SQLite + 인증 모의 + Vite + Playwright. 가명 합성 자료만 쓴다.
+// 서버·브라우저는 한 번 띄우고 시나리오마다 새 페이지를 연다. 다음 작업은 scenarios 배열에 함수를 더한다.
+import assert from 'node:assert/strict';
+import {createServer as httpServer} from 'node:http';
+import {spawn} from 'node:child_process';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {once} from 'node:events';
+import {pathToFileURL} from 'node:url';
+import {createServer} from 'vite';
+import {openScreen} from './ui-navigation.mjs';
+import {workerKeyOf} from '../src/lib/payroll.ts';
+const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
+
+const dir=await mkdtemp(join(tmpdir(),'miso-payroll-ui-'));
+const auth=httpServer((req,res)=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({id:'google-a',email:'a@example.com',email_confirmed_at:'2026-01-01',app_metadata:{provider:'google'},identities:[{provider:'google'}],user_metadata:{full_name:'테스트 직원'}}));});
+await new Promise(r=>auth.listen(0,'127.0.0.1',r));
+const reservation=httpServer();await new Promise(r=>reservation.listen(0,'127.0.0.1',r));const port=reservation.address().port;await new Promise(r=>reservation.close(r));
+const api=spawn(process.execPath,['server/api.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,PORT:String(port),MISO_BACKOFFICE_DB_PATH:join(dir,'test.sqlite'),SUPABASE_URL:`http://127.0.0.1:${auth.address().port}`,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',AUTH_ALLOWED_EMAILS:'a@example.com'},stdio:['ignore','pipe','pipe']});
+let server,browser;
+async function call(path,method='GET',body){const r=await fetch(`http://127.0.0.1:${port}/api/${path}`,{method,headers:{Authorization:'Bearer a','Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json();assert(r.ok,`${method} ${path}: ${JSON.stringify(d)}`);return d;}
+
+// ---- 공용 준비 ----
+const term=(id,wageType,wageAmount,extra={})=>({id,wageType,wageAmount,nonTaxableMealAllowance:0,nonTaxableVehicleAllowance:0,otherNonTaxablePay:0,...extra});
+function contract(extra){
+  return {workerPhone:'010-0000-0000',residentRegistrationNumber:'700101-1000000',primaryBank:'가명은행',bankAccountNumber:'000-000',workerAddress:'가명시',
+    jobTitle:'요양보호사',employmentType:'시간제',workplaceType:'recipient_home',workplace:'수급자 자택',recipientAssignments:[],
+    contractStartDate:'2026-01-01',contractEndDate:'2026-12-31',workDays:'월~금',workStartTime:'09:00',workEndTime:'12:00',breakMinutes:0,
+    paymentDate:'다음 달 25일',insuranceStatus:'가입',insuranceSnapshots:[],isDraft:false,enabled:true,...extra};
+}
+const hourRow=extra=>({id:crypto.randomUUID(),workerKey:'',workerName:'',birth:'',contractId:'',recipientId:'',recipientName:'',care:'방문',fixed:false,
+  hours:null,holidayHours:0,laborDayHours:0,visits:null,expectedVisits:null,fullAttendance:null,vehicleTrips:0,longevityRatio:0,educationPay:0,terms:null,...extra});
+async function openMonth(page,month){
+  await openScreen(page,'급여대장');
+  const input=page.getByLabel('귀속월',{exact:true});await input.waitFor();
+  await input.fill(month);
+  await page.getByRole('table',{name:`${month} 근무시간`}).waitFor();
+}
+
+const scenarios=[
+ // 1: 근로계약 2건(방문 1 — 수급자 2명, 월급 1)과 서비스 대상 매칭으로 행 자동 준비, 시간 입력·엔터 이동·저장·지난달 비교.
+ async function hoursFirstOpen({page}){
+  const [ra,rb]=['pay-r-a','pay-r-b'];
+  await call('recipients/bulk-drafts','POST',{rows:[{id:ra,name:'가명수급 가'},{id:rb,name:'가명수급 나'}]});
+  await call('employment-contracts','POST',contract({id:'pay-c-visit',workerName:'가명보호',workerBirthDate:'1970-01-01',recipientAssignments:[ra,rb],contractTerms:[term('pay-t-visit','시급',13000)]}));
+  await call('employment-contracts','POST',contract({id:'pay-c-month',workerName:'나명상근',workerBirthDate:'1980-02-02',residentRegistrationNumber:'800202-2000000',
+    workplaceType:'office',workplace:'기관',employmentType:'상근',contractTerms:[term('pay-t-month','월급',2156880,{nonTaxableMealAllowance:200000})]}));
+  await call('work/service-month?month=2026-11','PUT',{version:0,recipientIds:[ra,rb],workerAssignments:[
+    {recipientId:ra,workers:[{workerId:'pay-c-visit',serviceType:'방문'}]},{recipientId:rb,workers:[{workerId:'pay-c-visit',serviceType:'방문'}]}]});
+  const key=workerKeyOf('가명보호','1970-01-01');
+  await call('work/payroll?month=2026-10','PUT',{version:0,overrides:{},rows:[
+    hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:ra,recipientName:'가명수급 가',hours:40}),
+    hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:rb,recipientName:'가명수급 나',hours:30})]});
+
+  await openMonth(page,'2026-11');
+  const table=page.getByRole('table',{name:'2026-11 근무시간'});
+  // 서버 기본 자료(예시 계약)도 행이 될 수 있어 이 시나리오의 근로자만 센다.
+  const rowsOf=name=>table.locator('tbody tr[data-row]').filter({hasText:name});
+  assert.equal(await rowsOf('가명보호').count(),2,'두 수급자의 방문 행이 자동으로 준비된다');
+  assert.equal(await rowsOf('나명상근').count(),1,'월급 계약은 한 행');
+  await table.locator('tbody tr[data-row]').filter({hasText:'나명상근'}).filter({hasText:'월급'}).waitFor();
+  await page.getByText('지급일 2026-12-25').waitFor();
+  await page.getByText('상태 작성 중').waitFor();
+  const first=table.getByLabel('가명보호 가명수급 가 근무시간',{exact:true});
+  const second=table.getByLabel('가명보호 가명수급 나 근무시간',{exact:true});
+  assert.equal(await first.getAttribute('step'),'0.5');
+  await first.fill('54');await first.press('Enter');
+  assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'가명보호 가명수급 나 근무시간','엔터로 다음 행 근무시간 칸');
+  await second.fill('30');
+  await page.getByText('지난달과 차이 큰 행 1',{exact:true}).waitFor();
+  await page.getByText('입력 2 / 2',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'저장',exact:true}).click();
+  await page.getByText('저장했습니다.').waitFor();
+  const saved=await call('work/payroll?month=2026-11');
+  assert.equal(saved.rows.filter(r=>['가명보호','나명상근'].includes(r.workerName)).length,3);
+  assert.equal(saved.rows.find(r=>r.recipientId===ra).hours,54);
+  assert.equal(saved.rows.find(r=>r.recipientId===ra).terms.wage,13000);
+  assert.equal(saved.rows.find(r=>r.workerName==='나명상근').terms.wage,2156880);
+  await page.reload();
+  await openMonth(page,'2026-11');
+  assert.equal(await page.getByLabel('가명보호 가명수급 가 근무시간',{exact:true}).inputValue(),'54','새로 고침 후 54 유지');
+  assert.equal(await page.getByRole('button',{name:'저장',exact:true}).isDisabled(),true,'다시 열어도 바뀐 것이 없으면 저장할 것이 없다');
+ },
+ // 2: 계약이 연결되지 않은 행은 "확인 필요만"으로 모이고, 연결 수정 창에서 계약을 고르면 계약 값이 채워진다.
+ async function linkFix({page}){
+  await call('recipients/bulk-drafts','POST',{rows:[{id:'pay-r-c',name:'가명수급 다'}]});
+  await call('employment-contracts','POST',{id:'pay-c-draft',workerName:'다명초안',workerBirthDate:'1990-03-03',isDraft:true,jobTitle:'요양보호사'});
+  await call('work/service-month?month=2026-09','PUT',{version:0,recipientIds:['pay-r-c'],workerAssignments:[
+    {recipientId:'pay-r-c',workers:[{workerId:'pay-c-draft',serviceType:'방문'}]}]});
+  await openMonth(page,'2026-09');
+  await page.getByLabel('확인 필요만',{exact:true}).check();
+  const table=page.getByRole('table',{name:'2026-09 근무시간'});
+  const row=table.locator('tbody tr[data-row]').filter({hasText:'다명초안'});
+  await row.getByRole('button',{name:'근로계약 연결 필요',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:/다명초안 · 가명수급 다 연결/});await dialog.waitFor();
+  await dialog.getByLabel('근로계약',{exact:true}).selectOption('pay-c-visit');
+  await dialog.getByText('계약 시급 13,000원을 씁니다.').waitFor();
+  await dialog.getByRole('button',{name:'적용',exact:true}).click();await dialog.waitFor({state:'hidden'});
+  assert.equal(await table.locator('tbody tr[data-row]').filter({hasText:'가명수급 다'}).count(),0,'고친 행은 확인 필요 목록에서 빠진다');
+  await page.getByLabel('확인 필요만',{exact:true}).uncheck();
+  const fixed=table.locator('tbody tr[data-row]').filter({hasText:'가명수급 다'});
+  assert.match(await fixed.innerText(),/가명보호/);
+  await fixed.getByRole('button',{name:'가명보호 가명수급 다 더보기',exact:true}).click();
+  const holiday=page.getByLabel('가명보호 가명수급 다 휴일 시간',{exact:true});
+  assert.equal(await holiday.inputValue(),'0','휴일 시간은 늘 숫자(기본 0)');
+  await page.getByLabel('가명보호 가명수급 다 만근 여부',{exact:true}).selectOption('false');
+  await page.getByLabel('가명보호 가명수급 다 기준 횟수',{exact:true}).waitFor();
+  await holiday.fill('');
+  await page.getByLabel('가명보호 가명수급 다 근무시간',{exact:true}).fill('12');
+  await page.getByRole('button',{name:'저장',exact:true}).click();await page.getByText('저장했습니다.').waitFor();
+  const saved=(await call('work/payroll?month=2026-09')).rows.find(r=>r.recipientId==='pay-r-c');
+  assert.equal(saved.contractId,'pay-c-visit');assert.equal(saved.terms.wage,13000);assert.equal(saved.holidayHours,0);assert.equal(saved.fullAttendance,false);
+ },
+ // 3: 확정한 달은 읽기 전용.
+ async function confirmedReadOnly({page}){
+  const key=workerKeyOf('가명보호','1970-01-01');
+  const terms={wage:13000,taxableExtra:0,meal:0,otherNonTaxable:0,travel:0,vehiclePerVisit:0,vehicleMonthly:0};
+  const draft=await call('work/payroll?month=2026-08','PUT',{version:0,overrides:{},rows:[
+    hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:'pay-r-a',recipientName:'가명수급 가',hours:10,terms})]});
+  await call(`work/payroll/profiles?key=${encodeURIComponent(key)}`,'PUT',{version:0,profile:{dependents:1,longevity:false,severe:{},insured:{pension:false,health:false,employment:false},severance:null,fixedDeductions:{},position:''}});
+  await call('work/payroll/confirm?month=2026-08','POST',{version:draft.version});
+  await openMonth(page,'2026-08');
+  await page.getByText('상태 확정').waitFor();
+  assert.equal(await page.getByLabel('가명보호 가명수급 가 근무시간',{exact:true}).isDisabled(),true);
+  assert.equal(await page.getByRole('button',{name:'저장',exact:true}).isDisabled(),true);
+  assert.equal(await page.getByRole('button',{name:'서비스 대상 다시 확인',exact:true}).count(),0);
+ },
+];
+
+try{
+ await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('API start timeout')),10000);api.stdout.on('data',b=>{if(b.toString().includes('API running')){clearTimeout(timer);resolve();}});api.once('exit',code=>{clearTimeout(timer);reject(Error(`API exit ${code}`));});});
+ server=await createServer({server:{host:'127.0.0.1',port:0,proxy:{'/api':`http://127.0.0.1:${port}`}},logLevel:'error'});await server.listen();
+ browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ for(const scenario of scenarios){
+  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
+  await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
+  await scenario({page,call});
+  assert.deepEqual(errors,[],scenario.name);
+  await page.close();
+  console.log(`ok: ${scenario.name}`);
+ }
+ console.log(`PASS: payroll UI ${scenarios.length} scenario(s)`);
+}finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}
