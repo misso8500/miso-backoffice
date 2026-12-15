@@ -32,6 +32,22 @@ function personDocs(entry, year) {
 export function createStaffYearDocumentsStore(transaction, readStaffDocuments, { now = Date.now, ttlMs = 600000, concurrency = 4 } = {}) {
   const roster = createStaffYearRosterStore(transaction);
   const cache = new Map(); // profileId -> { at, entry }
+  const inFlight = new Map(); // profileId -> Promise<{ at, entry }>: concurrent requests share one Drive read
+
+  function readShared(id) {
+    let promise = inFlight.get(id);
+    if (!promise) {
+      const at = now();
+      promise = read(id).then(entry => {
+        // Errors are not kept, so the next look tries the folder again.
+        if (entry.status === 'error') cache.delete(id);
+        else cache.set(id, { at, entry });
+        return { at, entry };
+      }).finally(() => inFlight.delete(id));
+      inFlight.set(id, promise);
+    }
+    return promise;
+  }
 
   async function read(profileId) {
     try {
@@ -54,13 +70,7 @@ export function createStaffYearDocumentsStore(transaction, readStaffDocuments, {
         return refresh || !cached || now() - cached.at >= ttlMs;
       });
       const fresh = new Map();
-      await pool(stale, concurrency, async id => {
-        const at = now(), entry = await read(id);
-        fresh.set(id, { at, entry });
-        // Errors are not kept, so the next look tries the folder again.
-        if (entry.status === 'error') cache.delete(id);
-        else cache.set(id, { at, entry });
-      });
+      await pool(stale, concurrency, async id => { fresh.set(id, await readShared(id)); });
       const people = {};
       let oldest = Infinity;
       for (const row of rows) {

@@ -143,13 +143,14 @@ export const documentColumns: { id: DocColumn; label: string }[] = [
 ];
 const documentHeaders = ['연번', '성명', '직종', '재직여부', ...documentColumns.map(column => column.label)];
 
-export type DocumentsSummary = { working: number; joined: number; complete: number; noFolder: number; unclassified: number };
+export type DocumentsSummary = { working: number; joined: number; complete: number; noFolder: number; failed: number; unclassified: number };
 export function documentsSummary(docs: YearDocuments | null, rows: RosterRow[]): DocumentsSummary {
-  const result = { working: 0, joined: 0, complete: 0, noFolder: 0, unclassified: 0 };
+  const result = { working: 0, joined: 0, complete: 0, noFolder: 0, failed: 0, unclassified: 0 };
   for (const row of rows) {
     if (row.status === '입사') result.joined++; else result.working++;
     const person = docs?.people[row.key];
     if (person?.status === 'no-folder') result.noFolder++;
+    if (person?.status === 'error') result.failed++;
     if (person?.status === 'ok') {
       if (documentsComplete(person)) result.complete++;
       result.unclassified += person.unclassified;
@@ -157,7 +158,13 @@ export function documentsSummary(docs: YearDocuments | null, rows: RosterRow[]):
   }
   return result;
 }
-const summaryText = (summary: DocumentsSummary, total: number) => `재직중 ${summary.working} · 입사 ${summary.joined} · 서류 완비 ${summary.complete}/${total}`;
+const summaryText = (summary: DocumentsSummary, total: number) => `재직중 ${summary.working} · 입사 ${summary.joined} · 서류 완비 ${summary.complete}/${total}`
+  + ` · 폴더 없음 ${summary.noFolder}${summary.failed ? ` · 읽기 실패 ${summary.failed}` : ''}`;
+
+// Print title and Excel file name; a 직종 filter is named so a partial list is not mistaken for the whole.
+export const documentsTitle = (year: number, jobFilter: string) => `${year}년 근무자 서류 확인${jobFilter ? ` (${jobFilter})` : ''}`;
+export const documentsFileName = (year: number, jobFilter: string) =>
+  `근무자서류확인_${year}${jobFilter ? `_${jobFilter.replace(/[\\/:*?"<>|]+/g, '_')}` : ''}.xlsx`;
 
 // One printed/exported line: the four cells, or one merged cell for 폴더 없음·읽기 실패.
 type DocLine = { merged: string } | { cells: { ok: boolean; text: string }[] };
@@ -201,7 +208,7 @@ h1{margin:12px 0 4px;text-align:center;font-size:19px;letter-spacing:.1em;color:
 .footer{margin-top:10px;padding-top:4px;border-top:1px solid ${t.line};font-size:9px;color:${t.muted};display:flex;justify-content:space-between}`;
 }
 
-export function documentsPaperMarkup(data: RosterData, docs: YearDocuments, rows: RosterRow[], issuedOn: string): string {
+export function documentsPaperMarkup(data: RosterData, docs: YearDocuments, rows: RosterRow[], issuedOn: string, jobFilter = ''): string {
   const { year, institution } = data;
   const name = institution.name || '기관명';
   const body = rows.map((row, index) => {
@@ -214,20 +221,22 @@ export function documentsPaperMarkup(data: RosterData, docs: YearDocuments, rows
   const widths = ['no', 'name', 'job', 'status', '', '', '', ''];
   const head = documentHeaders.map((label, index) => `<th${widths[index] ? ` class="${widths[index]}"` : ''}>${label}</th>`).join('');
   return `<header class="letterhead"><strong>${escape(name)}</strong>${institution.address ? `<span>${escape(institution.address)}</span>` : ''}</header>
-<h1>${year}년 근무자 서류 확인</h1>
+<h1>${escape(documentsTitle(year, jobFilter))}</h1>
 <p class="stamp">출력일 ${escape(issuedOn)} · 서류 확인 시각 ${escape(seoulStamp(docs.checkedAt))}</p>
 <table class="docs"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
 <p class="summary">${summaryText(documentsSummary(docs, rows), rows.length)}</p>
 <div class="footer"><span>${escape(name)}</span><span>✓ 기준: 자격증 1장 이상 · 건강검진 1~4장 · 범죄조회 세 가지 각 1장 · 근로계약서 3장 (${year}년 폴더)</span></div>`;
 }
 
-export async function documentsWorkbook(data: RosterData, docs: YearDocuments, rows: RosterRow[]): Promise<ArrayBuffer> {
+// issuedOn: 출력일 (YYYY-MM-DD, Korean date).
+export async function documentsWorkbook(data: RosterData, docs: YearDocuments, rows: RosterRow[], issuedOn: string, jobFilter = ''): Promise<ArrayBuffer> {
   const { default: { Workbook } } = await import('exceljs');
   const book = new Workbook();
-  const title = `${data.year}년 근무자 서류 확인`;
+  const title = documentsTitle(data.year, jobFilter);
+  const stamp = `서류 확인 시각 ${seoulStamp(docs.checkedAt)} · 출력일 ${issuedOn}`;
   const sheet = book.addWorksheet('서류 확인', {
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' },
-    headerFooter: { oddHeader: `&C&B${title}`, oddFooter: `&L${data.institution.name || ''}&R서류 확인 시각 ${seoulStamp(docs.checkedAt)}` },
+    headerFooter: { oddHeader: `&C&B${title}`, oddFooter: `&L${data.institution.name || ''}&R${stamp}` },
   });
   sheet.columns = [6, 10, 14, 10, 14, 22, 26, 18].map(width => ({ width }));
   const head = sheet.getRow(1);
@@ -243,7 +252,7 @@ export async function documentsWorkbook(data: RosterData, docs: YearDocuments, r
     if ('merged' in line) sheet.mergeCells(added.number, 5, added.number, 8);
     added.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
   });
-  const summary = sheet.addRow(['계', `${summaryText(documentsSummary(docs, rows), rows.length)} · 서류 확인 시각 ${seoulStamp(docs.checkedAt)}`]);
+  const summary = sheet.addRow(['계', `${summaryText(documentsSummary(docs, rows), rows.length)} · ${stamp}`]);
   sheet.mergeCells(summary.number, 2, summary.number, 8);
   summary.font = { bold: true };
   for (let r = 1; r <= summary.number; r++) for (let c = 1; c <= documentHeaders.length; c++) {

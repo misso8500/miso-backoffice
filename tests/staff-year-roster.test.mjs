@@ -173,7 +173,8 @@ test('documents paper lists columns, marks and summary', async () => {
   assert.match(markup, /<td colspan="4"[^>]*>폴더 없음<\/td>/);
   assert.match(markup, /가명 재가센터/);
   assert.match(markup, /출력일 2026-12-15 · 서류 확인 시각 2026-12-15 10:05/);
-  assert.match(markup, /재직중 2 · 입사 1 · 서류 완비 1\/3/);
+  assert.match(markup, /재직중 2 · 입사 1 · 서류 완비 1\/3 · 폴더 없음 1</);
+  assert.doesNotMatch(markup, /읽기 실패 \d/, '읽기 실패 count only when some failed');
   assert.match(markup, /요양보호사 1급/);
   assert.doesNotMatch(markup, /확인 중/);
   assert.doesNotMatch(markup, /1970|\d{6}-\d{7}/, 'no 생년월일 or 주민번호');
@@ -183,7 +184,7 @@ test('documents workbook name and rows', async () => {
   const { documentsWorkbook } = await import('../src/lib/staff-year-roster.ts');
   const { default: { Workbook } } = await import('exceljs');
   const book = new Workbook();
-  await book.xlsx.load(await documentsWorkbook(docData, docDocs, docData.rows));
+  await book.xlsx.load(await documentsWorkbook(docData, docDocs, docData.rows, '2026-12-15'));
   const sheet = book.getWorksheet('서류 확인');
   assert.ok(sheet);
   assert.deepEqual(sheet.getRow(1).values.slice(1), ['연번', '성명', '직종', '재직여부', '자격증', '건강검진', '범죄조회', '근로계약서']);
@@ -191,5 +192,25 @@ test('documents workbook name and rows', async () => {
   assert.deepEqual(sheet.getRow(2).values.slice(1), [1, '가명일', '요양보호사 1급', '재직중', '✓', '✓', '✓', '✓']);
   assert.deepEqual(sheet.getRow(3).values.slice(5), ['없음', '없음 · 연도 미지정 2개', '노인학대 없음', '1/3']);
   assert.equal(sheet.getCell('E4').value, '폴더 없음');
-  assert.match(String(sheet.getRow(5).values.slice(1).join(' ')), /재직중 2 · 입사 1 · 서류 완비 1\/3/);
+  assert.match(String(sheet.getRow(5).values.slice(1).join(' ')), /재직중 2 · 입사 1 · 서류 완비 1\/3 · 폴더 없음 1 · 서류 확인 시각 2026-12-15 10:05 · 출력일 2026-12-15/);
+});
+
+test('documents output with a 직종 filter names the 직종; 읽기 실패 is counted', async () => {
+  const { documentsPaperMarkup, documentsWorkbook, documentsTitle, documentsFileName } = await import('../src/lib/staff-year-roster.ts');
+  assert.equal(documentsTitle(2026, ''), '2026년 근무자 서류 확인');
+  assert.equal(documentsTitle(2026, '요양보호사'), '2026년 근무자 서류 확인 (요양보호사)');
+  assert.equal(documentsFileName(2026, ''), '근무자서류확인_2026.xlsx');
+  assert.equal(documentsFileName(2026, '요양보호사'), '근무자서류확인_2026_요양보호사.xlsx');
+  const rows = docData.rows.filter(row => row.job === '요양보호사');
+  const failed = { ...docDocs, people: { ...docDocs.people, 'p-1': { status: 'error' } } };
+  const markup = documentsPaperMarkup(docData, failed, rows, '2026-12-15', '요양보호사');
+  assert.match(markup, /<h1>2026년 근무자 서류 확인 \(요양보호사\)<\/h1>/);
+  assert.match(markup, /서류 완비 0\/2 · 폴더 없음 1 · 읽기 실패 1</);
+  const { default: { Workbook } } = await import('exceljs');
+  const book = new Workbook();
+  await book.xlsx.load(await documentsWorkbook(docData, failed, rows, '2026-12-15', '요양보호사'));
+  const sheet = book.getWorksheet('서류 확인');
+  assert.match(sheet.headerFooter.oddHeader, /2026년 근무자 서류 확인 \(요양보호사\)/);
+  assert.match(sheet.headerFooter.oddFooter, /출력일 2026-12-15/);
+  assert.match(String(sheet.getRow(4).values.slice(1).join(' ')), /폴더 없음 1 · 읽기 실패 1 · 서류 확인 시각 2026-12-15 10:05 · 출력일 2026-12-15/);
 });

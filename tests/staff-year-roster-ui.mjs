@@ -208,6 +208,14 @@ const scenarios=[
     const sheet=book.getWorksheet('서류 확인');
     assert.deepEqual(sheet.getRow(1).values.slice(1),['연번','성명','직종','재직여부','자격증','건강검진','범죄조회','근로계약서']);
     assert.equal(sheet.rowCount,1+4+1);
+    assert.match(String(sheet.getRow(6).values.slice(1).join(' ')),/폴더 없음 \d+ · .*서류 확인 시각 .* · 출력일 \d{4}-\d{2}-\d{2}/);
+    // With a 직종 filter the file and title name the 직종.
+    await page.getByLabel('직종').selectOption('사회복지사');
+    const [filtered]=await Promise.all([page.waitForEvent('download'),page.locator('.workspace-page-heading-actions').getByRole('button',{name:'엑셀 내려받기',exact:true}).click()]);
+    assert.equal(filtered.suggestedFilename(),'근무자서류확인_2026_사회복지사.xlsx');
+    const part=new Workbook();await part.xlsx.load(await readFile(await filtered.path()));
+    assert.match(part.getWorksheet('서류 확인').headerFooter.oddHeader,/2026년 근무자 서류 확인 \(사회복지사\)/);
+    await page.getByLabel('직종').selectOption('');
   }],
   ['공문 tab still prints the official letter',async({page})=>{
     await page.evaluate(()=>{window.__printed.length=0;});
