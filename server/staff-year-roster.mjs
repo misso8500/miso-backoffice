@@ -4,6 +4,7 @@
 // People whose dates cannot decide membership are listed apart (needsReview), never dropped silently.
 import { workError } from './work-tasks.mjs';
 import { institutionInfo } from './institution-info.mjs';
+import { jobLabel, rosterStatus } from '../shared/roster-documents.mjs';
 
 const validYear = year => Number.isInteger(year) && year >= 2000 && year <= 2999;
 const workerKey = row => {
@@ -146,6 +147,7 @@ export function rosterOf(year, { contracts, profiles, matches, roleHistories = [
     rows.push({
       key: person.key, profileId: person.profileId, name: person.name, birthDate: person.birthDate, job,
       start: person.start, end: person.end, periodStart, periodEnd, months: monthsTouched(periodStart, periodEnd), notes, dateSource: person.dateSource,
+      status: rosterStatus(person, year), jobLabel: jobLabel(job),
     });
   }
   // Someone matched to recipients this year whose 입사일 is after the year: the dates are wrong.

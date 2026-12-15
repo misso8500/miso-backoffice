@@ -234,6 +234,13 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.recipientMonthStatus(monthStatusPath[1]));
       return true;
     }
+    const rosterDocumentsPath=/^\/api\/work\/staff-year-roster\/(\d{4})\/documents$/.exec(path);
+    if(rosterDocumentsPath){
+      if(request.method!=='GET')throw workError(405,'지원하지 않는 근무자 명단 서류 요청입니다.');
+      const refresh=new URL(request.url,'http://localhost').searchParams.get('refresh')==='1';
+      sendJson(response,200,await store.staffYearDocuments(rosterDocumentsPath[1],{refresh}));
+      return true;
+    }
     const rosterPath=/^\/api\/work\/staff-year-roster\/(\d{4})$/.exec(path);
     if(rosterPath){
       if(request.method!=='GET')throw workError(405,'지원하지 않는 근무자 명단 요청입니다.');

@@ -97,7 +97,7 @@ export function createDriveReader(env = process.env, dependencies = {}) {
     async tree() {
       const root = await metadata(folderId);
       if (root.trashed || root.mimeType !== 'application/vnd.google-apps.folder') throw new DriveError(404, '폴더를 사용할 수 없습니다.');
-      const queue = [{ id: folderId, path: '', depth: 0 }], seen = new Set(), files = [];
+      const queue = [{ id: folderId, path: '', depth: 0 }], seen = new Set(), files = [], folders = [];
       let pages = 0;
       while (queue.length) {
         const folder = queue.shift();
@@ -108,14 +108,17 @@ export function createDriveReader(env = process.env, dependencies = {}) {
           if (++pages > 100 || seen.size > 50 || folder.depth > 8) throw new DriveError(422, '폴더가 너무 큽니다. 사람별 폴더를 연결해 주세요.');
           const data = await (await call('files', { q: `'${folder.id}' in parents and trashed = false`, fields: 'nextPageToken,files(id,name,mimeType,size)', pageSize: '100', includeItemsFromAllDrives: 'true', orderBy: 'name', ...(pageToken ? { pageToken } : {}) })).json();
           for (const file of data.files ?? []) {
-            if (file.mimeType === 'application/vnd.google-apps.folder') queue.push({ id: file.id, path: `${folder.path}${file.name}/`, depth: folder.depth + 1 });
+            if (file.mimeType === 'application/vnd.google-apps.folder') {
+              folders.push({ id: file.id, name: file.name, path: folder.path });
+              queue.push({ id: file.id, path: `${folder.path}${file.name}/`, depth: folder.depth + 1 });
+            }
             else if ((dependencies.fileTypes??imageTypes).has(file.mimeType)) files.push({ ...file, path: folder.path });
           }
           if (files.length > 300) throw new DriveError(422, '폴더의 파일은 300개까지 조회할 수 있습니다.');
           pageToken = data.nextPageToken;
         } while (pageToken);
       }
-      return { folderName: root.name, files };
+      return { folderId, folderName: root.name, folders, files };
     },
     async list() {
       const folder = await metadata(folderId);
