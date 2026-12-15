@@ -115,3 +115,20 @@ test('html sections carry a status color together with the label text', () => {
     assert.ok(heading.includes(color), `${label} color`);
   }
 });
+
+test('auto-dismissed count is one last line, only when the digest is sent anyway; the subject keeps its form', async () => {
+  const line = '어제 자동 정리 3건 — 고시 확인 화면의 정리됨 탭에서 볼 수 있습니다.';
+  const withCount = buildDigest({ ...full, autoDismissed: 3 }, today, app);
+  assert.ok(withCount.text.trimEnd().endsWith(line), withCount.text);
+  assert.ok(withCount.html.includes(line));
+  assert.ok(withCount.html.lastIndexOf(line) > withCount.html.lastIndexOf('U2제목'), 'at the bottom of the html too');
+  assert.equal(withCount.subject, buildDigest(full, today, app).subject);
+  assert.ok(!buildDigest({ ...full, autoDismissed: 0 }, today, app).text.includes('자동 정리'));
+  assert.ok(!buildDigest(full, today, app).text.includes('자동 정리'));
+  // the line alone is not a reason to send
+  assert.equal(buildDigest(data({ autoDismissed: 5 }), today, app), null);
+  const sent = [];
+  const store = { digestData: async () => data({ autoDismissed: 5 }), recordInboxRun: async () => {} };
+  assert.deepEqual(await sendDigest({ store, transport: { send: async m => sent.push(m) }, appUrl: app }), { sent: false });
+  assert.equal(sent.length, 0);
+});

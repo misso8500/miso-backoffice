@@ -1,30 +1,46 @@
 import './WorkHub.css';
 import './Inbox.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, CircleHelp, ExternalLink, Paperclip, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Archive, ArrowLeft, CircleHelp, ExternalLink, Paperclip, Trash2, X } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
 import DateInput from './DateInput';
 import PageHeading from './PageHeading';
 import { daysUntil, deadlineBucket, seoulToday } from '../shared/inbox-deadlines.mjs';
+import { filterDescription, ruleBadge, suggestRule } from '../shared/inbox-filters.mjs';
 import { loadWorkContext, type WorkAssignee } from './lib/work-tasks';
 import {
-  addInboxSender, canViewAttachment, collectInbox, deleteInboxSender, downloadInboxAttachment, editInboxMemo, failureLabels, loadInboxItem, loadInboxItems,
-  loadInboxSenders, loadInboxSummary, markInboxNoDeadline, monthDay, reopenInboxItem, scheduleInboxItem, senderName, seoulMonthDay, seoulMonthDayTime, viewInboxAttachment,
-  type InboxConnection, type InboxDetail, type InboxItem, type InboxMemo, type InboxMemoInput, type InboxSender, type InboxSource, type InboxStatus, type InboxSummary
+  addInboxFilter, addInboxSender, canViewAttachment, collectInbox, deleteInboxFilter, deleteInboxSender, dismissInboxItems, downloadInboxAttachment, editInboxMemo, failureLabels,
+  loadInboxFilters, loadInboxItem, loadInboxItems, loadInboxSenders, loadInboxSummary, markInboxNoDeadline, monthDay, reopenInboxItem, restoreInboxItems, scheduleInboxItem,
+  senderName, seoulMonthDay, seoulMonthDayTime, viewInboxAttachment,
+  type InboxConnection, type InboxDetail, type InboxFilter, type InboxFilterField, type InboxItem, type InboxMemo, type InboxMemoInput, type InboxSender, type InboxSource,
+  type InboxStatus, type InboxSummary
 } from './lib/inbox';
 
 type Tab = InboxStatus | 'all';
 const tabs: { id: Tab; label: string }[] = [
-  { id: 'unreviewed', label: '미확인' }, { id: 'scheduled', label: '마감 있음' }, { id: 'no_deadline', label: '마감 없음' }, { id: 'all', label: '전체' }
+  { id: 'unreviewed', label: '미확인' }, { id: 'scheduled', label: '마감 있음' }, { id: 'no_deadline', label: '마감 없음' }, { id: 'all', label: '전체' },
+  { id: 'dismissed', label: '정리됨' }
 ];
+const lockedReason = '포스트잇이 이어진 연락은 정리할 수 없습니다.';
+/** A post-it keeps a scheduled item on the deadline track, so it is never dismissed. */
+const canPick = (item: InboxItem) => item.status !== 'scheduled';
+const fieldLabels: Record<InboxFilterField, string> = { subject: '제목에 들어간 말', sender: '보낸 주소·@도메인' };
+const fieldHints: Record<InboxFilterField, string> = { subject: '예: (광고)', sender: '예: @shop.kr' };
 const fail = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 200);
 const safeLink = (url: string | null) => url && /^https?:\/\//i.test(url) ? url : null;
 
 type Status = { text: string; tone: string; chip?: string };
-/** What the list row says about an item: not yet read, the next deadline, or who finished it. */
-function statusOf(item: Pick<InboxItem, 'status' | 'memos'>, nameOf: (id: string | null) => string, today: string): Status {
+type StatusSource = Pick<InboxItem, 'status' | 'memos'> & Partial<Pick<InboxItem, 'dismissedReason' | 'dismissedRule' | 'reviewedAt' | 'reviewedByName'>>;
+/** Why an item is in 정리됨: the rule it matched (as saved, even if the rule is gone), or who put it there and when. */
+function dismissedText(item: StatusSource): string {
+  if (item.dismissedReason === 'rule') return ruleBadge(item.dismissedRule ?? '');
+  return ['직접 정리 ·', item.reviewedAt ? seoulMonthDay(item.reviewedAt) : '', item.reviewedByName ?? ''].filter(Boolean).join(' ');
+}
+/** What the list row says about an item: not yet read, the next deadline, who finished it, or why it was put away. */
+function statusOf(item: StatusSource, nameOf: (id: string | null) => string, today: string): Status {
   if (item.status === 'unreviewed') return { text: '미확인', tone: 'new' };
+  if (item.status === 'dismissed') return { text: dismissedText(item), tone: 'dismissed' };
   if (item.status === 'no_deadline') return { text: '마감 없음', tone: 'none' };
   const open = item.memos.filter(memo => !memo.closedAt && memo.dueDate).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
   if (!open.length) {
@@ -127,6 +143,8 @@ export default function Inbox({ initialItemId, onOpenBoard, onDirty, onBusy, onS
   const [selectedId, setSelectedId] = useState(initialItemId ?? ''), [detail, setDetail] = useState<InboxDetail | null>(null), [detailError, setDetailError] = useState('');
   const [busy, setBusy] = useState(false), [actionError, setActionError] = useState(''), [notice, setNotice] = useState('');
   const [adding, setAdding] = useState(false), [formDirty, setFormDirty] = useState(false), [showSources, setShowSources] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set()), [dismissing, setDismissing] = useState(false), [dialogError, setDialogError] = useState('');
+  const [batchError, setBatchError] = useState(''), [filtersKey, setFiltersKey] = useState(0);
   const loadSeq = useRef(0);
 
   useEffect(() => { onBusy?.(busy); }, [busy, onBusy]);
@@ -154,7 +172,7 @@ export default function Inbox({ initialItemId, onOpenBoard, onDirty, onBusy, onS
 
   const leaveForm = () => !formDirty || window.confirm('저장하지 않은 확인 입력을 닫고 이동할까요?');
   function select(id: string) { if (id !== selectedId && leaveForm()) { setFormDirty(false); setActionError(''); setSelectedId(id); } }
-  function changeTab(next: Tab) { if (next !== tab) setTab(next); }
+  function changeTab(next: Tab) { if (next !== tab) { setTab(next); setPicked(new Set()); setBatchError(''); } }
 
   async function run(action: () => Promise<InboxDetail | void>) {
     setBusy(true); setActionError('');
@@ -177,6 +195,32 @@ export default function Inbox({ initialItemId, onOpenBoard, onDirty, onBusy, onS
     const needle = query.trim().toLowerCase();
     return (items ?? []).filter(item => (!label || item.label === label) && (!needle || `${item.subject} ${item.sender}`.toLowerCase().includes(needle)));
   }, [items, label, query]);
+  // Only rows on screen count, so a label or search filter never hides what is about to be dismissed.
+  const pickable = shown.filter(canPick);
+  const chosen = pickable.filter(item => picked.has(item.id));
+  const allPicked = pickable.length > 0 && chosen.length === pickable.length;
+  const toggle = (id: string) => setPicked(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(pickable.map(item => item.id)));
+  async function afterBatch(ids: string[], message: string) {
+    setPicked(new Set()); setNotice(message);
+    await Promise.all([refreshList(tab), refreshSummary()]);
+    if (selectedId && ids.includes(selectedId)) await loadInboxItem(selectedId).then(setDetail).catch(() => {});
+  }
+  async function dismissChosen(rule?: { field: InboxFilterField; pattern: string }) {
+    setBusy(true); setDialogError(''); setNotice('');
+    try {
+      const result = await dismissInboxItems(chosen, rule);
+      setDismissing(false);
+      if (result.rule) setFiltersKey(key => key + 1);
+      await afterBatch(chosen.map(item => item.id), `${result.dismissed}건을 정리했습니다.`);
+    } catch (cause) { setDialogError(fail(cause, '정리하지 못했습니다.')); void refreshList(tab); } finally { setBusy(false); }
+  }
+  async function restoreChosen() {
+    setBusy(true); setBatchError(''); setNotice('');
+    try { const result = await restoreInboxItems(chosen); await afterBatch(chosen.map(item => item.id), `${result.restored}건을 되돌렸습니다.`); }
+    catch (cause) { setBatchError(fail(cause, '되돌리지 못했습니다.')); void refreshList(tab); } finally { setBusy(false); }
+  }
+  const reloadDetail = () => { if (selectedId) void loadInboxItem(selectedId).then(setDetail).catch(() => {}); };
   const lastRun = [summary?.lastSuccessAt.mail, summary?.lastSuccessAt.notices].filter(Boolean).sort().pop();
   const unreviewed = summary?.unreviewed ?? (tab === 'unreviewed' ? items?.length : undefined);
 
@@ -206,9 +250,20 @@ export default function Inbox({ initialItemId, onOpenBoard, onDirty, onBusy, onS
       <div className="inbox-list">
         {listError && <p className="inbox-error" role="alert">{listError} <button type="button" className="secondary-button" onClick={() => void refreshList(tab)}>다시 불러오기</button></p>}
         {!items && !listError && <p role="status">받은 연락을 불러오는 중입니다.</p>}
-        {items && !shown.length && <p className="inbox-empty">{items.length ? '조건에 맞는 연락이 없습니다.' : tab === 'unreviewed' ? '확인할 새 연락이 없습니다.' : '연락이 없습니다.'}</p>}
+        {items && !shown.length && <p className="inbox-empty">{items.length ? '조건에 맞는 연락이 없습니다.' : tab === 'unreviewed' ? '확인할 새 연락이 없습니다.' : tab === 'dismissed' ? '정리된 연락이 없습니다.' : '연락이 없습니다.'}</p>}
+        {pickable.length > 0 && <label className="inbox-pick-all"><input type="checkbox" checked={allPicked} disabled={busy} onChange={toggleAll}/>현재 목록 모두 선택</label>}
+        {chosen.length > 0 && <section className="inbox-batch" aria-label="고른 연락">
+          <strong>선택 {chosen.length}건</strong>
+          {tab === 'dismissed'
+            ? <button type="button" className="primary-button" disabled={busy} onClick={() => void restoreChosen()}>선택한 {chosen.length}건 되돌리기</button>
+            : <button type="button" className="primary-button" disabled={busy} onClick={() => { setDialogError(''); setDismissing(true); }}>선택한 {chosen.length}건 정리</button>}
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => { setPicked(new Set()); setBatchError(''); }}>선택 풀기</button>
+          {batchError && <p className="inbox-error" role="alert">{batchError}</p>}
+        </section>}
         <ul aria-label="받은 연락 목록">
-          {shown.map(item => <li key={item.id}>
+          {shown.map(item => <li key={item.id} className="inbox-item">
+            <input type="checkbox" className="inbox-pick" aria-label={`${item.subject} 선택`} checked={picked.has(item.id)} disabled={!canPick(item)}
+              title={canPick(item) ? undefined : lockedReason} onChange={() => toggle(item.id)}/>
             <button type="button" className={`inbox-row${item.id === selectedId ? ' is-selected' : ''}`} aria-pressed={item.id === selectedId} onClick={() => select(item.id)}>
               <span className="inbox-row-meta"><time dateTime={item.receivedAt}>{seoulMonthDay(item.receivedAt)}</time><span className="inbox-label">{item.label}</span><span>{senderName(item.sender)}</span></span>
               <strong className="inbox-subject">{item.subject}</strong>
@@ -226,22 +281,58 @@ export default function Inbox({ initialItemId, onOpenBoard, onDirty, onBusy, onS
           onSchedule={memo => void run(() => scheduleInboxItem(detail, [memo])).then(ok => { if (ok) { setAdding(false); setFormDirty(false); } })}
           onNone={() => void run(() => markInboxNoDeadline(detail)).then(ok => { if (ok) setFormDirty(false); })}
           onReopen={() => void run(() => reopenInboxItem(detail))}
+          onRestore={() => void run(async () => { await restoreInboxItems([detail]); return loadInboxItem(detail.id); })}
+          onDeleteRule={() => run(async () => { await deleteInboxFilter(detail.dismissedRuleId ?? ''); setFiltersKey(key => key + 1); return loadInboxItem(detail.id); })}
           onEditMemo={async (id, fields) => { await editInboxMemo(id, fields); await run(() => loadInboxItem(detail.id)); }}
           onFileError={message => setActionError(message)}/>}
       </article>
     </div>
 
-    <Senders onChanged={() => void refreshList(tab)}/>
+    <div className="inbox-manage">
+      <Senders onChanged={() => void refreshList(tab)}/>
+      <Filters reloadKey={filtersKey} onChanged={reloadDetail}/>
+    </div>
+    {dismissing && <DismissDialog items={chosen} busy={busy} error={dialogError} onCancel={() => setDismissing(false)} onConfirm={rule => void dismissChosen(rule)}/>}
   </section>;
 }
 
-function Detail({ detail, assignees, nameOf, today, busy, error, adding, onBack, onOpenBoard, onAdding, onDirty, onSchedule, onNone, onReopen, onEditMemo, onFileError }: {
+/** 선택한 N건 정리: says it can be undone, and can also keep such mail out from now on. */
+function DismissDialog({ items, busy, error, onCancel, onConfirm }: {
+  items: InboxItem[]; busy: boolean; error: string; onCancel: () => void; onConfirm: (rule?: { field: InboxFilterField; pattern: string }) => void;
+}) {
+  const [suggested] = useState(() => suggestRule(items));
+  const [auto, setAuto] = useState(false), [field, setField] = useState<InboxFilterField>(suggested.field), [pattern, setPattern] = useState(suggested.pattern);
+  const [problem, setProblem] = useState('');
+  function confirm() {
+    if (!auto) return onConfirm();
+    if (!pattern.trim()) return setProblem('규칙에 쓸 말을 입력해 주세요.');
+    setProblem('');
+    onConfirm({ field, pattern: pattern.trim() });
+  }
+  return <ConfirmDialog id="inbox-dismiss" title="선택한 연락을 정리할까요?" icon={<Archive size={24}/>} error={problem || error || null} busy={busy}
+    description={<>{items.length}건을 정리합니다. 정리됨 탭에서 언제든 되돌릴 수 있습니다.</>}
+    confirmLabel="정리" busyLabel="정리 중" confirmClassName="primary-button" confirmIcon={<Archive size={17}/>} onCancel={onCancel} onConfirm={confirm}>
+    <div className="inbox-dismiss-rule">
+      <label className="inbox-check"><input type="checkbox" checked={auto} disabled={busy} onChange={event => setAuto(event.target.checked)}/>앞으로도 자동 정리</label>
+      {auto && <div role="group" aria-label="자동 정리 규칙">
+        <div className="inbox-kinds">
+          {(['subject', 'sender'] as const).map(kind => <label key={kind}><input type="radio" name="inbox-dismiss-field" checked={field === kind} disabled={busy}
+            onChange={() => setField(kind)}/>{fieldLabels[kind]}</label>)}
+        </div>
+        <input type="text" aria-label="규칙에 쓸 말" placeholder={fieldHints[field]} maxLength={100} value={pattern} disabled={busy} onChange={event => setPattern(event.target.value)}/>
+      </div>}
+    </div>
+  </ConfirmDialog>;
+}
+
+function Detail({ detail, assignees, nameOf, today, busy, error, adding, onBack, onOpenBoard, onAdding, onDirty, onSchedule, onNone, onReopen, onRestore, onDeleteRule, onEditMemo, onFileError }: {
   detail: InboxDetail; assignees: WorkAssignee[]; nameOf: (id: string | null) => string; today: string; busy: boolean; error: string; adding: boolean;
   onBack: () => void; onOpenBoard: () => void; onAdding: (value: boolean) => void; onDirty: (dirty: boolean) => void;
-  onSchedule: (memo: InboxMemoInput) => void; onNone: () => void; onReopen: () => void;
+  onSchedule: (memo: InboxMemoInput) => void; onNone: () => void; onReopen: () => void; onRestore: () => void; onDeleteRule: () => Promise<boolean>;
   onEditMemo: (id: string, fields: { dueDate: string; dueKind: 'deadline' | 'effective'; assigneeId: string }) => Promise<void>; onFileError: (message: string) => void;
 }) {
   const link = safeLink(detail.linkUrl);
+  const [askRule, setAskRule] = useState(false);
   const guard = (promise: Promise<void>) => promise.catch(cause => onFileError(fail(cause, '첨부 파일을 열지 못했습니다.')));
   return <>
     <button type="button" className="secondary-button inbox-back" onClick={onBack}><ArrowLeft size={15} aria-hidden="true"/>목록으로</button>
@@ -265,6 +356,19 @@ function Detail({ detail, assignees, nameOf, today, busy, error, adding, onBack,
     {detail.status === 'unreviewed' && <ReviewForm item={detail} assignees={assignees} extra={false} busy={busy} error={error} onSchedule={onSchedule} onNone={onNone} onDirty={onDirty}/>}
     {detail.status === 'no_deadline' && <section className="inbox-decision"><p>마감 없음으로 확인한 연락입니다.</p>
       <button type="button" className="secondary-button" disabled={busy} onClick={onReopen}>미확인으로 되돌리기</button>{error && <p className="inbox-error" role="alert">{error}</p>}</section>}
+    {detail.status === 'dismissed' && <section className="inbox-decision" aria-label="정리한 이유">
+      <h3>정리한 이유</h3>
+      <p className="inbox-reason"><StatusBadge status={statusOf(detail, nameOf, today)}/></p>
+      <div className="inbox-actions">
+        {detail.dismissedReason === 'rule' && detail.dismissedRuleActive && <button type="button" className="secondary-button" disabled={busy} onClick={() => setAskRule(true)}>이 규칙 지우기</button>}
+        <button type="button" className="secondary-button" disabled={busy} onClick={onRestore}>미확인으로 되돌리기</button>
+      </div>
+      {error && !askRule && <p className="inbox-error" role="alert">{error}</p>}
+      {askRule && <ConfirmDialog id="inbox-rule-delete" title="이 규칙을 지울까요?" icon={<AlertTriangle size={24}/>} error={error || null} busy={busy}
+        description={<>{detail.dismissedRule} 규칙을 지우면 앞으로 새 연락을 이 규칙으로 정리하지 않습니다. 이미 정리된 연락은 그대로 정리됨에 남습니다.</>}
+        confirmLabel="지우기" busyLabel="지우는 중" confirmClassName="danger-button" confirmIcon={<Trash2 size={17}/>} onCancel={() => setAskRule(false)}
+        onConfirm={() => void onDeleteRule().then(ok => { if (ok) setAskRule(false); })}/>}
+    </section>}
     {detail.status === 'scheduled' && <section className="inbox-decision" aria-label="연결된 포스트잇">
       <h3>연결된 포스트잇</h3>
       <ul className="inbox-memos">{detail.memos.map(memo => <MemoRow key={`${memo.id}-${memo.dueDate}-${memo.assigneeId}`} memo={memo} assignees={assignees} nameOf={nameOf} today={today} busy={busy} onSave={fields => onEditMemo(memo.id, fields)}/>)}</ul>
@@ -306,6 +410,7 @@ function SourcesHelp({ sources, connection, onClose }: { sources: InboxSource[];
       </li>
     </ul>
     <p className="inbox-sources-out"><strong>가져오지 않는 것:</strong> 등록하지 않은 발신처의 메일, 공단 글의 첨부 파일(원문에서 엽니다), 15MB가 넘는 첨부의 내용, 공단 목록 두 번째 페이지부터의 글.</p>
+    <p className="inbox-sources-out">자동 정리 규칙에 맞는 연락은 지우지 않고 정리됨 탭으로 보냅니다.</p>
   </section>;
 }
 
@@ -364,6 +469,45 @@ function Senders({ onChanged }: { onChanged: () => void }) {
     {error && <p className="inbox-error" role="alert">{error}</p>}
     {toDelete && <ConfirmDialog id="inbox-sender-delete" title="발신처를 삭제할까요?" icon={<AlertTriangle size={24}/>} error={null} busy={busy}
       description={<>{toDelete.label} ({toDelete.pattern}) 발신처를 삭제하면 앞으로 이 주소의 메일은 가져오지 않습니다.</>}
+      confirmLabel="삭제" busyLabel="삭제 중" confirmClassName="danger-button" confirmIcon={<Trash2 size={17}/>} onCancel={() => setToDelete(null)} onConfirm={() => void remove()}/>}
+  </details>;
+}
+
+/** 자동 정리 규칙: new mail or notices that match go to 정리됨 instead of 미확인. */
+function Filters({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => void }) {
+  const [open, setOpen] = useState(false), [filters, setFilters] = useState<InboxFilter[] | null>(null), [error, setError] = useState('');
+  const [field, setField] = useState<InboxFilterField>('subject'), [pattern, setPattern] = useState(''), [busy, setBusy] = useState(false);
+  const [toDelete, setToDelete] = useState<InboxFilter | null>(null);
+  const load = useCallback(() => loadInboxFilters().then(rows => { setFilters(rows); setError(''); }).catch(cause => setError(fail(cause, '규칙을 불러오지 못했습니다.'))), []);
+  useEffect(() => { setFilters(null); }, [reloadKey]);
+  useEffect(() => { if (open && !filters) void load(); }, [open, filters, load]);
+  async function add() {
+    setBusy(true); setError('');
+    try { await addInboxFilter(field, pattern.trim()); setPattern(''); await load(); onChanged(); }
+    catch (cause) { setError(fail(cause, '추가하지 못했습니다.')); } finally { setBusy(false); }
+  }
+  async function remove() {
+    if (!toDelete) return;
+    setBusy(true);
+    try { await deleteInboxFilter(toDelete.id); setToDelete(null); await load(); onChanged(); }
+    catch (cause) { setError(fail(cause, '삭제하지 못했습니다.')); } finally { setBusy(false); }
+  }
+  return <details className="inbox-senders inbox-filters" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>자동 정리 규칙</summary>
+    <p>규칙에 맞는 새 연락은 미확인 대신 정리됨으로 들어갑니다. 이미 들어온 연락에는 적용하지 않습니다.</p>
+    {filters && <ul aria-label="자동 정리 규칙 목록">{filters.map(filter => <li key={filter.id}><span>{filterDescription(filter)}</span>
+      <button type="button" className="secondary-button" aria-label={`${filterDescription(filter)} 삭제`} onClick={() => setToDelete(filter)}>삭제</button></li>)}
+      {!filters.length && <li>자동 정리 규칙이 없습니다.</li>}</ul>}
+    <form className="inbox-sender-form" onSubmit={event => { event.preventDefault(); void add(); }}>
+      <select aria-label="규칙 종류" value={field} onChange={event => setField(event.target.value as InboxFilterField)}>
+        {(['subject', 'sender'] as const).map(kind => <option key={kind} value={kind}>{fieldLabels[kind]}</option>)}
+      </select>
+      <input type="text" aria-label="규칙에 쓸 말" placeholder={fieldHints[field]} maxLength={100} value={pattern} onChange={event => setPattern(event.target.value)}/>
+      <button type="submit" className="primary-button" disabled={busy || !pattern.trim()}>추가</button>
+    </form>
+    {error && <p className="inbox-error" role="alert">{error}</p>}
+    {toDelete && <ConfirmDialog id="inbox-filter-delete" title="규칙을 삭제할까요?" icon={<AlertTriangle size={24}/>} error={null} busy={busy}
+      description={<>{filterDescription(toDelete)} 규칙을 삭제하면 앞으로 새 연락을 이 규칙으로 정리하지 않습니다. 이미 정리된 연락은 그대로 남습니다.</>}
       confirmLabel="삭제" busyLabel="삭제 중" confirmClassName="danger-button" confirmIcon={<Trash2 size={17}/>} onCancel={() => setToDelete(null)} onConfirm={() => void remove()}/>}
   </details>;
 }
