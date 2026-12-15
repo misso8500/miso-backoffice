@@ -37,7 +37,8 @@ const task = row => ({ id: row.id, requesterId: row.requester_id, assigneeId: ro
   onHold: Boolean(row.visit_on_hold), related: JSON.parse(row.related), status: row.status === 'open' && row.completed_at ? 'done' : row.status, completedAt: row.completed_at ?? null, version: Number(row.version),
   createdAt: row.created_at, updatedAt: row.updated_at, updatedBy: row.updated_by });
 
-function createWorkStore(transaction, canEdit) {
+function createWorkStore(transaction, canEdit, options = {}) {
+  const staffDirectory = () => createStaffDirectoryStore(transaction, options);
   const refs = async q => {
     const recipients = (await q(`SELECT id,name,operational_name,is_draft FROM recipients WHERE enabled = TRUE AND ${recipientNotDeleted()} ORDER BY name`, [])).rows;
     const workers = (await q('SELECT id,worker_name,contract_start_date,contract_end_date,is_draft FROM employment_contracts WHERE enabled = TRUE ORDER BY worker_name,contract_start_date DESC', [])).rows;
@@ -145,11 +146,11 @@ function createWorkStore(transaction, canEdit) {
     ...createRfidStore(transaction),
     ...createCopayStore(transaction),
     ...createPayrollStore(transaction),
-    ...createStaffDirectoryStore(transaction),
+    ...staffDirectory(),
     ...createPeriodicCheckStore(transaction),
-    ...createStaffTrainingStore(transaction, id => createStaffDirectoryStore(transaction).staffDriveDocuments(id)),
+    ...createStaffTrainingStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
     ...createStaffYearRosterStore(transaction),
-    ...createStaffYearDocumentsStore(transaction, id => createStaffDirectoryStore(transaction).staffDriveDocuments(id)),
+    ...createStaffYearDocumentsStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
     ...createRecipientYearStatusStore(transaction),
     ...createRecipientServiceMonthStore(transaction),
     ...createServiceRoundingStore(transaction,task,event),
@@ -292,7 +293,8 @@ function migrateInboxItems(db, inboxSchema) {
   } finally { if (foreignKeys) db.exec('PRAGMA foreign_keys=ON'); }
 }
 
-export function createSqliteWorkStore(db, canEdit) {
+// options: { staffDriveReader } — see createStaffDirectoryStore.
+export function createSqliteWorkStore(db, canEdit, options = {}) {
   db.exec(readFileSync(new URL('./care-plan-import-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./payroll-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./staff-directory-schema.sql', import.meta.url), 'utf8'));
@@ -339,7 +341,7 @@ export function createSqliteWorkStore(db, canEdit) {
     pending = result.catch(() => {});
     return result;
   };
-  return createWorkStore(transaction, canEdit);
+  return createWorkStore(transaction, canEdit, options);
 }
 
 export function createPostgresWorkStore(pool, canEdit) {

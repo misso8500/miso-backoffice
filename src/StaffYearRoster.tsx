@@ -3,12 +3,29 @@ import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, ListChecks, 
 import PageHeading from './PageHeading';
 import { requestJson } from './storage';
 import { printSheet } from './lib/print-sheet';
-import { jobCounts, paperCss, paperMarkup, periodText, rosterWorkbook, type RosterData } from './lib/staff-year-roster';
+import { jobCounts, loadYearDocuments, paperCss, paperMarkup, rosterWorkbook, type DocColumn, type PersonDocs, type RosterData, type RosterRow, type YearDocuments } from './lib/staff-year-roster';
+import { documentsComplete } from '../shared/roster-documents.mjs';
+import RosterDocumentDialog, { docColumns } from './RosterDocumentDialog';
 import { liveTheme, previewDocument } from './lib/official-paper';
 import './StaffYearRoster.css';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
 const failure = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
+const clock = (iso: string) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+
+// 드라이브 정리 규칙 (docs/superpowers/specs/2026-12-16-roster-documents-design.md).
+function DriveGuide() {
+  return <details className="year-roster-drive-guide">
+    <summary>드라이브 정리 규칙</summary>
+    <p>직원 폴더 안에 <strong>공통</strong> 폴더와 <strong>연도</strong> 폴더를 만듭니다. 건강검진·근로계약서·범죄조회는 해마다 새로 받아 그해 폴더에 넣고, 자격증은 공통 폴더에 한 번 넣습니다. 종류는 파일 이름으로 알아봅니다.</p>
+    <pre>{`{직원 폴더}/
+  공통/      요양보호사자격증.jpg
+  2025/      건강검진_1.jpg, 근로계약서_1.jpg, 범죄경력회보서.jpg, 장애인학대회신서.jpg, 노인학대회신서.jpg
+  2026/      …`}</pre>
+    <p>파일 이름 예: <code>근로계약서_1.jpg</code> <code>범죄경력회보서.jpg</code> <code>장애인학대회신서.jpg</code> <code>노인학대회신서.jpg</code> <code>건강검진_1.jpg</code> <code>요양보호사자격증.jpg</code></p>
+    <p>기준: 자격증 1장 이상 · 건강검진 1~4장 · 범죄조회 세 가지 각 1장 · 근로계약서 3장. 연도 폴더 밖의 파일은 ‘연도 미지정’으로 따로 셉니다.</p>
+  </details>;
+}
 
 export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffDirectory: () => void }) {
   // Evaluations usually cover the previous year.
@@ -16,6 +33,10 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
   const [data, setData] = useState<RosterData | null>(null);
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [job, setJob] = useState(''), [tab, setTab] = useState<'roster' | 'review' | 'paper'>('roster'), [reload, setReload] = useState(0);
+  // 서류 확인 for the shown year. A newer request (year change, 새로 확인) aborts the older one.
+  const [docs, setDocs] = useState<YearDocuments | null>(null), [docsError, setDocsError] = useState('');
+  const [docsRequest, setDocsRequest] = useState({ tick: 0, refresh: false });
+  const [opened, setOpened] = useState<{ row: RosterRow; column: DocColumn } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -27,12 +48,50 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
     return () => { live = false; };
   }, [year, reload]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setDocs(null); setDocsError(''); setOpened(null);
+    loadYearDocuments(year, docsRequest.refresh, controller.signal)
+      .then(value => { if (!controller.signal.aborted) setDocs(value); })
+      .catch(cause => { if (!controller.signal.aborted) setDocsError(failure(cause, '서류를 확인하지 못했습니다.')); });
+    return () => controller.abort();
+  }, [year, reload, docsRequest]);
+
   const jobs = useMemo(() => [...new Set((data?.rows ?? []).map(row => row.job || '직종 미기재'))], [data]);
   useEffect(() => { if (job && !jobs.includes(job)) setJob(''); }, [jobs, job]);
   const rows = useMemo(() => (data?.rows ?? []).filter(row => !job || (row.job || '직종 미기재') === job), [data, job]);
   const counts = jobCounts(rows);
   const paper = useMemo(() => data ? { css: paperCss(liveTheme()), markup: paperMarkup(data, rows, today(), job) } : null, [data, rows, job]);
   const ready = Boolean(data) && !loading && rows.length > 0;
+
+  const docsOf = (row: RosterRow): PersonDocs | undefined => docs?.year === year ? docs.people[row.key] : undefined;
+  const docSummary = useMemo(() => {
+    const result = { working: 0, joined: 0, complete: 0, noFolder: 0, unclassified: 0 };
+    for (const row of rows) {
+      if (row.status === '입사') result.joined++; else result.working++;
+      const person = docs?.year === year ? docs.people[row.key] : undefined;
+      if (person?.status === 'no-folder') result.noFolder++;
+      if (person?.status === 'ok') {
+        if (documentsComplete({ ...person })) result.complete++;
+        result.unclassified += person.unclassified;
+      }
+    }
+    return result;
+  }, [rows, docs, year]);
+
+  function docCells(row: RosterRow) {
+    const person = docsOf(row);
+    if (!person) return docColumns.map(column => <td key={column.id} className="year-roster-doc is-pending">{docsError ? '—' : '확인 중…'}</td>);
+    if (person.status === 'no-folder') return <td colSpan={4} className="year-roster-doc is-none">폴더 없음</td>;
+    if (person.status === 'error') return <td colSpan={4} className="year-roster-doc is-error" title={person.message}>읽기 실패 · [새로 확인]으로 다시 시도</td>;
+    return docColumns.map(column => {
+      const cell = person[column.id];
+      return <td key={column.id} className="year-roster-doc">
+        <button type="button" className={cell.ok ? 'is-ok' : 'is-missing'} aria-label={`${row.name} ${column.label}: ${cell.ok ? '✓' : cell.label}`}
+          onClick={() => setOpened({ row, column: column.id })}>{cell.ok ? '✓' : cell.label}</button>
+      </td>;
+    });
+  }
 
   const print = () => { if (paper) printSheet(`${year}년도 근무자 명단`, paper.css, paper.markup); };
   const reviewCount = data?.needsReview.length ?? 0, excludedCount = data?.needsReview.filter(item => !item.inRoster).length ?? 0;
@@ -88,18 +147,27 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
         ? <p className="year-roster-empty">{year}년에 재직한 직원이 없습니다. 직원 기초정보의 입사일·퇴사일을 확인해 주세요.</p>
         : <>
           {excludedCount > 0 && <p className="year-roster-hint is-warning">날짜를 확인해야 하는 직원 {excludedCount}명은 이 명단에 들어 있지 않습니다. <button type="button" className="year-roster-link" onClick={() => setTab('review')}>확인하러 가기</button></p>}
+          <div className="year-roster-doc-summary" aria-label="서류 확인 요약">
+            <span>재직중 <strong>{docSummary.working}</strong> · 입사 <strong>{docSummary.joined}</strong></span>
+            <span>서류 완비 <strong>{docs ? docSummary.complete : '–'}</strong> / {rows.length}</span>
+            <span>폴더 없음 <strong>{docs ? docSummary.noFolder : '–'}</strong></span>
+            {docSummary.unclassified > 0 && <span className="is-warning">분류 안 됨 {docSummary.unclassified}개</span>}
+            <span role="status">{docs ? `서류 확인 ${clock(docs.checkedAt)}` : docsError ? '서류 확인 실패' : '서류 확인 중…'}</span>
+            <button type="button" className="secondary-button" disabled={!docs && !docsError} onClick={() => setDocsRequest(value => ({ tick: value.tick + 1, refresh: true }))}><RefreshCw size={15} />새로 확인</button>
+          </div>
+          {docsError && <p role="alert" className="work-day-error">서류를 확인하지 못했습니다: {docsError}</p>}
+          <DriveGuide />
           <div className="year-roster-scroll wide-table-scroll">
             <table className="year-roster-table">
-              <caption className="sr-only">{year}년 근무자 명단</caption>
+              <caption className="sr-only">{year}년 근무자 서류 확인</caption>
               <thead><tr>
-                <th scope="col" className="is-number">연번</th><th scope="col">성명</th><th scope="col">생년월일</th><th scope="col">직종</th>
-                <th scope="col">입사일</th><th scope="col">퇴사일</th><th scope="col">{year}년 근무 기간</th><th scope="col" className="is-number">개월</th><th scope="col">비고</th>
+                <th scope="col" className="is-number">연번</th><th scope="col">성명</th><th scope="col">직종</th><th scope="col">재직여부</th>
+                {docColumns.map(column => <th key={column.id} scope="col" className="year-roster-doc">{column.label}</th>)}
               </tr></thead>
               <tbody>{rows.map((row, index) => <tr key={row.key}>
-                <td className="is-number">{index + 1}</td><th scope="row">{row.name}</th><td>{row.birthDate}</td><td>{row.job}</td>
-                <td>{row.start}</td><td>{row.end || <span className="year-roster-current">재직 중</span>}</td><td>{periodText(row)}</td>
-                <td className="is-number">{row.months}</td>
-                <td>{row.notes.map(note => <span key={note} className="year-roster-note">{note}</span>)}</td>
+                <td className="is-number">{index + 1}</td><th scope="row">{row.name}</th><td>{row.jobLabel}</td>
+                <td>{row.status === '입사' ? <span className="year-roster-current">입사</span> : '재직중'}</td>
+                {docCells(row)}
               </tr>)}</tbody>
             </table>
           </div>
@@ -133,5 +201,9 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
         </div> : <p className="year-roster-empty">명단에 직원이 없어 미리볼 공문이 없습니다.</p>}
       </>}
     </>}
+    {opened && (() => {
+      const person = docsOf(opened.row);
+      return person && <RosterDocumentDialog person={{ name: opened.row.name, profileId: opened.row.profileId }} year={year} column={opened.column} docs={person} onClose={() => setOpened(null)} />;
+    })()}
   </section>;
 }
