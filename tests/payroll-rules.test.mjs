@@ -56,3 +56,34 @@ test('overrides replace values and are listed',()=>{
   assert.equal(l.deductions.pension,121790); assert.deepEqual(l.overridden,['deductions.pension']); assert.equal(l.computed['deductions.pension'],33340);
   assert.equal(workerLedger([row()],{...insured,fixedDeductions:{pension:121790}},s,{},{}).deductions.pension,121790);
 });
+
+test('items override cascades into taxable and deductions',()=>{
+  const l=workerLedger([row()],insured,s,{},{'items.base':657280});
+  assert.equal(l.items.base,657280); assert.equal(l.computed['items.base'],557280);
+  assert.equal(l.gross,802000); assert.equal(l.taxable,802000);
+  assert.equal(l.deductions.pension,floor10(802000*0.0475));
+});
+test('health override changes care unless care itself is overridden',()=>{
+  const l=workerLedger([row()],insured,s,{},{'deductions.health':50000});
+  assert.equal(l.deductions.care,floor10(50000*0.1314)); assert.equal(l.computed['deductions.health'],25230);
+  const m=workerLedger([row()],insured,s,{},{'deductions.health':50000,'deductions.care':1000});
+  assert.equal(m.deductions.care,1000);
+  const c=workerLedger([row({recipientId:'r2',care:'가족'})],insured,s,{r2:1000},{'copay':500});
+  assert.equal(c.copay,500); assert.equal(c.computed.copay,1000);
+});
+test('family copay counts each recipient once per worker',()=>{
+  const l=workerLedger([row({recipientId:'r2',care:'가족'}),row({id:'b',recipientId:'r2',care:'가족',hours:10})],insured,s,{r2:158650},{});
+  assert.equal(l.copay,158650);
+});
+test('fixed deductions are ignored for items the worker is not insured in',()=>{
+  const l=workerLedger([row()],{...defaultWorkerProfile(),fixedDeductions:{pension:121790}},s,{},{});
+  assert.equal(l.deductions.pension,0);
+});
+test('out-of-table income tax becomes an issue',()=>{
+  const l=workerLedger([row({hours:100})],insured,s,{},{});
+  assert.deepEqual(l.issues,['간이세액표 범위 밖']); assert.equal(l.deductions.incomeTax,0);
+});
+test('full attendance leaves non-taxable pay unprorated',()=>{
+  const p=payRow(row({fullAttendance:true,expectedVisits:20,visits:17,terms:terms({meal:30000,travel:20000})}),defaultWorkerProfile(),s);
+  assert.equal(p.meal,30000); assert.equal(p.otherNonTaxable,20000);
+});

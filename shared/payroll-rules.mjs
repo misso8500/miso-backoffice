@@ -13,10 +13,7 @@ export function defaultPayrollSettings(year) {
     employerEmployment: 0.0115,
     accident: 0,
     taxTable: [],
-    slipNotes: [
-      '휴일수당: 일요일·공휴일 근무 시간에 최저시급의 50%를 더해 지급합니다.',
-      '문의 사항은 센터로 연락해 주세요.',
-    ].join('\n'),
+    slipNotes: '휴일수당: 일요일·공휴일 근무 시간에 최저시급의 50%를 더해 지급합니다.',
   };
 }
 
@@ -90,25 +87,41 @@ export function workerLedger(rows, profile, s, copays, overrides) {
   const first = rows[0] || {};
   const unique = (xs) => [...new Set(xs)];
   const hours = round3(rows.reduce((a, r) => a + (r.hours || 0), 0));
-  const copay = rows.reduce((a, r) => (String(r.care || '').startsWith('가족') ? a + (copays?.[r.recipientId] || 0) : a), 0);
+  const familyIds = new Set(rows.filter((r) => String(r.care || '').startsWith('가족')).map((r) => r.recipientId));
+  let copay = [...familyIds].reduce((a, id) => a + (copays?.[id] || 0), 0);
+  const ov = overrides || {};
+  const overridden = [];
+  const computed = {};
+  // 덮어쓰기를 적용: 덮기 전 값은 computed에 남긴다.
+  const apply = (path, value) => {
+    if (!Object.hasOwn(ov, path)) return value;
+    computed[path] = value;
+    overridden.push(path);
+    return ov[path];
+  };
   const sumPay = () => PAY_KEYS.reduce((a, k) => a + items[k], 0);
-  const gross0 = sumPay();
-  const nonTaxable0 = NON_TAXABLE_KEYS.reduce((a, k) => a + items[k], 0);
-  const taxable0 = gross0 - nonTaxable0;
+
+  for (const k of ITEM_KEYS) items[k] = apply(`items.${k}`, items[k]);
+  const gross = sumPay();
+  const nonTaxable = NON_TAXABLE_KEYS.reduce((a, k) => a + items[k], 0);
+  const taxable = gross - nonTaxable;
 
   const fixed = profile.fixedDeductions || {};
-  const pick = (key, on, calc) => (fixed[key] != null ? fixed[key] : on ? calc() : 0);
-  const pension = pick('pension', profile.insured.pension, () => floor10(taxable0 * s.pension));
-  const health = pick('health', profile.insured.health, () => floor10(taxable0 * s.health));
-  const care = pick('care', profile.insured.health, () => floor10(health * s.careRatio));
-  const employment = pick('employment', profile.insured.employment, () => floor10(taxable0 * s.employment));
-  const tax = incomeTax(taxable0, profile.dependents, s.taxTable);
+  const insure = (key, on, calc) => (on ? (fixed[key] != null ? fixed[key] : calc()) : 0);
+  const tax = incomeTax(taxable, profile.dependents, s.taxTable);
   if (tax === null) issues.push('간이세액표 범위 밖');
-  const itax = tax ?? 0;
-  const deductions = { incomeTax: itax, localTax: floor10(itax * 0.1), pension, health, care, employment };
+  const itax = apply('deductions.incomeTax', tax ?? 0);
+  const localTax = apply('deductions.localTax', floor10(itax * 0.1));
+  const pension = apply('deductions.pension', insure('pension', profile.insured.pension, () => floor10(taxable * s.pension)));
+  const health = apply('deductions.health', insure('health', profile.insured.health, () => floor10(taxable * s.health)));
+  const care = apply('deductions.care', insure('care', profile.insured.health, () => floor10(health * s.careRatio)));
+  const employment = apply('deductions.employment', insure('employment', profile.insured.employment, () => floor10(taxable * s.employment)));
+  const deductions = { incomeTax: itax, localTax, pension, health, care, employment };
+  copay = apply('copay', copay);
+  const deductionTotal = Object.values(deductions).reduce((a, b) => a + b, 0);
 
   const isSeverance = profile.severance ?? (rows.some((r) => r.fixed) || hours >= 60);
-  const out = {
+  return {
     workerKey: first.workerKey ?? '',
     workerName: first.workerName ?? '',
     birth: first.birth ?? '',
@@ -117,37 +130,19 @@ export function workerLedger(rows, profile, s, copays, overrides) {
     recipients: [...new Map(rows.filter((r) => r.recipientName).map((r) => [r.recipientId, r.recipientName])).values()],
     hours,
     items,
-    gross: gross0,
-    nonTaxable: nonTaxable0,
-    taxable: taxable0,
+    gross,
+    nonTaxable,
+    taxable,
     deductions,
-    deductionTotal: 0,
+    deductionTotal,
     copay,
-    net: 0,
-    severance: isSeverance ? floor10(taxable0 / 12) : 0,
-    employer: { employment: floor10(taxable0 * s.employerEmployment), accident: floor10(taxable0 * s.accident) },
-    overridden: [],
-    computed: {},
+    net: floor10(gross - deductionTotal - copay),
+    severance: isSeverance ? floor10(taxable / 12) : 0,
+    employer: { employment: floor10(taxable * s.employerEmployment), accident: floor10(taxable * s.accident) },
+    overridden,
+    computed,
     issues: unique(issues),
   };
-
-  for (const [path, value] of Object.entries(overrides || {})) {
-    const [group, key] = path.split('.');
-    let target; let prop;
-    if (path === 'copay') { target = out; prop = 'copay'; }
-    else if (group === 'items' && key in items) { target = out.items; prop = key; }
-    else if (group === 'deductions' && key in deductions) { target = out.deductions; prop = key; }
-    else continue;
-    out.computed[path] = target[prop];
-    target[prop] = value;
-    out.overridden.push(path);
-  }
-  out.gross = sumPay();
-  out.nonTaxable = NON_TAXABLE_KEYS.reduce((a, k) => a + items[k], 0);
-  out.taxable = out.gross - out.nonTaxable;
-  out.deductionTotal = Object.values(out.deductions).reduce((a, b) => a + b, 0);
-  out.net = floor10(out.gross - out.deductionTotal - out.copay);
-  return out;
 }
 
 export const ledgerColumns = [
