@@ -293,7 +293,7 @@ function migrateInboxItems(db, inboxSchema) {
   } finally { if (foreignKeys) db.exec('PRAGMA foreign_keys=ON'); }
 }
 
-// options: { staffDriveReader } — see createStaffDirectoryStore.
+// options: { driveReaderFor } — see createStaffDirectoryStore.
 export function createSqliteWorkStore(db, canEdit, options = {}) {
   db.exec(readFileSync(new URL('./care-plan-import-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./payroll-schema.sql', import.meta.url), 'utf8'));
