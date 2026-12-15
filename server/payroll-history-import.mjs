@@ -82,12 +82,24 @@ function readHeaders(sheet) {
   return { columns, start: top + 3 };
 }
 
+// 생년월일: Date, 'YYYY-MM-DD'·'YYYY.MM.DD', 'YYMMDD-NNNNNNN'(뒤는 가려져도 됨), 'YYMMDD', 숫자 660705, 엑셀 날짜 일련번호.
 function birthOf(value) {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString().slice(0, 10);
-  const s = String(value ?? '').replace(/\s/g, '');
-  let m = /^(\d{4})[-.](\d{1,2})[-.](\d{1,2})$/.exec(s);
-  if (m) return valid(+m[1], +m[2], +m[3]);
-  m = /^(\d{2})(\d{2})(\d{2})(?:-?(\d))?/.exec(s);
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const padded = String(Math.trunc(value)).padStart(6, '0');
+    const fromDigits = Number.isInteger(value) && value < 1000000 ? digitsBirth(padded) : '';
+    if (fromDigits) return fromDigits;
+    // 날짜 서식이 없는 엑셀 일련번호(1900 날짜 체계)
+    if (value > 0 && value < 60000) return new Date(Math.round((value - 25569) * 86400000)).toISOString().slice(0, 10);
+    return '';
+  }
+  const s = String(value ?? '').trim();
+  const full = /^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/.exec(s);
+  if (full) return valid(+full[1], +full[2], +full[3]);
+  return digitsBirth(s.replace(/[^\d*]/g, ''));
+}
+function digitsBirth(digits) {
+  const m = /^(\d{2})(\d{2})(\d{2})(\d)?/.exec(digits);
   if (!m) return '';
   const yy = +m[1], g = m[4];
   const nowYY = new Date().getFullYear() % 100;
@@ -119,7 +131,8 @@ function readGroups(sheet, columns, start, warnings) {
   const groups = [];
   let totals = null, current = null;
   const cell = (r, key) => columns[key] ? sheet.getCell(r, columns[key]) : null;
-  const slave = (c, r) => Boolean(c && c.isMerged && c.master.row !== r);
+  // 병합 범위의 아래 칸: 값은 위 칸(master) 것이 보이므로 금액은 master 행에서만 읽는다.
+  const slave = c => Boolean(c && c.isMerged && c.master && c.master.address !== c.address);
   for (let r = start; r <= sheet.rowCount; r++) {
     const nameCell = cell(r, 'name'), noCell = sheet.getCell(r, columns.no ?? 1);
     const name = nameCell ? text(nameCell).replace(/\s+/g, ' ') : '';
@@ -129,7 +142,7 @@ function readGroups(sheet, columns, start, warnings) {
     const readValues = () => {
       for (const key of SUM_FIELDS) {
         const c = cell(r, key);
-        if (!c) continue;
+        if (!c || slave(c)) continue;
         const n = number(c);
         if (Number.isNaN(n)) { warnings.push(`${sheet.name} ${r}행: 숫자가 아닌 금액 칸이 있어 0으로 봤습니다.`); continue; }
         if (n !== null) { values[key] = n; hasValue = true; }
@@ -140,7 +153,9 @@ function readGroups(sheet, columns, start, warnings) {
       totals = { gross: values.gross ?? null, net: values.net ?? null };
       break;
     }
-    const noSlave = slave(noCell, r), nameSlave = slave(nameCell, r);
+    const noSlave = slave(noCell), nameSlave = slave(nameCell);
+    // 성명 칸이 위 행과 병합되어 있으면 번호(A)가 있어도 같은 근로자의 다음 행이다.
+    if (nameSlave && current) { readValues(); current.rows.push({ r, values }); continue; }
     if ((no && !noSlave && !/^\d+$/.test(no)) || COUNT_MARK.test(careMark) || COUNT_MARK.test(nameMark) || END_MARK.test(nameMark)) { current = null; continue; }
     readValues();
     const blankNo = !no || noSlave, blankName = !name || nameSlave;
