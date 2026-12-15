@@ -569,6 +569,8 @@ CREATE TABLE IF NOT EXISTS payroll_months (
   updated_by TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+ALTER TABLE payroll_months ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE payroll_months FROM anon, authenticated;
 CREATE TABLE IF NOT EXISTS payroll_settings (
   year INTEGER PRIMARY KEY,
   version INTEGER NOT NULL,

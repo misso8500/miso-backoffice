@@ -10,6 +10,8 @@ const row=(r={})=>({id:'a',workerKey:'가명A|1970-01-01',workerName:'가명A',b
   fixed:false,hours:54,holidayHours:0,laborDayHours:0,visits:null,expectedVisits:null,fullAttendance:null,vehicleTrips:0,longevityRatio:0,educationPay:0,terms:terms(),...r});
 const insured={...defaultWorkerProfile(),insured:{pension:true,health:true,employment:true}};
 
+const profile=(store,current,key='가명A|1970-01-01',p=insured)=>store.savePayrollProfile(key,{version:0,profile:p},current);
+
 function setup(mode){
   const db=new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,long_term_care_number TEXT,operational_name TEXT);
@@ -48,6 +50,7 @@ for(const mode of ['sqlite','postgres-adapter']){
       d=await store.confirmPayrollMonth('2026-11',{version:d.version},current);
       assert.equal(d.status,'confirmed');assert.equal(d.snapshot.lines[0].net,633810);assert.equal(d.snapshot.settings.year,2026);
       assert.equal(d.snapshot.confirmedBy,'actor');assert.ok(d.snapshot.confirmedAt);
+      assert.deepEqual(d.snapshot.profiles,{'가명A|1970-01-01':insured});assert.deepEqual(d.snapshot.copays,{});
       await assert.rejects(store.savePayrollMonth('2026-11',{version:d.version,rows:[row({hours:60})],overrides:{}},current),e=>e.status===409);
       await assert.rejects(store.confirmPayrollMonth('2026-11',{version:d.version},current),e=>e.status===409);
       const s=await store.payrollSettings(2026);
@@ -60,6 +63,7 @@ for(const mode of ['sqlite','postgres-adapter']){
 
   test(`${mode}: confirm is refused while any line has issues`,async()=>{
     const {db,store,current}=setup(mode);try{
+      await profile(store,current);await profile(store,current,'가명B|1980-02-02');
       let d=await store.savePayrollMonth('2026-11',{version:0,rows:[row(),row({id:'b',workerKey:'가명B|1980-02-02',workerName:'가명B',terms:null})],overrides:{}},current);
       await assert.rejects(store.confirmPayrollMonth('2026-11',{version:d.version},current),e=>e.status===400&&/확인 필요 1명/.test(e.message));
       d=await store.payrollMonth('2026-11');assert.equal(d.status,'draft');assert.equal(d.snapshot,null);assert.deepEqual(d.history,[]);
@@ -72,21 +76,25 @@ for(const mode of ['sqlite','postgres-adapter']){
     const {db,store,current}=setup(mode);try{
       db.prepare('INSERT INTO copay_months VALUES(?,?,?,?,?)').run('2026-11',1,JSON.stringify({rows:[{recipientId:'r2',copay:158650},{recipientId:null,copay:9999}]}),'a','2026-12-01T00:00:00.000Z');
       db.prepare('INSERT INTO copay_months VALUES(?,?,?,?,?)').run('2026-10',1,JSON.stringify({rows:[{recipientId:'r2',copay:111110}]}),'a','2026-11-01T00:00:00.000Z');
+      await profile(store,current,'가명A|1970-01-01',defaultWorkerProfile());
       let d=await store.savePayrollMonth('2026-11',{version:0,rows:[row({recipientId:'r2',care:'가족요양'})],overrides:{}},current);
       d=await store.confirmPayrollMonth('2026-11',{version:d.version},current);
-      assert.equal(d.snapshot.lines[0].copay,158650);
+      assert.equal(d.snapshot.lines[0].copay,158650);assert.deepEqual(d.snapshot.copays,{r2:158650});
     }finally{db.close();}
   });
 
   test(`${mode}: reopen needs a reason and records history`,async()=>{
     const {db,store,current}=setup(mode);try{
+      await profile(store,current);
       let d=await store.savePayrollMonth('2026-11',{version:0,rows:[row()],overrides:{}},current);
       d=await store.confirmPayrollMonth('2026-11',{version:d.version},current);
+      const confirmed=d.snapshot;
       await assert.rejects(store.reopenPayrollMonth('2026-11',{version:d.version,reason:'  '},current),e=>e.status===400);
       await assert.rejects(store.reopenPayrollMonth('2026-11',{version:d.version,reason:'가'.repeat(501)},current),e=>e.status===400);
       d=await store.reopenPayrollMonth('2026-11',{version:d.version,reason:'시간 정정'},current);
       assert.equal(d.status,'draft');assert.equal(d.snapshot,null);
       assert.deepEqual(d.history.map(h=>h.action),['confirm','reopen']);assert.equal(d.history[1].reason,'시간 정정');assert.equal(d.history[1].by,'actor');
+      assert.deepEqual(d.history[1].previousSnapshot,confirmed);
       await assert.rejects(store.reopenPayrollMonth('2026-11',{version:d.version,reason:'다시'},current),e=>e.status===409);
       d=await store.savePayrollMonth('2026-11',{version:d.version,rows:[row({hours:60})],overrides:{}},current);
       assert.equal(d.rows[0].hours,60);assert.equal(d.history.length,2);
@@ -124,6 +132,44 @@ for(const mode of ['sqlite','postgres-adapter']){
       assert.equal((await store.payrollMonth('2026-11')).rows.length,1);
       const ok=await store.savePayrollMonth('2026-11',{version:d.version,rows:[row({hours:null,fixed:true}),row({id:'b',care:'가족요양'})],overrides:{'가명A|1970-01-01':{'deductions.pension':0}}},current);
       assert.equal(ok.rows.length,2);assert.equal(ok.overrides['가명A|1970-01-01']['deductions.pension'],0);
+    }finally{db.close();}
+  });
+
+  test(`${mode}: imported months cannot be reopened`,async()=>{
+    const {db,store,current}=setup(mode);try{
+      const snapshot={settings:defaultPayrollSettings(2026),lines:[{workerKey:'가명A|1970-01-01',net:500000}],confirmedAt:'2026-11-10T00:00:00.000Z',confirmedBy:'import'};
+      db.prepare('INSERT INTO payroll_months VALUES(?,?,?,?,?)').run('2026-10',1,JSON.stringify({schema:2,status:'imported',rows:[],overrides:{},snapshot,corrections:[],history:[{at:'2026-11-10T00:00:00.000Z',by:'actor',action:'import'}],legacy:null}),'actor','2026-11-10T00:00:00.000Z');
+      await assert.rejects(store.reopenPayrollMonth('2026-10',{version:1,reason:'정정'},current),e=>e.status===409&&e.message==='가져온 지난 급여는 확정 해제할 수 없습니다.');
+      const d=await store.payrollMonth('2026-10');assert.equal(d.status,'imported');assert.deepEqual(d.snapshot,snapshot);
+    }finally{db.close();}
+  });
+
+  test(`${mode}: confirm needs a saved profile for every worker`,async()=>{
+    const {db,store,current}=setup(mode);try{
+      await profile(store,current);
+      const d=await store.savePayrollMonth('2026-11',{version:0,rows:[row(),row({id:'b',workerKey:'가명B|1980-02-02',workerName:'가명B'})],overrides:{}},current);
+      await assert.rejects(store.confirmPayrollMonth('2026-11',{version:d.version},current),e=>e.status===400&&e.message.includes('근로자 급여 정보 미입력 1명'));
+      assert.equal((await store.payrollMonth('2026-11')).status,'draft');
+    }finally{db.close();}
+  });
+
+  test(`${mode}: a family recipient linked to two workers blocks confirm`,async()=>{
+    const {db,store,current}=setup(mode);try{
+      await profile(store,current);await profile(store,current,'가명B|1980-02-02');
+      const d=await store.savePayrollMonth('2026-11',{version:0,rows:[row({recipientId:'r2',care:'가족요양'}),row({id:'b',workerKey:'가명B|1980-02-02',workerName:'가명B',recipientId:'r2',care:'가족요양'})],overrides:{}},current);
+      await assert.rejects(store.confirmPayrollMonth('2026-11',{version:d.version},current),e=>e.status===400&&e.message.includes('확인 필요')&&e.message.includes('1명'));
+      assert.equal((await store.payrollMonth('2026-11')).status,'draft');
+    }finally{db.close();}
+  });
+
+  test(`${mode}: profile key is trimmed like row workerKey`,async()=>{
+    const {db,store,current}=setup(mode);try{
+      await store.savePayrollProfile('  가명A|1970-01-01  ',{version:0,profile:insured},current);
+      assert.deepEqual(Object.keys((await store.payrollProfiles()).profiles),['가명A|1970-01-01']);
+      await assert.rejects(store.savePayrollProfile('가명A|1970-01-01',{version:0,profile:insured},current),e=>e.status===409);
+      await assert.rejects(store.savePayrollProfile('   ',{version:0,profile:insured},current),e=>e.status===400);
+      const d=await store.savePayrollMonth('2026-11',{version:0,rows:[row({workerKey:' 가명A|1970-01-01 '})],overrides:{}},current);
+      assert.equal((await store.confirmPayrollMonth('2026-11',{version:d.version},current)).snapshot.lines[0].net,633810);
     }finally{db.close();}
   });
 }
