@@ -134,3 +134,101 @@ test('the store reads all three sources and the institution details from 본인�
   assert.match(markup, /2026년 1월 5일/);
   assert.match(markup, /재직 중/);
 });
+
+test('rows carry status and jobLabel', () => {
+  const result = rosterOf(2026, { contracts: [], matches: [], profiles: [
+    profile('중간입퇴사', { job: '사무원', start: '2026-03-02', end: '2026-08-31', status: '퇴사' }),
+    profile('계속요양', { job: '요양보호사', start: '2020-01-01' }),
+  ] });
+  const byName = Object.fromEntries(result.rows.map(row => [row.name, row]));
+  assert.equal(byName['중간입퇴사'].status, '입사');
+  assert.equal(byName['중간입퇴사'].jobLabel, '사무원');
+  assert.equal(byName['계속요양'].status, '재직중');
+  assert.equal(byName['계속요양'].jobLabel, '요양보호사 1급');
+  assert.equal(byName['계속요양'].job, '요양보호사', 'job itself is kept');
+});
+
+// ── 서류 확인 표 인쇄·엑셀 (pseudonymous) ──
+const docCell = (ok, label) => ({ ok, label, files: [], unassigned: 0 });
+const docRow = (key, name, job, status) => ({ key, profileId: key, name, birthDate: '1970-01-01', job, jobLabel: job === '요양보호사' ? '요양보호사 1급' : job,
+  start: '2020-01-01', end: '', periodStart: '2026-01-01', periodEnd: '2026-12-31', months: 12, notes: [], dateSource: 'directory', status });
+const docData = { year: 2026, institution: { name: '가명 재가센터', address: '가명시', representative: '가대표' }, needsReview: [],
+  rows: [docRow('p-1', '가명일', '요양보호사', '재직중'), docRow('p-2', '가명이', '사회복지사', '입사'), docRow('p-3', '가명삼', '요양보호사', '재직중')] };
+const docDocs = { year: 2026, checkedAt: '2026-12-15T01:05:00.000Z', people: {
+  'p-1': { status: 'ok', folderUrl: 'https://drive.google.com/drive/folders/f-1', yearFolderUrl: null, unclassified: 0,
+    certificate: docCell(true, '✓'), health: docCell(true, '✓'), criminal: docCell(true, '✓'), contract: docCell(true, '✓') },
+  'p-2': { status: 'ok', folderUrl: 'https://drive.google.com/drive/folders/f-2', yearFolderUrl: null, unclassified: 0,
+    certificate: docCell(false, '없음'), health: docCell(false, '없음 · 연도 미지정 2개'), criminal: docCell(false, '노인학대 없음'), contract: docCell(false, '1/3') },
+  'p-3': { status: 'no-folder' },
+} };
+
+test('documents paper lists columns, marks and summary', async () => {
+  const { documentsPaperMarkup } = await import('../src/lib/staff-year-roster.ts');
+  const markup = documentsPaperMarkup(docData, docDocs, docData.rows, '2026-12-15');
+  assert.match(markup, /2026년 근무자 서류 확인/);
+  for (const column of ['연번', '성명', '직종', '재직여부', '자격증', '건강검진', '범죄조회', '근로계약서']) assert.match(markup, new RegExp(`<th[^>]*>${column}</th>`));
+  assert.match(markup, /✓/);
+  assert.match(markup, />1\/3</);
+  assert.match(markup, /노인학대 없음/);
+  assert.match(markup, /<td colspan="4"[^>]*>폴더 없음<\/td>/);
+  assert.match(markup, /가명 재가센터/);
+  assert.match(markup, /출력일 2026-12-15 · 서류 확인 시각 2026-12-15 10:05/);
+  assert.match(markup, /재직중 2 · 입사 1 · 서류 완비 1\/3 · 폴더 없음 1</);
+  assert.doesNotMatch(markup, /읽기 실패 \d/, '읽기 실패 count only when some failed');
+  assert.match(markup, /요양보호사 1급/);
+  assert.doesNotMatch(markup, /확인 중/);
+  assert.doesNotMatch(markup, /1970|\d{6}-\d{7}/, 'no 생년월일 or 주민번호');
+});
+
+test('documents workbook name and rows', async () => {
+  const { documentsWorkbook } = await import('../src/lib/staff-year-roster.ts');
+  const { default: { Workbook } } = await import('exceljs');
+  const book = new Workbook();
+  await book.xlsx.load(await documentsWorkbook(docData, docDocs, docData.rows, '2026-12-15'));
+  const sheet = book.getWorksheet('서류 확인');
+  assert.ok(sheet);
+  assert.deepEqual(sheet.getRow(1).values.slice(1), ['연번', '성명', '직종', '재직여부', '자격증', '건강검진', '범죄조회', '근로계약서']);
+  assert.equal(sheet.rowCount, 1 + docData.rows.length + 1, 'header, one row per person, summary');
+  assert.deepEqual(sheet.getRow(2).values.slice(1), [1, '가명일', '요양보호사 1급', '재직중', '✓', '✓', '✓', '✓']);
+  assert.deepEqual(sheet.getRow(3).values.slice(5), ['없음', '없음 · 연도 미지정 2개', '노인학대 없음', '1/3']);
+  assert.equal(sheet.getCell('E4').value, '폴더 없음');
+  assert.match(String(sheet.getRow(5).values.slice(1).join(' ')), /재직중 2 · 입사 1 · 서류 완비 1\/3 · 폴더 없음 1 · 서류 확인 시각 2026-12-15 10:05 · 출력일 2026-12-15/);
+});
+
+test('documents output with a 직종 filter names the 직종; 읽기 실패 is counted', async () => {
+  const { documentsPaperMarkup, documentsWorkbook, documentsTitle, documentsFileName } = await import('../src/lib/staff-year-roster.ts');
+  assert.equal(documentsTitle(2026, ''), '2026년 근무자 서류 확인');
+  assert.equal(documentsTitle(2026, '요양보호사'), '2026년 근무자 서류 확인 (요양보호사)');
+  assert.equal(documentsFileName(2026, ''), '근무자서류확인_2026.xlsx');
+  assert.equal(documentsFileName(2026, '요양보호사'), '근무자서류확인_2026_요양보호사.xlsx');
+  const rows = docData.rows.filter(row => row.job === '요양보호사');
+  const failed = { ...docDocs, people: { ...docDocs.people, 'p-1': { status: 'error' } } };
+  const markup = documentsPaperMarkup(docData, failed, rows, '2026-12-15', '요양보호사');
+  assert.match(markup, /<h1>2026년 근무자 서류 확인 \(요양보호사\)<\/h1>/);
+  assert.match(markup, /서류 완비 0\/2 · 폴더 없음 1 · 읽기 실패 1</);
+  const { default: { Workbook } } = await import('exceljs');
+  const book = new Workbook();
+  await book.xlsx.load(await documentsWorkbook(docData, failed, rows, '2026-12-15', '요양보호사'));
+  const sheet = book.getWorksheet('서류 확인');
+  assert.match(sheet.headerFooter.oddHeader, /2026년 근무자 서류 확인 \(요양보호사\)/);
+  assert.match(sheet.headerFooter.oddFooter, /출력일 2026-12-15/);
+  assert.match(String(sheet.getRow(4).values.slice(1).join(' ')), /폴더 없음 1 · 읽기 실패 1 · 서류 확인 시각 2026-12-15 10:05 · 출력일 2026-12-15/);
+});
+
+test('용지 방향: print css, excel page setup and blank form follow the chosen orientation', async () => {
+  const { documentsPaperCss, documentsWorkbook, documentsBlankForm } = await import('../src/lib/staff-year-roster.ts');
+  assert.match(documentsPaperCss(), /@page\{size:A4 landscape;/);
+  assert.match(documentsPaperCss(undefined, 'portrait'), /@page\{size:A4 portrait;/);
+  assert.doesNotMatch(documentsPaperCss(), /\.docs th,\.docs td\{padding:5px 3px/);
+  assert.match(documentsPaperCss(undefined, 'portrait'), /\.docs th,\.docs td\{padding:5px 3px;font-size:10px\}/);
+  const data = { year: 2026, institution: { name: '가명 센터', address: '', representative: '' }, rows: [], needsReview: [] };
+  const docs = { year: 2026, checkedAt: '2026-12-15T07:00:00.000Z', people: {} };
+  const { default: { Workbook } } = await import('exceljs');
+  for (const orientation of ['landscape', 'portrait']) {
+    const book = new Workbook();
+    await book.xlsx.load(await documentsWorkbook(data, docs, [], '2026-12-15', '', orientation));
+    assert.equal(book.getWorksheet('서류 확인').pageSetup.orientation, orientation);
+  }
+  assert.deepEqual(documentsBlankForm('landscape'), { href: '/templates/staff-year-documents-form.hwpx', download: '근무자_서류확인_빈서식.hwpx' });
+  assert.deepEqual(documentsBlankForm('portrait'), { href: '/templates/staff-year-documents-form-portrait.hwpx', download: '근무자_서류확인_빈서식_세로.hwpx' });
+});

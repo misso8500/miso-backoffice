@@ -49,3 +49,57 @@ nav.year-roster-tabs > button.is-quiet:not([aria-current]) { color: var(--text-t
   .year-roster-summary { margin-left: 0; }
 }
 .year-roster a.secondary-button { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+
+/* 서류 확인 (명단 탭) */
+.year-roster-doc-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 0; font-size: var(--text-small); }
+.year-roster-doc-summary > span { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text-secondary); }
+.year-roster-doc-summary strong { color: var(--text-strong); }
+.year-roster-doc-summary > span.is-warning { color: var(--warning-text); }
+.year-roster-doc-summary > span[role="status"] { border-color: transparent; background: none; color: var(--text-tertiary); }
+.year-roster-doc-summary > button { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+
+.year-roster-drive-guide { margin: 12px 0 0; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-tint); font-size: var(--text-small); color: var(--text-secondary); line-height: 1.7; }
+.year-roster-drive-guide summary { cursor: pointer; font-weight: 600; color: var(--text-accent); }
+.year-roster-drive-guide p { margin: 8px 0; }
+.year-roster-drive-guide pre { margin: 8px 0; padding: 10px 12px; overflow-x: auto; border-radius: 8px; background: var(--surface); border: 1px solid var(--line-soft); color: var(--text-strong); font-size: var(--text-small); white-space: pre; }
+.year-roster-drive-guide code { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 6px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line-soft); color: var(--text-strong); }
+
+.year-roster-table .year-roster-doc { text-align: center; }
+.year-roster-table td.year-roster-doc { padding: 6px 8px; }
+.year-roster-doc button { min-width: 44px; min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; cursor: pointer; }
+.year-roster-doc button.is-ok { color: var(--success-text); font-weight: 700; }
+.year-roster-doc button.is-missing { color: var(--warning-text); }
+.year-roster-doc button:hover { border-color: var(--line-accent); background: var(--surface-tint); }
+.year-roster-doc button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.year-roster-table td.year-roster-doc.is-pending, .year-roster-table td.year-roster-doc.is-none { color: var(--text-tertiary); }
+.year-roster-table td.year-roster-doc.is-error { color: var(--danger-text); }
+
+.roster-doc-dialog { width: min(760px, 94vw); max-height: 92dvh; padding: 20px 24px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-sizing: border-box; font-size: var(--text-body); color: var(--text-secondary); }
+.roster-doc-dialog::backdrop { background: var(--backdrop); }
+.roster-doc-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+.roster-doc-dialog h2 { margin: 0; font-size: var(--text-subtitle); color: var(--text-strong); }
+.roster-doc-dialog h2 small { margin-left: 6px; font-size: var(--text-body); font-weight: 500; color: var(--text-tertiary); }
+.roster-doc-dialog p { margin: 12px 0; line-height: 1.6; }
+.roster-doc-dialog-rule span { display: inline-block; margin-left: 10px; padding: 1px 10px; border-radius: 999px; background: var(--surface-tint-strong); font-size: var(--text-small); }
+.roster-doc-ok { color: var(--success-text); font-weight: 600; }
+.roster-doc-missing { color: var(--warning-text); }
+.roster-doc-dialog-warning { color: var(--warning-text); }
+.roster-doc-dialog-note { color: var(--text-tertiary); font-size: var(--text-small); }
+.roster-doc-dialog-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.roster-doc-dialog-link a { display: inline-flex; align-items: center; gap: 6px; color: var(--text-accent); font-weight: 600; }
+.roster-doc-dialog-link span { font-size: var(--text-small); color: var(--text-tertiary); }
+.roster-doc-dialog .document-page-label { display: block; min-height: 0; overflow: hidden; font-size: var(--text-small); font-weight: 400; color: var(--text-secondary); white-space: nowrap; text-overflow: ellipsis; word-break: keep-all; }
+.roster-doc-dialog-files { margin: 12px 0; padding-left: 20px; font-size: var(--text-small); }
+.roster-doc-dialog-empty { padding: 14px; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--surface-tint); }
+
+/* 용지 방향 (가로/세로): one segmented choice in the heading. */
+.year-roster-orientation{display:inline-flex}
+.year-roster-orientation .secondary-button{border-radius:0}
+.year-roster-orientation .secondary-button:first-child{border-radius:var(--radius-control,8px) 0 0 var(--radius-control,8px)}
+.year-roster-orientation .secondary-button:last-child{border-radius:0 var(--radius-control,8px) var(--radius-control,8px) 0;margin-left:-1px}
+.year-roster-orientation .secondary-button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-strong);font-weight:700}
+.year-roster-orientation .secondary-button[aria-pressed="true"]{border-color:var(--accent-strong);z-index:1}
+.year-roster-orientation .secondary-button svg{margin-right:2px}
+/* Which orientation the output buttons will use, shown on the buttons themselves. */
+.year-roster-orientation-tag{margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);font-size:var(--text-small,13px);font-weight:700;line-height:1.5}
+.primary-button .year-roster-orientation-tag{background:rgba(255,255,255,.22);color:inherit}

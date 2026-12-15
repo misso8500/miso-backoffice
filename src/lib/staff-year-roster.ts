@@ -1,9 +1,11 @@
-// The yearly staff roster for the institution evaluation: the printed sheet (laid out like an
-// official letter: 기관명 머리, 제목, 기준 표, 명단, 맺음말과 발신 명의) and the Excel file.
+// The yearly staff roster. Two outputs:
+// - 서류 확인 표 (top [명단 인쇄]·[엑셀 내려받기]): 서류 제출 현황, A4 가로 — documentsPaperMarkup, documentsWorkbook.
+// - 공문 (공문 미리보기 tab): the evaluation letter (기관명 머리, 제목, 기준 표, 명단, 맺음말과 발신 명의) — paperMarkup, rosterWorkbook.
 
 export type RosterRow = {
   key: string; profileId: string | null; name: string; birthDate: string; job: string;
   start: string; end: string; periodStart: string; periodEnd: string; months: number; notes: string[]; dateSource: string;
+  status: '재직중' | '입사'; jobLabel: string;
 };
 export type RosterReview = { key: string; profileId: string | null; name: string; birthDate: string; job: string; reason: string; inRoster: boolean };
 export type RosterData = {
@@ -11,6 +13,22 @@ export type RosterData = {
   rows: RosterRow[]; needsReview: RosterReview[];
 };
 import { defaultPaperTheme, escapeHtml as escape, koreanDate, type PaperTheme } from './official-paper.ts';
+import { documentsComplete, type DocCell } from '../../shared/roster-documents.mjs';
+
+// 서류 확인 (GET /api/work/staff-year-roster/:year/documents), keyed by RosterRow.key.
+export type DocColumn = 'certificate' | 'health' | 'criminal' | 'contract';
+export type { DocCell };
+export type PersonDocs =
+  | ({ status: 'ok'; folderUrl: string; yearFolderUrl: string | null; unclassified: number } & Record<DocColumn, DocCell>)
+  | { status: 'no-folder' }
+  | { status: 'error'; message?: string };
+export type YearDocuments = { year: number; checkedAt: string; people: Record<string, PersonDocs> };
+
+// storage is loaded lazily so node tests can import this file without the browser auth module.
+export async function loadYearDocuments(year: number, refresh = false, signal?: AbortSignal): Promise<YearDocuments> {
+  const { requestJson } = await import('../storage');
+  return requestJson<YearDocuments>(`/api/work/staff-year-roster/${year}/documents${refresh ? '?refresh=1' : ''}`, { signal });
+}
 
 export { defaultPaperTheme, koreanDate, type PaperTheme };
 const dotted = (value: string) => value ? value.replaceAll('-', '. ') + '.' : '';
@@ -116,4 +134,148 @@ export async function rosterWorkbook(data: RosterData, rows: RosterRow[]): Promi
   }
   sheet.views = [{ state: 'frozen', ySplit: 4 }];
   return await book.xlsx.writeBuffer() as ArrayBuffer;
+}
+
+// ── 서류 확인 표 (docs/superpowers/specs/2026-12-16-roster-documents-design.md "화면") ──
+
+export const documentColumns: { id: DocColumn; label: string }[] = [
+  { id: 'certificate', label: '자격증' }, { id: 'health', label: '건강검진' }, { id: 'criminal', label: '범죄조회' }, { id: 'contract', label: '근로계약서' },
+];
+const documentHeaders = ['연번', '성명', '직종', '재직여부', ...documentColumns.map(column => column.label)];
+
+export type DocumentsSummary = { working: number; joined: number; complete: number; noFolder: number; failed: number; unclassified: number };
+export function documentsSummary(docs: YearDocuments | null, rows: RosterRow[]): DocumentsSummary {
+  const result = { working: 0, joined: 0, complete: 0, noFolder: 0, failed: 0, unclassified: 0 };
+  for (const row of rows) {
+    if (row.status === '입사') result.joined++; else result.working++;
+    const person = docs?.people[row.key];
+    if (person?.status === 'no-folder') result.noFolder++;
+    if (person?.status === 'error') result.failed++;
+    if (person?.status === 'ok') {
+      if (documentsComplete(person)) result.complete++;
+      result.unclassified += person.unclassified;
+    }
+  }
+  return result;
+}
+const summaryText = (summary: DocumentsSummary, total: number) => `재직중 ${summary.working} · 입사 ${summary.joined} · 서류 완비 ${summary.complete}/${total}`
+  + ` · 폴더 없음 ${summary.noFolder}${summary.failed ? ` · 읽기 실패 ${summary.failed}` : ''}`;
+
+// Print title and Excel file name; a 직종 filter is named so a partial list is not mistaken for the whole.
+export const documentsTitle = (year: number, jobFilter: string) => `${year}년 근무자 서류 확인${jobFilter ? ` (${jobFilter})` : ''}`;
+export const documentsFileName = (year: number, jobFilter: string) =>
+  `근무자서류확인_${year}${jobFilter ? `_${jobFilter.replace(/[\\/:*?"<>|]+/g, '_')}` : ''}.xlsx`;
+
+// One printed/exported line: the four cells, or one merged cell for 폴더 없음·읽기 실패.
+type DocLine = { merged: string } | { cells: { ok: boolean; text: string }[] };
+function documentLine(person: PersonDocs | undefined): DocLine {
+  if (!person) return { merged: '결과 없음' };
+  if (person.status === 'no-folder') return { merged: '폴더 없음' };
+  if (person.status === 'error') return { merged: '읽기 실패' };
+  return { cells: documentColumns.map(column => ({ ok: person[column.id].ok, text: person[column.id].ok ? '✓' : person[column.id].label })) };
+}
+
+// YYYY-MM-DD HH:mm in Korean time.
+export function seoulStamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(date).map(part => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+}
+
+export type PaperOrientation = 'landscape' | 'portrait';
+export const orientationLabels: Record<PaperOrientation, string> = { landscape: '가로', portrait: '세로' };
+
+// The 서류 확인 sheet in A4 가로 (default) or 세로. 세로 keeps all 8 columns: smaller text, tighter cells, long labels wrap.
+export function documentsPaperCss(theme: PaperTheme = defaultPaperTheme, orientation: PaperOrientation = 'landscape'): string {
+  const t = theme;
+  const portrait = orientation === 'portrait' ? `
+.docs th,.docs td{padding:5px 3px;font-size:10px}
+.docs td.ok{font-size:12px}
+.docs td.missing{font-size:9px}
+.docs .no{width:6%}.docs .name{width:11%}.docs .job{width:14%}.docs .status{width:9%}
+h1{font-size:17px}
+.footer{flex-direction:column;gap:2px}` : '';
+  return `@page{size:A4 ${orientation};margin:12mm 12mm 12mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;color:#111;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:11px;line-height:1.45}
+.letterhead{text-align:center;padding-bottom:5px;border-bottom:3px double ${t.accent}}
+.letterhead strong{display:block;font-size:15px;letter-spacing:.3em;color:${t.text}}
+.letterhead span{font-size:9.5px;color:${t.muted}}
+h1{margin:12px 0 4px;text-align:center;font-size:19px;letter-spacing:.1em;color:${t.text}}
+.stamp{margin:0 0 8px;text-align:right;font-size:10px;color:${t.muted}}
+.docs{width:100%;border-collapse:collapse;table-layout:fixed}
+.docs thead{display:table-header-group}
+.docs tr{break-inside:avoid;page-break-inside:avoid}
+.docs th,.docs td{border:1px solid #6b6274;padding:6px 4px;text-align:center;vertical-align:middle;font-size:11px;word-break:keep-all;overflow-wrap:anywhere}
+.docs thead th{background:${t.accentSoft};color:${t.text};font-weight:700;border-bottom:2px solid ${t.accent}}
+.docs td.name{font-weight:700}
+.docs td.ok{font-size:13px;font-weight:700;color:${t.text}}
+.docs td.missing{font-size:10px;font-weight:700}
+.docs td.merged{color:${t.muted}}
+.docs .no{width:5%}.docs .name{width:10%}.docs .job{width:13%}.docs .status{width:8%}
+.summary{margin:10px 0 0;padding:6px 8px;background:${t.accentSoft};font-size:11.5px;font-weight:700;color:${t.text};break-inside:avoid}
+.footer{margin-top:10px;padding-top:4px;border-top:1px solid ${t.line};font-size:9px;color:${t.muted};display:flex;justify-content:space-between}${portrait}`;
+}
+
+export function documentsPaperMarkup(data: RosterData, docs: YearDocuments, rows: RosterRow[], issuedOn: string, jobFilter = ''): string {
+  const { year, institution } = data;
+  const name = institution.name || '기관명';
+  const body = rows.map((row, index) => {
+    const line = documentLine(docs.people[row.key]);
+    const cells = 'merged' in line
+      ? `<td colspan="4" class="merged">${escape(line.merged)}</td>`
+      : line.cells.map(cell => `<td class="${cell.ok ? 'ok' : 'missing'}">${escape(cell.text)}</td>`).join('');
+    return `<tr><td>${index + 1}</td><td class="name">${escape(row.name)}</td><td>${escape(row.jobLabel || '')}</td><td>${escape(row.status)}</td>${cells}</tr>`;
+  }).join('');
+  const widths = ['no', 'name', 'job', 'status', '', '', '', ''];
+  const head = documentHeaders.map((label, index) => `<th${widths[index] ? ` class="${widths[index]}"` : ''}>${label}</th>`).join('');
+  return `<header class="letterhead"><strong>${escape(name)}</strong>${institution.address ? `<span>${escape(institution.address)}</span>` : ''}</header>
+<h1>${escape(documentsTitle(year, jobFilter))}</h1>
+<p class="stamp">출력일 ${escape(issuedOn)} · 서류 확인 시각 ${escape(seoulStamp(docs.checkedAt))}</p>
+<table class="docs"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+<p class="summary">${summaryText(documentsSummary(docs, rows), rows.length)}</p>
+<div class="footer"><span>${escape(name)}</span><span>✓ 기준: 자격증 1장 이상 · 건강검진 1~4장 · 범죄조회 세 가지 각 1장 · 근로계약서 3장 (${year}년 폴더)</span></div>`;
+}
+
+// issuedOn: 출력일 (YYYY-MM-DD, Korean date).
+export async function documentsWorkbook(data: RosterData, docs: YearDocuments, rows: RosterRow[], issuedOn: string, jobFilter = '', orientation: PaperOrientation = 'landscape'): Promise<ArrayBuffer> {
+  const { default: { Workbook } } = await import('exceljs');
+  const book = new Workbook();
+  const title = documentsTitle(data.year, jobFilter);
+  const stamp = `서류 확인 시각 ${seoulStamp(docs.checkedAt)} · 출력일 ${issuedOn}`;
+  const sheet = book.addWorksheet('서류 확인', {
+    pageSetup: { paperSize: 9, orientation, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' },
+    headerFooter: { oddHeader: `&C&B${title}`, oddFooter: `&L${data.institution.name || ''}&R${stamp}` },
+  });
+  sheet.columns = [6, 10, 14, 10, 14, 22, 26, 18].map(width => ({ width }));
+  const head = sheet.getRow(1);
+  head.values = documentHeaders;
+  head.eachCell(cell => {
+    cell.font = { bold: true, color: { argb: 'FF45394E' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3EDF9' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+  });
+  rows.forEach((row, index) => {
+    const line = documentLine(docs.people[row.key]);
+    const added = sheet.addRow([index + 1, row.name, row.jobLabel || '', row.status, ...('merged' in line ? [line.merged] : line.cells.map(cell => cell.text))]);
+    if ('merged' in line) sheet.mergeCells(added.number, 5, added.number, 8);
+    added.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  });
+  const summary = sheet.addRow(['계', `${summaryText(documentsSummary(docs, rows), rows.length)} · ${stamp}`]);
+  sheet.mergeCells(summary.number, 2, summary.number, 8);
+  summary.font = { bold: true };
+  for (let r = 1; r <= summary.number; r++) for (let c = 1; c <= documentHeaders.length; c++) {
+    sheet.getCell(r, c).border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+  }
+  sheet.views = [{ state: 'frozen', ySplit: 1 }];
+  return await book.xlsx.writeBuffer() as ArrayBuffer;
+}
+
+// Blank 서류 확인 form (한글) for the chosen orientation; made by scripts/generate-staff-year-documents-hwpx.py.
+export function documentsBlankForm(orientation: PaperOrientation): { href: string; download: string } {
+  return orientation === 'portrait'
+    ? { href: '/templates/staff-year-documents-form-portrait.hwpx', download: '근무자_서류확인_빈서식_세로.hwpx' }
+    : { href: '/templates/staff-year-documents-form.hwpx', download: '근무자_서류확인_빈서식.hwpx' };
 }
