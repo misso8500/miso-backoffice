@@ -268,7 +268,7 @@ export function createPayrollStore(transaction) {
           if (old.rows.length) return '작성 중인 근무시간 행이 있습니다. 행을 비운 뒤 가져와 주세요.';
           return '';
         };
-        const months = parsed.months.map(m => ({ month: m.month, sheet: m.sheet, lines: m.lines, totals: m.totals, sourceTotals: m.sourceTotals,
+        const months = parsed.months.map(m => ({ month: m.month, sheet: m.sheet, lines: m.lines, totals: m.totals, sourceTotals: m.sourceTotals, difference: m.difference,
           status: existing.get(m.month).status, skip: skipReason(m.month) }));
         const result = { months, corrections: parsed.corrections, taxTable: parsed.taxTable, ignoredSheets: parsed.skipped, warnings: parsed.warnings };
         if (!apply) return result;
