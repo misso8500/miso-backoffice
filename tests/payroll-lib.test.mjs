@@ -84,7 +84,7 @@ test('buildMonthRows keeps typed hours and refreshes terms', () => {
 test('legacy minutes become half-hour steps', () => {
   const legacy = { workRows: [
     { id: 'x', date: '', worker: '가나다', birth: '19700101', recipient: '마바사', care: '방문요양', minutes: 3270, holiday: 100, fixed: false,
-      recipientId: 'r1', contractId: 'c1', source: '', inputs: { expected: 20, visits: 18, laborDay: null, vehicle: 4, extra: null, fullAttendance: false, longevity: 0.5, intensive: null, copay: null } },
+      recipientId: 'r1', contractId: 'c1', source: '급여마법사!5', inputs: { expected: 20, visits: 18, laborDay: null, vehicle: 4, extra: null, fullAttendance: false, longevity: 0.5, intensive: null, copay: null } },
     { id: 'y', date: '', worker: '가나다', birth: '1970-01-01', recipient: '아자차', care: '방문요양', minutes: null, holiday: null, fixed: false,
       recipientId: 'r2', contractId: 'c1', source: '' }] };
   const rows = migrateLegacyRows(legacy, '2026-11', [contract()], recipients);
@@ -99,6 +99,27 @@ test('legacy minutes become half-hour steps', () => {
   const prev = previousHours(rows);
   assert.equal(prev.get(`${a.workerKey}|r1|방문`), 54.5);
   assert.equal(prev.get(`${a.workerKey}|r2|방문`), null);
+});
+
+test('legacy hours include holiday hours: excel rows already do, manual rows add them', () => {
+  const one = (extra) => migrateLegacyRows({ workRows: [{ id: 'm', date: '', worker: '가나다', birth: '1970-01-01', recipient: '마바사', care: '방문요양',
+    fixed: false, recipientId: 'r1', contractId: 'c1', source: '', ...extra }] }, '2026-11', [contract()], recipients)[0];
+  const excel = one({ minutes: 3270, holiday: 100, source: '급여마법사!7' });
+  assert.deepEqual([excel.hours, excel.holidayHours], [54.5, 1.5]);
+  const manual = one({ minutes: 3000, holiday: 600 });
+  assert.deepEqual([manual.hours, manual.holidayHours], [60, 10]);
+  const holidayOnly = one({ minutes: null, holiday: 240 });
+  assert.deepEqual([holidayOnly.hours, holidayOnly.holidayHours], [4, 4]);
+  const empty = one({ minutes: null, holiday: null });
+  assert.deepEqual([empty.hours, empty.holidayHours], [null, 0]);
+});
+
+test('legacy manual day rows with holiday are summed per row before merging', () => {
+  const day = (date, minutes, holiday) => ({ id: date, date, worker: '가나다', birth: '1970-01-01', recipient: '마바사', care: '방문요양', minutes, holiday,
+    fixed: false, recipientId: 'r1', contractId: 'c1', source: '' });
+  const rows = migrateLegacyRows({ workRows: [day('2026-11-02', 180, 60), day('2026-11-03', null, 120), day('2026-11-04', 240, null)] }, '2026-11', [contract()], recipients);
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].hours, rows[0].holidayHours], [10, 3]);
 });
 
 test('legacy rows for the same worker, recipient and care are summed into one row', () => {
