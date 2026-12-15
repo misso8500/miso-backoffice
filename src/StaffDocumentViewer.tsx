@@ -11,7 +11,8 @@ export type StaffDocumentFile = { id: string; name: string; path: string; mimeTy
 const fileOrder = new Intl.Collator('ko', { numeric: true });
 const isPdf = (file: StaffDocumentFile) => file.mimeType === 'application/pdf';
 
-export default function StaffDocumentViewer({ staffId, files }: { staffId: string; files: StaffDocumentFile[] }) {
+// showPath=false hides the folder path in front of each file name (the roster dialog already names the folder).
+export default function StaffDocumentViewer({ staffId, files, showPath = true }: { staffId: string; files: StaffDocumentFile[]; showPath?: boolean }) {
   const [preview, setPreview] = useState<{ files: StaffDocumentFile[]; index: number; url: string } | null>(null);
   const [previewError, setPreviewError] = useState('');
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -55,7 +56,7 @@ export default function StaffDocumentViewer({ staffId, files }: { staffId: strin
     {!preview && previewBusy && <p role="status">미리보기 불러오는 중…</p>}
     {!preview && previewError && <p role="alert">{previewError}</p>}
     <ul className="document-thumbnail-grid">{sorted.map((file, index) => <li key={file.id}>
-      <strong className="document-page-label">{file.path}{file.name}</strong>
+      <strong className="document-page-label" title={file.path + file.name}>{showPath && file.path}{file.name}</strong>
       {isPdf(file)
         ? <button type="button" className="secondary-button" disabled={previewBusy} onClick={() => void showFile(sorted, index)}>PDF 미리보기</button>
         : <RemoteImage cache={cache} endpoint={fileEndpoint(file)} name={file.name} onOpen={url => void showFile(sorted, index, url)} />}

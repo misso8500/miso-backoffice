@@ -51,9 +51,11 @@ export default function RosterDocumentDialog({ person, year, column, docs, onClo
         <a href={link} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} aria-hidden="true" />드라이브 폴더 열기</a>
         {column !== 'certificate' && !docs.yearFolderUrl && <span>{year} 폴더가 아직 없어 직원 폴더를 엽니다.</span>}
       </p>
-      {cell.files.length && person.profileId
-        ? <StaffDocumentViewer staffId={person.profileId} files={cell.files} />
-        : <p className="roster-doc-dialog-empty">파일이 없습니다. {person.name}/{folder}/에 넣어 주세요.</p>}
+      {!cell.files.length
+        ? <p className="roster-doc-dialog-empty">파일이 없습니다. 직원 폴더/{folder}/에 넣어 주세요.</p>
+        : person.profileId
+          ? <StaffDocumentViewer staffId={person.profileId} files={cell.files} showPath={false} />
+          : <ul className="roster-doc-dialog-files">{cell.files.map(file => <li key={file.id}>{file.name}</li>)}</ul>}
     </>;
   }
 

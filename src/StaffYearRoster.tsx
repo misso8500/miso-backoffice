@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, ListChecks, Printer, RefreshCw, TriangleAlert } from 'lucide-react';
 import PageHeading from './PageHeading';
 import { requestJson } from './storage';
@@ -35,7 +35,9 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
   const [job, setJob] = useState(''), [tab, setTab] = useState<'roster' | 'review' | 'paper'>('roster'), [reload, setReload] = useState(0);
   // 서류 확인 for the shown year. A newer request (year change, 새로 확인) aborts the older one.
   const [docs, setDocs] = useState<YearDocuments | null>(null), [docsError, setDocsError] = useState('');
-  const [docsRequest, setDocsRequest] = useState({ tick: 0, refresh: false });
+  // [새로 확인] bumps docsTick and sets refreshNext; the next request consumes it, so later year changes use the cache.
+  const [docsTick, setDocsTick] = useState(0);
+  const refreshNext = useRef(false);
   const [opened, setOpened] = useState<{ row: RosterRow; column: DocColumn } | null>(null);
 
   useEffect(() => {
@@ -51,11 +53,13 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
   useEffect(() => {
     const controller = new AbortController();
     setDocs(null); setDocsError(''); setOpened(null);
-    loadYearDocuments(year, docsRequest.refresh, controller.signal)
+    const refresh = refreshNext.current;
+    refreshNext.current = false;
+    loadYearDocuments(year, refresh, controller.signal)
       .then(value => { if (!controller.signal.aborted) setDocs(value); })
       .catch(cause => { if (!controller.signal.aborted) setDocsError(failure(cause, '서류를 확인하지 못했습니다.')); });
     return () => controller.abort();
-  }, [year, reload, docsRequest]);
+  }, [year, reload, docsTick]);
 
   const jobs = useMemo(() => [...new Set((data?.rows ?? []).map(row => row.job || '직종 미기재'))], [data]);
   useEffect(() => { if (job && !jobs.includes(job)) setJob(''); }, [jobs, job]);
@@ -72,7 +76,7 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
       const person = docs?.year === year ? docs.people[row.key] : undefined;
       if (person?.status === 'no-folder') result.noFolder++;
       if (person?.status === 'ok') {
-        if (documentsComplete({ ...person })) result.complete++;
+        if (documentsComplete(person)) result.complete++;
         result.unclassified += person.unclassified;
       }
     }
@@ -153,7 +157,7 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
             <span>폴더 없음 <strong>{docs ? docSummary.noFolder : '–'}</strong></span>
             {docSummary.unclassified > 0 && <span className="is-warning">분류 안 됨 {docSummary.unclassified}개</span>}
             <span role="status">{docs ? `서류 확인 ${clock(docs.checkedAt)}` : docsError ? '서류 확인 실패' : '서류 확인 중…'}</span>
-            <button type="button" className="secondary-button" disabled={!docs && !docsError} onClick={() => setDocsRequest(value => ({ tick: value.tick + 1, refresh: true }))}><RefreshCw size={15} />새로 확인</button>
+            <button type="button" className="secondary-button" disabled={!docs && !docsError} onClick={() => { refreshNext.current = true; setDocsTick(value => value + 1); }}><RefreshCw size={15} />새로 확인</button>
           </div>
           {docsError && <p role="alert" className="work-day-error">서류를 확인하지 못했습니다: {docsError}</p>}
           <DriveGuide />
