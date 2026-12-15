@@ -133,3 +133,10 @@ test('legacy rows for the same worker, recipient and care are summed into one ro
 test('worker key matches the old review key', () => {
   assert.equal(workerKeyOf(' 홍 길동', '19700101'), JSON.stringify(['홍길동', '1970-01-01']));
 });
+
+test('headerIssues leaves out the empty tax table issue only while the table is empty', async () => {
+  const { headerIssues } = await import('../src/lib/payroll.ts');
+  const lines = [{ workerKey: 'a', issues: ['간이세액표 범위 밖'] }, { workerKey: 'b', issues: ['간이세액표 범위 밖', '계약 확인 필요'] }, { workerKey: 'c', issues: [] }];
+  assert.deepEqual(headerIssues(lines, true).map(line => [line.workerKey, line.issues]), [['b', ['계약 확인 필요']]]);
+  assert.deepEqual(headerIssues(lines, false).map(line => line.workerKey), ['a', 'b']);
+});

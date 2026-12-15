@@ -181,6 +181,13 @@ export function previousHours(rows: HourRow[]) {
   return new Map<string, number | null>(rows.map(row => [hourRowKey(row), row.hours]));
 }
 
+const taxTableIssue = '간이세액표 범위 밖';
+/** 머리의 "확인 필요": 간이세액표가 비어 있으면 그 문제는 따로 알리므로 세지 않는다. */
+export function headerIssues<T extends { issues: string[] }>(lines: T[], noTaxTable: boolean) {
+  return lines.map(line => noTaxTable ? { ...line, issues: line.issues.filter(issue => issue !== taxTableIssue) } : line)
+    .filter(line => line.issues.length);
+}
+
 // API: storage.ts는 브라우저 전용 모듈을 불러오므로 필요할 때만 읽는다(Node 테스트에서 이 파일을 불러올 수 있게).
 async function api<T>(path: string, method = 'GET', body?: unknown) {
   const { requestJson } = await import('../storage');

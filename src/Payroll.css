@@ -176,3 +176,4 @@
 /* Top toolbar buttons (저장 etc.) only; table buttons keep their size. */
 .payroll > .payroll-actions > button { min-height: 44px; }
 @media (max-width: 620px) { .payroll > .payroll-actions > button { min-height: 48px; } }
+.payroll span.payroll-status { cursor: default; }
