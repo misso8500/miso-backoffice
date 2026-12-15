@@ -194,7 +194,7 @@ export function createPayrollStore(transaction) {
       const overrides = normalizeOverrides(body.overrides);
       return transaction(async q => {
         for (const id of new Set(rows.map(r => r.contractId).filter(Boolean))) {
-          const contract = (await q('SELECT is_draft, resident_registration_number, contract_start_date, contract_end_date FROM employment_contracts WHERE id=$1', [id])).rows[0];
+          const contract = (await q('SELECT is_draft, contract_start_date, contract_end_date FROM employment_contracts WHERE id=$1', [id])).rows[0];
           if (!contract || contract.is_draft || !contract.contract_start_date || contract.contract_start_date > month + '-31' || (contract.contract_end_date && contract.contract_end_date < month + '-01')) invalid('해당 월의 근로계약서를 확인해 주세요.');
         }
         return writeMonth(q, month, version, current, old => {

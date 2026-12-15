@@ -246,3 +246,34 @@ test('slip pay date rolls December into January of the next year', async () => {
   assert.equal(slipPayDate('2026-12'), '2027-01-25');
   assert.equal(slipDateText(slipPayDate('2026-12')), '2027년 1월 25일');
 });
+
+// ---- 생년월일 맞춤(계약·급여 정보·지난 급여 가져오기가 같은 키) ----
+test('payrollBirth agrees with the import birth rule for YYMMDD and YYMMDD-N', async () => {
+  const { payrollBirth } = await import('../src/lib/payroll-work.ts');
+  const { normalizeBirth } = await import('../shared/payroll-rules.mjs');
+  const cases = [['1970-01-01', '1970-01-01'], ['19700101', '1970-01-01'], ['1970.01.01', '1970-01-01'], ['700101', '1970-01-01'],
+    ['700101-2******', '1970-01-01'], ['700101-1234567', '1970-01-01'], ['050505-3******', '2005-05-05'], ['050505-4', '2005-05-05'],
+    ['950505-1', '1995-05-05'], ['200101', '2020-01-01'], ['990101', '1999-01-01']];
+  for (const [input, expected] of cases) {
+    assert.equal(payrollBirth(input), expected, input);
+    assert.equal(normalizeBirth(input), expected, `import rule: ${input}`);
+  }
+  assert.equal(payrollBirth(' 알 수 없음 '), '알 수 없음', '읽지 못하면 적힌 그대로');
+  assert.equal(workerKeyOf('가명 보호', '700101-2******'), workerKeyOf('가명보호', '1970-01-01'));
+  const { payrollWorkerKey } = await import('../server/payroll-history-import.mjs');
+  assert.equal(payrollWorkerKey('가명 보호', normalizeBirth('700101')), workerKeyOf('가명보호', '700101'));
+});
+
+test('ledger wage column falls back to the imported line wage', async () => {
+  const { wageText, exportLedgerWorkbook } = await import('../src/lib/payroll-export.ts');
+  const { ledgerColumns } = await import('../shared/payroll-rules.mjs');
+  const { default: { Workbook } } = await import('exceljs');
+  const imported = slipLine({ workerKey: 'imp', wage: 13500 });
+  assert.equal(wageText(imported, {}), '13,500');
+  assert.equal(wageText(imported, { imp: '14,000' }), '14,000');
+  assert.equal(wageText(slipLine(), {}), '');
+  const book = new Workbook();
+  await book.xlsx.load(await (await exportLedgerWorkbook('2026-10', [imported], {})).arrayBuffer());
+  const col = ledgerColumns.findIndex(c => c.key === 'wage') + 1;
+  assert.equal(book.getWorksheet('급여대장').getRow(2).getCell(col).value, '13,500');
+});

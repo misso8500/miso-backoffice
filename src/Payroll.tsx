@@ -70,8 +70,8 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   const [settingsEntry, setSettingsEntry] = useState<{ version: number; settings: PayrollSettings } | null>(null);
   const settings = settingsEntry?.settings ?? null;
   const [copays, setCopays] = useState<Record<string, number>>({});
-  // 불러오지 못한 자료: 기본값으로 계산·저장하지 않도록 확정과 연도 설정 저장을 막는다.
-  const [loadFailures, setLoadFailures] = useState<{ copay: boolean; settings: boolean }>({ copay: false, settings: false });
+  // 불러오지 못한 자료: 기본값으로 계산·저장하지 않도록 확정, 연도 설정·근로자 급여 정보 저장을 막는다.
+  const [loadFailures, setLoadFailures] = useState<{ copay: boolean; settings: boolean; profiles: boolean }>({ copay: false, settings: false, profiles: false });
   const [dialog, setDialog] = useState<{ kind: 'profile'; key: string } | { kind: 'settings' } | { kind: 'history' } | null>(null);
   // 명세서의 기관명: 월 조회 응답에만 온다(저장·확정 응답에는 없다).
   const [institution, setInstitution] = useState<string | null>(null);
@@ -101,13 +101,13 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
       requestJson<{ rows: ServiceRosterRow[] }>('/api/work/service-month?month=' + month)
         .then(value => Array.isArray(value.rows) ? value.rows : null).catch(() => null),
       loadPayrollMonth(shiftMonth(month, -1)).then(value => value.rows ?? []).catch(() => [] as HourRow[]),
-      loadPayrollProfiles().then(value => value.profiles ?? {}).catch(() => ({})),
+      loadPayrollProfiles().then(value => value.profiles ?? {}).catch(() => null),
       loadPayrollSettings(year).catch(() => null), loadCopays(month)])
       .then(([saved, contracts, recipients, roster, last, profiles, settings, copays]) => {
         if (ignore) return;
         setContracts(contracts); setRecipients(recipients); setRoster(roster); setPrevious(previousHours(last));
-        setProfiles(profiles); setSettingsEntry(settings); setCopays(copays ?? {});
-        setLoadFailures({ copay: copays === null, settings: settings === null });
+        setProfiles(profiles ?? {}); setSettingsEntry(settings); setCopays(copays ?? {});
+        setLoadFailures({ copay: copays === null, settings: settings === null, profiles: profiles === null });
         const prepared = prepareRows(saved, month, roster, contracts, recipients), savedOverrides = saved.overrides ?? {};
         setRows(prepared); setOverrides(savedOverrides); setBaseline({ rows: prepared, overrides: savedOverrides }); setData(saved);
         setInstitution(typeof saved.institution?.name === 'string' ? saved.institution.name : null);
@@ -138,8 +138,9 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
     const line = workerLedger(list, profileOf(key), yearSettings, copays, overrides[key] ?? {});
     return sharedFamily.has(key) ? { ...line, issues: [...line.issues, familyDuplicate] } : line;
   });
-  const loadProblem = [loadFailures.copay && '본인부담금', loadFailures.settings && '연도 설정'].filter(Boolean).join('·');
-  const loadMessage = loadProblem ? `${loadProblem}을 불러오지 못했습니다 — 다시 조회해 주세요.` : '';
+  const loadProblem = [loadFailures.copay && '본인부담금', loadFailures.settings && '연도 설정', loadFailures.profiles && '근로자 급여 정보'].filter(Boolean).join('·');
+  const loadMessage = loadProblem ? `${loadProblem}${loadFailures.profiles ? '를' : '을'} 불러오지 못했습니다 — 다시 조회해 주세요.` : '';
+  const profilesBlocked = loadFailures.profiles ? '근로자 급여 정보를 불러오지 못했습니다 — 다시 조회해 주세요. 불러오기 전에는 저장할 수 없습니다.' : '';
   const lines = snapshot?.lines ?? liveLines;
   const issueWorkers = headerIssues(lines, noTaxTable);
   const missingProfiles = [...workers.keys()].filter(key => !profiles[key]).length;
@@ -200,6 +201,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   async function setFixed(key: string, field: FixedKey, value: number | null) {
     const entry = profiles[key], profile = entry?.profile ?? defaultWorkerProfile();
     const { [field]: _removed, ...rest } = profile.fixedDeductions;
+    if (profilesBlocked) { setError(profilesBlocked); return false; }
     if (!entry) { setError('근로자 급여 정보를 먼저 저장해 주세요.'); return false; }
     setBusy(true); setError('');
     try {
@@ -264,7 +266,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
       recipients={[...new Map(profileRows.filter(row => !row.fixed && row.recipientId).map(row => [row.recipientId, { id: row.recipientId, name: row.recipientName }])).values()]}
       insuranceNotes={[...new Set(profileRows.map(row => contracts.find(item => item.id === row.contractId)?.insuranceStatus?.trim()).filter((note): note is string => Boolean(note)))]}
       onSaved={entry => { setProfiles(current => ({ ...current, [dialog.key]: entry })); setDialog(null); setNotice('근로자 급여 정보를 저장했습니다.'); }}
-      onClose={closeDialog} readOnly={locked} snapshotProfile={snapshot?.profiles[dialog.key]} />}
+      onClose={closeDialog} readOnly={locked} snapshotProfile={snapshot?.profiles[dialog.key]} blocked={profilesBlocked} />}
     {dialog?.kind === 'settings' && <PayrollSettingsDialog year={year} entry={settingsEntry ?? { version: 0, settings: yearSettings }}
       blocked={loadFailures.settings ? '연도 설정을 불러오지 못했습니다 — 다시 조회해 주세요. 불러오기 전에는 저장할 수 없습니다.' : ''}
       onSaved={entry => { setSettingsEntry(entry); setDialog(null); setNotice(`${year}년 급여 설정을 저장했습니다.`); }} onClose={closeDialog} />}

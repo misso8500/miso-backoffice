@@ -97,3 +97,22 @@ test('monthly vehicle allowance is paid as non-taxable vehicle pay',()=>{
   const old=terms(); delete old.vehicleMonthly;
   assert.equal(payRow(row({terms:old}),defaultWorkerProfile(),s).vehicle,0);
 });
+test('fixed (monthly) rows count base hours in ledger hours',()=>{
+  const l=workerLedger([row({fixed:true,hours:null,terms:terms({wage:2156880})})],insured,s,{},{});
+  assert.equal(l.hours,160);
+  assert.equal(workerLedger([row({fixed:true,hours:null,terms:terms({wage:2156880})}),row({id:'b',recipientId:'r2',hours:10.5})],insured,s,{},{}).hours,170.5);
+});
+test('family recipient without a copay entry is an issue unless copay is overridden',()=>{
+  const fam=row({recipientId:'r2',care:'가족요양'});
+  assert.ok(workerLedger([fam],insured,s,{},{}).issues.includes('본인부담금 없음'));
+  assert.ok(workerLedger([fam],insured,s,undefined,{}).issues.includes('본인부담금 없음'));
+  assert.ok(workerLedger([row({recipientId:null,care:'가족요양'})],insured,s,{},{}).issues.includes('본인부담금 없음'));
+  assert.ok(!workerLedger([fam],insured,s,{r2:0},{}).issues.includes('본인부담금 없음'));
+  assert.ok(!workerLedger([fam],insured,s,{},{copay:0}).issues.includes('본인부담금 없음'));
+  assert.deepEqual(workerLedger([row()],insured,s,{},{}).issues,[]);
+});
+test('negative net pay is an issue',()=>{
+  const l=workerLedger([row({recipientId:'r2',care:'가족요양'})],insured,s,{r2:900000},{});
+  assert.ok(l.net<0); assert.ok(l.issues.includes('실지급액 음수'));
+  assert.ok(!workerLedger([row()],insured,s,{},{}).issues.includes('실지급액 음수'));
+});

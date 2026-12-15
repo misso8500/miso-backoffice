@@ -17,6 +17,11 @@ export function ledgerWages(rows: HourRow[]): Record<string, string> {
   return Object.fromEntries([...wages].map(([key, set]) => [key, [...set].join(', ')]));
 }
 
+/** 계약 시급 칸: 이 달 행의 계약 값, 없으면(가져온 지난 급여) 줄에 담긴 시급. */
+export function wageText(line: LedgerLine, wages: Record<string, string>): string {
+  return wages[line.workerKey] ?? (typeof line.wage === 'number' ? line.wage.toLocaleString('ko-KR') : '');
+}
+
 export const ledgerFileName = (month: string) => `급여대장-${month}.xlsx`;
 /** 합계 줄에서 더하지 않는 칸 */
 const notSummed = new Set(['no', 'wage', 'birth', 'care', 'recipients', 'workerName']);
@@ -34,7 +39,7 @@ export async function exportLedgerWorkbook(month: string, lines: LedgerLine[], w
   lines.forEach((line, index) => {
     sheet.addRow(ledgerColumns.map(({ key }) => {
       if (key === 'no') return index + 1;
-      if (key === 'wage') return wages[line.workerKey] ?? '';
+      if (key === 'wage') return wageText(line, wages);
       const value = ledgerValue(line, key);
       if (typeof value === 'number' && !notSummed.has(key)) totals.set(key, (totals.get(key) ?? 0) + value);
       return value ?? '';

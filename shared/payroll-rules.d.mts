@@ -26,8 +26,11 @@ export type LedgerLine = {
   deductionTotal: number; copay: number; net: number; severance: number;
   employer: { employment: number; accident: number };
   overridden: string[]; computed: Record<string, number>; issues: string[];
+  /** 가져온 지난 급여: 원본 대장의 계약 시급 */
+  wage?: number;
 };
 export function defaultPayrollSettings(year: number): PayrollSettings;
+export function normalizeBirth(value: unknown): string;
 export function floor10(n: number): number;
 export function incomeTax(taxable: number, dependents: number, table: TaxRow[]): number | null;
 export function defaultWorkerProfile(): WorkerProfile;

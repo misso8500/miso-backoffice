@@ -17,6 +17,27 @@ export function defaultPayrollSettings(year) {
   };
 }
 
+// 생년월일 맞춤: 근로계약·급여 정보·지난 급여 가져오기가 같은 근로자 키를 만들도록 한 곳에서 정한다.
+// 'YYYY-MM-DD'·'YYYY.MM.DD'·'YYYYMMDD', 'YYMMDD', 'YYMMDD-N…'(뒤는 가려져도 됨). 읽지 못하면 ''.
+// 6자리는 7번째 자리(1·2·5·6 → 19xx, 3·4·7·8 → 20xx, 9·0 → 18xx)로, 없으면 올해 두 자리보다 크면 19xx, 아니면 20xx.
+export function normalizeBirth(value) {
+  const s = String(value ?? '').trim();
+  const full = /^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/.exec(s);
+  if (full) return validDate(+full[1], +full[2], +full[3]);
+  const compact = /^(1[89]|20)(\d{2})(\d{2})(\d{2})$/.exec(s);
+  if (compact) return validDate(+(compact[1] + compact[2]), +compact[3], +compact[4]);
+  const m = /^(\d{2})(\d{2})(\d{2})(\d)?/.exec(s.replace(/[^\d*]/g, ''));
+  if (!m) return '';
+  const yy = +m[1], g = m[4];
+  const century = g ? ({ 1: 1900, 2: 1900, 5: 1900, 6: 1900, 3: 2000, 4: 2000, 7: 2000, 8: 2000, 9: 1800, 0: 1800 })[g]
+    : (yy > new Date().getFullYear() % 100 ? 1900 : 2000);
+  return validDate(century + yy, +m[2], +m[3]);
+}
+function validDate(y, mo, d) {
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d ? date.toISOString().slice(0, 10) : '';
+}
+
 export const floor10 = (n) => Math.floor(n / 10) * 10;
 const round = (n) => Math.round(n);
 const round10 = (n) => Math.round(n / 10) * 10;
@@ -87,10 +108,13 @@ export function workerLedger(rows, profile, s, copays, overrides) {
   }
   const first = rows[0] || {};
   const unique = (xs) => [...new Set(xs)];
-  const hours = round3(rows.reduce((a, r) => a + (r.hours || 0), 0));
+  // 월급 행은 기준 근무시간(baseHours)으로 센다: 가져온 대장도 월급 근로자를 160시간으로 보여 준다.
+  const hours = round3(rows.reduce((a, r) => a + (r.fixed ? s.baseHours : r.hours || 0), 0));
   const familyIds = new Set(rows.filter((r) => String(r.care || '').startsWith('가족')).map((r) => r.recipientId));
   let copay = [...familyIds].reduce((a, id) => a + (copays?.[id] || 0), 0);
   const ov = overrides || {};
+  // 가족요양 수급자의 본인부담금이 없으면(0은 값으로 인정) 덮어쓰기 없이는 확정하지 않는다.
+  if ([...familyIds].some((id) => !(id != null && copays && Object.hasOwn(copays, id))) && !Object.hasOwn(ov, 'copay')) issues.push('본인부담금 없음');
   const overridden = [];
   const computed = {};
   // 덮어쓰기를 적용: 덮기 전 값은 computed에 남긴다.
@@ -122,6 +146,8 @@ export function workerLedger(rows, profile, s, copays, overrides) {
   const deductionTotal = Object.values(deductions).reduce((a, b) => a + b, 0);
 
   const isSeverance = profile.severance ?? (rows.some((r) => r.fixed) || hours >= 60);
+  const net = floor10(gross - deductionTotal - copay);
+  if (net < 0) issues.push('실지급액 음수');
   return {
     workerKey: first.workerKey ?? '',
     workerName: first.workerName ?? '',
@@ -137,7 +163,7 @@ export function workerLedger(rows, profile, s, copays, overrides) {
     deductions,
     deductionTotal,
     copay,
-    net: floor10(gross - deductionTotal - copay),
+    net,
     severance: isSeverance ? floor10(taxable / 12) : 0,
     employer: { employment: floor10(taxable * s.employerEmployment), accident: floor10(taxable * s.accident) },
     overridden,

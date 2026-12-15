@@ -15,10 +15,12 @@ type Props = {
   onSaved: (entry: PayrollProfileEntry) => void; onClose: () => void;
   /** 확정·가져온 달: 그때 쓴 값(있으면)을 읽기 전용으로 보여 준다. */
   readOnly?: boolean; snapshotProfile?: WorkerProfile;
+  /** 근로자 급여 정보를 불러오지 못한 때의 안내: 있으면 저장을 막는다(기본값으로 덮어쓰지 않게). */
+  blocked?: string;
 };
 
 /** 근로자 급여 정보 창: 한 사람에 한 번 적고 다음 달로 이어진다. */
-export default function PayrollWorkerProfile({ workerKey, workerName, entry, recipients, insuranceNotes, onSaved, onClose, readOnly = false, snapshotProfile }: Props) {
+export default function PayrollWorkerProfile({ workerKey, workerName, entry, recipients, insuranceNotes, onSaved, onClose, readOnly = false, snapshotProfile, blocked = '' }: Props) {
   const initial = (readOnly ? snapshotProfile : undefined) ?? entry?.profile ?? defaultWorkerProfile();
   const [profile, setProfile] = useState<WorkerProfile>(initial);
   const [dependents, setDependents] = useState(String(initial.dependents));
@@ -52,7 +54,8 @@ export default function PayrollWorkerProfile({ workerKey, workerName, entry, rec
     <div className="payroll-stage-heading"><h3 id="payroll-profile-title">{title}</h3>
       <button type="button" className="secondary-button" onClick={onClose}>닫기</button></div>
     {readOnly && <p className="payroll-help">{snapshotProfile ? '확정할 때 쓴 값입니다.' : '지금 저장된 값입니다.'} 확정·가져온 달에서는 고칠 수 없습니다.</p>}
-    {!entry && !readOnly && <p className="is-warning">아직 저장한 급여 정보가 없습니다. 확정하려면 한 번 저장해야 합니다. 기본값(4대보험 미가입, 공제가족 1명)이 맞으면 [이대로 저장]을 누르세요.</p>}
+    {blocked && !readOnly && <p role="alert">{blocked}</p>}
+    {!entry && !readOnly && !blocked && <p className="is-warning">아직 저장한 급여 정보가 없습니다. 확정하려면 한 번 저장해야 합니다. 기본값(4대보험 미가입, 공제가족 1명)이 맞으면 [이대로 저장]을 누르세요.</p>}
     <p className="payroll-help">근로계약 4대보험: {insuranceNotes.length ? insuranceNotes.join(', ') : '적힌 내용 없음'} (참고)</p>
     <fieldset className="payroll-plain" disabled={readOnly}>
     <div className="payroll-grid">
@@ -80,7 +83,7 @@ export default function PayrollWorkerProfile({ workerKey, workerName, entry, rec
     </fieldset>
     {error && <p role="alert">{error}</p>}
     {!readOnly && <footer className="payroll-actions">
-      <button type="button" className="primary-button" disabled={saving} onClick={() => void save()}>{entry ? '저장' : '이대로 저장'}</button>
+      <button type="button" className="primary-button" disabled={saving || Boolean(blocked)} onClick={() => void save()}>{entry ? '저장' : '이대로 저장'}</button>
     </footer>}
   </dialog>;
 }

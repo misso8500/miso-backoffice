@@ -279,27 +279,32 @@ const scenarios=[
   await page.getByText('상태 작성 중').waitFor();
   assert.equal((await call('work/payroll?month=2026-05')).history.at(-1).reason,'근무시간 정정');
  },
- // 6: 본인부담금·연도 설정을 못 불러오면 알리고 확정·설정 저장을 막는다. 가족요양 수급자 중복은 확인 필요.
+ // 6: 본인부담금·연도 설정·근로자 급여 정보를 못 불러오면 알리고 확정·설정 저장·급여 정보 저장을 막는다. 가족요양 수급자 중복은 확인 필요.
  async function loadFailureAndFamilyDuplicate({page}){
   const [a,b]=[workerKeyOf('가명보호','1970-01-01'),workerKeyOf('라명가족','1975-05-05')];
   await call('work/payroll?month=2026-04','PUT',{version:0,overrides:{},rows:[
    hourRow({workerKey:a,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:'pay-r-a',recipientName:'가명수급 가',care:'가족',hours:20}),
    hourRow({workerKey:b,workerName:'라명가족',birth:'1975-05-05',contractId:'pay-c-visit',recipientId:'pay-r-a',recipientName:'가명수급 가',care:'가족',hours:20})]});
   let failing=true;
-  await page.route(/\/api\/work\/(copay\?month=2026-04|payroll\/settings\?year=2026)/,route=>failing?route.fulfill({status:500,contentType:'application/json',body:'{"error":"test"}'}):route.continue());
+  await page.route(/\/api\/work\/(copay\?month=2026-04|payroll\/settings\?year=2026|payroll\/profiles$)/,route=>failing?route.fulfill({status:500,contentType:'application/json',body:'{"error":"test"}'}):route.continue());
   await openMonth(page,'2026-04');
-  await page.getByText('본인부담금·연도 설정을 불러오지 못했습니다 — 다시 조회해 주세요.').first().waitFor();
+  await page.getByText('본인부담금·연도 설정·근로자 급여 정보를 불러오지 못했습니다 — 다시 조회해 주세요.').first().waitFor();
   await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:'확정',exact:true}).isDisabled(),true,'불러오지 못하면 확정 불가');
+  await page.getByRole('button',{name:'가명보호 급여 정보',exact:true}).click();
+  const profileDialog=page.getByRole('dialog',{name:'가명보호 급여 정보'});await profileDialog.waitFor();
+  await profileDialog.getByText(/근로자 급여 정보를 불러오지 못했습니다/).waitFor();
+  assert.equal(await profileDialog.getByRole('button',{name:/저장/}).isDisabled(),true,'불러오지 못하면 급여 정보 저장 불가');
+  await profileDialog.getByRole('button',{name:'닫기',exact:true}).click();await profileDialog.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'연도 설정',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'2026년 급여 설정'});
   assert.equal(await settings.getByRole('button',{name:'설정 저장',exact:true}).isDisabled(),true,'불러오지 못하면 설정 저장 불가');
   await settings.getByRole('button',{name:'닫기',exact:true}).click();
   failing=false;
   await page.getByRole('button',{name:'다시 조회',exact:true}).click();
-  await page.getByText(/을 불러오지 못했습니다/).first().waitFor({state:'hidden'});
+  await page.getByText(/[을를] 불러오지 못했습니다 — 다시 조회/).first().waitFor({state:'hidden'});
   const table=page.getByRole('table',{name:'2026-04 급여대장'});await table.waitFor();
-  assert.equal(await page.getByText(/을 불러오지 못했습니다/).count(),0,'다시 조회하면 안내가 사라진다');
+  assert.equal(await page.getByText(/[을를] 불러오지 못했습니다 — 다시 조회/).count(),0,'다시 조회하면 안내가 사라진다');
   for(const name of ['가명보호','라명가족'])
    assert.match(await table.locator('tbody tr[data-worker]').filter({hasText:name}).innerText(),/가족요양 수급자 중복/);
   assert.equal(await page.getByRole('button',{name:'확정',exact:true}).isDisabled(),true,'중복이 있으면 확정 불가');
@@ -375,6 +380,10 @@ const scenarios=[
   await page.getByRole('button',{name:'다시 조회',exact:true}).click();
   await page.getByText('기관명을 불러오지 못했습니다 — 다시 조회해 주세요.').waitFor();
   assert.equal(await page.getByText(/기관명이 비어 있습니다/).count(),0);
+  // 기관명을 못 불러온 동안에는 내려받지 못한다.
+  assert.equal(await page.getByRole('button',{name:'전체 이미지 내려받기(zip)',exact:true}).isDisabled(),true,'기관명 없이 zip 불가');
+  assert.equal(await page.getByRole('table',{name:'2026-02 명세서'}).locator('tbody tr[data-slip]').filter({hasText:'가명보호'})
+   .getByRole('button',{name:'이미지 내려받기',exact:true}).isDisabled(),true,'기관명 없이 이미지 불가');
  },
  // 9: 지난 급여 가져오기 — 미리보기(가져올 예정·제외, 원본과 다른 달 강조), 확인 체크 두 가지, 가져온 달은 읽기 전용이고 명세서를 내려받는다.
  async function historyImport({page}){
