@@ -39,7 +39,8 @@ export type WorkPlan = { id: string; taskId: string; assigneeId: string; date: s
 export type WorkExecution = Omit<WorkPlan, 'taskId' | 'status'> & { taskId: string | null; planId: string | null; content: string; status: 'recorded' | 'voided' };
 export type WorkDay = { date: string; assignee: string; plans: WorkPlan[]; executions: WorkExecution[]; linkedExecutions?: WorkExecution[] };
 export type WorkCalendarTask = Pick<WorkTask, 'id' | 'title' | 'category' | 'dueDate' | 'assigneeId' | 'related'>;
-export type WorkCalendarData = { from: string; to: string; assignee: string; plans: WorkPlan[]; executions: WorkExecution[]; deadlines: WorkCalendarTask[]; unplanned: WorkCalendarTask[] };
+export type WorkMemoDeadline = { id: string; title: string; dueDate: string; dueKind: 'deadline' | 'effective'; assigneeId: string | null; inboxItemId: string | null };
+export type WorkCalendarData = { from: string; to: string; assignee: string; plans: WorkPlan[]; executions: WorkExecution[]; deadlines: WorkCalendarTask[]; memoDeadlines: WorkMemoDeadline[]; unplanned: WorkCalendarTask[] };
 export const loadWorkCalendar = (from: string, to: string, assignee: string) => workRequest<WorkCalendarData>(`/api/work/calendar?${new URLSearchParams({ from, to, assignee })}`);
 export const workPeriods: Record<WorkPeriod, string> = { morning: '오전', afternoon: '오후', unknown: '미정·미확인' };
 export const workToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());

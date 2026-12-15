@@ -756,3 +756,20 @@ button.work-memo-stamp:active:not(:disabled) { transform: scale(.96); }
 .work-day-record-columns > section:last-child { background: #eaf5ee; }
 .work-day-record-columns h3 { margin: 4px 0 10px; font-size: var(--text-emphasis, 15px); }
 @media (max-width: 600px) { .work-day-record-columns { grid-template-columns: minmax(0, 1fr); } }
+.work-note-due { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; padding-top: 8px; border-top: 1px solid rgba(43, 38, 48, .12); font-size: var(--text-small, 13px); }
+.work-note-due label { display: grid; gap: 2px; min-width: 0; }
+.work-note-due label span { font-weight: 600; }
+.work-hub .work-note-form .work-note-due input, .work-hub .work-note-due select {
+  min-height: 32px; padding: 0 4px; border: 1px solid rgba(43, 38, 48, .12); border-radius: 8px;
+  background: rgba(255, 255, 255, .55); color: var(--note-text); font: inherit; font-size: var(--text-small, 13px);
+}
+.memo-source { margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--note-ink); color: var(--surface); font-weight: 600; }
+.work-note-deadline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.memo-due { padding: 2px 8px; border: 1px solid currentColor; border-radius: 8px; background: var(--surface); font-size: var(--text-small, 13px); font-weight: 700; }
+.memo-due.is-overdue, .memo-due.is-today { color: var(--danger-text); background: color-mix(in srgb, var(--danger-text) 10%, var(--surface)); }
+.memo-due.is-d3, .memo-due.is-d7 { color: var(--warning-text); }
+.memo-due.is-d3 { background: color-mix(in srgb, var(--warning-text) 18%, var(--surface)); }
+.memo-due.is-d7 { background: color-mix(in srgb, var(--warning-text) 8%, var(--surface)); }
+.memo-due.is-later { color: var(--text-neutral); }
+.memo-assignee { font-size: var(--text-small, 13px); font-weight: 600; }
+.work-hub .work-note .work-note-source-link { justify-self: start; min-height: 32px; padding: 0 4px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: var(--text-small, 13px); text-decoration: underline; cursor: pointer; }

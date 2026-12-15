@@ -10,5 +10,9 @@ export function calendarDayEntries(data, tasks, day) {
   for (const row of data.plans) if (row.date === day && row.status === 'planned') add('plan', row);
   for (const row of data.executions) if (row.date === day && row.status === 'recorded') add('execution', row);
   for (const row of data.deadlines) if (row.dueDate === day) add('deadline', row);
+  for (const memo of data.memoDeadlines ?? []) if (memo.dueDate === day) {
+    const key = JSON.stringify(['memo', memo.id]);
+    entries.set(key, { key, taskId: null, memoId: memo.id, inboxItemId: memo.inboxItemId ?? null, owner: memo.assigneeId ?? null, title: memo.dueKind === 'effective' ? `시행 ${memo.title}` : memo.title, kinds: ['deadline'], task: null });
+  }
   return [...entries.values()];
 }

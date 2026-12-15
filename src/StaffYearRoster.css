@@ -1,0 +1,105 @@
+.year-roster-toolbar { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: end; padding: 16px 20px; background: var(--surface-tint); border: 1px solid var(--line); border-radius: 14px; }
+.year-roster-toolbar label { display: grid; gap: 6px; min-width: 180px; font-size: var(--text-small); color: var(--text-secondary); }
+.year-roster-year { display: flex; align-items: center; gap: 8px; }
+.year-roster-year strong { min-width: 72px; text-align: center; font-size: var(--text-title); color: var(--text-strong); }
+.year-roster-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; font-size: var(--text-small); }
+.year-roster-summary span { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text-secondary); }
+.year-roster-summary strong { color: var(--text-strong); }
+.year-roster-basis, .year-roster-hint { margin: 10px 2px; font-size: var(--text-small); line-height: 1.7; color: var(--text-tertiary); }
+.year-roster-empty { margin: 16px 2px; color: var(--text-secondary); }
+.year-roster-hint.is-warning { color: var(--warning-text); }
+.year-roster-link { padding: 0; border: 0; background: none; color: var(--text-accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+nav.year-roster-tabs { margin: 16px 0 4px; padding: 12px; border-radius: 12px; background: var(--surface-selected); }
+nav.year-roster-tabs > button { display: inline-flex; align-items: center; gap: 7px; }
+nav.year-roster-tabs > button small { font-size: var(--text-caption, 12px); opacity: .8; }
+nav.year-roster-tabs > button.has-issue:not([aria-current]) { color: var(--warning-text); font-weight: 600; }
+nav.year-roster-tabs > button.is-quiet:not([aria-current]) { color: var(--text-tertiary); }
+
+.year-roster-paper-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 14px 0 0; }
+.year-roster-paper-actions p { flex: 1 1 320px; margin: 0; font-size: var(--text-small); color: var(--text-tertiary); }
+
+.year-roster-review { margin: 14px 0; padding: 14px 18px; border: 1px solid var(--line-strong); border-left: 4px solid var(--warning-text); border-radius: 12px; background: var(--surface); }
+.year-roster-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.year-roster-review h2 { margin: 0; font-size: var(--text-subtitle); color: var(--warning-text); }
+.year-roster-review-head p { flex: 1 1 320px; margin: 0; font-size: var(--text-small); color: var(--text-secondary); line-height: 1.6; }
+.year-roster-review ul { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.year-roster-review li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 10px; border-radius: 8px; background: var(--surface-tint); font-size: var(--text-small); }
+.year-roster-review li strong { color: var(--text-strong); font-size: var(--text-body); }
+.year-roster-review li span { color: var(--text-tertiary); }
+.year-roster-review li span.year-roster-included { padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text-accent); font-size: var(--text-caption); }
+.year-roster-review li em { flex-basis: 100%; font-style: normal; color: var(--warning-text); }
+
+.year-roster-preview { margin: 14px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface-tint); }
+.year-roster-preview iframe { display: block; width: 100%; height: min(80dvh, 1180px); border: 0; }
+
+.year-roster-scroll { margin-top: 14px; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.year-roster-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.year-roster-table th, .year-roster-table td { padding: 10px 12px; border-bottom: 1px solid var(--line-soft); text-align: left; white-space: nowrap; }
+.year-roster-table thead th { position: sticky; top: 0; background: var(--surface-tint-strong); color: var(--text-strong); font-weight: 600; border-bottom: 1px solid var(--line-rule); }
+.year-roster-table tbody th { color: var(--text-strong); font-size: var(--text-body); }
+.year-roster-table tbody tr:hover > * { background: var(--surface-tint); }
+.year-roster-table .is-number { text-align: right; width: 56px; }
+.year-roster-current { color: var(--text-accent); font-weight: 600; }
+.year-roster-note { display: inline-block; margin: 0 4px 2px 0; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text-accent); font-size: var(--text-caption); }
+
+@media (max-width: 620px) {
+  .year-roster-toolbar label { flex: 1 1 100%; }
+  .year-roster-toolbar label select { width: 100%; }
+  .year-roster-summary { margin-left: 0; }
+}
+.year-roster a.secondary-button { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+
+/* 서류 확인 (명단 탭) */
+.year-roster-doc-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 0; font-size: var(--text-small); }
+.year-roster-doc-summary > span { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text-secondary); }
+.year-roster-doc-summary strong { color: var(--text-strong); }
+.year-roster-doc-summary > span.is-warning { color: var(--warning-text); }
+.year-roster-doc-summary > span[role="status"] { border-color: transparent; background: none; color: var(--text-tertiary); }
+.year-roster-doc-summary > button { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+
+.year-roster-drive-guide { margin: 12px 0 0; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-tint); font-size: var(--text-small); color: var(--text-secondary); line-height: 1.7; }
+.year-roster-drive-guide summary { cursor: pointer; font-weight: 600; color: var(--text-accent); }
+.year-roster-drive-guide p { margin: 8px 0; }
+.year-roster-drive-guide pre { margin: 8px 0; padding: 10px 12px; overflow-x: auto; border-radius: 8px; background: var(--surface); border: 1px solid var(--line-soft); color: var(--text-strong); font-size: var(--text-small); white-space: pre; }
+.year-roster-drive-guide code { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 6px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line-soft); color: var(--text-strong); }
+
+.year-roster-table .year-roster-doc { text-align: center; }
+.year-roster-table td.year-roster-doc { padding: 6px 8px; }
+.year-roster-doc button { min-width: 44px; min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; cursor: pointer; }
+.year-roster-doc button.is-ok { color: var(--success-text); font-weight: 700; }
+.year-roster-doc button.is-missing { color: var(--warning-text); }
+.year-roster-doc button:hover { border-color: var(--line-accent); background: var(--surface-tint); }
+.year-roster-doc button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.year-roster-table td.year-roster-doc.is-pending, .year-roster-table td.year-roster-doc.is-none { color: var(--text-tertiary); }
+.year-roster-table td.year-roster-doc.is-error { color: var(--danger-text); }
+
+.roster-doc-dialog { width: min(760px, 94vw); max-height: 92dvh; padding: 20px 24px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-sizing: border-box; font-size: var(--text-body); color: var(--text-secondary); }
+.roster-doc-dialog::backdrop { background: var(--backdrop); }
+.roster-doc-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+.roster-doc-dialog h2 { margin: 0; font-size: var(--text-subtitle); color: var(--text-strong); }
+.roster-doc-dialog h2 small { margin-left: 6px; font-size: var(--text-body); font-weight: 500; color: var(--text-tertiary); }
+.roster-doc-dialog p { margin: 12px 0; line-height: 1.6; }
+.roster-doc-dialog-rule span { display: inline-block; margin-left: 10px; padding: 1px 10px; border-radius: 999px; background: var(--surface-tint-strong); font-size: var(--text-small); }
+.roster-doc-ok { color: var(--success-text); font-weight: 600; }
+.roster-doc-missing { color: var(--warning-text); }
+.roster-doc-dialog-warning { color: var(--warning-text); }
+.roster-doc-dialog-note { color: var(--text-tertiary); font-size: var(--text-small); }
+.roster-doc-dialog-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.roster-doc-dialog-link a { display: inline-flex; align-items: center; gap: 6px; color: var(--text-accent); font-weight: 600; }
+.roster-doc-dialog-link span { font-size: var(--text-small); color: var(--text-tertiary); }
+.roster-doc-dialog .document-page-label { display: block; min-height: 0; overflow: hidden; font-size: var(--text-small); font-weight: 400; color: var(--text-secondary); white-space: nowrap; text-overflow: ellipsis; word-break: keep-all; }
+.roster-doc-dialog-files { margin: 12px 0; padding-left: 20px; font-size: var(--text-small); }
+.roster-doc-dialog-empty { padding: 14px; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--surface-tint); }
+
+/* 용지 방향 (가로/세로): one segmented choice in the heading. */
+.year-roster-orientation{display:inline-flex}
+.year-roster-orientation .secondary-button{border-radius:0}
+.year-roster-orientation .secondary-button:first-child{border-radius:var(--radius-control,8px) 0 0 var(--radius-control,8px)}
+.year-roster-orientation .secondary-button:last-child{border-radius:0 var(--radius-control,8px) var(--radius-control,8px) 0;margin-left:-1px}
+.year-roster-orientation .secondary-button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-strong);font-weight:700}
+.year-roster-orientation .secondary-button[aria-pressed="true"]{border-color:var(--accent-strong);z-index:1}
+.year-roster-orientation .secondary-button svg{margin-right:2px}
+/* Which orientation the output buttons will use, shown on the buttons themselves. */
+.year-roster-orientation-tag{margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);font-size:var(--text-small,13px);font-weight:700;line-height:1.5}
+.primary-button .year-roster-orientation-tag{background:rgba(255,255,255,.22);color:inherit}

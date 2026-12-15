@@ -213,7 +213,8 @@ async function writeProfile(q, body, current) {
   return unpack(result.rows[0]);
 }
 
-export function createStaffDirectoryStore(transaction) {
+// options.driveReaderFor(profile) replaces the Drive folder lookup (UI tests use a fake reader).
+export function createStaffDirectoryStore(transaction, { driveReaderFor } = {}) {
   async function documentReader(id) {
     const profile = await transaction(async q => {
       const row = (await q('SELECT * FROM staff_directory_profiles WHERE id=$1', [id])).rows[0];
@@ -223,6 +224,7 @@ export function createStaffDirectoryStore(transaction) {
       const people = (await q('SELECT * FROM staff_directory_profiles', [])).rows.map(unpack);
       return { ...value, name: uniqueDrivePersonName(people, id) };
     });
+    if (driveReaderFor) return driveReaderFor(profile);
     const folderId = profile.driveFolderId || await resolveDrivePersonFolder(id, profile.name, 'STAFF');
     return folderId ? staffDriveReader(folderId) : null;
   }

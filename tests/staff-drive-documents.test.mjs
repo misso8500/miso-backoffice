@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyStaffDriveFile, staffDriveReader } from '../server/staff-drive-documents.mjs';
+import { createStaffDirectoryStore } from '../server/staff-directory.mjs';
 
 test('staff Drive checks six document categories using filenames and subfolders', () => {
   for (const [name, path, kind] of [
@@ -53,4 +54,50 @@ test('staff Drive only serves image and PDF files belonging to the approved staf
   assert.equal(downloads, 1);
   folderParent = 'moved_folder_12345';
   await assert.rejects(staffDriveReader(folder, env, deps), { status: 403 });
+});
+
+test('tree returns folder ids and paths', async () => {
+  const root = 'staff_root_12345';
+  const folder = 'staff_folder_12345';
+  const year = 'year_folder_12345';
+  const health = 'health_folder_12345';
+  const env = { DRIVE_STAFF_ROOT_IDS: root };
+  const children = {
+    [folder]: [{ id: year, name: '2026', mimeType: 'application/vnd.google-apps.folder' }, { id: 'cert_pdf_12345', name: '자격증.pdf', mimeType: 'application/pdf' }],
+    [year]: [{ id: health, name: '건강검진', mimeType: 'application/vnd.google-apps.folder' }],
+    [health]: [{ id: 'health_pdf_12345', name: '1.pdf', mimeType: 'application/pdf' }],
+  };
+  const deps = {
+    token: async () => 'fake-token',
+    fetch: async url => {
+      const id = url.pathname.split('/').at(-1);
+      if (id === 'files') return Response.json({ files: children[/'([^']+)' in parents/.exec(url.searchParams.get('q'))[1]] ?? [] });
+      return Response.json({ name: '가명직원', mimeType: 'application/vnd.google-apps.folder', parents: id === folder ? [root] : [] });
+    }
+  };
+  const result = await (await staffDriveReader(folder, env, deps)).tree();
+  assert.equal(result.folderId, folder);
+  assert.equal(result.folderName, '가명직원');
+  assert.deepEqual(result.folders, [{ id: year, name: '2026', path: '' }, { id: health, name: '건강검진', path: '2026/' }]);
+  assert.deepEqual(result.files.map(file => [file.id, file.path]), [['cert_pdf_12345', ''], ['health_pdf_12345', '2026/건강검진/']]);
+});
+
+test('production staff directory store (no options) reads a linked folder through the real staff Drive reader', async () => {
+  const saved = { roots: process.env.DRIVE_STAFF_ROOT_IDS, folders: process.env.DRIVE_STAFF_FOLDER_IDS };
+  delete process.env.DRIVE_STAFF_ROOT_IDS;
+  delete process.env.DRIVE_STAFF_FOLDER_IDS;
+  try {
+    const row = { id: 'staff-1', payload: JSON.stringify({ id: 'staff-1', name: '직원가', driveFolderId: 'folder-staff-1' }), version: 1, updated_at: '2026-12-01T00:00:00.000Z' };
+    const transaction = work => work(async () => ({ rows: [row] }));
+    const store = createStaffDirectoryStore(transaction);
+    // No DRIVE_STAFF_* env: the real reader refuses the folder (403) instead of crashing on a missing option.
+    await assert.rejects(store.staffDriveDocuments('staff-1'), error => {
+      assert.ok(!(error instanceof TypeError), `TypeError: ${error.message}`);
+      assert.equal(error.status, 403);
+      return true;
+    });
+  } finally {
+    if (saved.roots !== undefined) process.env.DRIVE_STAFF_ROOT_IDS = saved.roots;
+    if (saved.folders !== undefined) process.env.DRIVE_STAFF_FOLDER_IDS = saved.folders;
+  }
 });

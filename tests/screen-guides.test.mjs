@@ -7,6 +7,7 @@ import { screenGuides, guideFolded, setGuideFolded } from '../src/lib/screen-gui
 // Where each screen's buttons and tabs are written. A [name] in a guide must be on that screen.
 const sources = {
   work: ['src/WorkHub.tsx', 'src/WorkQuickMemos.tsx'],
+  inbox: ['src/Inbox.tsx'],
   recipientServices: ['src/RecipientServiceMonth.tsx', 'src/RecipientRoundingCells.tsx'],
   staffServiceConnections: ['src/StaffServiceConnections.tsx', 'src/RecipientServiceMonth.tsx', 'src/ServiceWorkerMatching.tsx'],
   visits: ['src/WorkVisits.tsx'],
@@ -21,7 +22,9 @@ const sources = {
   records: ['src/StaffRecords.tsx', 'src/StaffAttendanceTable.tsx'],
   staffCounseling: ['src/StaffCounseling.tsx', 'src/StaffCounselingPaper.tsx'],
   training: ['src/StaffTraining.tsx'],
-  payroll: ['src/Payroll.tsx', 'src/PayrollWork.tsx', 'src/PayrollReview.tsx'],
+  staffYearRoster: ['src/StaffYearRoster.tsx'],
+  recipientStatus: ['src/RecipientStatus.tsx', 'src/RecipientYearStatus.tsx', 'src/RecipientMonthStatus.tsx', 'src/RecipientStatusCellEditor.tsx'],
+  payroll: ['src/Payroll.tsx', 'src/PayrollHours.tsx', 'src/PayrollLedger.tsx', 'src/PayrollSlips.tsx'],
   institution: ['src/InstitutionResources.tsx'],
   fileRules: ['src/FileOrganizer.tsx'],
 };

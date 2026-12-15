@@ -547,13 +547,18 @@ REVOKE ALL ON TABLE recipient_plan_imports FROM anon, authenticated;
 CREATE TABLE IF NOT EXISTS work_quick_memos (
   id TEXT PRIMARY KEY, title TEXT NOT NULL, related_name TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'unclassified', author_id TEXT NOT NULL REFERENCES work_members(id),
   author_name TEXT NOT NULL, created_at TEXT NOT NULL, closed_at TEXT, closed_by_name TEXT, deleted_at TEXT,
-  task_id TEXT REFERENCES work_tasks(id)
+  task_id TEXT REFERENCES work_tasks(id),
+  due_date TEXT, due_kind TEXT, assignee_id TEXT, inbox_item_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_work_quick_memos_open ON work_quick_memos(created_at DESC,id DESC) WHERE closed_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_work_quick_memos_closed ON work_quick_memos(closed_at DESC,id DESC) WHERE closed_at IS NOT NULL;
 ALTER TABLE work_quick_memos ADD COLUMN IF NOT EXISTS related_name TEXT NOT NULL DEFAULT '';
 ALTER TABLE work_quick_memos ADD COLUMN IF NOT EXISTS deleted_at TEXT;
 ALTER TABLE work_quick_memos ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'unclassified';
+ALTER TABLE work_quick_memos ADD COLUMN IF NOT EXISTS due_date TEXT;
+ALTER TABLE work_quick_memos ADD COLUMN IF NOT EXISTS due_kind TEXT;
+ALTER TABLE work_quick_memos ADD COLUMN IF NOT EXISTS assignee_id TEXT;
+ALTER TABLE work_quick_memos ADD COLUMN IF NOT EXISTS inbox_item_id TEXT;
 ALTER TABLE work_quick_memos ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE work_quick_memos FROM anon, authenticated;
 
@@ -564,6 +569,26 @@ CREATE TABLE IF NOT EXISTS payroll_months (
   updated_by TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+ALTER TABLE payroll_months ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE payroll_months FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS payroll_settings (
+  year INTEGER PRIMARY KEY,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE payroll_settings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE payroll_settings FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS payroll_worker_profiles (
+  worker_key TEXT PRIMARY KEY,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE payroll_worker_profiles ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE payroll_worker_profiles FROM anon, authenticated;
 CREATE TABLE IF NOT EXISTS staff_directory_profiles (
   id TEXT PRIMARY KEY,
   anchor_contract_id TEXT UNIQUE REFERENCES employment_contracts(id),
@@ -655,6 +680,72 @@ CREATE TABLE IF NOT EXISTS recipient_periodic_meetings (
 ALTER TABLE recipient_periodic_meetings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE recipient_periodic_meetings FROM anon, authenticated;
 
+CREATE TABLE IF NOT EXISTS inbox_senders (
+  id TEXT PRIMARY KEY,
+  pattern TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS inbox_items (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK(kind IN ('mail','notice')),
+  source_key TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL,
+  sender TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body_text TEXT NOT NULL,
+  link_url TEXT,
+  received_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'unreviewed' CHECK(status IN ('unreviewed','no_deadline','scheduled','dismissed')),
+  reviewed_by TEXT,
+  reviewed_at TEXT,
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  dismissed_reason TEXT,
+  dismissed_rule TEXT,
+  dismissed_rule_id TEXT
+);
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS dismissed_reason TEXT;
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS dismissed_rule TEXT;
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS dismissed_rule_id TEXT;
+ALTER TABLE inbox_items DROP CONSTRAINT IF EXISTS inbox_items_status_check;
+ALTER TABLE inbox_items ADD CONSTRAINT inbox_items_status_check CHECK(status IN ('unreviewed','no_deadline','scheduled','dismissed'));
+CREATE INDEX IF NOT EXISTS idx_inbox_items_status ON inbox_items(status,received_at DESC);
+CREATE TABLE IF NOT EXISTS inbox_attachments (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL REFERENCES inbox_items(id),
+  filename TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  content BYTEA,
+  skipped_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_inbox_attachments_item ON inbox_attachments(item_id);
+CREATE TABLE IF NOT EXISTS inbox_runs (
+  source TEXT PRIMARY KEY CHECK(source IN ('mail','notices','digest')),
+  cursor TEXT,
+  last_success_at TEXT,
+  last_failure_at TEXT,
+  last_error TEXT
+);
+ALTER TABLE inbox_senders ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE inbox_senders FROM anon, authenticated;
+ALTER TABLE inbox_items ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE inbox_items FROM anon, authenticated;
+ALTER TABLE inbox_attachments ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE inbox_attachments FROM anon, authenticated;
+ALTER TABLE inbox_runs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE inbox_runs FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS inbox_filters (
+  id TEXT PRIMARY KEY,
+  field TEXT NOT NULL CHECK(field IN ('subject','sender')),
+  pattern TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  deleted_at TEXT
+);
+INSERT INTO inbox_filters(id,field,pattern,created_at) VALUES('filter-ad','subject','(광고)','2026-12-14T00:00:00.000Z') ON CONFLICT(id) DO NOTHING;
+ALTER TABLE inbox_filters ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE inbox_filters FROM anon, authenticated;
 -- 파일 정리: 이름 규칙과 변경 기록
 CREATE TABLE IF NOT EXISTS work_file_naming_rules (
  id TEXT PRIMARY KEY,payload TEXT NOT NULL,version INTEGER NOT NULL,

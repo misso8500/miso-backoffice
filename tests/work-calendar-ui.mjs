@@ -17,7 +17,7 @@ try {
       if (url.pathname.endsWith('/context')) return route.fulfill({ json: { me: { id: 'a', name: '직원 A' }, assignees: [{ id: 'a', name: '직원 A' }], members: [], references: [] } });
       if (url.pathname.endsWith('/tasks')) return route.fulfill({ json: tasks });
       if (url.pathname.endsWith('/day')) return route.fulfill({ json: { date: url.searchParams.get('date'), assignee: url.searchParams.get('assignee'), plans: [], executions: [] } });
-      if (url.pathname.endsWith('/calendar')) return route.fulfill({ json: { from: url.searchParams.get('from'), to: url.searchParams.get('to'), assignee: url.searchParams.get('assignee'), plans: tasks.map(t => ({ id: `plan-${t.id}`, taskId: t.id, assigneeId: 'a', date: '2026-10-26', status: 'planned', period: 'morning', snapshot: { title: t.title, category: t.category, related: [] } })), executions: [{ id: 'e', taskId: tasks[0].id, assigneeId: 'a', date: '2026-10-27', status: 'recorded', period: 'afternoon', content: tasks[0].title }], deadlines: tasks.filter(t => t.status === 'open'), unplanned: [] } });
+      if (url.pathname.endsWith('/calendar')) return route.fulfill({ json: { from: url.searchParams.get('from'), to: url.searchParams.get('to'), assignee: url.searchParams.get('assignee'), plans: tasks.map(t => ({ id: `plan-${t.id}`, taskId: t.id, assigneeId: 'a', date: '2026-10-26', status: 'planned', period: 'morning', snapshot: { title: t.title, category: t.category, related: [] } })), executions: [{ id: 'e', taskId: tasks[0].id, assigneeId: 'a', date: '2026-10-27', status: 'recorded', period: 'afternoon', content: tasks[0].title }], deadlines: tasks.filter(t => t.status === 'open'), memoDeadlines: [{ id: 'memo-1', title: '구청 서류 제출', dueDate: '2026-10-29', dueKind: 'deadline', assigneeId: 'a', inboxItemId: null }, { id: 'memo-2', title: '구청 공문 회신', dueDate: '2026-10-29', dueKind: 'deadline', assigneeId: 'a', inboxItemId: 'inbox-7' }], unplanned: [] } });
       const task = tasks.find(t => url.pathname.includes(`/tasks/${t.id}`));
       if (task && route.request().method() === 'PUT') { const body = route.request().postDataJSON(); assert.equal(body.version, task.version); Object.assign(task, body, { version: body.version + 1 }); return route.fulfill({ json: task }); }
       if (task && url.pathname.endsWith('/complete')) { task.status = 'done'; task.version++; return route.fulfill({ json: task }); }
@@ -36,6 +36,11 @@ try {
     await page.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await page.getByRole('button', { name: '2026-10-27 수정한 주간 업무 상세 열기', exact: true }).waitFor();
     await page.getByRole('button', { name: '2026-10-28 수정한 주간 업무 상세 열기', exact: true }).waitFor();
+    assert.equal(await page.locator('.work-calendar-item.is-deadline:not(:has(input))').filter({ hasText: '구청 서류 제출' }).count(), 1);
+    // A deadline that came from a mail opens that mail; a hand-written one keeps its old behavior.
+    await page.getByRole('button', { name: '2026-10-29 구청 공문 회신 원래 연락 열기', exact: true }).click();
+    assert.equal(await page.locator('#inbox-opened').innerText(), 'inbox-7');
+    assert.equal(await page.getByRole('button', { name: '2026-10-29 구청 서류 제출 마감 메모 열기', exact: true }).count(), 1);
     await page.getByRole('checkbox', { name: '수정한 주간 업무 완료하기', exact: true }).first().click();
     await page.getByRole('button', { name: '완료 되돌리기', exact: true }).click();
     await page.getByRole('button', { name: '월간', exact: true }).click();

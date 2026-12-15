@@ -20,6 +20,7 @@ try {
     await page.route('**/api/backoffice-users',r=>r.fulfill({json:{users:[]}}));
     await page.route('**/api/work/**', async route => {
       const url = new URL(route.request().url()), method = route.request().method();
+      if (url.pathname.endsWith('/inbox/summary')) return route.fulfill({ json: { unreviewed: 0, failures: [], lastSuccessAt: { mail: null, notices: null, digest: null } } });
       if (url.pathname.endsWith('/rfid')) {
         const month = url.searchParams.get('month');
         const blank = () => ({ version: 0, settings: emptyRfidSettings(), records: {} });

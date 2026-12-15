@@ -73,9 +73,15 @@ try{
   assert.equal(await menu.locator('.sidebar-group.is-current .sidebar-group-toggle').textContent(),'직원');
   await menu.getByRole('button',{name:'이번 달 방문요양',exact:true}).click();await menu.getByRole('button',{name:'라운딩',exact:true}).waitFor();
   await page.mouse.click(viewport.width/2,viewport.height-40);await menu.getByRole('button',{name:'라운딩',exact:true}).waitFor({state:'hidden'});
-  // A group with one screen is a plain tab.
+  // 기관 서류 holds two screens (기관 연락처·공문 서식, 파일 정리), so it opens a dropdown.
+  await menu.getByRole('button',{name:'기관 서류',exact:true}).click();
+  await menu.getByRole('button',{name:'기관 연락처·공문 서식',exact:true}).click();
+  await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'기관 연락처·공문 서식'}).waitFor();
+  assert.equal(await menu.locator('.sidebar-group.is-current .sidebar-group-toggle').textContent(),'기관 서류');
+  // 센터 업무 holds two screens (이 달의 할 일, 고시 확인), so it opens a dropdown.
   await menu.getByRole('button',{name:'센터 업무',exact:true}).click();
-  await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'센터 업무'}).waitFor();
+  await menu.getByRole('button',{name:'고시 확인',exact:true}).click();
+  await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'고시 확인'}).waitFor();
   assert.equal(await menu.locator('.sidebar-group.is-current .sidebar-group-toggle').textContent(),'센터 업무');
   if(S)await page.screenshot({path:`${S}/top-${viewport.width}.png`});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`horizontal overflow ${viewport.width}`);

@@ -12,6 +12,9 @@ import { createRfidStore } from './work-rfid.mjs';
 import { createVisitStore } from './work-visits.mjs';
 import { createRecipientServiceMonthStore } from './recipient-service-months.mjs';
 import { createStaffTrainingStore } from './staff-training.mjs';
+import { createStaffYearRosterStore } from './staff-year-roster.mjs';
+import { createStaffYearDocumentsStore } from './staff-year-documents.mjs';
+import { createRecipientYearStatusStore } from './recipient-year-status.mjs';
 import { createPeriodicCheckStore } from './recipient-periodic-checks.mjs';
 import {visitDesignId} from './visit-work-link.mjs';
 import {roundingValue} from './recipient-service-rounding.mjs';
@@ -27,6 +30,7 @@ import { createStaffRecordStore } from './staff-records.mjs';
 import { createStaffDirectoryStore } from './staff-directory.mjs';
 import { createPayrollStore } from './payroll.mjs';
 import { createCopayStore } from './copay-store.mjs';
+import { createInboxStore } from './inbox-store.mjs';
 
 const member = row => ({ id: row.id, name: row.name, email: row.email, linked: Boolean(row.auth_id) });
 const task = row => ({ id: row.id, requesterId: row.requester_id, assigneeId: row.roster_assignee_id ?? row.assignee_id,
@@ -34,7 +38,8 @@ const task = row => ({ id: row.id, requesterId: row.requester_id, assigneeId: ro
   onHold: Boolean(row.visit_on_hold), related: JSON.parse(row.related), status: row.status === 'open' && row.completed_at ? 'done' : row.status, completedAt: row.completed_at ?? null, version: Number(row.version),
   createdAt: row.created_at, updatedAt: row.updated_at, updatedBy: row.updated_by });
 
-function createWorkStore(transaction, canEdit) {
+function createWorkStore(transaction, canEdit, options = {}) {
+  const staffDirectory = () => createStaffDirectoryStore(transaction, options);
   const refs = async q => {
     const recipients = (await q(`SELECT id,name,operational_name,is_draft FROM recipients WHERE enabled = TRUE AND ${recipientNotDeleted()} ORDER BY name`, [])).rows;
     const workers = (await q('SELECT id,worker_name,contract_start_date,contract_end_date,is_draft FROM employment_contracts WHERE enabled = TRUE ORDER BY worker_name,contract_start_date DESC', [])).rows;
@@ -139,12 +144,16 @@ function createWorkStore(transaction, canEdit) {
     ...createFileRuleStore(transaction),
     ...createProspectStore(transaction),
     ...createQuickMemoStore(transaction, createTask),
+    ...createInboxStore(transaction),
     ...createRfidStore(transaction),
     ...createCopayStore(transaction),
     ...createPayrollStore(transaction),
-    ...createStaffDirectoryStore(transaction),
+    ...staffDirectory(),
     ...createPeriodicCheckStore(transaction),
-    ...createStaffTrainingStore(transaction, id => createStaffDirectoryStore(transaction).staffDriveDocuments(id)),
+    ...createStaffTrainingStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
+    ...createStaffYearRosterStore(transaction),
+    ...createStaffYearDocumentsStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
+    ...createRecipientYearStatusStore(transaction),
     ...createRecipientServiceMonthStore(transaction),
     ...createServiceRoundingStore(transaction,task,event),
     // Selection, caregiver matching and rounding edits made on the service screen are saved
@@ -260,12 +269,42 @@ function createWorkStore(transaction, canEdit) {
   };
 }
 
-export function createSqliteWorkStore(db, canEdit) {
+// 정리됨(dismissed) 상태가 생기기 전에 만든 SQLite 표: 열은 ALTER로 더하고, 상태 CHECK는 SQLite가 고칠 수 없으므로 표를 새로 만들어 옮긴다.
+function migrateInboxItems(db, inboxSchema) {
+  const columns = db.prepare('PRAGMA table_info(inbox_items)').all();
+  for (const name of ['dismissed_reason', 'dismissed_rule', 'dismissed_rule_id']) {
+    if (!columns.some(column => column.name === name)) db.exec(`ALTER TABLE inbox_items ADD COLUMN ${name} TEXT`);
+  }
+  if (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='inbox_items'").get().sql.includes("'dismissed'")) return;
+  const definition = /CREATE TABLE IF NOT EXISTS inbox_items \(([\s\S]*?)\r?\n\);/.exec(inboxSchema)[1];
+  const index = /CREATE INDEX IF NOT EXISTS idx_inbox_items_status[^;]*;/.exec(inboxSchema)[0];
+  const foreignKeys = db.prepare('PRAGMA foreign_keys').get().foreign_keys;
+  db.exec('PRAGMA foreign_keys=OFF');
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec(`CREATE TABLE inbox_items_new (${definition}\n)`);
+      const names = db.prepare('PRAGMA table_info(inbox_items_new)').all().map(column => column.name).join(',');
+      db.exec(`INSERT INTO inbox_items_new(${names}) SELECT ${names} FROM inbox_items;
+        DROP TABLE inbox_items;
+        ALTER TABLE inbox_items_new RENAME TO inbox_items;
+        ${index}`);
+      if (db.prepare('PRAGMA foreign_key_check(inbox_attachments)').all().length) throw new Error('inbox_items migration broke a foreign key');
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  } finally { if (foreignKeys) db.exec('PRAGMA foreign_keys=ON'); }
+}
+
+// options: { driveReaderFor } — see createStaffDirectoryStore.
+export function createSqliteWorkStore(db, canEdit, options = {}) {
   db.exec(readFileSync(new URL('./care-plan-import-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./payroll-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./staff-directory-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./copay-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./work-task-schema.sql', import.meta.url), 'utf8'));
+  const inboxSchema = readFileSync(new URL('./inbox-schema.sql', import.meta.url), 'utf8');
+  db.exec(inboxSchema);
+  migrateInboxItems(db, inboxSchema);
   const memoColumns = db.prepare('PRAGMA table_info(work_quick_memos)').all();
   if (!memoColumns.some(column => column.name === 'related_name')) {
     db.exec("ALTER TABLE work_quick_memos ADD COLUMN related_name TEXT NOT NULL DEFAULT ''");
@@ -275,6 +314,9 @@ export function createSqliteWorkStore(db, canEdit) {
   }
   if (!memoColumns.some(column => column.name === 'category')) {
     db.exec("ALTER TABLE work_quick_memos ADD COLUMN category TEXT NOT NULL DEFAULT 'unclassified'");
+  }
+  for (const name of ['due_date', 'due_kind', 'assignee_id', 'inbox_item_id']) {
+    if (!memoColumns.some(column => column.name === name)) db.exec(`ALTER TABLE work_quick_memos ADD COLUMN ${name} TEXT`);
   }
   db.exec(readFileSync(new URL('./prospects-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./institution-schema.sql', import.meta.url), 'utf8'));
@@ -302,7 +344,7 @@ export function createSqliteWorkStore(db, canEdit) {
     pending = result.catch(() => {});
     return result;
   };
-  return createWorkStore(transaction, canEdit);
+  return createWorkStore(transaction, canEdit, options);
 }
 
 export function createPostgresWorkStore(pool, canEdit) {
