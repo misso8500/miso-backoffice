@@ -1,0 +1,58 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import {defaultPayrollSettings,floor10,incomeTax,payRow,workerLedger,defaultWorkerProfile} from '../shared/payroll-rules.mjs';
+const s=defaultPayrollSettings(2026);
+const terms=(t={})=>({wage:13000,taxableExtra:0,meal:0,otherNonTaxable:0,travel:0,vehiclePerVisit:0,...t});
+const row=(r={})=>({id:'a',workerKey:'k',workerName:'가명',birth:'1970-01-01',contractId:'c',recipientId:'r1',recipientName:'수급자',care:'방문',fixed:false,hours:54,holidayHours:0,laborDayHours:0,visits:null,expectedVisits:null,fullAttendance:null,vehicleTrips:0,longevityRatio:0,educationPay:0,terms:terms(),...r});
+const insured={...defaultWorkerProfile(),insured:{pension:true,health:true,employment:true}};
+
+test('hourly row splits contract total into base, annual leave, weekly holiday',()=>{
+  const p=payRow(row(),defaultWorkerProfile(),s);
+  assert.deepEqual([p.base,p.annualLeave,p.weeklyHoliday,p.weeklyHolidayHours],[557280,34182,110538,2.7]);
+});
+test('half hours round per item but contract total stays exact',()=>{
+  const p=payRow(row({hours:38.5,terms:terms({wage:14000})}),defaultWorkerProfile(),s);
+  assert.equal(p.base+p.annualLeave+p.weeklyHoliday,539000);
+});
+test('monthly contract uses base hours and includes taxable extra',()=>{
+  const p=payRow(row({fixed:true,hours:null,terms:terms({wage:2156880,taxableExtra:200000})}),defaultWorkerProfile(),s);
+  assert.deepEqual([p.base,p.annualLeave,p.weeklyHoliday],[1651200,101280,604400]);
+});
+test('holiday and labor day hours add premiums only',()=>{
+  const p=payRow(row({hours:62,holidayHours:4,laborDayHours:2}),defaultWorkerProfile(),s);
+  assert.equal(p.holiday,20640); assert.equal(p.laborDay,20640);
+  assert.equal(p.base+p.annualLeave+p.weeklyHoliday,806000);
+});
+test('non-taxable prorated when not full attendance',()=>{
+  const p=payRow(row({fullAttendance:false,expectedVisits:20,visits:17,terms:terms({meal:30000,travel:20000})}),defaultWorkerProfile(),s);
+  assert.equal(p.meal,25500); assert.equal(p.otherNonTaxable,17000);
+});
+test('severe and longevity follow worker profile',()=>{
+  const prof={...defaultWorkerProfile(),longevity:true,severe:{r1:10000}};
+  const p=payRow(row({visits:15,longevityRatio:1}),prof,s);
+  assert.equal(p.severe,150000); assert.equal(p.longevity,50000);
+});
+test('worker ledger: 2026 rates, floor10 per deduction, severance',()=>{
+  const l=workerLedger([row()],insured,s,{},{});
+  assert.deepEqual(l.deductions,{incomeTax:0,localTax:0,pension:33340,health:25230,care:3310,employment:6310});
+  assert.equal(l.net,633810); assert.equal(l.severance,0);
+  assert.equal(workerLedger([row({hours:62})],insured,s,{},{}).severance,floor10(806000/12));
+});
+test('income tax uses taxable pay, not gross',()=>{
+  const table=[{from:2400,to:2410,amounts:[37840,24410]},{from:2760,to:2770,amounts:[54240,37840]}];
+  assert.equal(incomeTax(2406880,2,table),24410); assert.equal(incomeTax(5000000,1,table),null); assert.equal(incomeTax(700000,1,table),0);
+  const l=workerLedger([row({fixed:true,hours:null,terms:terms({wage:2406880,meal:360000})})],{...insured,dependents:2},{...s,taxTable:table},{},{});
+  assert.equal(l.taxable,2406880); assert.equal(l.deductions.incomeTax,24410); assert.equal(l.deductions.localTax,2440);
+});
+test('multi-recipient worker: one deduction set, copay only for family rows',()=>{
+  const l=workerLedger([row(),row({id:'b',recipientId:'r2',care:'가족',hours:46.5,terms:terms({wage:20000})})],insured,s,{r1:9999,r2:158650},{});
+  assert.equal(l.gross,702000+930000); assert.equal(l.copay,158650); assert.equal(l.recipients.length,2);
+});
+test('missing terms and missing hours become issues',()=>{
+  assert.deepEqual(workerLedger([row({terms:null})],insured,s,{},{}).issues,['계약 확인 필요']);
+  assert.deepEqual(workerLedger([row({hours:null})],insured,s,{},{}).issues,['근무시간 미입력']);
+});
+test('overrides replace values and are listed',()=>{
+  const l=workerLedger([row()],insured,s,{},{'deductions.pension':121790});
+  assert.equal(l.deductions.pension,121790); assert.deepEqual(l.overridden,['deductions.pension']); assert.equal(l.computed['deductions.pension'],33340);
+  assert.equal(workerLedger([row()],{...insured,fixedDeductions:{pension:121790}},s,{},{}).deductions.pension,121790);
+});
