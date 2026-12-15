@@ -220,3 +220,29 @@ test('slip file name', async () => {
   const { slipFileName } = await import('../src/lib/payroll-slip.ts');
   assert.equal(slipFileName('2026-11', '가명'), '2026-11_가명_급여명세서.png');
 });
+
+test('slip wraps long recipient lists without dropping any name', async () => {
+  const { slipData, recipientsText, wrapText } = await import('../src/lib/payroll-slip.ts');
+  const names = ['가명수급 가', '가명수급 나', '가명수급 다', '가명수급 라', '가명수급 마', '가명수급 바'];
+  const slip = slipData('2026-11', slipLine({ recipients: names }), '2026-12-25', '가명재가센터', '');
+  assert.deepEqual(slip.worker.recipients, names);
+  const measure = text => [...text].length * 26; // 가짜 폭: 글자당 26
+  const width = 262;
+  const lines = wrapText(measure, recipientsText(slip.worker.recipients), width);
+  assert.ok(lines.length > 1, '한 줄에 들어가지 않으면 여러 줄');
+  for (const line of lines) assert.ok(measure(line) <= width, `폭 안: ${line}`);
+  const shown = lines.join('\n');
+  for (const name of names) assert.ok(shown.includes(name.replace(' ', ' ')), `이름이 한 줄 안에 온전히: ${name}`);
+  assert.equal(lines.join('').replace(/[\s,]/g, ''), names.join('').replace(/\s/g, ''), '잘린 글자 없음');
+  // 공백 없는 긴 글도 글자 단위로 나눠 모두 남긴다.
+  const long = '가'.repeat(30);
+  assert.equal(wrapText(measure, long, width).join(''), long);
+  assert.equal(recipientsText([]), '-');
+});
+
+test('slip pay date rolls December into January of the next year', async () => {
+  const { slipPayDate, slipDateText } = await import('../src/lib/payroll-slip.ts');
+  assert.equal(slipPayDate('2026-11'), '2026-12-25');
+  assert.equal(slipPayDate('2026-12'), '2027-01-25');
+  assert.equal(slipDateText(slipPayDate('2026-12')), '2027년 1월 25일');
+});

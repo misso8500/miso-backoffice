@@ -321,12 +321,41 @@ const scenarios=[
   await page.waitForFunction(()=>document.querySelector('.payroll-slip-preview img')?.naturalWidth===1240);
   assert.equal(await image.evaluate(node=>node.src.startsWith('blob:')),true);
   await preview.getByRole('button',{name:'닫기',exact:true}).click();await preview.waitFor({state:'hidden'});
-  // 전체 zip
+  // 전체 zip: 만드는 동안 버튼에 진행을 보인다.
+  await page.evaluate(()=>{const seen=window.__zipTexts=[];const button=[...document.querySelectorAll('button')].find(b=>b.textContent==='전체 이미지 내려받기(zip)');
+   new MutationObserver(()=>seen.push(button.textContent)).observe(button,{childList:true,characterData:true,subtree:true});});
   const [zipDownload]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'전체 이미지 내려받기(zip)',exact:true}).click()]);
   assert.equal(zipDownload.suggestedFilename(),'급여명세서-2026-03.zip');
   const zip=await JSZip.loadAsync(await readFile(await zipDownload.path()));
   assert.ok(Object.keys(zip.files).includes('2026-03_가명보호_급여명세서.png'),'zip에 사람별 PNG');
-  assert.equal(Object.keys(zip.files).length,(await call('work/payroll?month=2026-03')).snapshot.lines.length,'확정한 사람 수만큼');
+  const total=(await call('work/payroll?month=2026-03')).snapshot.lines.length;
+  assert.equal(Object.keys(zip.files).length,total,'확정한 사람 수만큼');
+  assert.ok((await page.evaluate(()=>window.__zipTexts)).includes(`1 / ${total} 만드는 중…`),'zip 진행 표시');
+  await page.getByRole('button',{name:'전체 이미지 내려받기(zip)',exact:true}).waitFor();
+ },
+ // 8: 수급자가 많아도 이름을 자르지 않는다(칸이 커진다). 기관명을 못 받으면 빈 칸 안내 대신 오류.
+ async function slipsLongRecipients({page}){
+  const key=workerKeyOf('가명보호','1970-01-01');
+  const terms={wage:13000,taxableExtra:0,meal:0,otherNonTaxable:0,travel:0,vehiclePerVisit:0,vehicleMonthly:0};
+  const names=['가명수급 가','가명수급 나','가명수급 다','가명수급 라','가명수급 마','가명수급 바'];
+  await call('recipients/bulk-drafts','POST',{rows:names.slice(2).map((name,i)=>({id:`pay-r-long-${i}`,name}))});
+  const ids=['pay-r-a','pay-r-b',...names.slice(2).map((_,i)=>`pay-r-long-${i}`)];
+  const draft=await call('work/payroll?month=2026-02','PUT',{version:0,overrides:{},rows:names.map((name,i)=>
+   hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:ids[i],recipientName:name,hours:12,terms}))});
+  await call('work/payroll/confirm?month=2026-02','POST',{version:draft.version});
+  assert.deepEqual((await call('work/payroll?month=2026-02')).snapshot.lines.find(l=>l.workerKey===key).recipients,names);
+  await openMonth(page,'2026-02');
+  await page.getByRole('button',{name:'3 명세서',exact:true}).click();
+  const row=page.getByRole('table',{name:'2026-02 명세서'}).locator('tbody tr[data-slip]').filter({hasText:'가명보호'});
+  const [download]=await Promise.all([page.waitForEvent('download'),row.getByRole('button',{name:'이미지 내려받기',exact:true}).click()]);
+  const png=await readFile(await download.path());
+  assert.equal(png.readUInt32BE(16),1240);
+  if(process.env.PAYROLL_SLIP_SAMPLE_LONG)await writeFile(process.env.PAYROLL_SLIP_SAMPLE_LONG,png);
+  // 기관명이 응답에 없으면(불러오기 실패) 빈 칸 안내가 아니라 오류를 보인다.
+  await page.route(/\/api\/work\/payroll\?month=2026-02$/,async route=>{const response=await route.fetch();const body=await response.json();delete body.institution;await route.fulfill({response,json:body});});
+  await page.getByRole('button',{name:'다시 조회',exact:true}).click();
+  await page.getByText('기관명을 불러오지 못했습니다 — 다시 조회해 주세요.').waitFor();
+  assert.equal(await page.getByText(/기관명이 비어 있습니다/).count(),0);
  },
 ];
 

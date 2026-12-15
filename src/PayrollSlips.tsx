@@ -7,10 +7,12 @@ import { loadImage, renderSlipPng, slipData, slipFileName } from './lib/payroll-
 const won = (value: number) => value.toLocaleString('ko-KR');
 
 /** 3단계: 확정·가져온 달의 사람별 명세서 이미지. 브라우저에서 그려 내려받기만 하고 어디에도 남기지 않는다. */
+/** institution: null이면 기관명을 불러오지 못한 것(빈 칸 안내 대신 불러오기 오류를 보인다). */
 export default function PayrollSlips({ month, lines, payDate, institution, notes }: {
-  month: string; lines: LedgerLine[]; payDate: string; institution: string; notes: string;
+  month: string; lines: LedgerLine[]; payDate: string; institution: string | null; notes: string;
 }) {
   const [working, setWorking] = useState('');
+  const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<{ name: string; url: string } | null>(null);
   const seal = useRef<Promise<HTMLImageElement> | null>(null);
@@ -19,7 +21,7 @@ export default function PayrollSlips({ month, lines, payDate, institution, notes
 
   function render(line: LedgerLine) {
     seal.current ??= loadImage(companySeal).catch(cause => { seal.current = null; throw cause; });
-    return seal.current.then(image => renderSlipPng(slipData(month, line, payDate, institution, notes), image));
+    return seal.current.then(image => renderSlipPng(slipData(month, line, payDate, institution ?? '', notes), image));
   }
   async function run(label: string, job: () => Promise<void>) {
     setWorking(label); setError('');
@@ -35,27 +37,30 @@ export default function PayrollSlips({ month, lines, payDate, institution, notes
   const downloadAll = () => run('all', async () => {
     const { default: JSZip } = await import('jszip');
     const zip = new JSZip(), used = new Set<string>();
-    for (const line of sorted) {
+    for (const [index, line] of sorted.entries()) {
+      setProgress(`${index + 1} / ${sorted.length} 만드는 중…`);
       // 같은 이름이 둘이면 파일이 덮어써지지 않게 번호를 붙인다.
       let name = slipFileName(month, line.workerName);
       for (let n = 2; used.has(name); n++) name = slipFileName(month, `${line.workerName}_${n}`);
       used.add(name);
       zip.file(name, await render(line));
     }
+    setProgress('zip 묶는 중…');
     downloadBlob(await zip.generateAsync({ type: 'blob' }), `급여명세서-${month}.zip`);
-  });
+  }).finally(() => setProgress(''));
 
   return <section className="payroll-hours" aria-labelledby="payroll-slips-title">
     <header className="payroll-stage-heading">
       <h2 id="payroll-slips-title">3 명세서</h2>
       <div className="payroll-hours-counts"><span>{sorted.length}명 · 지급일 {payDate}</span>
-        {!institution && <span className="is-warning">기관명이 비어 있습니다 — 본인부담금 화면의 기관 공통정보에 적으면 명세서에 들어갑니다.</span>}</div>
+        {institution === '' && <span className="is-warning">기관명이 비어 있습니다 — 본인부담금 화면의 기관 공통정보에 적으면 명세서에 들어갑니다.</span>}</div>
     </header>
     <div className="payroll-list-tools">
       <button type="button" className="primary-button" disabled={Boolean(working) || !sorted.length} onClick={() => void downloadAll()}>
-        {working === 'all' ? '만드는 중…' : '전체 이미지 내려받기(zip)'}</button>
+        {working === 'all' ? progress || '만드는 중…' : '전체 이미지 내려받기(zip)'}</button>
       <span>이미지는 이 브라우저에서 만들어 내려받기만 합니다. 서버에 남지 않습니다.</span>
     </div>
+    {institution === null && <p role="alert" className="error-banner">기관명을 불러오지 못했습니다 — 다시 조회해 주세요.</p>}
     {error && <p role="alert" className="error-banner">{error}</p>}
     <div className="payroll-table payroll-compact"><table>
       <caption className="payroll-visually-hidden">{month} 명세서</caption>
