@@ -134,3 +134,16 @@ test('the store reads all three sources and the institution details from 본인�
   assert.match(markup, /2026년 1월 5일/);
   assert.match(markup, /재직 중/);
 });
+
+test('rows carry status and jobLabel', () => {
+  const result = rosterOf(2026, { contracts: [], matches: [], profiles: [
+    profile('중간입퇴사', { job: '사무원', start: '2026-03-02', end: '2026-08-31', status: '퇴사' }),
+    profile('계속요양', { job: '요양보호사', start: '2020-01-01' }),
+  ] });
+  const byName = Object.fromEntries(result.rows.map(row => [row.name, row]));
+  assert.equal(byName['중간입퇴사'].status, '입사');
+  assert.equal(byName['중간입퇴사'].jobLabel, '사무원');
+  assert.equal(byName['계속요양'].status, '재직중');
+  assert.equal(byName['계속요양'].jobLabel, '요양보호사 1급');
+  assert.equal(byName['계속요양'].job, '요양보호사', 'job itself is kept');
+});

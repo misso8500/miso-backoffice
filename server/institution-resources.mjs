@@ -31,7 +31,7 @@ export function createInstitutionStore(transaction,dependencies={}){
  const settingsOf=kind=>async q=>{const row=(await q('SELECT * FROM work_institution_template_settings WHERE id=$1',[kind.settingsId])).rows[0];return row?{...JSON.parse(row.payload),version:Number(row.version),updatedAt:row.updated_at}:{folderId:(kind.folderId&&env[kind.folderId]?.trim())||'',version:0,updatedAt:null};};
  const folder=name=>{const kind=folderKinds[name],settings=settingsOf(kind),reader=id=>readers[name](id);return {
   settings(){return transaction(settings);},
-  async files(){const value=await transaction(settings);if(!value.folderId)return {...value,folderName:'',files:[]};return {...value,...await reader(parseFolderId(value.folderId)).tree()};},
+  async files(){const value=await transaction(settings);if(!value.folderId)return {...value,folderName:'',files:[]};return {...await reader(parseFolderId(value.folderId)).tree(),...value};},
   async save(body,current){const folderId=body.folderId?parseFolderId(body.folderId):'',tree=folderId?await reader(folderId).tree():{folderName:'',files:[]};return transaction(async q=>{
    const now=new Date().toISOString();await q('INSERT INTO work_institution_template_settings(id,payload,version,updated_by,updated_at) VALUES($1,$2,0,$3,$4) ON CONFLICT(id) DO NOTHING RETURNING id',[kind.settingsId,JSON.stringify({folderId:''}),current.me.id,now]);
    const old=(await q(`SELECT * FROM work_institution_template_settings WHERE id=$1${q.forUpdate??''}`,[kind.settingsId])).rows[0];version(old,body.version);

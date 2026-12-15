@@ -54,3 +54,29 @@ test('staff Drive only serves image and PDF files belonging to the approved staf
   folderParent = 'moved_folder_12345';
   await assert.rejects(staffDriveReader(folder, env, deps), { status: 403 });
 });
+
+test('tree returns folder ids and paths', async () => {
+  const root = 'staff_root_12345';
+  const folder = 'staff_folder_12345';
+  const year = 'year_folder_12345';
+  const health = 'health_folder_12345';
+  const env = { DRIVE_STAFF_ROOT_IDS: root };
+  const children = {
+    [folder]: [{ id: year, name: '2026', mimeType: 'application/vnd.google-apps.folder' }, { id: 'cert_pdf_12345', name: '자격증.pdf', mimeType: 'application/pdf' }],
+    [year]: [{ id: health, name: '건강검진', mimeType: 'application/vnd.google-apps.folder' }],
+    [health]: [{ id: 'health_pdf_12345', name: '1.pdf', mimeType: 'application/pdf' }],
+  };
+  const deps = {
+    token: async () => 'fake-token',
+    fetch: async url => {
+      const id = url.pathname.split('/').at(-1);
+      if (id === 'files') return Response.json({ files: children[/'([^']+)' in parents/.exec(url.searchParams.get('q'))[1]] ?? [] });
+      return Response.json({ name: '가명직원', mimeType: 'application/vnd.google-apps.folder', parents: id === folder ? [root] : [] });
+    }
+  };
+  const result = await (await staffDriveReader(folder, env, deps)).tree();
+  assert.equal(result.folderId, folder);
+  assert.equal(result.folderName, '가명직원');
+  assert.deepEqual(result.folders, [{ id: year, name: '2026', path: '' }, { id: health, name: '건강검진', path: '2026/' }]);
+  assert.deepEqual(result.files.map(file => [file.id, file.path]), [['cert_pdf_12345', ''], ['health_pdf_12345', '2026/건강검진/']]);
+});
