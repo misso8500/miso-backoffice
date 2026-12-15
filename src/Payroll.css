@@ -232,3 +232,4 @@
 }
 .payroll-detail-dialog .payroll-inline { display: flex; align-items: center; gap: .4rem; }
 .payroll-detail-dialog textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.payroll-detail-dialog fieldset.payroll-plain { display: grid; gap: .85rem; margin: 0; padding: 0; border: 0; min-width: 0; }
