@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, ListChecks, 
 import PageHeading from './PageHeading';
 import { requestJson } from './storage';
 import { printSheet } from './lib/print-sheet';
-import { documentsFileName, documentsPaperCss, documentsPaperMarkup, documentsSummary, documentsTitle, documentsWorkbook, jobCounts, loadYearDocuments, paperCss, paperMarkup, rosterWorkbook, type DocColumn, type PersonDocs, type RosterData, type RosterRow, type YearDocuments } from './lib/staff-year-roster';
+import { documentsBlankForm, documentsFileName, documentsPaperCss, orientationLabels, type PaperOrientation, documentsPaperMarkup, documentsSummary, documentsTitle, documentsWorkbook, jobCounts, loadYearDocuments, paperCss, paperMarkup, rosterWorkbook, type DocColumn, type PersonDocs, type RosterData, type RosterRow, type YearDocuments } from './lib/staff-year-roster';
 import RosterDocumentDialog, { docColumns } from './RosterDocumentDialog';
 import { liveTheme, previewDocument } from './lib/official-paper';
 import './StaffYearRoster.css';
@@ -109,6 +109,9 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
     finally { setBusy(false); }
   }
 
+  const [orientation, setOrientation] = useState<PaperOrientation>('landscape');
+  const blankForm = documentsBlankForm(orientation);
+
   // 서류 결과 shown on screen; if they have not arrived, wait for the screen's own request (no forced refresh).
   async function documentsFor(shownYear: number): Promise<YearDocuments> {
     if (docs?.year === shownYear) return docs;
@@ -122,12 +125,12 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
   // Top [명단 인쇄]·[엑셀 내려받기]: the 서류 확인 표 for the shown year and 직종.
   async function outputDocuments(kind: 'print' | 'excel') {
     if (!data || output) return;
-    const shown = { data, rows, year, job };
+    const shown = { data, rows, year, job, orientation };
     setOutput(kind); setError('');
     try {
       const result = await documentsFor(shown.year);
-      if (kind === 'print') printSheet(documentsTitle(shown.year, shown.job), documentsPaperCss(liveTheme()), documentsPaperMarkup(shown.data, result, shown.rows, today(), shown.job));
-      else saveWorkbook(await documentsWorkbook(shown.data, result, shown.rows, today(), shown.job), documentsFileName(shown.year, shown.job));
+      if (kind === 'print') printSheet(documentsTitle(shown.year, shown.job), documentsPaperCss(liveTheme(), shown.orientation), documentsPaperMarkup(shown.data, result, shown.rows, today(), shown.job));
+      else saveWorkbook(await documentsWorkbook(shown.data, result, shown.rows, today(), shown.job, shown.orientation), documentsFileName(shown.year, shown.job));
     } catch (cause) { setError(failure(cause, kind === 'print' ? '서류를 확인하지 못해 인쇄하지 못했습니다.' : '엑셀 파일을 만들지 못했습니다.')); }
     finally { setOutput(''); }
   }
@@ -136,7 +139,11 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
     <PageHeading guide="staffYearRoster" title="연도별 근무자 명단" description="그해 근무한 직원의 자격증·건강검진·범죄조회·근로계약서 제출 여부를 드라이브 폴더에서 확인합니다. 기관 평가용 공문은 공문 미리보기 탭에서 뽑습니다.">
       <button type="button" className="secondary-button" disabled={loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={16} />새로고침</button>
       {/* A blank form in the same layout, for filling in by hand or in 한글 when the system is down: in the heading so it shows even when the roster fails to load. Made by scripts/generate-staff-year-roster-hwpx.py. */}
-      <a className="secondary-button" href="/templates/staff-year-documents-form.hwpx" download="근무자_서류확인_빈서식.hwpx" title="시스템을 쓸 수 없을 때 한글(2014 이상)에서 채우는 서류 확인 빈 서식입니다. Made by scripts/generate-staff-year-documents-hwpx.py."><FileText size={16} />빈 서식(한글)</a>
+      {/* 용지 방향: one choice for [명단 인쇄], the Excel page setup and the blank 한글 form. */}
+      <div className="year-roster-orientation" role="group" aria-label="용지 방향">
+        {(['landscape', 'portrait'] as const).map(value => <button key={value} type="button" className="secondary-button" aria-pressed={orientation === value} onClick={() => setOrientation(value)}>{orientationLabels[value]}</button>)}
+      </div>
+      <a className="secondary-button" href={blankForm.href} download={blankForm.download} title={`시스템을 쓸 수 없을 때 한글(2014 이상)에서 채우는 서류 확인 빈 서식입니다(A4 ${orientationLabels[orientation]}).`}><FileText size={16} />빈 서식(한글)</a>
       <button type="button" className="secondary-button" disabled={!ready || Boolean(output)} aria-busy={output === 'excel'} onClick={() => void outputDocuments('excel')}><FileSpreadsheet size={16} />{output === 'excel' ? '서류 확인 중…' : '엑셀 내려받기'}</button>
       <button type="button" className="primary-button" disabled={!ready || Boolean(output)} aria-busy={output === 'print'} onClick={() => void outputDocuments('print')}><Printer size={16} />{output === 'print' ? '서류 확인 중…' : '명단 인쇄'}</button>
     </PageHeading>

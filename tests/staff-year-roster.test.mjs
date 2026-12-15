@@ -214,3 +214,21 @@ test('documents output with a 직종 filter names the 직종; 읽기 실패 is c
   assert.match(sheet.headerFooter.oddFooter, /출력일 2026-12-15/);
   assert.match(String(sheet.getRow(4).values.slice(1).join(' ')), /폴더 없음 1 · 읽기 실패 1 · 서류 확인 시각 2026-12-15 10:05 · 출력일 2026-12-15/);
 });
+
+test('용지 방향: print css, excel page setup and blank form follow the chosen orientation', async () => {
+  const { documentsPaperCss, documentsWorkbook, documentsBlankForm } = await import('../src/lib/staff-year-roster.ts');
+  assert.match(documentsPaperCss(), /@page\{size:A4 landscape;/);
+  assert.match(documentsPaperCss(undefined, 'portrait'), /@page\{size:A4 portrait;/);
+  assert.doesNotMatch(documentsPaperCss(), /\.docs th,\.docs td\{padding:5px 3px/);
+  assert.match(documentsPaperCss(undefined, 'portrait'), /\.docs th,\.docs td\{padding:5px 3px;font-size:10px\}/);
+  const data = { year: 2026, institution: { name: '가명 센터', address: '', representative: '' }, rows: [], needsReview: [] };
+  const docs = { year: 2026, checkedAt: '2026-12-15T07:00:00.000Z', people: {} };
+  const { default: { Workbook } } = await import('exceljs');
+  for (const orientation of ['landscape', 'portrait']) {
+    const book = new Workbook();
+    await book.xlsx.load(await documentsWorkbook(data, docs, [], '2026-12-15', '', orientation));
+    assert.equal(book.getWorksheet('서류 확인').pageSetup.orientation, orientation);
+  }
+  assert.deepEqual(documentsBlankForm('landscape'), { href: '/templates/staff-year-documents-form.hwpx', download: '근무자_서류확인_빈서식.hwpx' });
+  assert.deepEqual(documentsBlankForm('portrait'), { href: '/templates/staff-year-documents-form-portrait.hwpx', download: '근무자_서류확인_빈서식_세로.hwpx' });
+});

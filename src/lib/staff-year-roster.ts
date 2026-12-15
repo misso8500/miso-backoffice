@@ -184,9 +184,20 @@ export function seoulStamp(iso: string): string {
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
-export function documentsPaperCss(theme: PaperTheme = defaultPaperTheme): string {
+export type PaperOrientation = 'landscape' | 'portrait';
+export const orientationLabels: Record<PaperOrientation, string> = { landscape: '가로', portrait: '세로' };
+
+// The 서류 확인 sheet in A4 가로 (default) or 세로. 세로 keeps all 8 columns: smaller text, tighter cells, long labels wrap.
+export function documentsPaperCss(theme: PaperTheme = defaultPaperTheme, orientation: PaperOrientation = 'landscape'): string {
   const t = theme;
-  return `@page{size:A4 landscape;margin:12mm 12mm 12mm}
+  const portrait = orientation === 'portrait' ? `
+.docs th,.docs td{padding:5px 3px;font-size:10px}
+.docs td.ok{font-size:12px}
+.docs td.missing{font-size:9px}
+.docs .no{width:6%}.docs .name{width:11%}.docs .job{width:14%}.docs .status{width:9%}
+h1{font-size:17px}
+.footer{flex-direction:column;gap:2px}` : '';
+  return `@page{size:A4 ${orientation};margin:12mm 12mm 12mm}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;color:#111;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:11px;line-height:1.45}
 .letterhead{text-align:center;padding-bottom:5px;border-bottom:3px double ${t.accent}}
@@ -205,7 +216,7 @@ h1{margin:12px 0 4px;text-align:center;font-size:19px;letter-spacing:.1em;color:
 .docs td.merged{color:${t.muted}}
 .docs .no{width:5%}.docs .name{width:10%}.docs .job{width:13%}.docs .status{width:8%}
 .summary{margin:10px 0 0;padding:6px 8px;background:${t.accentSoft};font-size:11.5px;font-weight:700;color:${t.text};break-inside:avoid}
-.footer{margin-top:10px;padding-top:4px;border-top:1px solid ${t.line};font-size:9px;color:${t.muted};display:flex;justify-content:space-between}`;
+.footer{margin-top:10px;padding-top:4px;border-top:1px solid ${t.line};font-size:9px;color:${t.muted};display:flex;justify-content:space-between}${portrait}`;
 }
 
 export function documentsPaperMarkup(data: RosterData, docs: YearDocuments, rows: RosterRow[], issuedOn: string, jobFilter = ''): string {
@@ -229,13 +240,13 @@ export function documentsPaperMarkup(data: RosterData, docs: YearDocuments, rows
 }
 
 // issuedOn: 출력일 (YYYY-MM-DD, Korean date).
-export async function documentsWorkbook(data: RosterData, docs: YearDocuments, rows: RosterRow[], issuedOn: string, jobFilter = ''): Promise<ArrayBuffer> {
+export async function documentsWorkbook(data: RosterData, docs: YearDocuments, rows: RosterRow[], issuedOn: string, jobFilter = '', orientation: PaperOrientation = 'landscape'): Promise<ArrayBuffer> {
   const { default: { Workbook } } = await import('exceljs');
   const book = new Workbook();
   const title = documentsTitle(data.year, jobFilter);
   const stamp = `서류 확인 시각 ${seoulStamp(docs.checkedAt)} · 출력일 ${issuedOn}`;
   const sheet = book.addWorksheet('서류 확인', {
-    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' },
+    pageSetup: { paperSize: 9, orientation, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' },
     headerFooter: { oddHeader: `&C&B${title}`, oddFooter: `&L${data.institution.name || ''}&R${stamp}` },
   });
   sheet.columns = [6, 10, 14, 10, 14, 22, 26, 18].map(width => ({ width }));
@@ -260,4 +271,11 @@ export async function documentsWorkbook(data: RosterData, docs: YearDocuments, r
   }
   sheet.views = [{ state: 'frozen', ySplit: 1 }];
   return await book.xlsx.writeBuffer() as ArrayBuffer;
+}
+
+// Blank 서류 확인 form (한글) for the chosen orientation; made by scripts/generate-staff-year-documents-hwpx.py.
+export function documentsBlankForm(orientation: PaperOrientation): { href: string; download: string } {
+  return orientation === 'portrait'
+    ? { href: '/templates/staff-year-documents-form-portrait.hwpx', download: '근무자_서류확인_빈서식_세로.hwpx' }
+    : { href: '/templates/staff-year-documents-form.hwpx', download: '근무자_서류확인_빈서식.hwpx' };
 }
