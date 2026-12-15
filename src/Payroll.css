@@ -236,3 +236,9 @@
 .payroll-slip-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .payroll-slip-preview { width: min(48rem, calc(100% - 1.5rem)); overflow: auto; }
 .payroll-slip-preview img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+
+/* 지난 급여 가져오기: 원본 '계' 행과 다른 달은 강조하고 그 달 확인 체크를 받는다. */
+.payroll-history-dialog { width: min(56rem, calc(100% - 1.5rem)); overflow: auto; }
+.payroll-history-dialog tr.is-different > * { background: var(--surface-tint-strong); }
+.payroll-history-dialog tr.is-different > th { color: var(--warning-text); }
+.payroll-history-dialog td.is-number { text-align: right; }

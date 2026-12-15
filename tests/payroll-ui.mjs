@@ -13,6 +13,8 @@ import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
 import {openScreen} from './ui-navigation.mjs';
 import {workerKeyOf} from '../src/lib/payroll.ts';
+import ExcelJS from 'exceljs';
+import {JAN,OCT,FIX,ledger,janRows,octRows,fixRows,endRow} from './payroll-history-fixture.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 
 const dir=await mkdtemp(join(tmpdir(),'miso-payroll-ui-'));
@@ -39,6 +41,23 @@ async function openMonth(page,month){
   await input.fill(month);
   await page.getByRole('table',{name:`${month} 근무시간`}).waitFor();
 }
+
+// 지난 급여 가져오기용 급여대장 모음(가명): 1월은 원본 '계' 행 지급총액을 일부러 다르게, 10월은 원본과 같게, 11월은 작성 중. 10월 착오분 1건.
+async function historyWorkbook(){
+  const w=new ExcelJS.Workbook();
+  ledger(w,'2026년 1월',JAN,janRows.map(r=>r.values['번호']==='계'?{values:{...r.values,'지급총액':1550000}}:r));
+  ledger(w,'2026년 10월',OCT,octRows);
+  ledger(w,'2026년 11월',OCT,[octRows[0],endRow(670000,605280)]);
+  const t=w.addWorksheet('갑근세');
+  for(let d=1;d<=11;d++)t.getCell(5,d+2).value=d;
+  t.getRow(7).values=[770,775,1000,500,0,0,0,0,0,0,0,0,0];
+  t.getRow(8).values=[775,780,1100,550,0,0,0,0,0,0,0,0,0];
+  t.getRow(9).values=['10,000천원 초과'];
+  ledger(w,'2026년 급여 착오분',FIX,fixRows.map(r=>({...r,values:{...r.values,'번호':r.values['번호'].replace('4월','10월')}}))).getCell('A7').value='귀속';
+  return Buffer.from(await w.xlsx.writeBuffer());
+}
+const seoulMonth=(delta=0)=>{const [y,m]=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date()).split('-').map(Number);
+  const d=new Date(Date.UTC(y,m-1+delta,1));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;};
 
 const scenarios=[
  // 1: 근로계약 2건(방문 1 — 수급자 2명, 월급 1)과 서비스 대상 매칭으로 행 자동 준비, 시간 입력·엔터 이동·저장·지난달 비교.
@@ -356,6 +375,52 @@ const scenarios=[
   await page.getByRole('button',{name:'다시 조회',exact:true}).click();
   await page.getByText('기관명을 불러오지 못했습니다 — 다시 조회해 주세요.').waitFor();
   assert.equal(await page.getByText(/기관명이 비어 있습니다/).count(),0);
+ },
+ // 9: 지난 급여 가져오기 — 미리보기(가져올 예정·제외, 원본과 다른 달 강조), 확인 체크 두 가지, 가져온 달은 읽기 전용이고 명세서를 내려받는다.
+ async function historyImport({page}){
+  // 1번 시나리오가 2026-10에 작성 중 행을 저장했다. 행을 비운 달만 가져온다.
+  const oct=await call('work/payroll?month=2026-10');
+  await call('work/payroll?month=2026-10','PUT',{version:oct.version,overrides:{},rows:[]});
+  const file=join(dir,'지난급여-가명.xlsx');await writeFile(file,await historyWorkbook());
+  await openMonth(page,'2026-10');
+  await page.getByRole('button',{name:'지난 급여 가져오기',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'지난 급여 가져오기'});await dialog.waitFor();
+  const upTo=dialog.getByLabel('가져올 마지막 달',{exact:true});
+  assert.equal(await upTo.inputValue(),seoulMonth(-2),'기본값은 이번 달의 두 달 전(지난달은 제품에서 계산)');
+  await upTo.fill('2026-10');
+  await dialog.getByLabel('급여대장 모음 파일',{exact:true}).setInputFiles(file);
+  const preview=dialog.getByRole('table',{name:'지난 급여 미리보기'});
+  const row=month=>preview.locator(`tbody tr[data-month="${month}"]`);
+  await row('2026-01').waitFor();
+  assert.match(await row('2026-01').innerText(),/가져올 예정/);
+  assert.match(await row('2026-10').innerText(),/가져올 예정/);
+  assert.match(await row('2026-10').innerText(),/1,390,000/,'10월 지급총액');
+  assert.match(await row('2026-11').innerText(),/11월 이후라 제외/);
+  assert.match(await row('2026-01').getAttribute('class')??'',/is-different/,'원본 합계와 다른 달은 강조');
+  assert.doesNotMatch(await row('2026-10').getAttribute('class')??'',/is-different/);
+  await dialog.getByText('착오분 정정 1건',{exact:false}).first().waitFor();
+  await dialog.getByText('간이세액표 2행',{exact:false}).first().waitFor();
+  assert.doesNotMatch(await dialog.innerText(),/\d{6}-\d{7}/,'주민번호는 보이지 않는다');
+  const importButton=dialog.getByRole('button',{name:'가져오기',exact:true});
+  assert.equal(await importButton.isEnabled(),false,'확인 체크 없이는 가져올 수 없다');
+  await dialog.getByLabel('월별 합계와 건너뛰는 달을 확인했습니다',{exact:true}).check();
+  assert.equal(await importButton.isEnabled(),false,'원본 합계와 다른 달은 따로 확인해야 한다');
+  await row('2026-01').getByLabel('원본 합계와 다른 걸 확인했습니다').check();
+  assert.equal(await importButton.isEnabled(),true);
+  await importButton.click();
+  await dialog.getByText('2개월을 가져왔습니다.',{exact:false}).waitFor();
+  assert.equal((await call('work/payroll?month=2026-01')).status,'imported');
+  const saved=await call('work/payroll?month=2026-10');
+  assert.equal(saved.status,'imported');assert.equal(saved.corrections.length,1,'10월 착오분 정정 기록');
+  assert.notEqual((await call('work/payroll?month=2026-11')).status,'imported','11월은 가져오지 않는다');
+  await dialog.getByRole('button',{name:'닫기',exact:true}).click();await dialog.waitFor({state:'hidden'});
+  // 보던 달을 다시 불러온다: 가져온 달은 1단계가 읽기 전용이다.
+  await page.getByText('상태 지난 지급 가져옴').waitFor();
+  await page.getByText('지난 지급 기록(가져옴)이라 고칠 수 없습니다.').waitFor();
+  await page.getByRole('button',{name:'3 명세서',exact:true}).click();
+  const slip=page.getByRole('table',{name:'2026-10 명세서'}).locator('tbody tr[data-slip]').filter({hasText:'가명갑'});
+  const [download]=await Promise.all([page.waitForEvent('download'),slip.getByRole('button',{name:'이미지 내려받기',exact:true}).click()]);
+  assert.equal(download.suggestedFilename(),'2026-10_가명갑_급여명세서.png');
  },
 ];
 
