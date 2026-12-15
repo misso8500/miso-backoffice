@@ -238,6 +238,36 @@ const scenarios=[
     assert.match(printed.srcdoc,/<th class="birth">생년월일<\/th>/);
     await page.getByRole('navigation',{name:'근무자 명단 보기'}).getByRole('button',{name:/^명단/}).click();
   }],
+  ['용지 방향 세로: print, excel and blank form all follow',async({page,browser})=>{
+    await gotoYear(page,2026);
+    await rowOf(page,'가명일').getByRole('button',{name:'가명일 근로계약서: ✓',exact:true}).waitFor();
+    const heading=page.locator('.workspace-page-heading-actions');
+    const group=heading.getByRole('group',{name:'용지 방향'});
+    assert.equal(await group.getByRole('button',{name:'가로',exact:true}).getAttribute('aria-pressed'),'true');
+    await group.getByRole('button',{name:'세로',exact:true}).click();
+    assert.equal(await group.getByRole('button',{name:'세로',exact:true}).getAttribute('aria-pressed'),'true');
+    const blank=heading.getByRole('link',{name:'빈 서식(한글)',exact:true});
+    assert.equal(await blank.getAttribute('href'),'/templates/staff-year-documents-form-portrait.hwpx');
+    assert.equal(await blank.getAttribute('download'),'근무자_서류확인_빈서식_세로.hwpx');
+    assert.ok((await page.request.get(new URL('/templates/staff-year-documents-form-portrait.hwpx',page.url()).href)).ok(),'portrait form is served');
+    await page.evaluate(()=>{window.__printed=[];if(!window.__printWatch){window.__printWatch=true;new MutationObserver(list=>list.forEach(r=>r.addedNodes.forEach(n=>{if(n.tagName==='IFRAME'){window.__printed.push({title:n.title,srcdoc:n.srcdoc});n.onload=null;}}))).observe(document.body,{childList:true});}});
+    await heading.getByRole('button',{name:'명단 인쇄',exact:true}).click();
+    await page.waitForFunction(()=>window.__printed.length>=1);
+    const printed=(await page.evaluate(()=>window.__printed)).at(-1);
+    assert.match(printed.srcdoc,/size:A4 portrait/);
+    assert.doesNotMatch(printed.srcdoc,/size:A4 landscape/);
+    const sheet=await browser.newPage({viewport:{width:794,height:1123}});
+    await sheet.setContent(printed.srcdoc);await sheet.emulateMedia({media:'print'});
+    await sheet.screenshot({path:process.env.ROSTER_PRINT_PORTRAIT_SCREENSHOT||join(dir,'roster-print-portrait.png'),fullPage:true});
+    const pdf=await sheet.pdf({preferCSSPageSize:true,printBackground:true});
+    assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1,'four people fit one portrait page');
+    await sheet.close();
+    const [download]=await Promise.all([page.waitForEvent('download'),heading.getByRole('button',{name:'엑셀 내려받기',exact:true}).click()]);
+    const {default:{Workbook}}=await import('exceljs');const book=new Workbook();await book.xlsx.load(await readFile(await download.path()));
+    assert.equal(book.getWorksheet('서류 확인').pageSetup.orientation,'portrait');
+    await group.getByRole('button',{name:'가로',exact:true}).click();
+    assert.equal(await blank.getAttribute('href'),'/templates/staff-year-documents-form.hwpx');
+  }],
 ];
 
 let server,browser;

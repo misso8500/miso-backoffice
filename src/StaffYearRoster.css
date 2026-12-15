@@ -91,3 +91,10 @@ nav.year-roster-tabs > button.is-quiet:not([aria-current]) { color: var(--text-t
 .roster-doc-dialog .document-page-label { display: block; min-height: 0; overflow: hidden; font-size: var(--text-small); font-weight: 400; color: var(--text-secondary); white-space: nowrap; text-overflow: ellipsis; word-break: keep-all; }
 .roster-doc-dialog-files { margin: 12px 0; padding-left: 20px; font-size: var(--text-small); }
 .roster-doc-dialog-empty { padding: 14px; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--surface-tint); }
+
+/* 용지 방향 (가로/세로): one segmented choice in the heading. */
+.year-roster-orientation{display:inline-flex}
+.year-roster-orientation .secondary-button{border-radius:0}
+.year-roster-orientation .secondary-button:first-child{border-radius:var(--radius-control,8px) 0 0 var(--radius-control,8px)}
+.year-roster-orientation .secondary-button:last-child{border-radius:0 var(--radius-control,8px) var(--radius-control,8px) 0;margin-left:-1px}
+.year-roster-orientation .secondary-button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-strong);font-weight:700}
