@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import {defaultPayrollSettings,floor10,incomeTax,payRow,workerLedger,defaultWorkerProfile} from '../shared/payroll-rules.mjs';
 const s=defaultPayrollSettings(2026);
-const terms=(t={})=>({wage:13000,taxableExtra:0,meal:0,otherNonTaxable:0,travel:0,vehiclePerVisit:0,...t});
+const terms=(t={})=>({wage:13000,taxableExtra:0,meal:0,otherNonTaxable:0,travel:0,vehiclePerVisit:0,vehicleMonthly:0,...t});
 const row=(r={})=>({id:'a',workerKey:'k',workerName:'가명',birth:'1970-01-01',contractId:'c',recipientId:'r1',recipientName:'수급자',care:'방문',fixed:false,hours:54,holidayHours:0,laborDayHours:0,visits:null,expectedVisits:null,fullAttendance:null,vehicleTrips:0,longevityRatio:0,educationPay:0,terms:terms(),...r});
 const insured={...defaultWorkerProfile(),insured:{pension:true,health:true,employment:true}};
 
@@ -86,4 +86,14 @@ test('out-of-table income tax becomes an issue',()=>{
 test('full attendance leaves non-taxable pay unprorated',()=>{
   const p=payRow(row({fullAttendance:true,expectedVisits:20,visits:17,terms:terms({meal:30000,travel:20000})}),defaultWorkerProfile(),s);
   assert.equal(p.meal,30000); assert.equal(p.otherNonTaxable,20000);
+});
+test('monthly vehicle allowance is paid as non-taxable vehicle pay',()=>{
+  const p=payRow(row({fixed:true,hours:null,vehicleTrips:3,terms:terms({wage:2156880,vehicleMonthly:200000,vehiclePerVisit:1000})}),defaultWorkerProfile(),s);
+  assert.equal(p.vehicle,203000);
+  const l=workerLedger([row({fixed:true,hours:null,terms:terms({wage:2156880,vehicleMonthly:200000})})],defaultWorkerProfile(),s,{},{});
+  assert.equal(l.items.vehicle,200000);
+  assert.equal(l.nonTaxable,200000);
+  assert.equal(l.taxable,l.gross-200000);
+  const old=terms(); delete old.vehicleMonthly;
+  assert.equal(payRow(row({terms:old}),defaultWorkerProfile(),s).vehicle,0);
 });

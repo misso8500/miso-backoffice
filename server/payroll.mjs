@@ -47,7 +47,7 @@ const checkWorkerKey = key => {
   return workerKey;
 };
 
-const TERM_KEYS = ['wage', 'taxableExtra', 'meal', 'otherNonTaxable', 'travel', 'vehiclePerVisit'];
+const TERM_KEYS = ['wage', 'taxableExtra', 'meal', 'otherNonTaxable', 'travel', 'vehiclePerVisit', 'vehicleMonthly'];
 const ITEM_KEYS = ['base', 'weeklyHoliday', 'weeklyHolidayHours', 'annualLeave', 'holiday', 'laborDay', 'longevity', 'severe', 'education', 'vehicle', 'meal', 'otherNonTaxable'];
 const OVERRIDE_PATHS = new Set([...ITEM_KEYS.map(k => `items.${k}`),
   ...['incomeTax', 'localTax', 'pension', 'health', 'care', 'employment'].map(k => `deductions.${k}`), 'copay']);
@@ -69,7 +69,8 @@ function normalizeRows(rows) {
     let terms = null;
     if (row.terms !== null) {
       if (!isObject(row.terms)) invalid('계약 금액을 확인해 주세요.');
-      terms = Object.fromEntries(TERM_KEYS.map(k => [k, amount(row.terms[k], '계약 금액을 확인해 주세요.')]));
+      // vehicleMonthly는 나중에 더한 값이라 옛 행에는 없다: 없으면 0.
+      terms = Object.fromEntries(TERM_KEYS.map(k => [k, amount(k === 'vehicleMonthly' ? row.terms[k] ?? 0 : row.terms[k], '계약 금액을 확인해 주세요.')]));
     }
     return {
       id, workerKey, workerName: string(row.workerName, 100), birth: string(row.birth, 20), contractId: string(row.contractId),
