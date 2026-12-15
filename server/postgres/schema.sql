@@ -569,6 +569,26 @@ CREATE TABLE IF NOT EXISTS payroll_months (
   updated_by TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+ALTER TABLE payroll_months ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE payroll_months FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS payroll_settings (
+  year INTEGER PRIMARY KEY,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE payroll_settings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE payroll_settings FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS payroll_worker_profiles (
+  worker_key TEXT PRIMARY KEY,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE payroll_worker_profiles ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE payroll_worker_profiles FROM anon, authenticated;
 CREATE TABLE IF NOT EXISTS staff_directory_profiles (
   id TEXT PRIMARY KEY,
   anchor_contract_id TEXT UNIQUE REFERENCES employment_contracts(id),
