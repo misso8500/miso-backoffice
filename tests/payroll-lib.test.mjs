@@ -26,7 +26,7 @@ const row = (recipientId, care = '방문', fixed = false) => ({ contractId: 'c1'
 test('resolveTerms picks the condition for recipient, care and period', () => {
   const c = contract();
   assert.deepEqual(resolveTerms(row('r1'), c, '2026-11'),
-    { wage: 13000, taxableExtra: 0, meal: 0, otherNonTaxable: 5000, travel: 30000, vehiclePerVisit: 2000 });
+    { wage: 13000, taxableExtra: 0, meal: 0, otherNonTaxable: 5000, travel: 30000, vehiclePerVisit: 2000, vehicleMonthly: 0 });
   assert.equal(resolveTerms(row('r2'), c, '2026-11').wage, 13500);
   assert.equal(resolveTerms(row('r1', '가족'), c, '2026-11'), null);
   const ended = contract({ contractEndDate: '', workConditions: { ...c.workConditions, conditions: [condition('t1', 'r1', { effectiveEndDate: '2026-06-30' })] } });
@@ -38,17 +38,18 @@ test('resolveTerms picks the condition for recipient, care and period', () => {
   const family = contract({ workConditions: { ...c.workConditions, conditions: [condition('t2', 'r1', { familyCare: true, serviceType: '' })] } });
   assert.equal(resolveTerms(row('r1', '가족'), family, '2026-11').wage, 13500);
   assert.equal(resolveTerms(row('r1', '방문'), family, '2026-11'), null);
-  const old = contract({ contractTerms: [], workConditions: undefined, wageAmount: 12500, nonTaxableMealAllowance: 100000 });
+  const old = contract({ contractTerms: [], workConditions: undefined, wageAmount: 12500, nonTaxableMealAllowance: 100000, nonTaxableVehicleAllowance: 70000, taxableExtraPay: 40000 });
   assert.deepEqual(resolveTerms(row('r1'), old, '2026-11'),
-    { wage: 12500, taxableExtra: 0, meal: 100000, otherNonTaxable: 0, travel: 0, vehiclePerVisit: 0 });
+    { wage: 12500, taxableExtra: 0, meal: 100000, otherNonTaxable: 40000, travel: 0, vehiclePerVisit: 0, vehicleMonthly: 70000 });
 });
 
-test('monthly contract terms include taxable extra and travel', () => {
-  const monthly = contract({ id: 'c2', wageType: '월급', wageAmount: 2156880, taxableExtraPay: 200000,
-    contractTerms: [term('m1', '월급', 2156880, { nonTaxableMealAllowance: 200000 })],
+test('monthly contract terms take non-taxable extras, vehicle allowance and travel, never a taxable extra', () => {
+  // 계약의 taxableExtraPay는 첫 근로조건 항목의 기타 월 수당(비과세)을 그대로 비춘 값이라 과세 추가수당으로 쓰지 않는다.
+  const monthly = contract({ id: 'c2', wageType: '월급', wageAmount: 2156880, taxableExtraPay: 100000, nonTaxableVehicleAllowance: 200000,
+    contractTerms: [term('m1', '월급', 2156880, { nonTaxableMealAllowance: 200000, nonTaxableVehicleAllowance: 200000, otherNonTaxablePay: 100000 })],
     workConditions: { monthlyTravelAllowance: 50000, history: [], conditions: [] } });
   assert.deepEqual(resolveTerms({ contractId: 'c2', recipientId: '', care: '상근직', fixed: true }, monthly, '2026-11'),
-    { wage: 2156880, taxableExtra: 200000, meal: 200000, otherNonTaxable: 0, travel: 50000, vehiclePerVisit: 0 });
+    { wage: 2156880, taxableExtra: 0, meal: 200000, otherNonTaxable: 100000, travel: 50000, vehiclePerVisit: 0, vehicleMonthly: 200000 });
 });
 
 test('buildMonthRows keeps typed hours and refreshes terms', () => {

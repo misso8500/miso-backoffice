@@ -5,7 +5,7 @@ import {createSqliteWorkStore,createPostgresWorkStore} from '../server/work-task
 import {defaultPayrollSettings,defaultWorkerProfile} from '../shared/payroll-rules.mjs';
 
 // 가명 합성 데이터만 사용한다.
-const terms=(t={})=>({wage:13000,taxableExtra:0,meal:0,otherNonTaxable:0,travel:0,vehiclePerVisit:0,...t});
+const terms=(t={})=>({wage:13000,taxableExtra:0,meal:0,otherNonTaxable:0,travel:0,vehiclePerVisit:0,vehicleMonthly:0,...t});
 const row=(r={})=>({id:'a',workerKey:'가명A|1970-01-01',workerName:'가명A',birth:'1970-01-01',contractId:'c1',recipientId:'r1',recipientName:'수급자갑',care:'방문요양',
   fixed:false,hours:54,holidayHours:0,laborDayHours:0,visits:null,expectedVisits:null,fullAttendance:null,vehicleTrips:0,longevityRatio:0,educationPay:0,terms:terms(),...r});
 const insured={...defaultWorkerProfile(),insured:{pension:true,health:true,employment:true}};
@@ -58,6 +58,15 @@ for(const mode of ['sqlite','postgres-adapter']){
       assert.equal((await store.payrollSettings(2026)).settings.pension,0.05);
       d=await store.payrollMonth('2026-11');
       assert.equal(d.snapshot.lines[0].deductions.pension,33340);assert.equal(d.snapshot.settings.pension,0.0475);
+    }finally{db.close();}
+  });
+
+  test(`${mode}: rows saved without vehicleMonthly get 0, given values are kept`,async()=>{
+    const {db,store,current}=setup(mode);try{
+      const old=terms();delete old.vehicleMonthly;
+      const d=await store.savePayrollMonth('2026-11',{version:0,rows:[row({terms:old}),row({id:'b',recipientId:'r2',terms:terms({vehicleMonthly:200000})})],overrides:{}},current);
+      assert.deepEqual(d.rows.map(r=>r.terms.vehicleMonthly),[0,200000]);
+      await assert.rejects(store.savePayrollMonth('2026-11',{version:d.version,rows:[row({terms:terms({vehicleMonthly:-1})})],overrides:{}},current),e=>e.status===400);
     }finally{db.close();}
   });
 

@@ -91,12 +91,16 @@ const caresMatch = (condition: EmploymentWorkCondition, care: string) => !condit
 export function resolveTerms(row: Pick<HourRow, 'contractId' | 'recipientId' | 'care' | 'fixed'>, contract: EmploymentContract | undefined, month: string): RowTerms | null {
   if (!contract || !validIn(contract, month)) return null;
   const mode = row.fixed ? '월급' : '시급';
-  const shared = { taxableExtra: contract.taxableExtraPay || 0, travel: contract.workConditions?.monthlyTravelAllowance || 0 };
+  // 계약의 taxableExtraPay는 첫 항목의 기타 월 수당(비과세)을 비춘 값일 뿐이라 과세 추가수당은 늘 0이다(호봉 등은 계약 임금에 포함).
+  const shared = { taxableExtra: 0, travel: contract.workConditions?.monthlyTravelAllowance || 0 };
   const fromTerm = (term: EmploymentContractTerm, vehiclePerVisit = 0): RowTerms => ({
-    wage: term.wageAmount, ...shared, meal: term.nonTaxableMealAllowance || 0, otherNonTaxable: term.otherNonTaxablePay || 0, vehiclePerVisit
+    wage: term.wageAmount, ...shared, meal: term.nonTaxableMealAllowance || 0, otherNonTaxable: term.otherNonTaxablePay || 0,
+    vehiclePerVisit, vehicleMonthly: term.nonTaxableVehicleAllowance || 0
   });
+  // 항목 없는 옛 계약: 기타 월 수당은 taxableExtraPay 칸에 저장되어 있다(App.tsx 계약 편집과 같은 대응).
   const fromContract = (): RowTerms | null => contract.wageType === mode
-    ? { wage: contract.wageAmount, ...shared, meal: contract.nonTaxableMealAllowance || 0, otherNonTaxable: 0, vehiclePerVisit: 0 } : null;
+    ? { wage: contract.wageAmount, ...shared, meal: contract.nonTaxableMealAllowance || 0, otherNonTaxable: contract.taxableExtraPay || 0,
+      vehiclePerVisit: 0, vehicleMonthly: contract.nonTaxableVehicleAllowance || 0 } : null;
   const anyConditions = recipientConditionsAll(contract, row.recipientId);
   if (!row.fixed && anyConditions) {
     const matched = recipientConditions(contract, row.recipientId, month).filter(item => caresMatch(item, row.care));

@@ -4,7 +4,7 @@ export type PayrollSettings = {
   pension: number; health: number; careRatio: number; employment: number; employerEmployment: number; accident: number;
   taxTable: TaxRow[]; slipNotes: string;
 };
-export type RowTerms = { wage: number; taxableExtra: number; meal: number; otherNonTaxable: number; travel: number; vehiclePerVisit: number };
+export type RowTerms = { wage: number; taxableExtra: number; meal: number; otherNonTaxable: number; travel: number; vehiclePerVisit: number; vehicleMonthly: number };
 export type HourRow = {
   id: string; workerKey: string; workerName: string; birth: string; contractId: string; recipientId: string; recipientName: string; care: string;
   fixed: boolean; hours: number | null; holidayHours: number; laborDayHours: number; visits: number | null; expectedVisits: number | null;

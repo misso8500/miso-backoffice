@@ -70,7 +70,8 @@ export function payRow(row, profile, s) {
     longevity: profile.longevity ? round(row.longevityRatio * s.longevityUnit) : 0,
     severe: severeUnit ? round((row.visits || 0) * severeUnit) : 0,
     education: row.educationPay || 0,
-    vehicle: round(row.vehicleTrips * t.vehiclePerVisit),
+    // 월 비과세 차량수당(계약값)은 횟수와 상관없이 그대로 더한다. 옛 행에는 없을 수 있다.
+    vehicle: round(row.vehicleTrips * t.vehiclePerVisit) + (t.vehicleMonthly || 0),
     meal: prorate(t.meal),
     otherNonTaxable: prorate(t.otherNonTaxable + t.travel),
   };
