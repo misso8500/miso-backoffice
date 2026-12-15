@@ -12,6 +12,7 @@ import PayrollLedger, { type FixedKey } from './PayrollLedger';
 import PayrollWorkerProfile from './PayrollWorkerProfile';
 import PayrollSettingsDialog from './PayrollSettings';
 import PayrollSlips from './PayrollSlips';
+import PayrollHistoryImport from './PayrollHistoryImport';
 import { slipPayDate } from './lib/payroll-slip';
 import './Payroll.css';
 import PageHeading from './PageHeading';
@@ -71,7 +72,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   const [copays, setCopays] = useState<Record<string, number>>({});
   // 불러오지 못한 자료: 기본값으로 계산·저장하지 않도록 확정과 연도 설정 저장을 막는다.
   const [loadFailures, setLoadFailures] = useState<{ copay: boolean; settings: boolean }>({ copay: false, settings: false });
-  const [dialog, setDialog] = useState<{ kind: 'profile'; key: string } | { kind: 'settings' } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'profile'; key: string } | { kind: 'settings' } | { kind: 'history' } | null>(null);
   // 명세서의 기관명: 월 조회 응답에만 온다(저장·확정 응답에는 없다).
   const [institution, setInstitution] = useState<string | null>(null);
   const [contracts, setContracts] = useState<EmploymentContract[]>([]);
@@ -231,6 +232,9 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
       <button type="button" className="secondary-button" disabled={busy} onClick={() => {
         if (!dirty || window.confirm('저장하지 않은 급여 입력을 닫고 다시 조회할까요?')) setRetry(value => value + 1);
       }}>다시 조회</button>
+      <button type="button" className="secondary-button" disabled={busy} onClick={() => {
+        if (!dirty || window.confirm('저장하지 않은 급여 입력을 닫고 지난 급여 가져오기를 열까요?')) setDialog({ kind: 'history' });
+      }}>지난 급여 가져오기</button>
       <button type="button" className="primary-button" disabled={!savable || busy} onClick={() => void save()}>저장</button>
     </div>
     {error && <p role="alert" className="error-banner">{error}</p>}
@@ -264,5 +268,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
     {dialog?.kind === 'settings' && <PayrollSettingsDialog year={year} entry={settingsEntry ?? { version: 0, settings: yearSettings }}
       blocked={loadFailures.settings ? '연도 설정을 불러오지 못했습니다 — 다시 조회해 주세요. 불러오기 전에는 저장할 수 없습니다.' : ''}
       onSaved={entry => { setSettingsEntry(entry); setDialog(null); setNotice(`${year}년 급여 설정을 저장했습니다.`); }} onClose={closeDialog} />}
+    {/* 가져온 뒤에는 보던 달을 다시 불러온다(그 달이 "가져옴"이 되었을 수 있다). */}
+    {dialog?.kind === 'history' && <PayrollHistoryImport onImported={() => setRetry(value => value + 1)} onClose={closeDialog} />}
   </section>;
 }

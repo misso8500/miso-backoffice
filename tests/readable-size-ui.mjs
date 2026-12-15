@@ -87,6 +87,7 @@ try{
   await page.getByRole('button',{name:'저장',exact:true}).waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'payroll: page does not scroll sideways');
   assert((await page.getByRole('button',{name:'저장',exact:true}).boundingBox()).height>=minControl-0.5,'payroll save button height');
+  assert((await page.getByRole('button',{name:'지난 급여 가져오기',exact:true}).boundingBox()).height>=minControl-0.5,'payroll history import button height');
   assert.deepEqual(errors,[]);
   await page.close();
  }
