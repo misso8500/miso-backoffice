@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ledgerColumns, payRow, type HourRow, type LedgerLine, type PayrollSettings, type WorkerProfile } from '../shared/payroll-rules.mjs';
-import { downloadBlob, exportLedgerWorkbook, ledgerFileName, ledgerValue, ledgerWages } from './lib/payroll-export';
+import { downloadBlob, exportLedgerWorkbook, ledgerFileName, ledgerValue, ledgerWages, wageText } from './lib/payroll-export';
 import type { PayrollStatus } from './lib/payroll';
 
 const won = (value: number) => value.toLocaleString('ko-KR');
@@ -130,7 +130,7 @@ export default function PayrollLedger({ month, status, lines, rows, settings, co
             if (key === 'workerName') return <th scope="row" key={key}>
               <button type="button" className="payroll-name" aria-label={`${line.workerName} 급여 정보`} onClick={() => onProfile(line.workerKey)}>{line.workerName}</button>
               {missing && <span className="payroll-status">급여 정보 필요</span>}</th>;
-            if (key === 'wage') return <td key={key}>{wages[line.workerKey] ?? ''}</td>;
+            if (key === 'wage') return <td key={key}>{wageText(line, wages)}</td>;
             const value = ledgerValue(line, key);
             const overridden = line.overridden.includes(key);
             const fixed = fixedKeyOf(key);

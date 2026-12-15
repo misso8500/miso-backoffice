@@ -1,4 +1,5 @@
 // 옛 급여 근무 행(workRows) 형식과 계약 연결에 쓰는 작은 도우미. 새 급여 구조는 lib/payroll.ts.
+import { normalizeBirth } from '../../shared/payroll-rules.mjs';
 export type WorkRow = {
   id: string; date: string; worker: string; birth: string; recipient: string; care: string;
   minutes: number | null; holiday: number | null; fixed: boolean;
@@ -17,7 +18,7 @@ const clean = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, '
 export const careGroup = (value: string) => clean(value).split('(')[0];
 const workTypeKey = (value: string) => careGroup(value).replace(/^(방문|가족)요양$/, '$1');
 export const sameWorkType = (first: string, second: string) => workTypeKey(first) === workTypeKey(second);
+/** 생년월일을 YYYY-MM-DD로 맞춘다: 지난 급여 가져오기와 같은 규칙(normalizeBirth). 읽지 못하면 적힌 그대로. */
 export function payrollBirth(value: string) {
-  const digits = value.replace(/\D/g, '');
-  return digits.length === 8 ? `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}` : value.trim();
+  return normalizeBirth(value) || value.trim();
 }

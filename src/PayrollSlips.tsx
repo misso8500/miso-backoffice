@@ -17,6 +17,8 @@ export default function PayrollSlips({ month, lines, payDate, institution, notes
   const [preview, setPreview] = useState<{ name: string; url: string } | null>(null);
   const seal = useRef<Promise<HTMLImageElement> | null>(null);
   const sorted = [...lines].sort((a, b) => a.workerName.localeCompare(b.workerName, 'ko') || (a.birth ?? '').localeCompare(b.birth ?? ''));
+  // 기관명을 못 불러왔으면 빈 기관명으로 된 명세서를 내려받지 않게 막는다.
+  const noInstitution = institution === null;
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
 
   function render(line: LedgerLine) {
@@ -56,7 +58,7 @@ export default function PayrollSlips({ month, lines, payDate, institution, notes
         {institution === '' && <span className="is-warning">기관명이 비어 있습니다 — 본인부담금 화면의 기관 공통정보에 적으면 명세서에 들어갑니다.</span>}</div>
     </header>
     <div className="payroll-list-tools">
-      <button type="button" className="primary-button" disabled={Boolean(working) || !sorted.length} onClick={() => void downloadAll()}>
+      <button type="button" className="primary-button" disabled={Boolean(working) || !sorted.length || noInstitution} onClick={() => void downloadAll()}>
         {working === 'all' ? progress || '만드는 중…' : '전체 이미지 내려받기(zip)'}</button>
       <span>이미지는 이 브라우저에서 만들어 내려받기만 합니다. 서버에 남지 않습니다.</span>
     </div>
@@ -70,7 +72,7 @@ export default function PayrollSlips({ month, lines, payDate, institution, notes
         <td>{won(line.net)}원</td>
         <td><div className="payroll-slip-actions">
           <button type="button" className="secondary-button" disabled={Boolean(working)} onClick={() => void showPreview(line)}>미리보기</button>
-          <button type="button" className="secondary-button" disabled={Boolean(working)} onClick={() => void downloadOne(line)}>이미지 내려받기</button>
+          <button type="button" className="secondary-button" disabled={Boolean(working) || noInstitution} onClick={() => void downloadOne(line)}>이미지 내려받기</button>
         </div></td>
       </tr>)}</tbody>
     </table></div>

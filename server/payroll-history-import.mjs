@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { workError } from './work-tasks.mjs';
+import { normalizeBirth } from '../shared/payroll-rules.mjs';
 
 // 지난 급여 가져오기: 센터 급여대장 모음 xlsx를 송금 금액 그대로 LedgerLine으로 읽는다.
 // 계산하지 않는다. 값은 셀의 캐시된 결과(cell.result ?? cell.value)를 그대로 쓴다.
@@ -87,28 +88,14 @@ function birthOf(value) {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString().slice(0, 10);
   if (typeof value === 'number' && Number.isFinite(value)) {
     const padded = String(Math.trunc(value)).padStart(6, '0');
-    const fromDigits = Number.isInteger(value) && value < 1000000 ? digitsBirth(padded) : '';
+    const fromDigits = Number.isInteger(value) && value < 1000000 ? normalizeBirth(padded) : '';
     if (fromDigits) return fromDigits;
     // 날짜 서식이 없는 엑셀 일련번호(1900 날짜 체계)
     if (value > 0 && value < 60000) return new Date(Math.round((value - 25569) * 86400000)).toISOString().slice(0, 10);
     return '';
   }
-  const s = String(value ?? '').trim();
-  const full = /^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/.exec(s);
-  if (full) return valid(+full[1], +full[2], +full[3]);
-  return digitsBirth(s.replace(/[^\d*]/g, ''));
-}
-function digitsBirth(digits) {
-  const m = /^(\d{2})(\d{2})(\d{2})(\d)?/.exec(digits);
-  if (!m) return '';
-  const yy = +m[1], g = m[4];
-  const nowYY = new Date().getFullYear() % 100;
-  const century = g ? ({ 1: 1900, 2: 1900, 5: 1900, 6: 1900, 3: 2000, 4: 2000, 7: 2000, 8: 2000, 9: 1800, 0: 1800 })[g] : (yy > nowYY ? 1900 : 2000);
-  return valid(century + yy, +m[2], +m[3]);
-}
-function valid(y, mo, d) {
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d ? date.toISOString().slice(0, 10) : '';
+  // 문자열은 근로계약·급여 화면과 같은 규칙(shared normalizeBirth)으로 읽어 근로자 키가 맞게 한다.
+  return normalizeBirth(value);
 }
 export const payrollWorkerKey = (name, birth) => JSON.stringify([String(name).normalize('NFC').replace(/\s/g, ''), birth]);
 

@@ -185,4 +185,27 @@ for(const mode of ['sqlite','postgres-adapter']){
       assert.equal((await store.confirmPayrollMonth('2026-11',{version:d.version},current)).snapshot.lines[0].net,633810);
     }finally{db.close();}
   });
+
+  test(`${mode}: family recipient without a copay row in that month blocks confirm`,async()=>{
+    const {db,store,current}=setup(mode);try{
+      await profile(store,current);
+      let d=await store.savePayrollMonth('2026-11',{version:0,rows:[row({recipientId:'r2',care:'가족요양'})],overrides:{}},current);
+      await assert.rejects(store.confirmPayrollMonth('2026-11',{version:d.version},current),e=>e.status===400&&e.message.includes('확인 필요 1명'));
+      // 연결되지 않은 본인부담금 행(recipientId 없음)은 키가 되지 않는다.
+      db.prepare('INSERT INTO copay_months VALUES(?,?,?,?,?)').run('2026-11',1,JSON.stringify({rows:[{recipientId:null,copay:5000}]}),'a','2026-12-01T00:00:00.000Z');
+      await assert.rejects(store.confirmPayrollMonth('2026-11',{version:d.version},current),e=>e.status===400&&e.message.includes('확인 필요 1명'));
+      assert.equal((await store.payrollMonth('2026-11')).status,'draft');
+      db.prepare('UPDATE copay_months SET payload=? WHERE month=?').run(JSON.stringify({rows:[{recipientId:'r2',copay:0}]}),'2026-11');
+      d=await store.confirmPayrollMonth('2026-11',{version:d.version},current);
+      assert.equal(d.status,'confirmed');assert.deepEqual(d.snapshot.copays,{r2:0});
+    }finally{db.close();}
+  });
+
+  test(`${mode}: saving rows does not read resident registration numbers`,async()=>{
+    const {db,store,current}=setup(mode);try{
+      db.exec('ALTER TABLE employment_contracts DROP COLUMN resident_registration_number');
+      const d=await store.savePayrollMonth('2026-11',{version:0,rows:[row()],overrides:{}},current);
+      assert.equal(d.rows.length,1);
+    }finally{db.close();}
+  });
 }
