@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { loadEmploymentContracts, loadRecipients, requestJson } from './storage';
 import {
-  buildMonthRows, headerIssues, loadPayrollMonth, loadPayrollProfiles, loadPayrollSettings, migrateLegacyRows, previousHours, resolveTerms, savePayrollMonth,
+  buildMonthRows, confirmPayrollMonth, headerIssues, loadPayrollMonth, loadPayrollProfiles, loadPayrollSettings, migrateLegacyRows, previousHours,
+  reopenPayrollMonth, resolveTerms, savePayrollMonth, savePayrollProfile,
   type PayrollMonthV2, type PayrollOverrides, type PayrollProfileEntry, type ServiceRosterRow
 } from './lib/payroll';
-import { defaultPayrollSettings, defaultWorkerProfile, workerLedger, type HourRow, type PayrollSettings } from '../shared/payroll-rules.mjs';
+import { defaultPayrollSettings, defaultWorkerProfile, workerLedger, type HourRow, type PayrollSettings, type WorkerProfile } from '../shared/payroll-rules.mjs';
 import type { EmploymentContract, Recipient } from './types';
 import PayrollHours from './PayrollHours';
+import PayrollLedger, { type FixedKey } from './PayrollLedger';
+import PayrollWorkerProfile from './PayrollWorkerProfile';
+import PayrollSettingsDialog from './PayrollSettings';
 import './Payroll.css';
 import PageHeading from './PageHeading';
 import { viewTitles } from './lib/navigation';
@@ -43,6 +47,13 @@ function prepareRows(saved: PayrollMonthV2, month: string, roster: ServiceRoster
   return buildMonthRows(month, roster ?? [], contracts, recipients, []);
 }
 
+type CopayRow = { copay?: unknown; recipientLink?: { recipientId?: string | null } };
+/** 본인부담금 관리의 같은 서비스월 금액: 수급자 id → 본인부담금 */
+const loadCopays = (month: string) => requestJson<{ rows?: CopayRow[] }>('/api/work/copay?month=' + month)
+  .then(value => Object.fromEntries((value.rows ?? []).filter(row => row.recipientLink?.recipientId)
+    .map(row => [row.recipientLink!.recipientId!, Number(row.copay) || 0])) as Record<string, number>)
+  .catch(() => ({} as Record<string, number>));
+
 export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean) => void; onBusy: (value: boolean) => void }) {
   const [month, setMonth] = useState(() => shiftMonth(thisMonth(), -1));
   const [step, setStep] = useState<Step>('hours');
@@ -50,7 +61,10 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   const [rows, setRows] = useState<HourRow[]>([]);
   const [overrides, setOverrides] = useState<PayrollOverrides>({});
   const [profiles, setProfiles] = useState<Record<string, PayrollProfileEntry>>({});
-  const [settings, setSettings] = useState<PayrollSettings | null>(null);
+  const [settingsEntry, setSettingsEntry] = useState<{ version: number; settings: PayrollSettings } | null>(null);
+  const settings = settingsEntry?.settings ?? null;
+  const [copays, setCopays] = useState<Record<string, number>>({});
+  const [dialog, setDialog] = useState<{ kind: 'profile'; key: string } | { kind: 'settings' } | null>(null);
   const [contracts, setContracts] = useState<EmploymentContract[]>([]);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [roster, setRoster] = useState<ServiceRosterRow[] | null>(null);
@@ -78,11 +92,11 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
         .then(value => Array.isArray(value.rows) ? value.rows : null).catch(() => null),
       loadPayrollMonth(shiftMonth(month, -1)).then(value => value.rows ?? []).catch(() => [] as HourRow[]),
       loadPayrollProfiles().then(value => value.profiles ?? {}).catch(() => ({})),
-      loadPayrollSettings(year).then(value => value.settings).catch(() => defaultPayrollSettings(year))])
-      .then(([saved, contracts, recipients, roster, last, profiles, settings]) => {
+      loadPayrollSettings(year).catch(() => ({ version: 0, settings: defaultPayrollSettings(year) })), loadCopays(month)])
+      .then(([saved, contracts, recipients, roster, last, profiles, settings, copays]) => {
         if (ignore) return;
         setContracts(contracts); setRecipients(recipients); setRoster(roster); setPrevious(previousHours(last));
-        setProfiles(profiles); setSettings(settings);
+        setProfiles(profiles); setSettingsEntry(settings); setCopays(copays);
         const prepared = prepareRows(saved, month, roster, contracts, recipients), savedOverrides = saved.overrides ?? {};
         setRows(prepared); setOverrides(savedOverrides); setBaseline({ rows: prepared, overrides: savedOverrides }); setData(saved);
         if (saved.status === 'draft' && !saved.rows.length && hasLegacyRows(saved) && prepared.length)
@@ -100,26 +114,79 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   for (const row of rows) workers.set(row.workerKey, [...(workers.get(row.workerKey) ?? []), row]);
   const yearSettings = settings ?? defaultPayrollSettings(year);
   const noTaxTable = !yearSettings.taxTable.length;
-  const issueWorkers = headerIssues([...workers].map(([key, list]) =>
-    workerLedger(list, profiles[key]?.profile ?? defaultWorkerProfile(), yearSettings, {}, overrides[key] ?? {})), noTaxTable);
+  // 작성 중이면 브라우저에서 바로 계산하고, 확정·가져온 달은 스냅샷의 줄을 보여 준다.
+  const snapshot = data && data.status !== 'draft' ? data.snapshot : null;
+  const profileOf = (key: string): WorkerProfile => (snapshot ? snapshot.profiles[key] : undefined) ?? profiles[key]?.profile ?? defaultWorkerProfile();
+  const liveLines = [...workers].map(([key, list]) => workerLedger(list, profileOf(key), yearSettings, copays, overrides[key] ?? {}));
+  const lines = snapshot?.lines ?? liveLines;
+  const issueWorkers = headerIssues(lines, noTaxTable);
+  const missingProfiles = [...workers.keys()].filter(key => !profiles[key]).length;
+  const issueCount = lines.filter(line => line.issues.length).length;
+  const confirmBlock = !rows.length ? '확정할 근무시간 행이 없습니다.'
+    : issueCount || missingProfiles ? [issueCount && `확인 필요 ${issueCount}명`, missingProfiles && `급여 정보 필요 ${missingProfiles}명`].filter(Boolean).join(' · ') + ' — 해결하면 확정할 수 있습니다.' : '';
   function rekey(oldKey: string, newKey: string) {
     if (!Object.hasOwn(overrides, oldKey)) return;
     const { [oldKey]: moved, ...rest } = overrides;
     setOverrides({ ...rest, [newKey]: { ...moved, ...(rest[newKey] ?? {}) } });
   }
 
+  function accept(saved: PayrollMonthV2) {
+    const prepared = prepareRows(saved, month, roster, contracts, recipients), savedOverrides = saved.overrides ?? {};
+    setData(saved); setRows(prepared); setOverrides(savedOverrides); setBaseline({ rows: prepared, overrides: savedOverrides });
+  }
+  async function persist() {
+    const clean = rows.map(row => ({ ...row, hours: row.hours == null ? null : half(row.hours),
+      holidayHours: half(row.holidayHours || 0), laborDayHours: half(row.laborDayHours || 0) }));
+    const saved = await savePayrollMonth(month, data!.version, clean, overrides);
+    setData(saved); setRows(saved.rows); setOverrides(saved.overrides ?? {});
+    setBaseline({ rows: saved.rows, overrides: saved.overrides ?? {} });
+    return saved;
+  }
   async function save() {
     if (!data) return;
     setBusy(true); setError(''); setNotice('');
-    try {
-      const clean = rows.map(row => ({ ...row, hours: row.hours == null ? null : half(row.hours),
-        holidayHours: half(row.holidayHours || 0), laborDayHours: half(row.laborDayHours || 0) }));
-      const saved = await savePayrollMonth(month, data.version, clean, overrides);
-      setData(saved); setRows(saved.rows); setOverrides(saved.overrides ?? {});
-      setBaseline({ rows: saved.rows, overrides: saved.overrides ?? {} }); setNotice('저장했습니다.');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '저장에 실패했습니다.'); }
+    try { await persist(); setNotice('저장했습니다.'); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : '저장에 실패했습니다.'); }
     finally { setBusy(false); }
   }
+  async function confirmMonth() {
+    if (!data || !window.confirm(`${month} 급여를 확정할까요? 확정하면 근무시간과 금액을 고칠 수 없습니다.`)) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      // 서버는 저장된 행으로 다시 계산하므로 저장 안 한 입력이 있으면 먼저 저장한다.
+      const version = savable ? (await persist()).version : data.version;
+      accept(await confirmPayrollMonth(month, version)); setNotice('확정했습니다.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '확정하지 못했습니다.'); }
+    finally { setBusy(false); }
+  }
+  async function reopenMonth(reason: string) {
+    if (!data) return false;
+    setBusy(true); setError(''); setNotice('');
+    try { accept(await reopenPayrollMonth(month, data.version, reason)); setNotice('확정을 해제했습니다. 고친 뒤 다시 확정해 주세요.'); return true; }
+    catch (cause) { setError(cause instanceof Error ? cause.message : '확정을 해제하지 못했습니다.'); return false; }
+    finally { setBusy(false); }
+  }
+  /** 칸 덮어쓰기: null이면 계산값으로 되돌린다. 빈 사람 항목은 지워 저장 기준과 비교가 맞게 한다. */
+  function setOverride(key: string, path: string, value: number | null) {
+    const { [path]: _removed, ...rest } = overrides[key] ?? {};
+    const next = value === null ? rest : { ...rest, [path]: value };
+    const { [key]: _old, ...others } = overrides;
+    setOverrides(Object.keys(next).length ? { ...others, [key]: next } : others);
+    setNotice('');
+  }
+  /** 다음 달에도 이 금액: 근로자 급여 정보의 고정 공제액을 바로 저장한다. */
+  async function setFixed(key: string, field: FixedKey, value: number | null) {
+    const entry = profiles[key], profile = entry?.profile ?? defaultWorkerProfile();
+    const { [field]: _removed, ...rest } = profile.fixedDeductions;
+    setBusy(true); setError('');
+    try {
+      const saved = await savePayrollProfile(key, entry?.version ?? 0, { ...profile, fixedDeductions: value === null ? rest : { ...rest, [field]: value } });
+      setProfiles(current => ({ ...current, [key]: saved })); return true;
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '근로자 급여 정보를 저장하지 못했습니다.'); return false; }
+    finally { setBusy(false); }
+  }
+  const closeDialog = useCallback(() => setDialog(null), []);
+  const profileRows = dialog?.kind === 'profile' ? rows.filter(row => row.workerKey === dialog.key) : [];
   function refreshFromRoster() {
     const next = buildMonthRows(month, roster ?? [], contracts, recipients, rows);
     const added = next.length - rows.length;
@@ -138,6 +205,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
       {data && !!issueWorkers.length && <span className="payroll-state is-warning"
         title={[...new Set(issueWorkers.flatMap(line => line.issues))].join(', ')}>확인 필요 {issueWorkers.length}명</span>}
       {data && noTaxTable && <span className="payroll-state is-warning">간이세액표가 비어 있습니다 — 연도 설정에서 채워 주세요</span>}
+      <button type="button" className="secondary-button" disabled={busy || !data} onClick={() => setDialog({ kind: 'settings' })}>연도 설정</button>
       <button type="button" className="secondary-button" disabled={busy} onClick={() => {
         if (!dirty || window.confirm('저장하지 않은 급여 입력을 닫고 다시 조회할까요?')) setRetry(value => value + 1);
       }}>다시 조회</button>
@@ -154,7 +222,19 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
       {step === 'hours' && <PayrollHours key={month} month={month} rows={rows} previous={previous} locked={locked || busy} lockMessage={lockMessage} onRekey={rekey}
         contracts={contracts} recipients={recipients} onChange={next => { setRows(next); setNotice(''); }}
         onRefresh={data.status === 'draft' ? refreshFromRoster : undefined} />}
-      {step !== 'hours' && <p className="payroll-placeholder">{steps.find(([key]) => key === step)?.[1]}: 다음 작업에서 연결합니다.</p>}
+      {step === 'ledger' && <PayrollLedger month={month} status={data.status} lines={lines} rows={rows}
+        settings={snapshot?.settings ?? yearSettings} copays={snapshot?.copays ?? copays} profileOf={profileOf} missingProfile={key => !profiles[key]}
+        editable={!locked && !busy} busy={busy} confirmBlock={confirmBlock} onOverride={setOverride} onFixed={setFixed}
+        onProfile={key => setDialog({ kind: 'profile', key })} onConfirm={() => void confirmMonth()} onReopen={reopenMonth} />}
+      {step === 'slips' && <p className="payroll-placeholder">{steps.find(([key]) => key === step)?.[1]}: 다음 작업에서 연결합니다.</p>}
     </div>}
+    {dialog?.kind === 'profile' && <PayrollWorkerProfile key={dialog.key} workerKey={dialog.key} entry={profiles[dialog.key]}
+      workerName={profileRows[0]?.workerName ?? lines.find(line => line.workerKey === dialog.key)?.workerName ?? ''}
+      recipients={[...new Map(profileRows.filter(row => !row.fixed && row.recipientId).map(row => [row.recipientId, { id: row.recipientId, name: row.recipientName }])).values()]}
+      insuranceNotes={[...new Set(profileRows.map(row => contracts.find(item => item.id === row.contractId)?.insuranceStatus?.trim()).filter((note): note is string => Boolean(note)))]}
+      onSaved={entry => { setProfiles(current => ({ ...current, [dialog.key]: entry })); setDialog(null); setNotice('근로자 급여 정보를 저장했습니다.'); }}
+      onClose={closeDialog} />}
+    {dialog?.kind === 'settings' && <PayrollSettingsDialog year={year} entry={settingsEntry ?? { version: 0, settings: yearSettings }}
+      onSaved={entry => { setSettingsEntry(entry); setDialog(null); setNotice(`${year}년 급여 설정을 저장했습니다.`); }} onClose={closeDialog} />}
   </section>;
 }

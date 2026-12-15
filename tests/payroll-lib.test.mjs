@@ -140,3 +140,40 @@ test('headerIssues leaves out the empty tax table issue only while the table is 
   assert.deepEqual(headerIssues(lines, true).map(line => [line.workerKey, line.issues]), [['b', ['계약 확인 필요']]]);
   assert.deepEqual(headerIssues(lines, false).map(line => line.workerKey), ['a', 'b']);
 });
+
+test('ledger export has center columns and values only', async () => {
+  const { exportLedgerWorkbook, ledgerFileName } = await import('../src/lib/payroll-export.ts');
+  const { workerLedger, ledgerColumns, defaultPayrollSettings, defaultWorkerProfile } = await import('../shared/payroll-rules.mjs');
+  const { default: { Workbook } } = await import('exceljs');
+  const settings = { ...defaultPayrollSettings(2026), taxTable: [{ from: 770, to: 5000, amounts: [12340, 5670] }] };
+  const terms = { wage: 13000, taxableExtra: 0, meal: 0, otherNonTaxable: 0, travel: 0, vehiclePerVisit: 0, vehicleMonthly: 0 };
+  const hourRow = (workerName, recipientId, hours) => ({ id: workerName + recipientId, workerKey: workerKeyOf(workerName, '1970-01-01'), workerName, birth: '1970-01-01',
+    contractId: 'c', recipientId, recipientName: '수급 ' + recipientId, care: '방문', fixed: false, hours, holidayHours: 0, laborDayHours: 0, visits: null,
+    expectedVisits: null, fullAttendance: null, vehicleTrips: 0, longevityRatio: 0, educationPay: 0, terms });
+  const profile = { ...defaultWorkerProfile(), insured: { pension: true, health: true, employment: true } };
+  const lines = [
+    workerLedger([hourRow('가나다', 'r1', 54), hourRow('가나다', 'r2', 30)], profile, settings, {}, {}),
+    workerLedger([hourRow('라마바', 'r3', 80)], profile, settings, {}, { 'deductions.pension': 121790 })
+  ];
+  const blob = await exportLedgerWorkbook('2026-11', lines, { [lines[0].workerKey]: '13,000' });
+  assert.equal(ledgerFileName('2026-11'), '급여대장-2026-11.xlsx');
+  const book = new Workbook();
+  await book.xlsx.load(await blob.arrayBuffer());
+  const sheet = book.getWorksheet('급여대장');
+  assert.ok(sheet, '시트 이름은 급여대장');
+  assert.deepEqual(ledgerColumns.map((_, index) => sheet.getRow(1).getCell(index + 1).value), ledgerColumns.map(column => column.label));
+  let formulas = 0;
+  sheet.eachRow(row => row.eachCell(cell => { if (cell.type === 6 /* Formula */ || cell.formula) formulas += 1; }));
+  assert.equal(formulas, 0, '수식 칸 없음');
+  assert.equal(sheet.rowCount, lines.length + 2, '머리글 + 사람당 한 줄 + 합계');
+  const col = key => ledgerColumns.findIndex(column => column.key === key) + 1;
+  assert.equal(sheet.getRow(2).getCell(col('no')).value, 1);
+  assert.equal(sheet.getRow(2).getCell(col('workerName')).value, '가나다');
+  assert.equal(sheet.getRow(2).getCell(col('wage')).value, '13,000');
+  assert.equal(sheet.getRow(2).getCell(col('recipients')).value, '수급 r1, 수급 r2');
+  assert.equal(sheet.getRow(3).getCell(col('deductions.pension')).value, 121790);
+  const total = sheet.getRow(lines.length + 2);
+  assert.equal(total.getCell(col('workerName')).value, '합계');
+  assert.equal(total.getCell(col('net')).value, lines[0].net + lines[1].net);
+  assert.equal(total.getCell(col('gross')).value, lines[0].gross + lines[1].gross);
+});

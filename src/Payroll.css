@@ -177,3 +177,58 @@
 .payroll > .payroll-actions > button { min-height: 44px; }
 @media (max-width: 620px) { .payroll > .payroll-actions > button { min-height: 48px; } }
 .payroll span.payroll-status { cursor: default; }
+
+/* 2 급여대장: 넓은 표는 상자 안에서 가로로 움직이고 번호·성명은 붙어 있다. */
+.payroll-ledger { max-height: 70vh; }
+.payroll-ledger > table > thead th { position: sticky; top: 0; z-index: 2; }
+.payroll-ledger > table > * > tr > :nth-child(1) { position: sticky; left: 0; z-index: 1; min-width: 4.5rem; background: var(--surface); }
+.payroll-ledger > table > * > tr > :nth-child(2) { position: sticky; left: 4.5rem; z-index: 1; background: var(--surface); }
+.payroll-ledger > table > thead > tr > :nth-child(-n+2) { z-index: 3; background: var(--surface-tint-strong); }
+.payroll-ledger td.is-number { text-align: right; }
+.payroll-ledger tr.has-issue > th .payroll-name { color: var(--warning-text); }
+.payroll-name, .payroll-amount {
+  padding: .15rem .3rem;
+  border: 0;
+  border-radius: .35rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.payroll-name { color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; }
+.payroll-amount { width: 100%; }
+.payroll-name:hover, .payroll-amount:hover, .payroll-name:focus-visible, .payroll-amount:focus-visible { background: var(--surface-selected); }
+.payroll-override, .payroll-original {
+  display: block;
+  font-size: var(--text-caption, 12px);
+}
+.payroll-override { color: var(--warning-text); }
+.payroll-original { color: var(--text-tertiary); }
+.payroll-table table.payroll-breakdown { width: auto; }
+.payroll-ledger tr.payroll-more-row > td { position: static; }
+.payroll-cell-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.payroll-cell-form > footer { flex-basis: 100%; }
+.payroll-breakdown th, .payroll-breakdown td { padding: .35rem .6rem; border-bottom: 1px solid var(--line-soft); }
+.payroll-basis {
+  display: grid;
+  gap: .4rem;
+  padding: .75rem;
+  border-radius: .65rem;
+  background: var(--surface-tint);
+}
+.payroll-basis ul { margin: 0; padding-left: 1.2rem; }
+.payroll-help { color: var(--text-tertiary); font-size: var(--text-small, 13px); }
+.payroll-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.25rem;
+}
+.payroll fieldset, .payroll-detail-dialog fieldset {
+  margin: 0;
+  padding: .65rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+}
+.payroll-detail-dialog .payroll-inline { display: flex; align-items: center; gap: .4rem; }
+.payroll-detail-dialog textarea { width: 100%; box-sizing: border-box; font: inherit; }

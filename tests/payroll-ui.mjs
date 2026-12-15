@@ -144,6 +144,102 @@ const scenarios=[
   await openScreen(page,'근로계약서');
   assert.equal(dialogs.length,1);assert.match(dialogs[0],/저장하지 않은 급여 입력/);
  },
+ // 5: 2단계 급여대장 — 실지급 표시, 칸 직접 입력·유지, 근로자 급여 정보, 연도 설정, 확정·해제, 엑셀.
+ async function ledgerConfirm({page}){
+  const key=workerKeyOf('가명보호','1970-01-01'),draftKey=workerKeyOf('다명초안','1990-03-03');
+  await call('work/payroll?month=2026-05','PUT',{version:0,overrides:{},rows:[
+   hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:'pay-r-a',recipientName:'가명수급 가',hours:100}),
+   hourRow({workerKey:draftKey,workerName:'다명초안',birth:'1990-03-03',contractId:'',recipientId:'pay-r-c',recipientName:'가명수급 다',hours:10})]});
+  const profiles=(await call('work/payroll/profiles')).profiles;
+  const insured={dependents:1,longevity:false,severe:{},insured:{pension:true,health:true,employment:true},severance:null,fixedDeductions:{},position:''};
+  await call(`work/payroll/profiles?key=${encodeURIComponent(key)}`,'PUT',{version:profiles[key]?.version??0,profile:insured});
+  await openMonth(page,'2026-05');
+  await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
+  const table=page.getByRole('table',{name:'2026-05 급여대장'});await table.waitFor();
+  // 연도 설정: 간이세액표가 비어 있으면 안내, 산재 요율 0이면 안내.
+  await page.getByRole('button',{name:'연도 설정',exact:true}).click();
+  let settingsDialog=page.getByRole('dialog',{name:'2026년 급여 설정'});await settingsDialog.waitFor();
+  await settingsDialog.getByText(/간이세액표가 비어 있습니다.*지난 급여 가져오기로 채우거나 직접 입력/).waitFor();
+  await settingsDialog.getByText(/산재 요율이 0/).waitFor();
+  await settingsDialog.getByRole('button',{name:'닫기',exact:true}).click();await settingsDialog.waitFor({state:'hidden'});
+  const current=await call('work/payroll/settings?year=2026');
+  await call('work/payroll/settings?year=2026','PUT',{version:current.version,settings:{...current.settings,accident:0.009,taxTable:[{from:770,to:100000,amounts:[20000,10000]}]}});
+  await page.getByRole('button',{name:'다시 조회',exact:true}).click();
+  await page.getByRole('table',{name:'2026-05 급여대장'}).waitFor();
+  await page.getByRole('button',{name:'연도 설정',exact:true}).click();
+  settingsDialog=page.getByRole('dialog',{name:'2026년 급여 설정'});
+  await settingsDialog.getByText('간이세액표 1행 · 770~100,000천원',{exact:true}).waitFor();
+  await settingsDialog.getByRole('button',{name:'닫기',exact:true}).click();
+
+  // 방문 근로자의 실지급: 100시간 × 13,000원, 4대보험 가입, 공제가족 1명.
+  const row=name=>table.locator('tbody tr[data-worker]').filter({hasText:name});
+  const visit=row('가명보호');
+  const net=(1300000-20000-2000-61750-46730-6140-11700);
+  assert.match(await visit.innerText(),new RegExp(net.toLocaleString('ko-KR')),'실지급액 표시');
+  // 계약 미연결 행이 있으면 확정할 수 없다.
+  assert.equal(await page.getByRole('button',{name:'확정',exact:true}).isDisabled(),true,'확인 필요가 있으면 확정 비활성');
+  // 급여 정보가 없는 근로자: 표시하고, 창에서 그대로 한 번에 저장할 수 있다.
+  await row('다명초안').getByText('급여 정보 필요',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'다명초안 급여 정보',exact:true}).click();
+  let profileDialog=page.getByRole('dialog',{name:'다명초안 급여 정보'});
+  await profileDialog.getByRole('button',{name:'이대로 저장',exact:true}).click();await profileDialog.waitFor({state:'hidden'});
+  assert.equal(await row('다명초안').getByText('급여 정보 필요',{exact:true}).count(),0);
+
+  // 국민연금 칸을 고친다.
+  await page.getByRole('button',{name:'가명보호 국민연금',exact:true}).click();
+  const cell=page.getByRole('dialog',{name:'가명보호 · 국민연금'});await cell.waitFor();
+  await cell.getByText(/과세대상 1,300,000원 × 4\.75%/).waitFor();
+  await cell.getByLabel('금액',{exact:true}).fill('121790');
+  await cell.getByRole('button',{name:'적용',exact:true}).click();await cell.waitFor({state:'hidden'});
+  const pension=page.getByRole('button',{name:'가명보호 국민연금',exact:true});
+  assert.match(await pension.innerText(),/121,790[\s\S]*직접 입력[\s\S]*61,750/,'직접 입력 표시와 원래 값');
+  await page.getByRole('button',{name:'저장',exact:true}).click();await page.getByText('저장했습니다.').waitFor();
+  await page.reload();
+  await openMonth(page,'2026-05');
+  await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
+  assert.match(await page.getByRole('button',{name:'가명보호 국민연금',exact:true}).innerText(),/121,790[\s\S]*직접 입력/,'새로 고침 후 유지');
+
+  // 근로자 급여 정보: 고용보험 가입 해제 → 고용보험 0
+  await page.getByRole('button',{name:'가명보호 급여 정보',exact:true}).click();
+  profileDialog=page.getByRole('dialog',{name:'가명보호 급여 정보'});
+  await profileDialog.getByText(/근로계약 4대보험: 가입/).waitFor();
+  await profileDialog.getByLabel('고용보험 가입',{exact:true}).uncheck();
+  await profileDialog.getByRole('button',{name:'저장',exact:true}).click();await profileDialog.waitFor({state:'hidden'});
+  assert.equal((await page.getByRole('button',{name:'가명보호 고용보험',exact:true}).innerText()).trim().split('\n')[0],'0');
+
+  // 엑셀 내려받기
+  const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'엑셀 내려받기',exact:true}).click()]);
+  assert.equal(download.suggestedFilename(),'급여대장-2026-05.xlsx');
+
+  // 1단계에서 계약을 연결하면 확정할 수 있다.
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
+  await page.getByLabel('확인 필요만',{exact:true}).check();
+  await page.getByRole('table',{name:'2026-05 근무시간'}).locator('tbody tr[data-row]').filter({hasText:'다명초안'}).getByRole('button',{name:'근로계약 연결 필요',exact:true}).click();
+  const link=page.getByRole('dialog',{name:/다명초안 · 가명수급 다 연결/});
+  await link.getByLabel('근로계약',{exact:true}).selectOption('pay-c-visit');
+  await link.getByRole('button',{name:'적용',exact:true}).click();await link.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
+  const confirm=page.getByRole('button',{name:'확정',exact:true});
+  assert.equal(await confirm.isEnabled(),true,'확인 필요가 없으면 확정 가능');
+  await confirm.click();
+  await page.getByText('상태 확정').waitFor();
+  const saved=await call('work/payroll?month=2026-05');
+  assert.equal(saved.status,'confirmed');
+  const line=saved.snapshot.lines.find(item=>item.workerKey===key);
+  assert.equal(line.deductions.pension,121790);assert.equal(line.deductions.employment,0);
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
+  assert.equal(await page.getByLabel('가명보호 가명수급 가 근무시간',{exact:true}).isDisabled(),true,'확정하면 1단계는 읽기 전용');
+
+  // 확정 해제는 사유가 있어야 한다.
+  await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
+  await page.getByRole('button',{name:'확정 해제',exact:true}).click();
+  const reopen=page.getByRole('dialog',{name:'확정 해제'});await reopen.waitFor();
+  assert.equal(await reopen.getByRole('button',{name:'해제',exact:true}).isDisabled(),true,'사유 없이 해제 불가');
+  await reopen.getByLabel('사유',{exact:true}).fill('근무시간 정정');
+  await reopen.getByRole('button',{name:'해제',exact:true}).click();
+  await page.getByText('상태 작성 중').waitFor();
+  assert.equal((await call('work/payroll?month=2026-05')).history.at(-1).reason,'근무시간 정정');
+ },
 ];
 
 try{
