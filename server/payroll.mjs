@@ -1,5 +1,5 @@
 import { workError } from './work-tasks.mjs';
-import { defaultPayrollSettings, defaultWorkerProfile, workerLedger } from '../shared/payroll-rules.mjs';
+import { defaultPayrollSettings, workerLedger } from '../shared/payroll-rules.mjs';
 
 // 급여 월 저장 구조 2: 근무시간 행·덮어쓰기를 저장하고, 확정 시 서버가 다시 계산해 스냅샷으로 잠근다.
 // 옛 payload(entries/workRows/reviews 또는 배열)는 legacy로 그대로 보존한다.
@@ -41,8 +41,9 @@ const checkYear = year => {
   return Number(year);
 };
 const checkWorkerKey = key => {
-  if (typeof key !== 'string' || !key.trim() || key.length > 500) invalid('근로자를 확인해 주세요.');
-  return key;
+  const workerKey = string(key, 500);
+  if (!workerKey) invalid('근로자를 확인해 주세요.');
+  return workerKey;
 };
 
 const TERM_KEYS = ['wage', 'taxableExtra', 'meal', 'otherNonTaxable', 'travel', 'vehiclePerVisit'];
@@ -55,9 +56,8 @@ function normalizeRows(rows) {
   const message = '근무시간 행의 시간·횟수·금액을 확인해 주세요. 시간은 0~744시간, 0.5시간 단위입니다.';
   return array(rows, 5000).map(row => {
     if (!isObject(row)) invalid(message);
-    const id = string(row.id, 80), workerKey = string(row.workerKey, 500);
+    const id = string(row.id, 80), workerKey = checkWorkerKey(row.workerKey);
     if (!id || ids.has(id)) invalid('근무시간 행 번호가 중복되었습니다.');
-    if (!workerKey) invalid('근로자를 확인해 주세요.');
     ids.add(id);
     const recipientId = string(row.recipientId), care = string(row.care, 50);
     const key = JSON.stringify([workerKey, recipientId, care]);
@@ -87,9 +87,8 @@ function normalizeOverrides(overrides) {
   if (overrides === undefined) return {};
   if (!isObject(overrides) || Object.keys(overrides).length > 5000) invalid(message);
   return Object.fromEntries(Object.entries(overrides).map(([workerKey, values]) => {
-    checkWorkerKey(workerKey);
     if (!isObject(values)) invalid(message);
-    return [workerKey, Object.fromEntries(Object.entries(values).map(([path, value]) => {
+    return [checkWorkerKey(workerKey), Object.fromEntries(Object.entries(values).map(([path, value]) => {
       if (!OVERRIDE_PATHS.has(path) || typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > MAX) invalid(message);
       return [path, value];
     }))];
@@ -213,11 +212,23 @@ export function createPayrollStore(transaction) {
           if (!old.rows.length) invalid('확정할 근무시간 행이 없습니다.');
           const groups = new Map();
           for (const row of old.rows) groups.set(row.workerKey, [...(groups.get(row.workerKey) ?? []), row]);
-          const lines = [...groups].map(([key, rows]) => workerLedger(rows, profiles.get(key) ?? defaultWorkerProfile(), settings, copays, old.overrides[key] ?? {}));
+          // 프로필이 없으면 미가입으로 계산되므로 확정하지 않는다.
+          const missing = [...groups.keys()].filter(key => !profiles.has(key)).length;
+          if (missing) invalid(`근로자 급여 정보 미입력 ${missing}명`);
+          // 가족요양 본인부담금은 수급자별 한 번만 공제한다: 한 수급자가 여러 근로자에 걸리면 중복 공제된다.
+          const familyWorkers = new Map();
+          for (const row of old.rows) if (String(row.care).startsWith('가족') && row.recipientId) {
+            familyWorkers.set(row.recipientId, new Set([...(familyWorkers.get(row.recipientId) ?? []), row.workerKey]));
+          }
+          const shared = [...familyWorkers.values()].filter(workers => workers.size > 1).length;
+          if (shared) invalid(`확인 필요: 가족요양 수급자 ${shared}명이 여러 근로자에 연결되어 본인부담금이 중복 공제됩니다.`);
+          const lines = [...groups].map(([key, rows]) => workerLedger(rows, profiles.get(key), settings, copays, old.overrides[key] ?? {}));
           const pending = lines.filter(line => line.issues.length).length;
           if (pending) invalid(`확인 필요 ${pending}명`);
           const at = new Date().toISOString();
-          return { ...old, status: 'confirmed', snapshot: { settings, lines, confirmedAt: at, confirmedBy: current.me.id },
+          const usedProfiles = Object.fromEntries([...groups.keys()].map(key => [key, profiles.get(key)]));
+          const usedCopays = Object.fromEntries([...familyWorkers.keys()].map(id => [id, copays[id] ?? 0]));
+          return { ...old, status: 'confirmed', snapshot: { settings, profiles: usedProfiles, copays: usedCopays, lines, confirmedAt: at, confirmedBy: current.me.id },
             history: [...old.history, { at, by: current.me.id, action: 'confirm' }] };
         });
       });
@@ -229,8 +240,10 @@ export function createPayrollStore(transaction) {
       if (!reason || reason.length > 500) invalid('확정 해제 사유를 1~500자로 입력해 주세요.');
       return transaction(q => writeMonth(q, month, version, current, old => {
         if (old.status === 'draft') conflict('확정하지 않은 달입니다.');
+        // 가져온 지난 급여는 스냅샷이 지급 내역의 유일한 기록이다.
+        if (old.status === 'imported') conflict('가져온 지난 급여는 확정 해제할 수 없습니다.');
         return { ...old, status: 'draft', snapshot: null,
-          history: [...old.history, { at: new Date().toISOString(), by: current.me.id, action: 'reopen', reason }] };
+          history: [...old.history, { at: new Date().toISOString(), by: current.me.id, action: 'reopen', reason, previousSnapshot: old.snapshot }] };
       }));
     },
     async payrollSettings(year) {
@@ -248,10 +261,10 @@ export function createPayrollStore(transaction) {
         .map(r => [r.worker_key, { version: Number(r.version), profile: JSON.parse(r.payload) }])) }));
     },
     async savePayrollProfile(workerKey, body, current) {
-      checkWorkerKey(workerKey);
+      const key = checkWorkerKey(workerKey);
       const version = checkVersion(body);
       const profile = normalizeProfile(body.profile);
-      return transaction(async q => ({ version: await writeVersioned(q, 'payroll_worker_profiles', 'worker_key', workerKey, version, profile, current), profile }));
+      return transaction(async q => ({ version: await writeVersioned(q, 'payroll_worker_profiles', 'worker_key', key, version, profile, current), profile }));
     }
   };
 }
