@@ -62,6 +62,11 @@ const scenarios=[
   await table.locator('tbody tr[data-row]').filter({hasText:'나명상근'}).filter({hasText:'월급'}).waitFor();
   await page.getByText('지급일 2026-12-25').waitFor();
   await page.getByText('상태 작성 중').waitFor();
+  assert.equal(await page.getByRole('button',{name:'저장',exact:true}).isEnabled(),true,'처음 준비한 행은 저장할 수 있다');
+  await page.getByText('간이세액표가 비어 있습니다 — 연도 설정에서 채워 주세요').waitFor();
+  // 서버 예시 계약(오하늘)은 다른 이유로 확인 필요일 수 있어, 세는 이유에 간이세액표가 없는지만 본다.
+  const headerIssue=page.getByText(/^확인 필요 \d+명$/);
+  if(await headerIssue.count())assert.doesNotMatch(await headerIssue.getAttribute('title'),/간이세액표/,'간이세액표가 비어 있는 동안 그 문제는 확인 필요로 세지 않는다');
   const first=table.getByLabel('가명보호 가명수급 가 근무시간',{exact:true});
   const second=table.getByLabel('가명보호 가명수급 나 근무시간',{exact:true});
   assert.equal(await first.getAttribute('step'),'0.5');
@@ -122,9 +127,22 @@ const scenarios=[
   await call('work/payroll/confirm?month=2026-08','POST',{version:draft.version});
   await openMonth(page,'2026-08');
   await page.getByText('상태 확정').waitFor();
+  await page.getByText('확정한 달이라 고칠 수 없습니다.',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('가명보호 가명수급 가 근무시간',{exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:'저장',exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:'서비스 대상 다시 확인',exact:true}).count(),0);
+ },
+ // 4: 준비만 한 달은 이동해도 묻지 않고, 시간을 적으면 저장하지 않은 입력으로 묻는다.
+ async function preparedIsNotDirty({page,dialogs}){
+  await call('work/service-month?month=2026-07','PUT',{version:0,recipientIds:['pay-r-a'],workerAssignments:[
+    {recipientId:'pay-r-a',workers:[{workerId:'pay-c-visit',serviceType:'방문'}]}]});
+  await openMonth(page,'2026-07');
+  await openScreen(page,'근로계약서');
+  assert.deepEqual(dialogs,[],'준비한 행만 있으면 이동할 때 묻지 않는다');
+  await openMonth(page,'2026-07');
+  await page.getByLabel('가명보호 가명수급 가 근무시간',{exact:true}).fill('20');
+  await openScreen(page,'근로계약서');
+  assert.equal(dialogs.length,1);assert.match(dialogs[0],/저장하지 않은 급여 입력/);
  },
 ];
 
@@ -134,10 +152,10 @@ try{
  browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const scenario of scenarios){
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
-  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  page.on('pageerror',e=>errors.push(e.message));const dialogs=[];page.on('dialog',d=>{dialogs.push(d.message());void d.accept();});
   await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-  await scenario({page,call});
+  await scenario({page,call,dialogs});
   assert.deepEqual(errors,[],scenario.name);
   await page.close();
   console.log(`ok: ${scenario.name}`);

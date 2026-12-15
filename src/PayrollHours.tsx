@@ -30,9 +30,13 @@ type Props = {
   month: string; rows: HourRow[]; previous: Map<string, number | null>; locked: boolean;
   contracts: EmploymentContract[]; recipients: Recipient[];
   onChange: (rows: HourRow[]) => void; onRefresh?: () => void;
+  /** 확정·가져온 달의 안내. 저장 중처럼 잠시 잠긴 때는 비워 둔다. */
+  lockMessage?: string;
+  /** 연결 수정으로 근로자가 바뀌면 덮어쓴 값을 새 근로자로 옮긴다. */
+  onRekey?: (oldKey: string, newKey: string) => void;
 };
 
-export default function PayrollHours({ month, rows, previous, locked, contracts, recipients, onChange, onRefresh }: Props) {
+export default function PayrollHours({ month, rows, previous, locked, contracts, recipients, onChange, onRefresh, lockMessage, onRekey }: Props) {
   const [sort, setSort] = useState<'worker' | 'recipient'>('worker');
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [open, setOpen] = useState<string[]>([]);
@@ -83,7 +87,7 @@ export default function PayrollHours({ month, rows, previous, locked, contracts,
       <button type="button" className="secondary-button" onClick={() => setSort(sort === 'worker' ? 'recipient' : 'worker')}>
         {sort === 'worker' ? '수급자순으로 보기' : '요양보호사순으로 보기'}</button>
       {onRefresh && !locked && <button type="button" className="secondary-button" onClick={onRefresh}>서비스 대상 다시 확인</button>}
-      {locked && <span>확정한 달이라 고칠 수 없습니다.</span>}
+      {lockMessage && <span>{lockMessage}</span>}
     </div>
     <div className="payroll-table payroll-compact"><table ref={table}>
       <caption className="payroll-visually-hidden">{month} 근무시간</caption>
@@ -95,7 +99,8 @@ export default function PayrollHours({ month, rows, previous, locked, contracts,
         const expanded = open.includes(row.id);
         const cells = <tr key={row.id} data-row className={[issue && 'has-issue', big && 'is-changed'].filter(Boolean).join(' ') || undefined}>
           <th scope="row">{row.workerName || '근로자 미확인'}
-            {issue && <button type="button" className="payroll-status is-pending" onClick={() => setEditing(row.id)}>{issue}</button>}</th>
+            {issue && (locked ? <span className="payroll-status is-pending">{issue}</span>
+              : <button type="button" className="payroll-status is-pending" onClick={() => setEditing(row.id)}>{issue}</button>)}</th>
           <td>{row.fixed ? '-' : row.recipientName || '미선택'}</td>
           <td>{row.care || '미정'}</td>
           <td>{row.fixed ? '월급' : <input data-payroll-hours type="number" min={0} max={744} step={0.5} placeholder="미입력" disabled={locked}
@@ -143,7 +148,12 @@ export default function PayrollHours({ month, rows, previous, locked, contracts,
       <button type="button" className="secondary-button" disabled={currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>다음</button>
     </div>}
     {editor && !locked && <LinkDialog key={editor.id} month={month} row={editor} rows={rows} contracts={contracts} recipients={recipients}
-      onApply={next => { patch(editor.id, next); setEditing(''); }} onClose={() => setEditing('')}
+      onApply={next => {
+        const oldKey = editor.workerKey;
+        patch(editor.id, next); setEditing('');
+        // 다른 행이 아직 옛 근로자를 쓰면 덮어쓴 값은 그대로 둔다.
+        if (next.workerKey !== oldKey && !rows.some(item => item.id !== editor.id && item.workerKey === oldKey)) onRekey?.(oldKey, next.workerKey);
+      }} onClose={() => setEditing('')}
       onRemove={() => { onChange(rows.filter(row => row.id !== editor.id)); setEditing(''); }} />}
   </section>;
 }
