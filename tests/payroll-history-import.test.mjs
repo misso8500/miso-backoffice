@@ -141,6 +141,7 @@ test('source totals come only from the 계 row: mismatch and missing row are rep
   assert.ok(d.warnings.some(x=>/2026년 1월: 원본 '계' 행/.test(x)));
   assert.equal(feb.sourceTotals,null);assert.equal(feb.difference,null);
   assert.ok(d.warnings.some(x=>/2026년 2월: 시트의 '계' 행을 찾지 못해/.test(x)));
+  assert.equal(d.warnings.length,2);
   assert.ok(!d.warnings.some(x=>/\d{6}-?\d{7}/.test(x)));
 });
 
@@ -223,4 +224,44 @@ test('existing tax table is not replaced',async()=>{
     assert.deepEqual((await store.payrollSettings(2026)).settings.taxTable,[{from:1,to:2,amounts:[5]}]);
     await assert.rejects(store.importPayrollHistory({file:'!!',filename:'a.xlsx'},current),e=>e.status===400);
   }finally{db.close();}
+});
+
+// 실제 배치: 여러 행 근로자도 번호(A)는 행마다 이어지고, 성명(B)·지급총액·공제·실지급 칸이 행 범위로 병합된다.
+const ITEM_HEADERS=['기본급','주휴수당|금액','연차수당'];
+function mergedSheet(w){
+  const s=ledger(w,'2026년 5월',OCT,[
+    {values:{'번호':1,'성명':'가명 하나','주민번호':new Date(Date.UTC(1971,0,1)),'구분':'방문요양','근무시간':30,'기본급':300000,'주휴수당|금액':60000,'연차수당':10000,
+      '지급총액':{formula:'SUM(F10:F11,J10:R11)',result:600000},'비과세\n제외\n(4대보험\n신고금액)':600000,...deductions([0,0,28500,0,0,0]),'공제액':28500,'본인\n부담금':0,'실지급액':571500,'퇴직금':50000,'고용\n(회사)':6900}},
+    {values:{'번호':2,'주민번호':new Date(Date.UTC(1971,0,1)),'구분':'방문요양','근무시간':20,'기본급':200000,'주휴수당|금액':30000}},
+    {values:{'번호':3,'성명':'가명 둘','주민번호':{richText:[{text:'700101-'},{text:'2000000'}]},'구분':'방문요양','근무시간':10,'기본급':100000,'주휴수당|금액':20000,
+      '지급총액':{formula:'SUM(F12:F14,J12:R14)',result:360000},'공제액':0,'본인\n부담금':0,'실지급액':{formula:'S12-AA12',result:360000}}},
+    {values:{'번호':4,'주민번호':new Date(Date.UTC(1970,0,1)),'근무시간':10,'기본급':100000,'주휴수당|금액':20000}},
+    {values:{'번호':5,'주민번호':new Date(Date.UTC(1970,0,1)),'근무시간':10,'기본급':100000,'주휴수당|금액':20000}},
+    endRow(960000,931500)
+  ]);
+  const merge=(k,from,to)=>s.mergeCells(`${col(OCT,k)}${from}:${col(OCT,k)}${to}`);
+  for(const k of ['성명','지급총액','비과세\n제외\n(4대보험\n신고금액)',...DEDUCT,'공제액','본인\n부담금','실지급액','퇴직금','고용\n(회사)']){merge(k,10,11);merge(k,12,14);}
+  return s;
+}
+const PAY=['base','weeklyHoliday','annualLeave','holiday','laborDay','longevity','severe','education','vehicle','meal','otherNonTaxable'];
+test('merged name cells join numbered rows; merged totals are read once from the master row',async()=>{
+  const w=new ExcelJS.Workbook();mergedSheet(w);
+  const d=await parsePayrollLedgerWorkbook(Buffer.from(await w.xlsx.writeBuffer()));
+  const m=d.months[0];
+  assert.equal(m.lines.length,2);
+  for(const l of m.lines)assert.equal(PAY.reduce((a,k)=>a+l.items[k],0),l.gross,l.workerName);
+  const [a,b]=m.lines;
+  assert.deepEqual([a.workerName,a.gross,a.items.base,a.hours,a.deductionTotal,a.net,a.severance,a.employer.employment],['가명 하나',600000,500000,50,28500,571500,50000,6900]);
+  assert.deepEqual([b.workerName,b.gross,b.items.base,b.items.weeklyHoliday,b.hours,b.net,b.birth],['가명 둘',360000,300000,60000,30,360000,'1970-01-01']);
+  assert.deepEqual(m.difference,{gross:0,net:0});
+  assert.deepEqual(d.warnings,[]);
+});
+
+test('birth dates are read from numbers, serials, formulas, rich text and text',async()=>{
+  const w=new ExcelJS.Workbook();
+  const births=[700101,25569,{formula:'DATE(1970,1,1)',result:new Date(Date.UTC(1970,0,1))},{richText:[{text:'700101'}]},'1970.01.01','700101-2******'];
+  ledger(w,'2026년 6월',OCT,[...births.map((b,i)=>({values:{'번호':i+1,'성명':`가명${i}`,'주민번호':b,'기본급':1000,'지급총액':1000,'실지급액':1000}})),endRow(6000,6000)]);
+  const d=await parsePayrollLedgerWorkbook(Buffer.from(await w.xlsx.writeBuffer()));
+  assert.deepEqual(d.months[0].lines.map(l=>l.birth),births.map(()=>'1970-01-01'));
+  assert.deepEqual(d.warnings,[]);
 });
