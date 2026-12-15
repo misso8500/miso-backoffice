@@ -179,7 +179,7 @@ const count = (value: unknown) => typeof value === 'number' && Number.isFinite(v
 export function migrateLegacyRows(legacy: { workRows?: unknown[] } | null, month: string, contracts: EmploymentContract[], recipients: Recipient[]): HourRow[] {
   const source = legacy && Array.isArray(legacy.workRows) ? legacy.workRows : [];
   const byId = new Map(contracts.map(contract => [contract.id, contract]));
-  const groups = new Map<string, { row: HourRow; minutes: number | null; holiday: number }>();
+  const groups = new Map<string, { row: HourRow; minutes: number; holiday: number }>();
   for (const item of source) {
     if (!item || typeof item !== 'object') continue;
     const old = item as LegacyWorkRow;
@@ -199,11 +199,14 @@ export function migrateLegacyRows(legacy: { workRows?: unknown[] } | null, month
       fullAttendance: typeof inputs.fullAttendance === 'boolean' ? inputs.fullAttendance : null,
       vehicleTrips: count(inputs.vehicle) ?? 0, longevityRatio: count(inputs.longevity) ?? 0
     };
-    const minutes = count(old.minutes), holiday = count(old.holiday) ?? 0;
+    // 새 구조의 hours는 휴일 근무를 포함한 전체 시간이다. 옛 엑셀 가져오기 행(source 있음)의 minutes는 이미 휴일을 포함하고,
+    // 직접 입력한 행은 휴일을 따로 적었으므로 더한다. 합치기 전에 행마다 계산한다.
+    const holiday = count(old.holiday) ?? 0;
+    const minutes = (count(old.minutes) ?? 0) + (old.source ? 0 : holiday);
     const key = hourRowKey(row);
     const group = groups.get(key);
     if (!group) { groups.set(key, { row, minutes, holiday }); continue; }
-    group.minutes = minutes === null ? group.minutes : (group.minutes ?? 0) + minutes;
+    group.minutes += minutes;
     group.holiday += holiday;
     const merged = group.row;
     merged.contractId ||= row.contractId;
@@ -214,7 +217,7 @@ export function migrateLegacyRows(legacy: { workRows?: unknown[] } | null, month
     merged.longevityRatio ||= row.longevityRatio;
   }
   return [...groups.values()].map(({ row, minutes, holiday }) => ({
-    ...row, hours: halfStep(minutes), holidayHours: halfStep(holiday) ?? 0,
+    ...row, hours: !minutes && !holiday && !row.fixed ? null : halfStep(minutes), holidayHours: halfStep(holiday) ?? 0,
     terms: resolveTerms(row, byId.get(row.contractId), month)
   }));
 }
