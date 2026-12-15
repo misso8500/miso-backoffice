@@ -1,6 +1,7 @@
 import { workError } from './work-tasks.mjs';
 import { defaultPayrollSettings, workerLedger } from '../shared/payroll-rules.mjs';
 import { parsePayrollLedgerWorkbook } from './payroll-history-import.mjs';
+import { institutionInfo } from './institution-info.mjs';
 
 // 급여 월 저장 구조 2: 근무시간 행·덮어쓰기를 저장하고, 확정 시 서버가 다시 계산해 스냅샷으로 잠근다.
 // 옛 payload(entries/workRows/reviews 또는 배열)는 legacy로 그대로 보존한다.
@@ -182,7 +183,9 @@ export function createPayrollStore(transaction) {
   return {
     async payrollMonth(month) {
       checkMonth(month);
-      return transaction(async q => unpackMonth((await q('SELECT * FROM payroll_months WHERE month=$1', [month])).rows[0]));
+      // 명세서에 쓰는 기관명을 함께 돌려준다(본인부담금 화면의 기관 공통정보).
+      return transaction(async q => ({ ...unpackMonth((await q('SELECT * FROM payroll_months WHERE month=$1', [month])).rows[0]),
+        institution: { name: (await institutionInfo(q)).name } }));
     },
     async savePayrollMonth(month, body, current) {
       checkMonth(month);

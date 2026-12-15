@@ -233,3 +233,6 @@
 .payroll-detail-dialog .payroll-inline { display: flex; align-items: center; gap: .4rem; }
 .payroll-detail-dialog textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .payroll-detail-dialog fieldset.payroll-plain { display: grid; gap: .85rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.payroll-slip-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.payroll-slip-preview { width: min(48rem, calc(100% - 1.5rem)); overflow: auto; }
+.payroll-slip-preview img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }

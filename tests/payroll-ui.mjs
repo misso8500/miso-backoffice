@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import {createServer as httpServer} from 'node:http';
 import {spawn} from 'node:child_process';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
+import JSZip from 'jszip';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {once} from 'node:events';
@@ -282,6 +284,49 @@ const scenarios=[
   for(const name of ['가명보호','라명가족'])
    assert.match(await table.locator('tbody tr[data-worker]').filter({hasText:name}).innerText(),/가족요양 수급자 중복/);
   assert.equal(await page.getByRole('button',{name:'확정',exact:true}).isDisabled(),true,'중복이 있으면 확정 불가');
+ },
+ // 7: 3단계 명세서 — 작성 중이면 확정 후 안내, 확정하면 사람별 PNG와 전체 zip을 내려받는다.
+ async function slipsDownload({page}){
+  // 기관명은 본인부담금 화면의 기관 공통정보에서 온다: 가명 기관명을 시험 DB에 직접 넣는다.
+  const db=new DatabaseSync(join(dir,'test.sqlite'));
+  try{db.prepare('INSERT INTO copay_months(month,version,payload,updated_by,updated_at) VALUES(?,?,?,?,?)').run('2099-12',1,JSON.stringify({rows:[],meta:{provider:'가명 재가복지센터'}}),'test','2099-12-01T00:00:00.000Z');}
+  finally{db.close();}
+  const key=workerKeyOf('가명보호','1970-01-01');
+  const terms={wage:13000,taxableExtra:0,meal:0,otherNonTaxable:0,travel:0,vehiclePerVisit:0,vehicleMonthly:0};
+  const draft=await call('work/payroll?month=2026-03','PUT',{version:0,overrides:{},rows:[
+   hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:'pay-r-a',recipientName:'가명수급 가',hours:54,laborDayHours:8,terms}),
+   hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:'pay-r-b',recipientName:'가명수급 나',hours:30,terms})]});
+  assert.equal((await call('work/payroll?month=2026-03')).institution.name,'가명 재가복지센터');
+  await openMonth(page,'2026-03');
+  await page.getByRole('button',{name:'3 명세서',exact:true}).click();
+  await page.getByText(/확정 후 만들 수 있습니다/).waitFor();
+  await call('work/payroll/confirm?month=2026-03','POST',{version:draft.version});
+  await page.getByRole('button',{name:'다시 조회',exact:true}).click();
+  await page.getByText('상태 확정').waitFor();
+  const table=page.getByRole('table',{name:'2026-03 명세서'});await table.waitFor();
+  assert.equal(await page.getByText(/기관명이 비어 있습니다/).count(),0,'기관명이 있으면 안내하지 않는다');
+  const row=table.locator('tbody tr[data-slip]').filter({hasText:'가명보호'});
+  const line=(await call('work/payroll?month=2026-03')).snapshot.lines.find(item=>item.workerKey===key);
+  assert.match(await row.innerText(),new RegExp(line.net.toLocaleString('ko-KR')),'실지급액 표시');
+  const [download]=await Promise.all([page.waitForEvent('download'),row.getByRole('button',{name:'이미지 내려받기',exact:true}).click()]);
+  assert.equal(download.suggestedFilename(),'2026-03_가명보호_급여명세서.png');
+  const png=await readFile(await download.path());
+  assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10],'PNG 파일(image/png)');
+  assert.equal(png.readUInt32BE(16),1240,'가로 1240px');
+  if(process.env.PAYROLL_SLIP_SAMPLE)await writeFile(process.env.PAYROLL_SLIP_SAMPLE,png);
+  // 미리보기는 창에 같은 이미지를 보여 준다.
+  await row.getByRole('button',{name:'미리보기',exact:true}).click();
+  const preview=page.getByRole('dialog',{name:'가명보호 명세서'});await preview.waitFor();
+  const image=preview.getByRole('img',{name:'가명보호 2026-03 급여명세서'});
+  await page.waitForFunction(()=>document.querySelector('.payroll-slip-preview img')?.naturalWidth===1240);
+  assert.equal(await image.evaluate(node=>node.src.startsWith('blob:')),true);
+  await preview.getByRole('button',{name:'닫기',exact:true}).click();await preview.waitFor({state:'hidden'});
+  // 전체 zip
+  const [zipDownload]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'전체 이미지 내려받기(zip)',exact:true}).click()]);
+  assert.equal(zipDownload.suggestedFilename(),'급여명세서-2026-03.zip');
+  const zip=await JSZip.loadAsync(await readFile(await zipDownload.path()));
+  assert.ok(Object.keys(zip.files).includes('2026-03_가명보호_급여명세서.png'),'zip에 사람별 PNG');
+  assert.equal(Object.keys(zip.files).length,(await call('work/payroll?month=2026-03')).snapshot.lines.length,'확정한 사람 수만큼');
  },
 ];
 

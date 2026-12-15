@@ -11,6 +11,7 @@ import PayrollHours from './PayrollHours';
 import PayrollLedger, { type FixedKey } from './PayrollLedger';
 import PayrollWorkerProfile from './PayrollWorkerProfile';
 import PayrollSettingsDialog from './PayrollSettings';
+import PayrollSlips from './PayrollSlips';
 import './Payroll.css';
 import PageHeading from './PageHeading';
 import { viewTitles } from './lib/navigation';
@@ -70,6 +71,8 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   // 불러오지 못한 자료: 기본값으로 계산·저장하지 않도록 확정과 연도 설정 저장을 막는다.
   const [loadFailures, setLoadFailures] = useState<{ copay: boolean; settings: boolean }>({ copay: false, settings: false });
   const [dialog, setDialog] = useState<{ kind: 'profile'; key: string } | { kind: 'settings' } | null>(null);
+  // 명세서의 기관명: 월 조회 응답에만 온다(저장·확정 응답에는 없다).
+  const [institution, setInstitution] = useState('');
   const [contracts, setContracts] = useState<EmploymentContract[]>([]);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [roster, setRoster] = useState<ServiceRosterRow[] | null>(null);
@@ -105,6 +108,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
         setLoadFailures({ copay: copays === null, settings: settings === null });
         const prepared = prepareRows(saved, month, roster, contracts, recipients), savedOverrides = saved.overrides ?? {};
         setRows(prepared); setOverrides(savedOverrides); setBaseline({ rows: prepared, overrides: savedOverrides }); setData(saved);
+        setInstitution(saved.institution?.name ?? '');
         if (saved.status === 'draft' && !saved.rows.length && hasLegacyRows(saved) && prepared.length)
           setNotice('옛 급여 자료에서 행을 옮겼습니다. 이 달 서비스 대상의 행은 [서비스 대상 다시 확인]으로 더할 수 있습니다.');
         else if (saved.status === 'draft' && !saved.rows.length && roster === null) setNotice('월 서비스 대상 목록을 불러오지 못해 월급제 행만 준비했습니다. [다시 조회]로 다시 불러와 주세요.');
@@ -245,7 +249,10 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
         canFix={(key, field) => { const saved = profiles[key]?.profile; return Boolean(saved && (field === 'care' ? saved.insured.health : saved.insured[field])); }}
         editable={!locked && !busy} busy={busy} confirmBlock={confirmBlock} onOverride={setOverride} onFixed={setFixed}
         onProfile={key => setDialog({ kind: 'profile', key })} onConfirm={() => void confirmMonth()} onReopen={reopenMonth} />}
-      {step === 'slips' && <p className="payroll-placeholder">{steps.find(([key]) => key === step)?.[1]}: 다음 작업에서 연결합니다.</p>}
+      {step === 'slips' && (snapshot
+        ? <PayrollSlips month={month} lines={snapshot.lines} payDate={payDay(month)} institution={institution}
+          notes={settings?.slipNotes ?? snapshot.settings?.slipNotes ?? yearSettings.slipNotes} />
+        : <p className="payroll-placeholder">3 명세서: 확정 후 만들 수 있습니다. 2 급여대장에서 확정해 주세요.</p>)}
     </div>}
     {dialog?.kind === 'profile' && <PayrollWorkerProfile key={dialog.key} workerKey={dialog.key} entry={profiles[dialog.key]}
       workerName={profileRows[0]?.workerName ?? lines.find(line => line.workerKey === dialog.key)?.workerName ?? ''}

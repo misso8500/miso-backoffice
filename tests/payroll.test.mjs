@@ -39,6 +39,10 @@ for(const mode of ['sqlite','postgres-adapter']){
       db.prepare('INSERT INTO payroll_months VALUES(?,?,?,?,?)').run('2026-09',1,JSON.stringify([{contractId:'c1'}]),'old','2026-09-30T00:00:00.000Z');
       d=await store.payrollMonth('2026-09');assert.equal(d.status,'draft');assert.equal(d.legacy[0].contractId,'c1');
       d=await store.payrollMonth('2026-08');assert.equal(d.version,0);assert.equal(d.status,'draft');assert.equal(d.legacy,null);assert.equal(d.snapshot,null);
+      // 명세서의 기관명: 본인부담금 화면의 기관 공통정보(가장 최근 달)
+      assert.deepEqual(d.institution,{name:''});
+      db.prepare('INSERT INTO copay_months VALUES(?,?,?,?,?)').run('2026-10',1,JSON.stringify({meta:{provider:'가명재가센터'},rows:[]}),'a','2026-11-01T00:00:00.000Z');
+      assert.deepEqual((await store.payrollMonth('2026-08')).institution,{name:'가명재가센터'});
     }finally{db.close();}
   });
 
