@@ -12,6 +12,7 @@ import PayrollLedger, { type FixedKey } from './PayrollLedger';
 import PayrollWorkerProfile from './PayrollWorkerProfile';
 import PayrollSettingsDialog from './PayrollSettings';
 import PayrollSlips from './PayrollSlips';
+import { slipPayDate } from './lib/payroll-slip';
 import './Payroll.css';
 import PageHeading from './PageHeading';
 import { viewTitles } from './lib/navigation';
@@ -27,7 +28,7 @@ function shiftMonth(month: string, delta: number) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 /** 귀속월 급여는 다음 달 25일에 지급한다. */
-const payDay = (month: string) => `${shiftMonth(month, 1)}-25`;
+const payDay = slipPayDate;
 const thisMonth = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' }).format(new Date());
 const half = (value: number) => Math.round(value * 2) / 2;
 /** 키 순서와 무관하게 비교하려고 객체 키를 정렬해 직렬화한다. */
@@ -72,7 +73,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   const [loadFailures, setLoadFailures] = useState<{ copay: boolean; settings: boolean }>({ copay: false, settings: false });
   const [dialog, setDialog] = useState<{ kind: 'profile'; key: string } | { kind: 'settings' } | null>(null);
   // 명세서의 기관명: 월 조회 응답에만 온다(저장·확정 응답에는 없다).
-  const [institution, setInstitution] = useState('');
+  const [institution, setInstitution] = useState<string | null>(null);
   const [contracts, setContracts] = useState<EmploymentContract[]>([]);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [roster, setRoster] = useState<ServiceRosterRow[] | null>(null);
@@ -94,7 +95,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   useEffect(() => {
     let ignore = false;
     const year = Number(month.slice(0, 4));
-    setData(null); setError(''); setNotice('');
+    setData(null); setError(''); setNotice(''); setInstitution(null);
     Promise.all([loadPayrollMonth(month), loadEmploymentContracts(), loadRecipients(),
       requestJson<{ rows: ServiceRosterRow[] }>('/api/work/service-month?month=' + month)
         .then(value => Array.isArray(value.rows) ? value.rows : null).catch(() => null),
@@ -108,7 +109,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
         setLoadFailures({ copay: copays === null, settings: settings === null });
         const prepared = prepareRows(saved, month, roster, contracts, recipients), savedOverrides = saved.overrides ?? {};
         setRows(prepared); setOverrides(savedOverrides); setBaseline({ rows: prepared, overrides: savedOverrides }); setData(saved);
-        setInstitution(saved.institution?.name ?? '');
+        setInstitution(typeof saved.institution?.name === 'string' ? saved.institution.name : null);
         if (saved.status === 'draft' && !saved.rows.length && hasLegacyRows(saved) && prepared.length)
           setNotice('옛 급여 자료에서 행을 옮겼습니다. 이 달 서비스 대상의 행은 [서비스 대상 다시 확인]으로 더할 수 있습니다.');
         else if (saved.status === 'draft' && !saved.rows.length && roster === null) setNotice('월 서비스 대상 목록을 불러오지 못해 월급제 행만 준비했습니다. [다시 조회]로 다시 불러와 주세요.');
