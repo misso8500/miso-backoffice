@@ -19,6 +19,8 @@ export type PayrollHistoryEntry = { at: string; by: string; action: string; reas
 export type PayrollMonthV2 = {
   version: number; status: PayrollStatus; rows: HourRow[]; overrides: PayrollOverrides; snapshot: PayrollSnapshot | null;
   corrections: unknown[]; history: PayrollHistoryEntry[]; legacy: unknown; updatedAt: string | null;
+  /** 월 조회(GET)에만 온다: 명세서에 쓰는 기관명 */
+  institution?: { name: string };
 };
 export type PayrollProfileEntry = { version: number; profile: WorkerProfile };
 

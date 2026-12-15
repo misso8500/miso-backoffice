@@ -177,3 +177,46 @@ test('ledger export has center columns and values only', async () => {
   assert.equal(total.getCell(col('net')).value, lines[0].net + lines[1].net);
   assert.equal(total.getCell(col('gross')).value, lines[0].gross + lines[1].gross);
 });
+
+// ---- 명세서 ----
+const slipLine = (extra = {}) => ({
+  workerKey: 'k', workerName: '가명보호', birth: '1970-01-01', position: '', care: '방문', recipients: ['가명수급 가', '가명수급 나'], hours: 54.5,
+  items: { base: 557280, weeklyHoliday: 100000, weeklyHolidayHours: 8, holiday: 20640, annualLeave: 34500, longevity: 0, severe: 0, education: 0,
+    vehicle: 20000, meal: 0, otherNonTaxable: 5000, laborDay: 0 },
+  gross: 737420, nonTaxable: 25000, taxable: 712420,
+  deductions: { incomeTax: 1270, localTax: 120, pension: 33840, health: 25610, care: 3360, employment: 6410 },
+  deductionTotal: 70610, copay: 158650, net: 508160, severance: 0, employer: { employment: 0, accident: 0 }, overridden: [], computed: {}, issues: [],
+  ...extra
+});
+
+test('slip lists pay items in center order and hides zero labor-day', async () => {
+  const { slipData } = await import('../src/lib/payroll-slip.ts');
+  const order = ['기본급', '주휴수당', '휴일수당', '연차수당', '장기근속장려금', '중증수급자 가산', '보수교육환급', '차량수당', '식대', '기타수당'];
+  const slip = slipData('2026-11', slipLine(), '2026-12-25', '가명재가센터', '안내');
+  assert.deepEqual(slip.pay.map(([label]) => label), order);
+  assert.equal(slip.title, '2026년 11월 급여명세서');
+  assert.deepEqual(slip.worker, { name: '가명보호', position: '', recipients: ['가명수급 가', '가명수급 나'], hours: 54.5 });
+  assert.equal(slip.payTotal, 737420);
+  assert.deepEqual(slip.pay[0], ['기본급', 557280]);
+  const withLaborDay = slipData('2026-05', slipLine({ items: { ...slipLine().items, laborDay: 20640 } }), '2026-06-25', '가명재가센터', '');
+  assert.deepEqual(withLaborDay.pay.map(([label]) => label), [...order.slice(0, 3), '근로자의 날 수당', ...order.slice(3)]);
+  assert.deepEqual(withLaborDay.pay[3], ['근로자의 날 수당', 20640]);
+});
+
+test('slip deduction total includes copay', async () => {
+  const { slipData } = await import('../src/lib/payroll-slip.ts');
+  const line = slipLine();
+  const slip = slipData('2026-11', line, '2026-12-25', '가명재가센터', '안내');
+  assert.deepEqual(slip.deduct.map(([label]) => label), ['소득세', '주민세', '국민연금', '건강보험', '장기요양', '고용보험', '본인부담금']);
+  assert.deepEqual(slip.deduct.at(-1), ['본인부담금', 158650]);
+  assert.equal(slip.deductTotal, line.deductionTotal + line.copay);
+  assert.equal(slip.net, line.net);
+  assert.equal(slip.payDate, '2026-12-25');
+  assert.equal(slip.institution, '가명재가센터');
+  assert.equal(slip.notes, '안내');
+});
+
+test('slip file name', async () => {
+  const { slipFileName } = await import('../src/lib/payroll-slip.ts');
+  assert.equal(slipFileName('2026-11', '가명'), '2026-11_가명_급여명세서.png');
+});
