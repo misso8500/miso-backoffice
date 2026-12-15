@@ -9,7 +9,7 @@ const folders = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
 
-workStoreOptions.staffDriveReader = async profile => {
+workStoreOptions.driveReaderFor = async profile => {
   const folder = folders[profile.name];
   if (!folder) return null;
   return {

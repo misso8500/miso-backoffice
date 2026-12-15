@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyStaffDriveFile, staffDriveReader } from '../server/staff-drive-documents.mjs';
+import { createStaffDirectoryStore } from '../server/staff-directory.mjs';
 
 test('staff Drive checks six document categories using filenames and subfolders', () => {
   for (const [name, path, kind] of [
@@ -79,4 +80,24 @@ test('tree returns folder ids and paths', async () => {
   assert.equal(result.folderName, '가명직원');
   assert.deepEqual(result.folders, [{ id: year, name: '2026', path: '' }, { id: health, name: '건강검진', path: '2026/' }]);
   assert.deepEqual(result.files.map(file => [file.id, file.path]), [['cert_pdf_12345', ''], ['health_pdf_12345', '2026/건강검진/']]);
+});
+
+test('production staff directory store (no options) reads a linked folder through the real staff Drive reader', async () => {
+  const saved = { roots: process.env.DRIVE_STAFF_ROOT_IDS, folders: process.env.DRIVE_STAFF_FOLDER_IDS };
+  delete process.env.DRIVE_STAFF_ROOT_IDS;
+  delete process.env.DRIVE_STAFF_FOLDER_IDS;
+  try {
+    const row = { id: 'staff-1', payload: JSON.stringify({ id: 'staff-1', name: '직원가', driveFolderId: 'folder-staff-1' }), version: 1, updated_at: '2026-12-01T00:00:00.000Z' };
+    const transaction = work => work(async () => ({ rows: [row] }));
+    const store = createStaffDirectoryStore(transaction);
+    // No DRIVE_STAFF_* env: the real reader refuses the folder (403) instead of crashing on a missing option.
+    await assert.rejects(store.staffDriveDocuments('staff-1'), error => {
+      assert.ok(!(error instanceof TypeError), `TypeError: ${error.message}`);
+      assert.equal(error.status, 403);
+      return true;
+    });
+  } finally {
+    if (saved.roots !== undefined) process.env.DRIVE_STAFF_ROOT_IDS = saved.roots;
+    if (saved.folders !== undefined) process.env.DRIVE_STAFF_FOLDER_IDS = saved.folders;
+  }
 });
