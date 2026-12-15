@@ -91,6 +91,24 @@ export async function handleInboxRequest(path, request, response, sendJson, stor
     sendJson(response, 200, await store.deleteInboxSender(decodeURIComponent(sender[1])));
     return true;
   }
+  if (rest === '/dismiss' || rest === '/restore') {
+    if (method !== 'POST') throw bad();
+    const body = await readWorkBody(request, 40000);
+    sendJson(response, 200, rest === '/dismiss' ? await store.dismissInboxItems(body, current) : await store.restoreInboxItems(body, current));
+    return true;
+  }
+  if (rest === '/filters') {
+    if (method === 'GET') sendJson(response, 200, await store.inboxFilters());
+    else if (method === 'POST') sendJson(response, 201, await store.saveInboxFilter(await readWorkBody(request, 4096)));
+    else throw bad();
+    return true;
+  }
+  const filter = /^\/filters\/([^/]+)$/.exec(rest);
+  if (filter) {
+    if (method !== 'DELETE') throw bad();
+    sendJson(response, 200, await store.deleteInboxFilter(decodeURIComponent(filter[1])));
+    return true;
+  }
   const attachment = /^\/attachments\/([^/]+)$/.exec(rest);
   if (attachment) {
     if (method !== 'GET') throw bad();

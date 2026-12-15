@@ -38,10 +38,15 @@ export function buildDigest(data, today, appUrl = '') {
   }) });
 
   const subject = `[미소] 미확인 ${unreviewed.length} · 마감 D-3 ${(data.d3 ?? []).length} · 오늘 마감 ${(data.today ?? []).length}`;
-  const text = sections.map(s => `■ ${s.title}\n${s.lines.map(l => `- ${l.text}${l.link ? `\n  ${l.link}` : ''}`).join('\n')}`).join('\n\n');
+  // 자동 정리 건수는 알릴 것이 있어 보내는 메일의 맨 아래 한 줄일 뿐, 그것만으로는 보내지 않는다(위에서 이미 null).
+  const autoDismissed = Number(data.autoDismissed) || 0;
+  const footer = autoDismissed > 0 ? `어제 자동 정리 ${autoDismissed}건 — 고시 확인 화면의 정리됨 탭에서 볼 수 있습니다.` : '';
+  const text = sections.map(s => `■ ${s.title}\n${s.lines.map(l => `- ${l.text}${l.link ? `\n  ${l.link}` : ''}`).join('\n')}`).join('\n\n')
+    + (footer ? `\n\n${footer}` : '');
   const html = `<div style="font-family:sans-serif;font-size:14px;line-height:1.6">${sections.map(s =>
     `<h3 style="margin:16px 0 4px;color:${sectionColors[s.key]};border-left:4px solid ${sectionColors[s.key]};padding-left:8px">${escapeHtml(s.title)}</h3><ul style="margin:0;padding-left:18px">${s.lines.map(l =>
-      `<li>${l.link ? `<a href="${escapeHtml(l.link)}">${escapeHtml(l.text)}</a>` : escapeHtml(l.text)}</li>`).join('')}</ul>`).join('')}</div>`;
+      `<li>${l.link ? `<a href="${escapeHtml(l.link)}">${escapeHtml(l.text)}</a>` : escapeHtml(l.text)}</li>`).join('')}</ul>`).join('')}${
+    footer ? `<p style="margin:16px 0 0;color:#616161">${escapeHtml(footer)}</p>` : ''}</div>`;
   return { subject, text, html };
 }
 

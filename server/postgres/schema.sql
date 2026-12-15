@@ -676,12 +676,20 @@ CREATE TABLE IF NOT EXISTS inbox_items (
   body_text TEXT NOT NULL,
   link_url TEXT,
   received_at TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'unreviewed' CHECK(status IN ('unreviewed','no_deadline','scheduled')),
+  status TEXT NOT NULL DEFAULT 'unreviewed' CHECK(status IN ('unreviewed','no_deadline','scheduled','dismissed')),
   reviewed_by TEXT,
   reviewed_at TEXT,
   version INTEGER NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  dismissed_reason TEXT,
+  dismissed_rule TEXT,
+  dismissed_rule_id TEXT
 );
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS dismissed_reason TEXT;
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS dismissed_rule TEXT;
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS dismissed_rule_id TEXT;
+ALTER TABLE inbox_items DROP CONSTRAINT IF EXISTS inbox_items_status_check;
+ALTER TABLE inbox_items ADD CONSTRAINT inbox_items_status_check CHECK(status IN ('unreviewed','no_deadline','scheduled','dismissed'));
 CREATE INDEX IF NOT EXISTS idx_inbox_items_status ON inbox_items(status,received_at DESC);
 CREATE TABLE IF NOT EXISTS inbox_attachments (
   id TEXT PRIMARY KEY,
@@ -708,3 +716,13 @@ ALTER TABLE inbox_attachments ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE inbox_attachments FROM anon, authenticated;
 ALTER TABLE inbox_runs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE inbox_runs FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS inbox_filters (
+  id TEXT PRIMARY KEY,
+  field TEXT NOT NULL CHECK(field IN ('subject','sender')),
+  pattern TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  deleted_at TEXT
+);
+INSERT INTO inbox_filters(id,field,pattern,created_at) VALUES('filter-ad','subject','(광고)','2026-12-14T00:00:00.000Z') ON CONFLICT(id) DO NOTHING;
+ALTER TABLE inbox_filters ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE inbox_filters FROM anon, authenticated;
