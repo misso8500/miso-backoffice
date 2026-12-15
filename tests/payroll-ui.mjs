@@ -395,7 +395,7 @@ const scenarios=[
   assert.match(await row('2026-01').innerText(),/가져올 예정/);
   assert.match(await row('2026-10').innerText(),/가져올 예정/);
   assert.match(await row('2026-10').innerText(),/1,390,000/,'10월 지급총액');
-  assert.match(await row('2026-11').innerText(),/11월 이후라 제외/);
+  assert.match(await row('2026-11').innerText(),/제외: 2026-10 이후 달은 가져오지 않습니다/,'건너뛰는 이유는 서버 문구 그대로');
   assert.match(await row('2026-01').getAttribute('class')??'',/is-different/,'원본 합계와 다른 달은 강조');
   assert.doesNotMatch(await row('2026-10').getAttribute('class')??'',/is-different/);
   await dialog.getByText('착오분 정정 1건',{exact:false}).first().waitFor();
