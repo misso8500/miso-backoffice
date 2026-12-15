@@ -71,6 +71,17 @@ async function gotoYear(page,year){
 
 // ── Scenarios ───────────────────────────────────────────────────────────────
 const scenarios=[
+  ['blank forms: documents form at top, 공문 form in 공문 tab',async({page})=>{
+    const top=page.getByRole('link',{name:'빈 서식(한글)',exact:true});
+    assert.equal(await top.getAttribute('href'),'/templates/staff-year-documents-form.hwpx');
+    assert.equal(await top.getAttribute('download'),'근무자_서류확인_빈서식.hwpx');
+    const asset=await page.request.get(new URL('/templates/staff-year-documents-form.hwpx',page.url()).href);
+    assert.ok(asset.ok(),'documents form is served');
+    await page.getByRole('navigation',{name:'근무자 명단 보기'}).getByRole('button',{name:/공문 미리보기/}).click();
+    const paper=page.getByRole('link',{name:'공문 빈 서식(한글)',exact:true});
+    assert.equal(await paper.getAttribute('href'),'/templates/staff-year-roster-form.hwpx');
+    await page.getByRole('navigation',{name:'근무자 명단 보기'}).getByRole('button',{name:/^명단/}).click();
+  }],
   ['document table columns and cells',async({page})=>{
     await gotoYear(page,2026);
     await rowOf(page,'가명일').getByRole('button',{name:'가명일 근로계약서: ✓',exact:true}).waitFor();
