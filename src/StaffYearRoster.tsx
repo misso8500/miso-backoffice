@@ -136,7 +136,7 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
     <PageHeading guide="staffYearRoster" title="연도별 근무자 명단" description="그해 근무한 직원의 자격증·건강검진·범죄조회·근로계약서 제출 여부를 드라이브 폴더에서 확인합니다. 기관 평가용 공문은 공문 미리보기 탭에서 뽑습니다.">
       <button type="button" className="secondary-button" disabled={loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={16} />새로고침</button>
       {/* A blank form in the same layout, for filling in by hand or in 한글 when the system is down: in the heading so it shows even when the roster fails to load. Made by scripts/generate-staff-year-roster-hwpx.py. */}
-      <a className="secondary-button" href="/templates/staff-year-roster-form.hwpx" download="연도별_근무자_명단_빈서식.hwpx" title="시스템을 쓸 수 없을 때 한글(2014 이상)에서 채우는 빈 서식입니다."><FileText size={16} />빈 서식(한글)</a>
+      <a className="secondary-button" href="/templates/staff-year-documents-form.hwpx" download="근무자_서류확인_빈서식.hwpx" title="시스템을 쓸 수 없을 때 한글(2014 이상)에서 채우는 서류 확인 빈 서식입니다. Made by scripts/generate-staff-year-documents-hwpx.py."><FileText size={16} />빈 서식(한글)</a>
       <button type="button" className="secondary-button" disabled={!ready || Boolean(output)} aria-busy={output === 'excel'} onClick={() => void outputDocuments('excel')}><FileSpreadsheet size={16} />{output === 'excel' ? '서류 확인 중…' : '엑셀 내려받기'}</button>
       <button type="button" className="primary-button" disabled={!ready || Boolean(output)} aria-busy={output === 'print'} onClick={() => void outputDocuments('print')}><Printer size={16} />{output === 'print' ? '서류 확인 중…' : '명단 인쇄'}</button>
     </PageHeading>
@@ -217,6 +217,7 @@ export default function StaffYearRoster({ onOpenStaffDirectory }: { onOpenStaffD
             ? '기관명·주소·대표자는 본인부담금 화면의 ‘기관 공통정보’에서 가져옵니다.'
             : '본인부담금 화면의 ‘기관 공통정보’에 기관 정보가 없어 머리에 ‘기관명’이 찍힙니다.'}</p>
           <button type="button" className="secondary-button" disabled={!ready || busy} onClick={() => void downloadExcel()}><FileSpreadsheet size={16} />{busy ? '만드는 중…' : '엑셀 내려받기'}</button>
+          <a className="secondary-button" href="/templates/staff-year-roster-form.hwpx" download="연도별_근무자_명단_공문_빈서식.hwpx" title="평가 제출용 공문 모양의 빈 서식입니다(한글 2014 이상)."><FileText size={16} />공문 빈 서식(한글)</a>
           <button type="button" className="primary-button" disabled={!ready} onClick={print}><Printer size={16} />이대로 인쇄</button>
         </div>
         {ready && paper ? <div className="year-roster-preview">
