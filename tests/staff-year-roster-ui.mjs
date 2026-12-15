@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {createServer as httpServer} from 'node:http';
 import {spawn} from 'node:child_process';
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {once} from 'node:events';
@@ -164,6 +164,60 @@ const scenarios=[
     assert(await detail.isVisible(),'Escape closes only the viewer');
     await detail.getByRole('button',{name:'닫기',exact:true}).first().click();
     await openScreen(page,'연도별 근무자 명단');
+  }],
+  ['print before documents arrive waits and prints the document table',async({page,browser})=>{
+    await page.evaluate(()=>{window.__printed=[];new MutationObserver(list=>list.forEach(r=>r.addedNodes.forEach(n=>{if(n.tagName==='IFRAME'){window.__printed.push({title:n.title,srcdoc:n.srcdoc});n.onload=null;}}))).observe(document.body,{childList:true});});
+    await gotoYear(page,2025);
+    await rowOf(page,'가명일').getByRole('button',{name:'가명일 근로계약서: 1/3',exact:true}).waitFor();
+    let release,late=new Promise(r=>{release=r;});const requests=[];
+    await page.route('**/api/work/staff-year-roster/2026/documents*',async route=>{requests.push(route.request().url());await late;try{await route.continue();}catch{}});
+    await page.getByRole('button',{name:'다음 연도',exact:true}).click();
+    await rowOf(page,'가명일').getByText('확인 중…',{exact:true}).first().waitFor();
+    const heading=page.locator('.workspace-page-heading-actions');
+    await heading.getByRole('button',{name:'명단 인쇄',exact:true}).click();
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(()=>window.__printed.length),0,'nothing is printed before the documents arrive');
+    release();
+    await page.waitForFunction(()=>window.__printed.length===1);
+    const printed=(await page.evaluate(()=>window.__printed))[0];
+    assert.equal(printed.title,'2026년 근무자 서류 확인');
+    assert.doesNotMatch(printed.srcdoc,/확인 중/);
+    assert.match(printed.srcdoc,/✓/);
+    assert.match(printed.srcdoc,/2026년 근무자 서류 확인/);
+    assert.match(printed.srcdoc,/size:A4 landscape/);
+    assert.match(printed.srcdoc,/폴더 없음/);
+    assert.match(printed.srcdoc,/서류 완비 1\/4/);
+    assert.doesNotMatch(printed.srcdoc,/생년월일/);
+    assert.equal(requests.filter(url=>!url.includes('refresh')).length,requests.length,'no forced refresh');
+    assert.equal(requests.length,1,'the screen request is reused');
+    await page.unroute('**/api/work/staff-year-roster/2026/documents*');
+    // A picture of the printed sheet (A4 landscape at 96dpi) for a visual check.
+    const sheet=await browser.newPage({viewport:{width:1123,height:794}});
+    await sheet.setContent(printed.srcdoc);await sheet.emulateMedia({media:'print'});
+    await sheet.screenshot({path:process.env.ROSTER_PRINT_SCREENSHOT||join(dir,'roster-print.png'),fullPage:true});
+    const pdf=await sheet.pdf({preferCSSPageSize:true,printBackground:true});
+    assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1,'four people fit one landscape page');
+    await sheet.close();
+  }],
+  ['top excel download is the document table',async({page})=>{
+    await rowOf(page,'가명일').getByRole('button',{name:'가명일 근로계약서: ✓',exact:true}).waitFor();
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('.workspace-page-heading-actions').getByRole('button',{name:'엑셀 내려받기',exact:true}).click()]);
+    assert.equal(download.suggestedFilename(),'근무자서류확인_2026.xlsx');
+    const {default:{Workbook}}=await import('exceljs');const book=new Workbook();
+    await book.xlsx.load(await readFile(await download.path()));
+    const sheet=book.getWorksheet('서류 확인');
+    assert.deepEqual(sheet.getRow(1).values.slice(1),['연번','성명','직종','재직여부','자격증','건강검진','범죄조회','근로계약서']);
+    assert.equal(sheet.rowCount,1+4+1);
+  }],
+  ['공문 tab still prints the official letter',async({page})=>{
+    await page.evaluate(()=>{window.__printed.length=0;});
+    await page.getByRole('navigation',{name:'근무자 명단 보기'}).getByRole('button',{name:/공문 미리보기/}).click();
+    await page.getByRole('button',{name:'이대로 인쇄',exact:true}).click();
+    await page.waitForFunction(()=>window.__printed.length===1);
+    const printed=(await page.evaluate(()=>window.__printed))[0];
+    assert.match(printed.srcdoc,/2026년도 근무자 명단/);
+    assert.match(printed.srcdoc,/<th class="birth">생년월일<\/th>/);
+    await page.getByRole('navigation',{name:'근무자 명단 보기'}).getByRole('button',{name:/^명단/}).click();
   }],
 ];
 
