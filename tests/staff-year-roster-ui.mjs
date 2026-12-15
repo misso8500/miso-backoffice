@@ -114,7 +114,7 @@ const scenarios=[
     // An empty cell says where to put the files.
     await rowOf(page,'가명이').getByRole('button',{name:'가명이 건강검진: 없음',exact:true}).click();
     const empty=page.getByRole('dialog',{name:'가명이 2026년 건강검진',exact:true});
-    await empty.getByText('가명이/2026/에 넣어 주세요',{exact:false}).waitFor();
+    await empty.getByText('직원 폴더/2026/에 넣어 주세요',{exact:false}).waitFor();
     await empty.getByRole('button',{name:'닫기',exact:true}).click();
     await empty.waitFor({state:'hidden'});
   }],
@@ -123,6 +123,14 @@ const scenarios=[
     await Promise.all([page.waitForResponse(r=>r.url().includes('/staff-year-roster/2026/documents?refresh=1')&&r.ok()),page.getByRole('button',{name:'새로 확인',exact:true}).click()]);
     await rowOf(page,'가명일').getByRole('button',{name:'가명일 근로계약서: ✓',exact:true}).waitFor();
     assert(driveReads.length>=before+2,`reads ${before} -> ${driveReads.length}`);
+    // Refresh applies to that one request: later year changes use the server cache again.
+    const afterRefresh=driveReads.length;
+    await gotoYear(page,2025);
+    await rowOf(page,'가명일').getByRole('button',{name:'가명일 근로계약서: 1/3',exact:true}).waitFor();
+    await gotoYear(page,2026);
+    await rowOf(page,'가명일').getByRole('button',{name:'가명일 근로계약서: ✓',exact:true}).waitFor();
+    await page.waitForTimeout(200);
+    assert.equal(driveReads.length,afterRefresh,'year change after 새로 확인 reads Drive again');
   }],
   ['late answer for an old year is ignored',async({page})=>{
     await gotoYear(page,2025);
