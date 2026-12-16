@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { workError } from './work-tasks.mjs';
 import { loadServiceWorkers } from './recipient-service-months.mjs';
+import { jobRank, yearRoster } from './staff-year-roster.mjs';
 import { credentialsConfigured, decryptCredential, encryptCredential, issueUnlockToken, unlockPasswordMatches, verifyUnlockToken } from './training-credentials.mjs';
 
-// Mandatory training for caregivers. Who must complete it: caregivers matched to a recipient in
-// December of the year. Items are set per year (defaults below, editable on screen) because the
+// Mandatory training. Who must complete it: caregivers matched to a recipient in December of the
+// year, and office staff (시설장·센터장·사회복지사·사무원) employed in December by the year's roster. Items are set per year (defaults below, editable on screen) because the
 // list and legal bases change; the defaults must be checked against current notices each year.
 // Training sites whose logins are kept: one account per site per caregiver.
 export const trainingCredentialSites = ['보건복지인재원', '경기도지식', '자살예방교육'];
@@ -31,8 +32,10 @@ const date = value => typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-
 const text = (value, max) => typeof value === 'string' && value.length <= max;
 const squash = value => value.normalize('NFKC').replace(/[\s_\-·.()]/g, '');
 
-export function requiredFor(item, birthDate, year) {
+// office: 시설장·사회복지사·사무원 — the birth-year refresher is 요양보호사 보수교육, not theirs.
+export function requiredFor(item, birthDate, year, office = false) {
   if (item.required === 'birthYear') {
+    if (office) return false;
     const born = Number(String(birthDate || '').slice(0, 4));
     return Number.isInteger(born) && born > 0 ? born % 2 === year % 2 : null; // null: birth date unknown
   }
@@ -87,7 +90,14 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
         people.set(key, person);
       }
     }
-    return [...people.values()].map(person => ({ ...person, months: [...person.months].sort(), december: person.months.has(`${year}-12`) }))
+    // Office staff are not matched to recipients: they come from the year's roster (directory dates).
+    for (const row of (await yearRoster(q, year)).rows) {
+      if (jobRank(row.job) > 2 || people.has(row.key)) continue;
+      const months = new Set();
+      for (let m = Number(row.periodStart.slice(5, 7)); m <= Number(row.periodEnd.slice(5, 7)); m++) months.add(`${year}-${String(m).padStart(2, '0')}`);
+      people.set(row.key, { key: row.key, profileId: row.profileId, name: row.name || '이름 확인 필요', birthDate: row.birthDate || '', jobTitle: row.job, office: true, months });
+    }
+    return [...people.values()].map(person => ({ ...person, office: Boolean(person.office), months: [...person.months].sort(), december: person.months.has(`${year}-12`) }))
       .sort((a, b) => Number(b.december) - Number(a.december) || a.name.localeCompare(b.name, 'ko') || a.key.localeCompare(b.key));
   }
   function checkYear(value) {
@@ -150,7 +160,7 @@ export function createStaffTrainingStore(transaction, driveDocuments, env = proc
             const record = records.get(worker.key), credential = credentials.get(worker.key);
             return {
               ...worker,
-              required: Object.fromEntries(items.items.map(item => [item.id, requiredFor(item, worker.birthDate, year)])),
+              required: Object.fromEntries(items.items.map(item => [item.id, requiredFor(item, worker.birthDate, year, worker.office)])),
               record: { version: Number(record?.version ?? 0), items: record ? JSON.parse(record.payload).items : {} },
               credential: credential ? { saved: true, sites: siteList(credential.site), updatedAt: credential.updated_at } : { saved: false, sites: [] }
             };

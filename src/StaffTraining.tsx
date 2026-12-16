@@ -13,7 +13,7 @@ type Item = { id: string; name: string; basis: string; cycle: string; required: 
 type Method = 'online' | 'center' | 'other';
 type Entry = { date: string; method: Method; note?: string; sessionId?: string };
 type Worker = {
-  key: string; profileId: string | null; name: string; birthDate: string; jobTitle: string; months: string[]; december: boolean;
+  key: string; profileId: string | null; name: string; birthDate: string; jobTitle: string; office: boolean; months: string[]; december: boolean;
   required: Record<string, boolean | null>; record: { version: number; items: Record<string, Entry> };
   credential: { saved: boolean; sites: string[]; updatedAt?: string };
 };
@@ -167,7 +167,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
         <tbody>{workers.map(worker => {
           const progress = status(worker), found = certificates?.workers[worker.key];
           return <tr key={worker.key}>
-            <th scope="row" className="training-name-col"><div className="training-name"><strong>{worker.name}</strong><span className={`training-progress${progress.due && progress.done === progress.due ? ' is-done' : ''}`} title="필수 수료 / 대상">{progress.done}/{progress.due}</span></div><small>{worker.birthDate ? `${worker.birthDate.slice(0, 4)}년생 · ` : ''}{worker.december ? '12월 근무' : `${worker.months.length}개월 근무`}{!worker.profileId ? ' · 직원 기초정보 미연결' : ''}</small></th>
+            <th scope="row" className="training-name-col"><div className="training-name"><strong>{worker.name}</strong><span className={`training-progress${progress.due && progress.done === progress.due ? ' is-done' : ''}`} title="필수 수료 / 대상">{progress.done}/{progress.due}</span></div><small>{worker.office && worker.jobTitle ? `${worker.jobTitle} · ` : ''}{worker.birthDate ? `${worker.birthDate.slice(0, 4)}년생 · ` : ''}{worker.december ? '12월 근무' : `${worker.months.length}개월 근무`}{!worker.profileId ? ' · 직원 기초정보 미연결' : ''}</small></th>
             <td className="training-account">
               {!data.credentialsEnabled ? <small>보관 설정 필요</small> : <div className="training-account-row">
                 <ul className="training-site-marks" aria-label={`${worker.name} 교육 사이트별 계정`}>
