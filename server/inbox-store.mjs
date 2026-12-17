@@ -195,6 +195,42 @@ export function createInboxStore(transaction) {
         return { saved };
       });
     },
+    /** Of these source keys, the ones already saved, with their body (장기요양정보시스템 글이 본문을 받았는지 보려고). */
+    async inboxBodies(sourceKeys) {
+      if (!sourceKeys.length) return [];
+      return transaction(async q => {
+        const marks = sourceKeys.map((_, i) => `$${i + 1}`).join(',');
+        const { rows } = await q(`SELECT id,source_key,body_text FROM inbox_items WHERE source_key IN (${marks})`, sourceKeys);
+        return rows.map(row => ({ id: row.id, sourceKey: row.source_key, bodyText: row.body_text }));
+      });
+    },
+    /** Puts a fetched body on a saved item; the version stays so an open review form is not knocked out. */
+    async fillInboxBody(sourceKey, bodyText, skipped = []) {
+      return transaction(async q => {
+        const item = (await q('SELECT id FROM inbox_items WHERE source_key=$1', [sourceKey])).rows[0];
+        if (!item) throw workError(404, '받은 연락을 찾을 수 없습니다.');
+        await q('UPDATE inbox_items SET body_text=$1 WHERE id=$2 RETURNING id', [bodyText, item.id]);
+        for (const file of skipped) {
+          if ((await q('SELECT id FROM inbox_attachments WHERE item_id=$1 AND filename=$2', [item.id, file.filename])).rows[0]) continue;
+          await q(`INSERT INTO inbox_attachments(id,item_id,filename,mime_type,size,content,skipped_reason) VALUES($1,$2,$3,$4,$5,NULL,$6) RETURNING id`,
+            [newWorkId(), item.id, file.filename, file.mimeType, file.size, file.skippedReason]);
+        }
+        return { id: item.id };
+      });
+    },
+    /** One attachment for a saved item; the same file name twice keeps the first. */
+    async addInboxAttachment(sourceKey, file) {
+      return transaction(async q => {
+        const item = (await q('SELECT id FROM inbox_items WHERE source_key=$1', [sourceKey])).rows[0];
+        if (!item) throw workError(404, '받은 연락을 찾을 수 없습니다.');
+        const found = (await q('SELECT id FROM inbox_attachments WHERE item_id=$1 AND filename=$2', [item.id, file.filename])).rows[0];
+        if (found) return { id: found.id, added: false };
+        const id = newWorkId();
+        await q(`INSERT INTO inbox_attachments(id,item_id,filename,mime_type,size,content,skipped_reason) VALUES($1,$2,$3,$4,$5,$6,NULL) RETURNING id`,
+          [id, item.id, file.filename, file.mimeType, file.size, file.content]);
+        return { id, added: true };
+      });
+    },
     async inboxRun(source) {
       if (!sources.includes(source)) throw workError(400, '알 수 없는 수집 종류입니다.');
       return transaction(async q => {
