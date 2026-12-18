@@ -190,6 +190,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   function setActiveView(next: typeof activeView, focus?:{id:string;name:string}): boolean {
     if(next===activeView&&!focus)return true;
     // The detail dialog asks for itself before its own handoffs (`focus`); other moves (menu, back) ask here.
+    if(next!==activeView&&isQuickAddOpen){if(!canSwitchRecipient())return false;cancelIntake();}
     if(next!==activeView&&!focus&&selectedRecipientId){if(recipientDetailBusy)return false;if(recipientDetailDirty&&!window.confirm('저장하지 않은 수급자 입력을 닫고 이동할까요?'))return false;}
     if(next!==activeView&&activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return false;
     if(next!==activeView && activeView==='payroll' && (payrollBusy || (payrollDirty && !window.confirm('저장하지 않은 급여 입력을 닫고 이동할까요?')))) return false;
@@ -237,6 +238,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [selectedAssignedUserId, setSelectedAssignedUserId] = useState("all");
   const [planEditingRequested, setPlanEditingRequested] = useState(false);
   const [recipientAttention,setRecipientAttention]=useState<'all'|'renewal'|'unassigned'|'draft'>('all');
+  const [fullDirectory,setFullDirectory] = useState(false);
   const [recipientView, setRecipientView] = useState<RecipientView>("basic");
   const [recipientSort,setRecipientSort]=useState(loadRecipientSort);
   useEffect(()=>saveRecipientSort(recipientSort),[recipientSort]);
@@ -851,6 +853,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         ? current.map((recipient) => recipient.id === savedRecipient.id ? savedRecipient : recipient)
         : [...current, savedRecipient]);
       if (recipientBeingEdited?.isDraft && !savedRecipient.isDraft) setSelectedStatus("전체");
+      if(isQuickAddOpen){setIsQuickAddOpen(false);setSearchQuery("");setSelectedStatus("전체");setSelectedAssignedUserId("all");setRecipientAttention("all");setShowEnabledOnly(true);}
       setSelectedRecipientId(savedRecipient.id);
       if(copayRecipientOrigin){
         try{await connectCopayRecipient(copayRecipientOrigin,savedRecipient);}
@@ -860,7 +863,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       showNotification(
         recipientBeingEdited
           ? "수급자 정보를 저장하였습니다."
-          : "수급자 추가가 완료되었습니다"
+          : saveAsDraft ? "임시 저장했습니다. 기초정보를 이어서 입력하세요." : "수급자 추가가 완료되었습니다"
       );
       closeCreatePanel();
       setErrorMessage(null);
@@ -868,57 +871,6 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       setFormErrorMessage(
         error instanceof Error ? error.message : "수급자 정보를 저장하지 못했습니다."
       );
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleQuickCreateRecipient = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const requiredQuickFields: Array<keyof RecipientFormState> = [
-      "name", "birthDate", "longTermCareNumber", "careGrade", "address", "serviceStartDate", "serviceEndDate"
-    ];
-
-    if (requiredQuickFields.some((field) => !formState[field].trim())) {
-      setFormErrorMessage("간단 추가의 필수 항목을 모두 입력하세요.");
-      return;
-    }
-
-    if (formState.serviceStartDate > formState.serviceEndDate) {
-      setFormErrorMessage("장기요양이용계약 시작일은 만료일보다 늦을 수 없습니다.");
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      const createdRecipient = await createRecipient({
-        id: createRecipientId(),
-        name: formState.name.trim(),
-        operationalName: formState.operationalName.trim(),
-        birthDate: formState.birthDate,
-        longTermCareNumber: formState.longTermCareNumber.trim(),
-        careGrade: formState.careGrade,
-        address: formState.address.trim(),
-        representativeName: "미등록",
-        representativeRelation: "미등록",
-        representativePhone: "미등록",
-        serviceType: formState.serviceType,
-        reductionType: formState.reductionType,
-        relatedPeople: formState.relatedPeople.trim(),
-        serviceStartDate: formState.serviceStartDate,
-        serviceEndDate: formState.serviceEndDate,
-        contractRegisteredDate: formState.serviceStartDate,
-        contractExpiredDate: formState.serviceEndDate,
-        enabled: true
-      });
-      updateRecipientList((current) => [...current, createdRecipient]);
-      setFormState(emptyRecipientForm);
-      setFormErrorMessage(null);
-      setIsQuickAddOpen(false);
-      setSelectedRecipientId(createdRecipient.id);
-      showNotification("수급자 추가가 완료되었습니다");
-    } catch (error) {
-      setFormErrorMessage(error instanceof Error ? error.message : "수급자를 추가하지 못했습니다.");
     } finally {
       setIsSaving(false);
     }
@@ -1343,6 +1295,32 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const closeSheet = useCallback(() => setSheetGroup(null), []);
   useViewHistory({ view: activeView, sheet: sheetGroup, go: goTo, closeSheet });
 
+  const intakeDirty = isQuickAddOpen && Boolean(formState.name || formState.birthDate || formState.longTermCareNumber);
+  useEffect(()=>{
+    if(!intakeDirty)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[intakeDirty]);
+  const splitDirectory = !fullDirectory && activeView === 'recipients' && recipientView === 'basic';
+  function canSwitchRecipient() {
+    if (recipientDetailBusy || isSaving) return false;
+    const pending = recipientDetailDirty || intakeDirty;
+    return !pending || window.confirm('저장하지 않은 입력을 버리고 이동할까요?');
+  }
+  function cancelIntake() {
+    setIsQuickAddOpen(false);
+    closeCreatePanel();
+  }
+  const recipientPanel = selectedRecipient && <RecipientOverviewPanel embedded={splitDirectory} key={selectedRecipient.id} recipient={selectedRecipient} users={backofficeUsers} status={getRecipientStatus(selectedRecipient)} initialSection={recipientView==='plan'||planEditingRequested?'plan':'basic'}
+        onClose={()=>setSelectedRecipientId(null)} onSectionChange={()=>setPlanEditingRequested(false)}
+        onNavigate={view=>{setActiveView(view,{id:selectedRecipient.id,name:selectedRecipient.name});setSelectedRecipientId(null);}}
+        busy={isSaving||assigningRecipientIds.includes(selectedRecipient.id)} onDirty={setRecipientDetailDirty} onBusy={setRecipientDetailBusy}
+        renderProfile={(onDirty,onBusy,footerTarget)=><RecipientBasicInfoEditor compact={splitDirectory} recipient={selectedRecipient} users={backofficeUsers} footerTarget={footerTarget} onDirty={onDirty} onBusy={onBusy} onSaved={saved=>updateRecipientList(current=>current.map(person=>person.id===saved.id?saved:person))}/>}
+        renderPlan={(onDirty,onBusy)=><RecipientPlanPanel key={`plan-${selectedRecipient.id}`} recipientId={selectedRecipient.id} initiallyEditing={planEditingRequested} onDirty={onDirty} onBusy={onBusy} onSaved={state=>{updateRecipientList(current=>current.map(r=>r.id===selectedRecipient.id?{...r,...(state.current?.notes??state.legacyNotes),planSummary:summarizePlan(state)}:r));showNotification('수급자 계획을 저장했습니다.');}}/>}
+        renderDocuments={(onDirty,onBusy)=><RecipientDocuments key={selectedRecipient.id} recipientId={selectedRecipient.id} recipientName={selectedRecipient.name} onDirty={onDirty} onBusy={onBusy}/>}
+        managementActions={[...(isRecipientEnabled(selectedRecipient)?[{label:'계약해지',className:'warning-button',disabled:Boolean(selectedRecipient.isDraft),onClick:()=>{setSelectedRecipientId(null);openTerminateDialog(selectedRecipient);}},{label:'수급자 삭제',className:'danger-button',onClick:()=>{setRecipientToDeactivate(selectedRecipient);setDeactivateErrorMessage(null);setSelectedRecipientId(null);}}]:[{label:'계약복구',className:'restore-button',onClick:()=>{setSelectedRecipientId(null);openRestoreDialog(selectedRecipient);}}])]}/>;
+
   return (
     <div className={`app-shell sidebar-preview${topNavigation ? ' nav-top' : ''}`}>
       {notification && (
@@ -1423,18 +1401,23 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
               type="button"
               className="primary-button"
               onClick={() => {
+                if (isQuickAddOpen || !canSwitchRecipient()) return;
                 setSelectedRecipientId(null);
-                setIsQuickAddOpen((current) => !current);
+                setFullDirectory(false);
+                setRecipientView("basic");
+                closeCreatePanel();
+                setFormState({...emptyRecipientForm,careGrade:""});
+                setIsQuickAddOpen(true);
               }}
             >
               <Plus size={18} />
-              간단 추가
+              수급자 추가
             </button>
 
           </div>
         </PageHeading>
         <div className="recipient-directory-summary">{([{key:'all',label:'등록 명부',count:enabledRecipientCount},{key:'renewal',label:'기간 확인 필요',count:renewalCount},{key:'unassigned',label:'담당 미배정',count:recipients.filter(r=>isRecipientEnabled(r)&&!r.assignedBackofficeUserId).length},{key:'draft',label:'정보 보완 필요',count:recipients.filter(r=>r.isDraft).length}] as const).map(item=><button type="button" key={item.key} aria-pressed={recipientAttention===item.key&&(item.key!=='all'||selectedStatus==='전체'&&selectedAssignedUserId==='all'&&showEnabledOnly&&!searchQuery.trim())} onClick={()=>{setSearchQuery('');setRecipientAttention(item.key);setSelectedStatus('전체');setSelectedAssignedUserId('all');setShowEnabledOnly(item.key!=='draft');}}><span>{item.label}</span><strong>{item.count}<small>명</small></strong><ChevronRight size={16}/></button>)}</div>
-        <nav className="app-navigation-tabs recipient-directory-tabs" aria-label="수급자 보기">{([['basic','기본·연락처'],['validity','기간·갱신'],['plan','돌봄·계획']] as const).map(([value,label])=><button type="button" key={value} aria-current={recipientView===value?'page':undefined} onClick={()=>setRecipientView(value)}>{label}</button>)}</nav>
+        <nav className="app-navigation-tabs recipient-directory-tabs" aria-label="수급자 보기">{([['basic','기본·연락처'],['validity','기간·갱신'],['plan','돌봄·계획']] as const).map(([value,label])=><button type="button" key={value} aria-current={recipientView===value?'page':undefined} onClick={()=>{if(value===recipientView||!canSwitchRecipient())return; if(isQuickAddOpen)cancelIntake(); setSelectedRecipientId(null);setRecipientView(value);}}>{label}</button>)}</nav>
 
         {errorMessage && (
           <div className="error-banner" role="alert">
@@ -1450,35 +1433,17 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           </div>
         )}
 
-        {isQuickAddOpen && (
-          <form className="quick-add-card" onSubmit={handleQuickCreateRecipient}>
-            <div className="quick-add-heading">
-              <div><strong>수급자 간단 추가</strong><span>필수 정보만 먼저 등록하고 상세 정보는 나중에 보완할 수 있어요.</span></div>
-              <button type="button" className="icon-button" onClick={() => setIsQuickAddOpen(false)}><X size={18} /></button>
-            </div>
-            <div className="quick-add-grid">
-              <label><span>이름</span><input value={formState.name} onChange={(event) => updateFormField("name", event.target.value)} required autoFocus /></label>
-              <label className="quick-identifier-field"><span>업무식별명</span><input value={formState.operationalName} onChange={(event) => updateFormField("operationalName", event.target.value)} placeholder="정성춘/3/함평군/파킨슨" /></label>
-              <label><span>생년월일</span><DateInput {...dateInputLimits} value={formState.birthDate} onChange={(event) => updateFormField("birthDate", event.target.value)} required /></label>
-              <label><span>장기요양인정번호</span><input placeholder="L1234567890" value={formState.longTermCareNumber} onChange={(event) => updateFormField("longTermCareNumber", event.target.value)} required /></label>
-              <label><span>등급</span><select value={formState.careGrade} onChange={(event) => updateFormField("careGrade", event.target.value)}>{["1등급","2등급","3등급","4등급","5등급","인지지원등급"].map((grade) => <option key={grade}>{grade}</option>)}</select></label>
-              <label className="quick-address-field"><span>수급자 주소</span><input value={formState.address} onChange={(event) => updateFormField("address", event.target.value)} placeholder="예: 광주광역시 광산구 신창동" required /></label>
-              <label><span>장기요양이용계약 시작일</span><DateInput {...dateInputLimits} value={formState.serviceStartDate} onChange={(event) => updateFormField("serviceStartDate", event.target.value)} required /></label>
-              <label><span>장기요양이용계약 만료일</span><DateInput {...dateInputLimits} value={formState.serviceEndDate} onChange={(event) => updateFormField("serviceEndDate", event.target.value)} required /></label>
-            </div>
-            {formErrorMessage && <p className="quick-error">{formErrorMessage}</p>}
-            <div className="quick-add-actions">
-              <button type="button" className="secondary-button" onClick={() => { setIsQuickAddOpen(false); setEditingRecipientId(null); setIsCreatePanelOpen(true); }}>상세 입력</button>
-              <button className="primary-button" disabled={isSaving}><Save size={17} />{isSaving ? "저장 중" : "바로 저장"}</button>
-            </div>
-          </form>
-        )}
-
-        <section aria-labelledby="recipient-list-title">
+                <section aria-labelledby="recipient-list-title">
           <div className="list-toolbar">
             <div>
               <h2 id="recipient-list-title">수급자 목록</h2>
-              <span>{recipientView==='plan'?'현재 계획 기간과 다음 작성 일정을 확인합니다. 내용을 보려면 수급자를 선택하세요.':'연락과 방문에 필요한 정보를 먼저 보여줍니다. 이름을 누르면 상세가 열립니다.'}</span>
+              {recipientView==='basic'&&<button type="button" className="secondary-button" onClick={()=>{
+                if(!canSwitchRecipient())return;
+                if(isQuickAddOpen)cancelIntake();
+                setSelectedRecipientId(null);
+                setFullDirectory(!fullDirectory);
+              }}>{fullDirectory?'분할 보기':'명단 전체 보기'}</button>}
+              <span>{recipientView==='plan'?'현재 계획 기간과 다음 작성 일정을 확인합니다. 내용을 보려면 수급자를 선택하세요.':'연락과 방문에 필요한 정보를 먼저 보여줍니다. 수급자를 선택하면 상세 정보가 열립니다.'}</span>
             </div>
             <div className="toolbar-controls">
               <select className="filter-select" aria-label="담당 사회복지사 필터" value={selectedAssignedUserId} onChange={(event) => {setSelectedAssignedUserId(event.target.value);setRecipientAttention('all');}}>
@@ -1519,7 +1484,49 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
             </div>
           </div>
 
-          {!hasRecipients && (isLoading || errorMessage) ? (
+          {splitDirectory ? (
+            <div className="recipient-split">
+              <aside aria-label="수급자 선택">
+                <strong>수급자 {filteredRecipients.length}명</strong>
+                {filteredRecipients.length===0 && <p>{isLoading?'불러오는 중입니다.':'표시할 수급자가 없습니다.'}</p>}
+                {filteredRecipients.map(person=>(
+                  <button key={person.id} type="button" aria-pressed={selectedRecipientId===person.id}
+                    disabled={recipientDetailBusy||isSaving}
+                    onClick={()=>{
+                      if(selectedRecipientId===person.id||!canSwitchRecipient())return;
+                      if(isQuickAddOpen)cancelIntake();
+                      setPlanEditingRequested(false);
+                      setSelectedRecipientId(person.id);
+                    }}>
+                    <strong>{person.name}</strong><span>{person.careGrade}</span>
+                    <small>{[person.birthDate,person.operationalName].filter(Boolean).join(' · ')}</small>
+                    <small>{person.phone||person.representativePhone||'연락처 미등록'}</small>
+                    {person.isDraft && <span>정보 보완 필요</span>}
+                    {!isRecipientEnabled(person)&&<span>비활성</span>}
+                  </button>
+                ))}
+              </aside>
+              {isQuickAddOpen && (
+          <form className="quick-add-card" onSubmit={event=>void handleCreateRecipient(event,true)}>
+            <div className="quick-add-heading">
+              <div><strong>수급자 추가</strong><span>이름만으로 시작할 수 있습니다. 저장 후 이곳에서 나머지 정보를 입력하세요.</span></div>
+              <button type="button" className="icon-button" aria-label="추가 취소" disabled={isSaving} onClick={()=>{if(canSwitchRecipient())cancelIntake();}}><X size={18} /></button>
+            </div>
+            <div className="quick-add-grid">
+              <label><span>이름</span><input value={formState.name} onChange={(event) => updateFormField("name", event.target.value)} required autoFocus /></label>
+              <label><span>생년월일</span><DateInput {...dateInputLimits} value={formState.birthDate} onChange={(event) => updateFormField("birthDate", event.target.value)} /></label>
+              <label><span>장기요양인정번호</span><input placeholder="L1234567890" value={formState.longTermCareNumber} onChange={(event) => updateFormField("longTermCareNumber", event.target.value)} /></label>
+            </div>
+            {formErrorMessage && <p className="quick-error">{formErrorMessage}</p>}
+            <div className="quick-add-actions">
+              <button className="primary-button" disabled={isSaving}><Save size={17} />{isSaving ? "저장 중" : "임시 저장 후 계속"}</button>
+            </div>
+          </form>
+        )}
+              {recipientPanel}
+              {!isQuickAddOpen&&!selectedRecipient&&<div className="recipient-prompt"><Users size={32}/><strong>수급자를 선택하세요</strong>연락처와 계약 정보를 확인하고 수정할 수 있습니다.</div>}
+            </div>
+          ) : !hasRecipients && (isLoading || errorMessage) ? (
             isLoading ? <p role="status">수급자 목록을 불러오는 중입니다.</p> : null
           ) : filteredRecipients.length === 0 ? (
             <div className="empty-state">
@@ -1692,14 +1699,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           showNotification(`${saved.length}명의 기본 정보를 저장했습니다. 이름을 눌러 상세 정보를 보완해 주세요.`);
         }} />}
 
-      {selectedRecipient && <RecipientOverviewPanel key={selectedRecipient.id} recipient={selectedRecipient} users={backofficeUsers} status={getRecipientStatus(selectedRecipient)} initialSection={recipientView==='plan'||planEditingRequested?'plan':'basic'}
-        onClose={()=>setSelectedRecipientId(null)} onSectionChange={()=>setPlanEditingRequested(false)}
-        onNavigate={view=>{setActiveView(view,{id:selectedRecipient.id,name:selectedRecipient.name});setSelectedRecipientId(null);}}
-        busy={isSaving||assigningRecipientIds.includes(selectedRecipient.id)} onDirty={setRecipientDetailDirty} onBusy={setRecipientDetailBusy}
-        renderProfile={(onDirty,onBusy,footerTarget)=><RecipientBasicInfoEditor recipient={selectedRecipient} users={backofficeUsers} footerTarget={footerTarget} onDirty={onDirty} onBusy={onBusy} onSaved={saved=>updateRecipientList(current=>current.map(person=>person.id===saved.id?saved:person))}/>}
-        renderPlan={(onDirty,onBusy)=><RecipientPlanPanel key={`plan-${selectedRecipient.id}`} recipientId={selectedRecipient.id} initiallyEditing={planEditingRequested} onDirty={onDirty} onBusy={onBusy} onSaved={state=>{updateRecipientList(current=>current.map(r=>r.id===selectedRecipient.id?{...r,...(state.current?.notes??state.legacyNotes),planSummary:summarizePlan(state)}:r));showNotification('수급자 계획을 저장했습니다.');}}/>}
-        renderDocuments={(onDirty,onBusy)=><RecipientDocuments key={selectedRecipient.id} recipientId={selectedRecipient.id} recipientName={selectedRecipient.name} onDirty={onDirty} onBusy={onBusy}/>}
-        managementActions={[...(isRecipientEnabled(selectedRecipient)?[{label:'계약해지',className:'warning-button',disabled:Boolean(selectedRecipient.isDraft),onClick:()=>{setSelectedRecipientId(null);openTerminateDialog(selectedRecipient);}},{label:'수급자 삭제',className:'danger-button',onClick:()=>{setRecipientToDeactivate(selectedRecipient);setDeactivateErrorMessage(null);setSelectedRecipientId(null);}}]:[{label:'계약복구',className:'restore-button',onClick:()=>{setSelectedRecipientId(null);openRestoreDialog(selectedRecipient);}}])]}/>}
+      {!splitDirectory && recipientPanel}
 
       {selectedEmploymentContract && (
         <div className="detail-backdrop directory-side-backdrop" role="presentation" onClick={event => {
