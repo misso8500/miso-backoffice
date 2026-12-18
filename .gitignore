@@ -13,3 +13,17 @@ yarn-error.log*
 pnpm-debug.log*
 
 .superpowers/
+
+# Local working files (real personal data must never be committed)
+tmp/
+
+# Local databases, backups and workstation configuration
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*
+*.dump
+*.bak
+miso-backoffice.local.json
