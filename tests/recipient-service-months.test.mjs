@@ -6,7 +6,11 @@ import {createSqliteWorkStore,createPostgresWorkStore} from '../server/work-task
 for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: monthly service recipients are isolated, atomic and version protected`,async t=>{
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
  db.exec(`CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,is_draft INTEGER,care_grade TEXT DEFAULT ''); INSERT INTO recipients(id,name,operational_name,service_start_date,service_end_date,enabled,is_draft) VALUES('a','A','','2026-01-01','2026-12-31',1,0),('b','B','','','',0,1);`);
- const bridge={async connect(){return {async query(sql,params=[]){if(['BEGIN','COMMIT','ROLLBACK'].includes(sql)){db.exec(sql);return {rows:[]}}const values=[];const converted=sql.replace(/ FOR UPDATE$/,'').replace(/\$(\d+)/g,(_,n)=>{values.push(params[Number(n)-1]);return '?'});const rows=db.prepare(converted).all(...values);return {rows,rowCount:rows.length}},release(){}}}};
+ const bridge={async connect(){return {async query(sql,params=[]){if(['BEGIN','COMMIT','ROLLBACK'].includes(sql)){db.exec(sql);return {rows:[]}}
+   // PostgreSQL rejects extra bind values. The SQLite translation otherwise drops them.
+   const expected=Math.max(0,...Array.from(sql.matchAll(/\$(\d+)/g),match=>Number(match[1])));
+   assert.equal(params.length,expected,sql);
+   const values=[];const converted=sql.replace(/ FOR UPDATE$/,'').replace(/\$(\d+)/g,(_,n)=>{values.push(params[Number(n)-1]);return '?'});const rows=db.prepare(converted).all(...values);return {rows,rowCount:rows.length}},release(){}}}};
  if(mode==='postgres-adapter')db.exec(readFileSync(new URL('../server/work-task-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/work-journal-schema.sql',import.meta.url),'utf8'));
  const store=mode==='sqlite'?createSqliteWorkStore(db,()=>true):createPostgresWorkStore(bridge,()=>true);
  const current=await store.members({id:'u',email:'a@example.com',name:'A'},['a@example.com']);
@@ -58,13 +62,23 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: monthly service r
 });
 for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: worker matching shares the monthly transaction, validates links and preserves history`,async t=>{
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());db.exec(`CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,is_draft INTEGER,care_grade TEXT DEFAULT '');INSERT INTO recipients(id,name,operational_name,service_start_date,service_end_date,enabled,is_draft) VALUES('a','수급 A','','','',1,0),('b','수급 B','','','',1,0);CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT DEFAULT '',contract_end_date TEXT DEFAULT '');INSERT INTO employment_contracts(id,worker_name,worker_birth_date,job_title,enabled,is_draft) VALUES('worker-a','요양 A','1970-01-01','요양보호사',1,0),('worker-b','요양 B','1980-02-02','요양보호사',0,1);`);
- const bridge={async connect(){return {async query(sql,params=[]){if(['BEGIN','COMMIT','ROLLBACK'].includes(sql)){db.exec(sql);return {rows:[]}}const values=[];const converted=sql.replace(/ FOR UPDATE$/,'').replace(/\$(\d+)/g,(_,n)=>{values.push(params[Number(n)-1]);return '?'});const rows=db.prepare(converted).all(...values);return {rows,rowCount:rows.length}},release(){}}}};
+ const bridge={async connect(){return {async query(sql,params=[]){if(['BEGIN','COMMIT','ROLLBACK'].includes(sql)){db.exec(sql);return {rows:[]}}
+   // PostgreSQL rejects extra bind values. The SQLite translation otherwise drops them.
+   const expected=Math.max(0,...Array.from(sql.matchAll(/\$(\d+)/g),match=>Number(match[1])));
+   assert.equal(params.length,expected,sql);
+   const values=[];const converted=sql.replace(/ FOR UPDATE$/,'').replace(/\$(\d+)/g,(_,n)=>{values.push(params[Number(n)-1]);return '?'});const rows=db.prepare(converted).all(...values);return {rows,rowCount:rows.length}},release(){}}}};
  if(mode==='postgres-adapter')db.exec(readFileSync(new URL('../server/work-task-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/work-journal-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/staff-directory-schema.sql',import.meta.url),'utf8'));
  const store=mode==='sqlite'?createSqliteWorkStore(db,()=>true):createPostgresWorkStore(bridge,()=>true),current=await store.members({id:'u',email:'a@example.com',name:'A'},['a@example.com']);
  const choices=await store.serviceWorkers();assert.equal(choices.workers.length,2);assert.equal(choices.workers[1].enabled,false);assert(!Object.hasOwn(choices.workers[0],'residentRegistrationNumber'));
  const workers=[{workerId:'worker-a',serviceType:'가족'},{workerId:'worker-b',serviceType:'방문'}];
- const first=await store.saveRecipientServiceMonth('2026-11',{version:0,recipientIds:['a'],workerAssignments:[{recipientId:'a',workers}]},current);
+ const first=await store.saveServiceMonthChanges('2026-11',{version:0,roundings:[],recipientIds:['a'],workerAssignments:[{recipientId:'a',workers}]},current);
  assert.equal(first.version,1);assert.equal(first.rows.find(r=>r.id==='a').workers.length,2);assert.equal(first.rows.find(r=>r.id==='a').workers[0].workerName,'요양 A');assert.deepEqual((await store.recipientServiceMonth('2026-12')).rows.find(r=>r.id==='a').workers,[]);
+ for(const month of ['2025-12','2027-01']){
+   await store.saveServiceMonthChanges(month,{version:0,roundings:[],recipientIds:['a'],workerAssignments:[{recipientId:'a',workers:[workers[1]]}]},current);
+   const persisted=(await store.recipientServiceMonth(month)).rows.find(r=>r.id==='a');
+   assert.equal(persisted.checked,true);
+   assert.deepEqual(persisted.workers.map(worker=>worker.workerId),['worker-b']);
+ }
  const bad=assignment=>store.saveRecipientServiceMonth('2026-11',{version:1,recipientIds:['a','b'],workerAssignments:assignment},current);
  await assert.rejects(bad([{recipientId:'a',workers:[{workerId:'missing',serviceType:'방문'}]}]),{status:400});
  await assert.rejects(bad([{recipientId:'a',workers:[{workerId:'worker-a',serviceType:'unknown'}]}]),{status:400});
