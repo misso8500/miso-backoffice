@@ -2,17 +2,27 @@ import { workError } from './work-tasks.mjs';
 import { recipientNotDeleted } from './recipient-deletions.mjs';
 import { emptyRfidSettings, rfidMonthDates } from '../shared/work-rfid.mjs';
 const monthValid = value => typeof value === 'string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value);
-const document = row => ({ version: Number(row?.version ?? 0), settings: row ? JSON.parse(row.payload).settings : emptyRfidSettings(), records: row ? JSON.parse(row.payload).records : {} });
-export function createRfidStore(transaction) {
+function document(row) {
+  const value = row ? JSON.parse(row.payload) : { settings: emptyRfidSettings(), records: {} };
+  return { version: Number(row?.version ?? 0), settings: value.settings, records: value.records };
+}
+export function createRfidStore(transaction, read) {
   return {
     rfidMonth(month) {
       if (!monthValid(month)) throw workError(400, '조회 월을 확인해 주세요.');
-      return transaction(async q => {
-        const people = (await q(`SELECT id,name,operational_name,service_start_date,service_end_date,enabled FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`, [])).rows;
-        const docs = (await q('SELECT * FROM work_rfid_months WHERE month=$1', [month])).rows;
-        const selection = (await q('SELECT recipient_ids FROM recipient_service_months WHERE month=$1', [month])).rows[0];
+      return read([
+        `SELECT id,name,operational_name,service_start_date,service_end_date,enabled FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`,
+        'SELECT recipient_id,version,payload FROM work_rfid_months WHERE month=$1',
+        'SELECT recipient_ids FROM recipient_service_months WHERE month=$1'
+      ], [month]).then(([people, docs, [selection]]) => {
         const selected = new Set(selection ? JSON.parse(selection.recipient_ids) : []);
-        return { month, rows: people.filter(p => p.enabled || docs.some(d => d.recipient_id === p.id)).map(p => ({ id: p.id, name: p.name, operationalName: p.operational_name || '', serviceStartDate: p.service_start_date || '', serviceEndDate: p.service_end_date || '', enabled: Boolean(p.enabled), selected: selected.has(p.id), document: document(docs.find(d => d.recipient_id === p.id)) })) };
+        const byId = new Map(docs.map(row => [row.recipient_id, row]));
+        const rows = people.filter(p => p.enabled || byId.has(p.id)).map(p => ({
+          id: p.id, name: p.name, operationalName: p.operational_name || '',
+          serviceStartDate: p.service_start_date || '', serviceEndDate: p.service_end_date || '',
+          enabled: Boolean(p.enabled), selected: selected.has(p.id), document: document(byId.get(p.id))
+        }));
+        return { month, rows };
       });
     },
     saveRfid(month, body, current) {

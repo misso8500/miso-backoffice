@@ -17,7 +17,7 @@ export function validateCopayPayment(input,due){
   if(!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||!Number.isSafeInteger(amount)||amount<0||amount>9999999999||(amount===0&&due>0)||(amount>0&&!payer)||typeof input.bank!=='boolean')throw workError(400,'실제 수납일, 수납금액, 납부자명을 확인해 주세요.');
   return {date,amount,payer,item,bank:input.bank};
 }
-export function createCopayStore(transaction){
+export function createCopayStore(transaction, read){
   const select=async(q,month,lock=false)=>(await q(`SELECT * FROM copay_months WHERE month=$1${lock?(q.forUpdate||''):''}`,[month])).rows[0];
   const list=async q=>(await q('SELECT month,version FROM copay_months ORDER BY month DESC',[])).rows.map(r=>({month:r.month,version:Number(r.version)}));
   const people=async q=>(await q(`SELECT id,name,long_term_care_number,operational_name FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`,[])).rows;
@@ -45,6 +45,12 @@ export function createCopayStore(transaction){
     return withRecipientLinks(q,{...unpack(month,saved),months:await list(q)});
   }
   return {
+    async payrollCopays(month) {
+      monthKey(month);
+      const [[row]] = await read(['SELECT payload FROM copay_months WHERE month=$1'], [month]);
+      const rows = row ? JSON.parse(row.payload).rows ?? [] : [];
+      return { rows: rows.filter(r => r?.recipientId).map(({recipientId, copay}) => ({recipientId, copay})) };
+    },
     copayMonth(month){monthKey(month);return transaction(async q=>withRecipientLinks(q,{...unpack(month,await select(q,month)),months:await list(q)}));},
     async importCopay(body,current){
       if(typeof body.file!=='string'||body.file.length>2800000||!/^[A-Za-z0-9+/]*={0,2}$/.test(body.file))throw workError(400,'2MB 이하의 엑셀 파일을 선택해 주세요.');

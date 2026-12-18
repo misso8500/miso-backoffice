@@ -1,3 +1,4 @@
+import { contractRows, recipientRows } from './directory.mjs';
 import {prepareRecipientCareNumber,duplicateCareNumberMessage} from '../recipient-care-number.mjs';
 import {prepareRecipientContact} from '../recipient-contact.mjs';
 import { handleWorkTasks } from "../work-tasks.mjs";
@@ -44,7 +45,16 @@ const pool = new Pool({
       : undefined
 });
 
-await ensureSchema(pool);
+// Let sign-in and the schema check overlap. Never serve data before the check succeeds.
+let schemaReady;
+function prepareSchema() {
+  if (!schemaReady) {
+    schemaReady = ensureSchema(pool);
+    schemaReady.catch(() => { schemaReady = undefined; });
+  }
+  return schemaReady;
+}
+prepareSchema();
 
 const sendJson = (response, statusCode, payload) => {
   response.writeHead(statusCode, {
@@ -176,22 +186,7 @@ const recipientFromRow = (row) => ({
   updatedAt: row.updated_at
 });
 
-const employmentAssignmentsForContract = async (contractId) => {
-  const { rows } = await pool.query(
-    `
-      SELECT
-        recipients.id AS recipient_id,
-        recipients.name AS recipient_name,
-        recipients.care_grade,
-        recipients.address
-      FROM employment_contract_recipient_assignments
-      JOIN recipients ON recipients.id = employment_contract_recipient_assignments.recipient_id
-      WHERE employment_contract_id = $1
-      ORDER BY recipients.name ASC
-    `,
-    [contractId]
-  );
-
+const employmentAssignments = (rows) => {
   return rows.map((row) => ({
     recipientId: row.recipient_id,
     recipientName: row.recipient_name,
@@ -200,17 +195,7 @@ const employmentAssignmentsForContract = async (contractId) => {
   }));
 };
 
-const insuranceSnapshotsForContract = async (contractId) => {
-  const { rows } = await pool.query(
-    `
-      SELECT *
-      FROM employment_insurance_snapshots
-      WHERE employment_contract_id = $1
-      ORDER BY effective_start_date DESC, created_at DESC
-    `,
-    [contractId]
-  );
-
+const insuranceSnapshots = (rows) => {
   return rows.map((row) => ({
     id: row.id,
     status: row.status,
@@ -221,16 +206,8 @@ const insuranceSnapshotsForContract = async (contractId) => {
   }));
 };
 
-const contractTermsForContract = async (contractId, contractRow) => {
-  const { rows } = await pool.query(
-    `
-      SELECT *
-      FROM employment_contract_terms
-      WHERE employment_contract_id = $1
-      ORDER BY created_at ASC
-    `,
-    [contractId]
-  );
+const contractTermsForContract = (contractRow) => {
+  const rows = contractRow.terms ?? [];
   const terms = rows.map((row) => ({
     id: row.id,
     wageType: row.wage_type,
@@ -248,7 +225,7 @@ const contractTermsForContract = async (contractId, contractRow) => {
 
   return [
     {
-      id: `${contractId}-legacy-term`,
+      id: `${contractRow.id}-legacy-term`,
       wageType: contractRow.wage_type,
       wageAmount: Number(contractRow.wage_amount ?? 0),
       nonTaxableMealAllowance: Number(contractRow.non_taxable_meal_allowance ?? 0),
@@ -258,7 +235,7 @@ const contractTermsForContract = async (contractId, contractRow) => {
   ];
 };
 
-const employmentContractFromRow = async (row) => ({
+const employmentContractFromRow = (row) => ({
   id: row.id,
   isDraft: row.is_draft === true,
   workerName: row.worker_name,
@@ -272,7 +249,7 @@ const employmentContractFromRow = async (row) => ({
   employmentType: row.employment_type,
   workplaceType: row.workplace_type === "recipient_home" ? "recipient_home" : "office",
   workplace: row.workplace,
-  recipientAssignments: await employmentAssignmentsForContract(row.id),
+  recipientAssignments: employmentAssignments(row.assignments ?? []),
   contractStartDate: row.contract_start_date,
   ...(row.contract_end_date ? { contractEndDate: row.contract_end_date } : {}),
   workDays: row.work_days,
@@ -287,9 +264,9 @@ const employmentContractFromRow = async (row) => ({
   ...(row.allowance_memo ? { allowanceMemo: row.allowance_memo } : {}),
   paymentDate: row.payment_date,
   insuranceStatus: row.insurance_status,
-  insuranceSnapshots: await insuranceSnapshotsForContract(row.id),
+  insuranceSnapshots: insuranceSnapshots(row.snapshots ?? []),
   ...(row.work_conditions ? { workConditions: row.work_conditions } : {}),
-  contractTerms: await contractTermsForContract(row.id, row),
+  contractTerms: contractTermsForContract(row),
   ...(row.memo ? { memo: row.memo } : {}),
   enabled: row.enabled !== false,
   createdAt: row.created_at,
@@ -304,30 +281,7 @@ const planStore = createPostgresPlanStore(pool, recipientFromRow, async (executo
   return result.rows.map(row=>({recipient_id:row.recipient_id,periods:(row.periods??[]).map(p=>({id:p.id,startDate:p.startDate,endDate:p.endDate}))}));
 });
 
-const withRecipientPauses = async (people) => {
-  const rows = (await pool.query('SELECT DISTINCT recipient_id FROM recipient_service_pauses WHERE returned_date IS NULL')).rows;
-  const paused = new Set(rows.map(row => row.recipient_id));
-  return people.map(person => ({...person, servicePaused: paused.has(person.id)}));
-};
-
-const readRecipient = async (recipientId) => {
-  const { rows } = await pool.query(
-    `
-      SELECT
-        recipients.*,
-        (
-          SELECT COUNT(*)
-          FROM recipient_contract_events
-          WHERE recipient_id = recipients.id AND type IN ('restored', 'recontracted')
-        ) AS recontract_count
-      FROM recipients
-      WHERE id = $1 AND ${recipientNotDeleted()}
-    `,
-    [recipientId]
-  );
-
-  return rows[0] ? (await withRecipientPauses(await planStore.enrich([recipientFromRow(rows[0])])))[0] : null;
-};
+const readRecipient = async id => (await recipientRows(pool, recipientFromRow, id))[0] ?? null;
 
 const normalizeRecipient = (body, existing = null) => {
   body = prepareRecipientBody(body, existing);
@@ -809,10 +763,7 @@ const saveEmploymentContract = async (contract, updating, expectedUpdatedAt) => 
   } finally { client.release(); }
 };
 
-const readEmploymentContractRow = async (contractId) => {
-  const { rows } = await pool.query("SELECT * FROM employment_contracts WHERE id = $1", [contractId]);
-  return rows[0] ?? null;
-};
+const readEmploymentContractRow = async id => (await contractRows(pool, [id]))[0] ?? null;
 
 const workStore = createPostgresWorkStore(pool, () => true);
 
@@ -823,7 +774,15 @@ export const handlePostgresRequest = async (request, response) => {
   }
 
   try {
-    if (await handleInboxCron(request, response, sendJson, { store: workStore, env: process.env })) return;
+    const path = new URL(request.url, 'http://localhost').pathname;
+    if (path !== '/api/auth/config' && path !== '/api/auth/me') {
+      try { await prepareSchema(); }
+      catch {
+        sendJson(response, 503, { error: '데이터베이스 준비에 실패했습니다. 잠시 후 다시 시도해 주세요.' });
+        return;
+      }
+      if (await handleInboxCron(request, response, sendJson, { store: workStore, env: process.env })) return;
+    }
     const authentication = await handleAuthRequest(request, response, sendJson);
     if (authentication.handled) return;
     if (await handleWorkTasks(request, response, sendJson, workStore, authentication.user)) return;
@@ -893,15 +852,19 @@ export const handlePostgresRequest = async (request, response) => {
 
     if (parts[0] === "api" && parts[1] === "backoffice-users") {
       const readState = async () => {
-        const users = await pool.query("SELECT id, name, birth_date AS \"birthDate\", created_at AS \"createdAt\" FROM backoffice_users ORDER BY name ASC");
-        const sessions = await pool.query(`
-          SELECT s.device_id AS "deviceId", s.device_name AS "deviceName", s.user_id AS "userId",
-                 u.name AS "userName", s.last_seen_at AS "lastSeenAt"
-          FROM backoffice_sessions s JOIN backoffice_users u ON u.id = s.user_id
-          WHERE s.last_seen_at >= $1
-          ORDER BY s.last_seen_at DESC
+        const { rows } = await pool.query(`
+          SELECT
+            COALESCE((SELECT json_agg(person ORDER BY person.name) FROM (
+              SELECT id, name, birth_date AS "birthDate", created_at AS "createdAt" FROM backoffice_users
+            ) person), '[]') AS users,
+            COALESCE((SELECT json_agg(session_row ORDER BY session_row."lastSeenAt" DESC) FROM (
+              SELECT s.device_id AS "deviceId", s.device_name AS "deviceName", s.user_id AS "userId",
+                     u.name AS "userName", s.last_seen_at AS "lastSeenAt"
+              FROM backoffice_sessions s JOIN backoffice_users u ON u.id = s.user_id
+              WHERE s.last_seen_at >= $1
+            ) session_row), '[]') AS sessions
         `, [new Date(Date.now() - 45000).toISOString()]);
-        return { users: users.rows, sessions: sessions.rows };
+        return rows[0];
       };
 
       if (!parts[2] && request.method === "GET") {
@@ -969,17 +932,17 @@ export const handlePostgresRequest = async (request, response) => {
         await client.query("COMMIT");
       } catch (error) { await client.query("ROLLBACK"); throw error; }
       finally { client.release(); }
-      const saved = await Promise.all(contracts.map(async (contract) => employmentContractFromRow(await readEmploymentContractRow(contract.id))));
+      const rows = await contractRows(pool, contracts.map(c => c.id));
+      const byId = new Map(rows.map(row => [row.id, employmentContractFromRow(row)]));
+      const saved = contracts.map(c => byId.get(c.id));
       sendJson(response, 200, { contracts: saved });
       return;
     }
 
     if (parts[1] === "employment-contracts") {
       if (!parts[2] && request.method === "GET") {
-        const { rows } = await pool.query(
-          "SELECT * FROM employment_contracts ORDER BY contract_start_date DESC, worker_name ASC"
-        );
-        sendJson(response, 200, await Promise.all(rows.map(employmentContractFromRow)));
+        const rows = await contractRows(pool);
+        sendJson(response, 200, rows.map(employmentContractFromRow));
         return;
       }
 
@@ -988,7 +951,7 @@ export const handlePostgresRequest = async (request, response) => {
         sendJson(
           response,
           row ? 200 : 404,
-          row ? await employmentContractFromRow(row) : { error: "Employment contract not found" }
+          row ? employmentContractFromRow(row) : { error: "Employment contract not found" }
         );
         return;
       }
@@ -1008,7 +971,7 @@ export const handlePostgresRequest = async (request, response) => {
           return;
         }
 
-        const existing = await employmentContractFromRow(row);
+        const existing = employmentContractFromRow(row);
         const contract = normalizeEmploymentContract(
           { ...(await readBody(request)), id: parts[2] },
           existing
@@ -1017,7 +980,7 @@ export const handlePostgresRequest = async (request, response) => {
         await saveEmploymentContract(contract, true, existing.updatedAt);
 
         const updatedRow = await readEmploymentContractRow(parts[2]);
-        sendJson(response, 200, await employmentContractFromRow(updatedRow));
+        sendJson(response, 200, employmentContractFromRow(updatedRow));
         return;
       }
 
@@ -1039,19 +1002,7 @@ export const handlePostgresRequest = async (request, response) => {
     }
 
     if (!parts[2] && request.method === "GET") {
-      const { rows } = await pool.query(`
-        SELECT
-          recipients.*,
-          (
-            SELECT COUNT(*)
-            FROM recipient_contract_events
-            WHERE recipient_id = recipients.id AND type IN ('restored', 'recontracted')
-          ) AS recontract_count
-        FROM recipients
-        WHERE ${recipientNotDeleted()}
-        ORDER BY contract_expired_date ASC, name ASC
-      `);
-      sendJson(response, 200, await withRecipientPauses(await planStore.enrich(rows.map(recipientFromRow))));
+      sendJson(response, 200, await recipientRows(pool, recipientFromRow));
       return;
     }
 

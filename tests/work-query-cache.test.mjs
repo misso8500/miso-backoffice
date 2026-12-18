@@ -40,3 +40,41 @@ test('the entry limit is restored after pending requests and subscriptions relea
   stops[1]();
   stops[2]();
 });
+
+test('directory snapshots wait after expiry, coalesce reloads and retry failed refreshes', async () => {
+  let now=0, calls=0;
+  const cache=createWorkQueryCache({ttl:30_000,now:()=>now});
+  const read=(loader,force=false)=>cache.get('people',()=>{calls++;return loader()},{freshOnly:true,force});
+  assert.equal(await read(()=>1),1);
+  now=29_999;
+  assert.equal(await read(()=>2),1);
+  assert.equal(cache.readAt('people'),0);
+  now++;
+  const held=deferred();
+  const pending=read(()=>held.promise);
+  const joined=read(()=>3);
+  held.resolve(2);
+  assert.deepEqual(await Promise.all([pending,joined]),[2,2]);
+  assert.equal(calls,2);
+  await assert.rejects(read(()=>Promise.reject(new Error('offline')),true),/offline/);
+  assert.equal(await read(()=>4),4);
+  assert.equal(calls,4);
+  const stale=deferred();
+  const previous=read(()=>stale.promise,true);
+  cache.clear();
+  assert.equal(await read(()=>5),5);
+  stale.resolve(6);
+  await previous;
+  assert.equal(cache.peek('people'),5);
+});
+
+test('a partial save does not extend the lifetime of the other rows', async () => {
+  let now=0;
+  const cache=createWorkQueryCache({ttl:30,now:()=>now});
+  await cache.get('month',async()=>[1,2]);
+  now=25;
+  cache.update(()=>true, rows=>[3,rows[1]], {preserveAge:true});
+  assert.deepEqual(cache.peek('month'),[3,2]);
+  now=31;
+  assert.deepEqual(await cache.get('month',async()=>[3,4],{freshOnly:true}),[3,4]);
+});

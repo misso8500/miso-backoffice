@@ -179,7 +179,8 @@ export function migrateLegacyRows(legacy: { workRows?: unknown[] } | null, month
 }
 
 /** 지난달 근무시간: 키는 `workerKey|recipientId|care` */
-export function previousHours(rows: HourRow[]) {
+type PreviousHoursRow = Pick<HourRow,'workerKey'|'recipientId'|'care'|'hours'>;
+export function previousHours(rows: PreviousHoursRow[]) {
   return new Map<string, number | null>(rows.map(row => [hourRowKey(row), row.hours]));
 }
 
@@ -191,12 +192,13 @@ export function headerIssues<T extends { issues: string[] }>(lines: T[], noTaxTa
 }
 
 // API: storage.ts는 브라우저 전용 모듈을 불러오므로 필요할 때만 읽는다(Node 테스트에서 이 파일을 불러올 수 있게).
-async function api<T>(path: string, method = 'GET', body?: unknown) {
+async function api<T>(path: string, method = 'GET', body?: unknown, reload = false) {
   const { requestJson } = await import('../storage');
-  return requestJson<T>(path, body === undefined ? { method } : { method, body: JSON.stringify(body) });
+  return requestJson<T>(path, body === undefined ? { method, ...(reload ? {cache:'reload' as const} : {}) } : { method, body: JSON.stringify(body) });
 }
 const monthQuery = (month: string) => '?month=' + encodeURIComponent(month);
 
+export const loadPreviousHours = (month: string) => api<{rows: PreviousHoursRow[]}>('/api/work/payroll' + monthQuery(month) + '&view=hours');
 export const loadPayrollMonth = (month: string) => api<PayrollMonthV2>('/api/work/payroll' + monthQuery(month));
 export const savePayrollMonth = (month: string, version: number, rows: HourRow[], overrides: PayrollOverrides) =>
   api<PayrollMonthV2>('/api/work/payroll' + monthQuery(month), 'PUT', { version, rows, overrides });
@@ -204,11 +206,11 @@ export const confirmPayrollMonth = (month: string, version: number) =>
   api<PayrollMonthV2>('/api/work/payroll/confirm' + monthQuery(month), 'POST', { version });
 export const reopenPayrollMonth = (month: string, version: number, reason: string) =>
   api<PayrollMonthV2>('/api/work/payroll/reopen' + monthQuery(month), 'POST', { version, reason });
-export const loadPayrollSettings = (year: number) =>
-  api<{ version: number; settings: PayrollSettings }>('/api/work/payroll/settings?year=' + year);
+export const loadPayrollSettings = (year: number, reload = false) =>
+  api<{ version: number; settings: PayrollSettings }>('/api/work/payroll/settings?year=' + year, 'GET', undefined, reload);
 export const savePayrollSettings = (year: number, version: number, settings: PayrollSettings) =>
   api<{ version: number; settings: PayrollSettings }>('/api/work/payroll/settings?year=' + year, 'PUT', { version, settings });
-export const loadPayrollProfiles = () => api<{ profiles: Record<string, PayrollProfileEntry> }>('/api/work/payroll/profiles');
+export const loadPayrollProfiles = (reload = false) => api<{ profiles: Record<string, PayrollProfileEntry> }>('/api/work/payroll/profiles', 'GET', undefined, reload);
 export const savePayrollProfile = (workerKey: string, version: number, profile: WorkerProfile) =>
   api<PayrollProfileEntry>('/api/work/payroll/profiles?key=' + encodeURIComponent(workerKey), 'PUT', { version, profile });
 

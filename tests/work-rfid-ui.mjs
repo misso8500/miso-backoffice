@@ -11,7 +11,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.WORK_UI_CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport }), errors = [], documents = new Map();
-    let failNext = false, saves = 0;
+    let failNext = false, saves = 0, reads = 0;
     await page.clock.install({ time: new Date('2026-11-02T03:00:00Z') });
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/src/auth.ts', r => r.fulfill({ contentType: 'application/javascript', body: 'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";' }));
@@ -24,6 +24,7 @@ try {
       if (url.pathname.endsWith('/rfid')) {
         const month = url.searchParams.get('month');
         const blank = () => ({ version: 0, settings: emptyRfidSettings(), records: {} });
+        if (method === 'GET') reads++;
         if (method === 'GET') return route.fulfill({ json: { month, rows: [{ id: 'a', name: '김미소', operationalName: '오전 방문', enabled: true, selected: true, serviceStartDate: '2026-01-01', serviceEndDate: '2026-12-31', document: documents.get(month) ?? blank() }] } });
         if (failNext) { failNext = false; return route.fulfill({ status: 409, json: { error: '다른 화면에서 내역이 변경되었습니다.' } }); }
         const body = route.request().postDataJSON(), doc = structuredClone(documents.get(month) ?? blank());
@@ -79,6 +80,14 @@ try {
     assert.equal(documents.get('2026-11').records['2026-11-04'].note, '보호자 통화');
     await batchBar.waitFor({ state: 'detached' });
     await page.getByRole('button', { name: '2026-11-02 확인 완료 비고 있음', exact: true }).click();
+    const readsBefore = reads;
+    const note = await page.evaluate(async () => {
+      const {requestJson} = await import('/src/storage.ts');
+      const data = await requestJson('/api/work/rfid?month=2026-11');
+      return data.rows[0].document.records['2026-11-02'].note;
+    });
+    assert.equal(note, '시간 차이 확인');
+    assert.equal(reads,readsBefore,'saved document is served without refetching the month');
     failNext = true;
     await editor.getByRole('checkbox').uncheck();
     await batchBar.getByRole('button', { name: '1일 한 번에 저장' }).click();
