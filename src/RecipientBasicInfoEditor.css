@@ -18,3 +18,22 @@
 .recipient-registration-status [data-state=yellow] { color:#896517; }
 .recipient-registration-status [data-state=red] { color:#b44350; }
 .recipient-registration-status button { margin-top:8px;font-size:var(--text-small, 13px); }
+
+.recipient-record { display:grid;gap:12px;align-items:start; }
+.recipient-record-card { min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:16px; }
+.recipient-record-card header { display:flex;align-items:center;justify-content:space-between; }
+.recipient-record-card h3 { margin:0;font-size:15px;color:var(--text-accent); }
+.recipient-record-card header button,.recipient-record-card a {
+  border:1px solid var(--line-strong);border-radius:6px;padding:5px 10px;
+  color:var(--accent-deep);background:var(--surface-tint);font-size:13px;cursor:pointer;text-decoration:none;
+}
+.recipient-record-card dl { margin:10px 0 0; }
+.recipient-record-card dl>div { display:grid;grid-template-columns:85px minmax(0,1fr);gap:8px;padding:9px 0;border-top:1px solid var(--line-soft);font-size:13px;line-height:1.6; }
+.recipient-record-card dt { color:var(--text-secondary); }
+.recipient-record-card dd { display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0;overflow-wrap:anywhere;white-space:pre-wrap; }
+.recipient-record>button { justify-self:start; }
+@container (min-width:700px) {
+ .recipient-record { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .recipient-record-card:first-child,.recipient-record>button { grid-column:1/-1; }
+}
+.recipient-split .recipient-basic-editor>section.recipient-overview-card:only-of-type { grid-column:1/-1;grid-row:auto; }
