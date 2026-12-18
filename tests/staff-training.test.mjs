@@ -11,12 +11,13 @@ const current = { me: { id: 'u1' } };
 
 function setup(drive = async () => ({ folderName: '', files: [] })) {
   const db = new DatabaseSync(':memory:');
-  db.exec(`CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT);
+  db.exec(`CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,resident_registration_number TEXT);
     CREATE TABLE staff_directory_profiles(id TEXT PRIMARY KEY,anchor_contract_id TEXT,payload TEXT,version INTEGER,updated_by TEXT,updated_at TEXT);
-    CREATE TABLE recipient_service_workers(month TEXT,recipient_id TEXT,payload TEXT,updated_by TEXT,updated_at TEXT,PRIMARY KEY(month,recipient_id));`);
+    CREATE TABLE recipient_service_workers(month TEXT,recipient_id TEXT,payload TEXT,updated_by TEXT,updated_at TEXT,PRIMARY KEY(month,recipient_id));
+    CREATE TABLE staff_record_profiles(id TEXT PRIMARY KEY,payload TEXT);`);
   const schema = readFileSync(new URL('../server/work-task-schema.sql', import.meta.url), 'utf8');
   db.exec(schema.slice(schema.indexOf('-- 요양보호사 법정의무교육')));
-  db.exec(`INSERT INTO employment_contracts VALUES('c-kim','김요양','1966-03-01','요양보호사',1,0,'2026-01-01',NULL),('c-lee','이돌봄','1971-05-05','요양보호사',1,0,'2026-01-01',NULL),('c-park','박하루','','요양보호사',1,0,'2026-01-01',NULL);
+  db.exec(`INSERT INTO employment_contracts(id,worker_name,worker_birth_date,job_title,enabled,is_draft,contract_start_date,contract_end_date) VALUES('c-kim','김요양','1966-03-01','요양보호사',1,0,'2026-01-01',NULL),('c-lee','이돌봄','1971-05-05','요양보호사',1,0,'2026-01-01',NULL),('c-park','박하루','','요양보호사',1,0,'2026-01-01',NULL);
     INSERT INTO staff_directory_profiles VALUES('p-kim','c-kim','{"name":"김요양","birth":"1966-03-01","job":"요양보호사"}',1,'u1','2026-01-01');
     INSERT INTO recipient_service_workers VALUES('2026-12','r1','[{"workerId":"c-kim","serviceType":"방문"}]','u1','x'),('2026-11','r2','[{"workerId":"c-lee","serviceType":"방문"}]','u1','x'),('2026-12','r3','[{"workerId":"staff:p-kim","serviceType":"가족"},{"workerId":"c-park","serviceType":"방문"}]','u1','x'),('2025-12','r1','[{"workerId":"c-lee","serviceType":"방문"}]','u1','x');`);
   let pending = Promise.resolve();
@@ -50,6 +51,28 @@ test('December caregivers are the training targets, merged per person', async ()
   assert.equal(year.credentialsEnabled, true);
   await assert.rejects(async () => store.staffTrainingYear('20x6'), { status: 400 });
   assert.equal(requiredFor({ required: 'birthYear' }, '1971-01-01', 2027), true);
+});
+
+test('office staff employed in the year are training targets without the caregiver refresher', async () => {
+  const { db, store } = setup();
+  db.exec(`INSERT INTO staff_directory_profiles VALUES
+    ('p-head',NULL,'{"name":"신센터","birth":"1980-02-02","job":"센터장","start":"2020-01-01","status":"재직"}',1,'u1','x'),
+    ('p-sw',NULL,'{"name":"박복지","birth":"1990-03-03","job":"사회복지사","start":"2026-03-01","end":"2026-08-31","status":"퇴사"}',1,'u1','x'),
+    ('p-old',NULL,'{"name":"옛직원","job":"사회복지사","start":"2020-01-01","end":"2025-06-30","status":"퇴사"}',1,'u1','x'),
+    ('p-care',NULL,'{"name":"미매칭요양","job":"요양보호사","start":"2026-01-01","status":"재직"}',1,'u1','x');`);
+  const year = await store.staffTrainingYear('2026');
+  const head = year.workers.find(w => w.name === '신센터'), sw = year.workers.find(w => w.name === '박복지');
+  assert.equal(head.key, 'profile:p-head');
+  assert.equal(head.december, true);
+  assert.equal(head.jobTitle, '센터장');
+  assert.equal(head.months.length, 12);
+  assert.equal(head.required.refresher, false, 'caregiver refresher training is not due for office staff');
+  assert.equal(head.required.privacy, true);
+  assert.equal(sw.december, false);
+  assert.deepEqual(sw.months, ['2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08']);
+  assert.ok(!year.workers.some(w => w.name === '옛직원'), 'left before the year');
+  assert.ok(!year.workers.some(w => w.name === '미매칭요양'), 'caregivers still come from recipient matches');
+  assert.equal(year.workers.filter(w => w.name === '김요양').length, 1);
 });
 
 test('completion edits for several caregivers save in one transaction', async () => {

@@ -159,20 +159,25 @@ export function rosterOf(year, { contracts, profiles, matches, roleHistories = [
   return { rows, needsReview };
 }
 
+// The year's roster read inside an open transaction (also used for 법정의무교육 대상).
+export async function yearRoster(q, year) {
+  const contracts = (await q(`SELECT id,worker_name,worker_birth_date,job_title,contract_start_date,contract_end_date,resident_registration_number
+    FROM employment_contracts`, [])).rows;
+  const profiles = (await q('SELECT id,anchor_contract_id,payload FROM staff_directory_profiles ORDER BY id', [])).rows;
+  const matches = (await q('SELECT payload FROM recipient_service_workers WHERE month BETWEEN $1 AND $2', [`${year}-01`, `${year}-12`])).rows;
+  const roleHistories = (await q('SELECT payload FROM staff_record_profiles', [])).rows
+    .map(row => JSON.parse(row.payload)).map(value => ({ name: value.name, roles: value.employment?.roles ?? [] }));
+  return rosterOf(year, { contracts, profiles, matches, roleHistories });
+}
+
 export function createStaffYearRosterStore(transaction) {
   return {
     async staffYearRoster(value) {
       const year = Number(value);
       if (!validYear(year)) throw workError(400, '연도를 확인해 주세요.');
       return transaction(async q => {
-        const contracts = (await q(`SELECT id,worker_name,worker_birth_date,job_title,contract_start_date,contract_end_date,resident_registration_number
-          FROM employment_contracts`, [])).rows;
-        const profiles = (await q('SELECT id,anchor_contract_id,payload FROM staff_directory_profiles ORDER BY id', [])).rows;
-        const matches = (await q('SELECT payload FROM recipient_service_workers WHERE month BETWEEN $1 AND $2', [`${year}-01`, `${year}-12`])).rows;
-        const roleHistories = (await q('SELECT payload FROM staff_record_profiles', [])).rows
-          .map(row => JSON.parse(row.payload)).map(value => ({ name: value.name, roles: value.employment?.roles ?? [] }));
         const institution = await institutionInfo(q);
-        return { year, institution, ...rosterOf(year, { contracts, profiles, matches, roleHistories }) };
+        return { year, institution, ...await yearRoster(q, year) };
       });
     },
   };
