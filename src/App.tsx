@@ -189,6 +189,10 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   /** Moves to `next` unless the current screen keeps it (busy or unsaved input declined). true = moved or already there. */
   function setActiveView(next: typeof activeView, focus?:{id:string;name:string}): boolean {
     if(next===activeView&&!focus)return true;
+    if(isEmploymentCreatePanelOpen && activeView==='employmentContracts'){
+      if(isEmploymentSaving||!window.confirm('작성 중인 계약을 저장하지 않고 이동할까요?'))return false;
+      closeEmploymentCreatePanel();
+    }
     // The detail dialog asks for itself before its own handoffs (`focus`); other moves (menu, back) ask here.
     if(next!==activeView&&isQuickAddOpen){if(!canSwitchRecipient())return false;cancelIntake();}
     if(next!==activeView&&!focus&&selectedRecipientId){if(recipientDetailBusy)return false;if(recipientDetailDirty&&!window.confirm('저장하지 않은 수급자 입력을 닫고 이동할까요?'))return false;}
@@ -291,6 +295,11 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [hasEmploymentContracts, setHasEmploymentContracts] = useState(false);
   const [employmentErrorMessage, setEmploymentErrorMessage] = useState<string | null>(null);
   const [isEmploymentCreatePanelOpen, setIsEmploymentCreatePanelOpen] = useState(false);
+  const [fullContracts,setFullContracts]=useState(false);
+  function cancelContractEditor(){
+    if(isEmploymentSaving || !window.confirm('작성 중인 계약을 저장하지 않고 닫을까요?'))return;
+    closeEmploymentCreatePanel();
+  }
   const [includeWorkConditions, setIncludeWorkConditions] = useState(true);
   const [isEditingEmploymentContract, setIsEditingEmploymentContract] = useState(false);
   const [employmentRenewalSource, setEmploymentRenewalSource] = useState<EmploymentContract | null>(null);
@@ -440,13 +449,13 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       if (employmentContractToDeactivate) { setEmploymentContractToDeactivate(null); return; }
       if (recipientToDeactivate) { setRecipientToDeactivate(null); return; }
       if (isCreatePanelOpen) { closeCreatePanel(); return; }
-      if (isEmploymentCreatePanelOpen) { closeEmploymentCreatePanel(); return; }
+      if (isEmploymentCreatePanelOpen) { cancelContractEditor(); return; }
       if (selectedEmploymentContractId) { setSelectedEmploymentContractId(null); return; }
       setSelectedRecipientId(null);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [recipientToRestore,recipientToTerminate,employmentContractToDeactivate,recipientToDeactivate,isCreatePanelOpen,isEmploymentCreatePanelOpen,selectedEmploymentContractId,isRecipientGridOpen,isEmploymentGridOpen]);
+  }, [recipientToRestore,recipientToTerminate,employmentContractToDeactivate,recipientToDeactivate,isCreatePanelOpen,isEmploymentCreatePanelOpen,isEmploymentSaving,selectedEmploymentContractId,isRecipientGridOpen,isEmploymentGridOpen]);
 
   const filteredRecipients = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
@@ -1020,6 +1029,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       }
       if (saveAsDraft) { setShowEnabledEmploymentOnly(false); setEmploymentRegistrationFilter("draft"); }
       else if (employmentRenewalSource?.isDraft || !isEditingEmploymentContract) { setEmploymentRegistrationFilter("all"); setShowEnabledEmploymentOnly(false); }
+      setEmploymentSearchQuery("");
       setSelectedEmploymentContractId(createdContract.id);
       closeEmploymentCreatePanel();
       setEmploymentErrorMessage(null);
@@ -1321,6 +1331,123 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         renderDocuments={(onDirty,onBusy)=><RecipientDocuments key={selectedRecipient.id} recipientId={selectedRecipient.id} recipientName={selectedRecipient.name} onDirty={onDirty} onBusy={onBusy}/>}
         managementActions={[...(isRecipientEnabled(selectedRecipient)?[{label:'계약해지',className:'warning-button',disabled:Boolean(selectedRecipient.isDraft),onClick:()=>{setSelectedRecipientId(null);openTerminateDialog(selectedRecipient);}},{label:'수급자 삭제',className:'danger-button',onClick:()=>{setRecipientToDeactivate(selectedRecipient);setDeactivateErrorMessage(null);setSelectedRecipientId(null);}}]:[{label:'계약복구',className:'restore-button',onClick:()=>{setSelectedRecipientId(null);openRestoreDialog(selectedRecipient);}}])]}/>;
 
+  const contractSplit = activeView==='employmentContracts' && !fullContracts;
+  const contractWorkspace=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!contractSplit||(!isEmploymentCreatePanelOpen&&!selectedEmploymentContractId))return;
+    const article=contractWorkspace.current?.querySelector('article');
+    article?.scrollIntoView({block:'nearest'});
+    article?.querySelector('.recipient-overview-body')?.scrollTo({top:0});
+  },[contractSplit,isEmploymentCreatePanelOpen,selectedEmploymentContractId]);
+  useEffect(()=>{
+    if(!isEmploymentCreatePanelOpen)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[isEmploymentCreatePanelOpen]);
+  const contractDetail = selectedEmploymentContract && (
+        <div className="detail-backdrop directory-side-backdrop" role="presentation" onClick={event => {
+          if (event.target === event.currentTarget) setSelectedEmploymentContractId(null);
+        }}>
+          <article className="recipient-overview-dialog directory-side-panel"
+            aria-label={`${selectedEmploymentContract.workerName} 근로계약 상세 정보`}>
+            <header className="recipient-overview-header">
+              <div><small>근로계약서</small><h2>{selectedEmploymentContract.workerName}</h2></div>
+              <button type="button" className="icon-button" aria-label="닫기" onClick={() => setSelectedEmploymentContractId(null)}><X size={20} /></button>
+            </header>
+            <div className="recipient-overview-meta">
+              <span>{getEmploymentBirthDate(selectedEmploymentContract) || "생년월일 미등록"} · {formatEmploymentAge(selectedEmploymentContract) ?? "나이 미계산"}</span>
+              <span>{selectedEmploymentContract.workerPhone ?? "전화번호 미등록"}</span>
+              <em className="recipient-directory-status">{getEmploymentContractStatus(selectedEmploymentContract, employmentCurrentYear).label}</em>
+            </div>
+            <div className="recipient-overview-body">
+              <section className="recipient-overview-card">
+                <div className="recipient-overview-card-heading"><h3>계약 요약</h3></div>
+                <dl className="recipient-overview-facts">
+                  <div><dt>계약 기간</dt><dd>{formatEmploymentPeriod(selectedEmploymentContract)}</dd></div>
+                  <div><dt>대표 금액</dt><dd>{selectedEmploymentContract.isDraft && !(selectedEmploymentContract.contractTerms[0]?.wageAmount ?? selectedEmploymentContract.wageAmount)
+                    ? "약정 미입력" : formatCurrency(selectedEmploymentContract.contractTerms[0]?.wageAmount ?? selectedEmploymentContract.wageAmount)}</dd></div>
+                </dl>
+              <div className="detail-actions">
+                <button type="button" className="secondary-button"
+                  onClick={() => openEmploymentRenewalPanel(selectedEmploymentContract, true)}>
+                  <Pencil size={17} />
+                  {selectedEmploymentContract.isDraft ? "상세 정보 입력" : "계약 수정"}
+                </button>
+                <button type="button" className="primary-button"
+                  disabled={Boolean(selectedEmploymentContract.isDraft)}
+                  title={selectedEmploymentContract.isDraft ? "상세 정보 등록 후 갱신할 수 있습니다." : undefined}
+                  onClick={() => selectedContractProfile ? openStaffContract(selectedContractProfile, selectedEmploymentContract) : openEmploymentRenewalPanel(selectedEmploymentContract)}>
+                  <Plus size={17} />
+                  추가/갱신계약
+                </button>
+                {selectedEmploymentContract.enabled && (
+                  <button
+                    type="button"
+                    className="danger-button"
+                    onClick={() => {
+                      setEmploymentContractToDeactivate(selectedEmploymentContract);
+                      setEmploymentDeactivateErrorMessage(null);
+                    }}
+                  >
+                    <Trash2 size={17} />
+                    계약 삭제
+                  </button>
+                )}
+              </div>
+              </section>
+
+            {selectedContractProfile && <section className="recipient-overview-card">
+              <h3>직원 기초정보</h3>
+              <dl className="recipient-overview-facts">
+                {[
+                  ['이름', selectedContractProfile.name], ['생년월일', selectedContractProfile.birth],
+                  ['연락처', selectedContractProfile.phone], ['직종', selectedContractProfile.job],
+                  ['재직 상태', selectedContractProfile.status], ['입사일', selectedContractProfile.start],
+                  ['퇴사일', selectedContractProfile.end], ['희망이음 직원번호', selectedContractProfile.hopeStaffNumber]
+                ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+              </dl>
+            </section>}
+
+            <section className="employment-history recipient-overview-card" aria-label="근로자 계약 이력">
+              <h3>계약 이력 ({selectedWorkerHistory.length}건)</h3>
+              {selectedWorkerHistory.map((history, index) => (
+                <button type="button" className="employment-history-item" key={history.id}
+                  aria-pressed={history.id === selectedEmploymentContract.id}
+                  onClick={() => setSelectedEmploymentContractId(history.id)}>
+                  <span>{formatEmploymentPeriod(history)}</span>
+                  <span>{index === 0 ? "최신 계약" : "이전 계약"} · {getEmploymentContractStatus(history, employmentCurrentYear).label}</span>
+                  <span>{history.id === selectedEmploymentContract.id ? "선택됨" : "상세 보기"}</span>
+                </button>
+              ))}
+            </section>
+
+            <section className="recipient-overview-card">
+              <EmploymentConditionsDetails contract={selectedEmploymentContract} recipients={recipients} />
+            </section>
+            <details className="recipient-overview-reference">
+              <summary>근로계약 관련 서류</summary>
+              <EmploymentContractAttachments key={selectedEmploymentContract.id} />
+            </details>
+            {employmentContractDetailSections.map((section) => (
+                <details className="recipient-overview-reference" key={section.title}>
+                  <summary>{section.title}</summary>
+                  <dl className="recipient-overview-facts">
+                    {section.fields.map((field) => (
+                      <div key={field.label}>
+                        <dt>{field.label}</dt>
+                        <dd>{field.value(selectedEmploymentContract) || "미등록"}</dd>
+                      </div>
+                  ))}
+                  </dl>
+                </details>
+              ))}
+            </div>
+          </article>
+        </div>
+      );
+  const contractEditor = isEmploymentCreatePanelOpen && <EmploymentContractFormPanel embedded={contractSplit} addEmploymentTerm={addEmploymentTerm} closeEmploymentCreatePanel={cancelContractEditor} employmentFormErrorMessage={employmentFormErrorMessage} employmentFormState={employmentFormState} employmentRenewalSource={employmentRenewalSource} handleCreateEmploymentContract={handleCreateEmploymentContract} includeWorkConditions={includeWorkConditions} isEditingEmploymentContract={isEditingEmploymentContract} isEmploymentSaving={isEmploymentSaving} recipients={recipients} removeEmploymentTerm={removeEmploymentTerm} serviceConditionMode={serviceConditionMode} setIncludeWorkConditions={setIncludeWorkConditions} setShowContractIdentity={setShowContractIdentity} showContractIdentity={showContractIdentity} staffContractSource={staffContractSource} updateEmploymentCondition={updateEmploymentCondition} updateEmploymentFormField={updateEmploymentFormField} updateEmploymentTermField={updateEmploymentTermField} />;
+
   return (
     <div className={`app-shell sidebar-preview${topNavigation ? ' nav-top' : ''}`}>
       {notification && (
@@ -1545,15 +1672,16 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           <section className="recipient-directory-workspace">
             <PageHeading guide="employmentContracts" title={viewTitles.employmentContracts} description="근로자의 계약 기간, 근무시간, 임금과 보험 정보를 기록하고 확인합니다.">
               <div className="heading-actions">
-                <button type="button" className="secondary-button" onClick={() => setIsEmploymentGridOpen(true)}>
+                <button type="button" className="secondary-button" disabled={isEmploymentCreatePanelOpen} onClick={() => setIsEmploymentGridOpen(true)}>
                   <Plus size={18} /> 표로 여러 명 입력
                 </button>
 
 
                 <button
                   type="button"
-                  className="primary-button"
+                  className="primary-button" disabled={isEmploymentCreatePanelOpen}
                   onClick={() => {
+                    setFullContracts(false);
                     setSelectedEmploymentContractId(null);
                     setIsEditingEmploymentContract(false);
                     setEmploymentRenewalSource(null);
@@ -1590,7 +1718,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
             {contractStaffError && <div className="error-banner" role="alert">{contractStaffError}
               <button type="button" className="secondary-button" onClick={() => void reloadContractStaff()}>다시 불러오기</button>
             </div>}
-            {hasEmploymentContracts && staffAwaitingContracts.length > 0 && <section className="recipient-overview-card">
+            {fullContracts && staffAwaitingContracts.length > 0 && <section className="recipient-overview-card">
               <h2>근로계약 미등록 직원</h2>
               {staffAwaitingContracts.map(profile => <div className="staff-contract-row" key={profile.id}>
                 <span><strong>{profile.name}</strong>{[profile.job, profile.birth, profile.phone].filter(Boolean).map(value => ` · ${value}`).join('')}</span>
@@ -1601,6 +1729,10 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
               <div className="list-toolbar">
                 <div>
                   <h2 id="employment-contract-list-title">근로계약 목록</h2>
+                  <button type="button" className="secondary-button" disabled={isEmploymentCreatePanelOpen}
+                    onClick={()=>{setSelectedEmploymentContractId(null);setFullContracts(!fullContracts);}}>
+                    {fullContracts?'분할 보기':'명단 전체 보기'}
+                  </button>
                   <span>{employmentCurrentYear}년 유효 계약 {enabledEmploymentContractCount}건 · 계약 시작일 최신순</span>
                 </div>
                 <div className="toolbar-controls">
@@ -1628,7 +1760,32 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
                 </div>
               </div>
 
-              {!hasEmploymentContracts && (isEmploymentLoading || employmentErrorMessage) ? (
+              {contractSplit ? <div ref={contractWorkspace} className="recipient-split contract-split">
+                <aside aria-label="근로자 선택">
+                  {staffAwaitingContracts.length>0&&<strong>계약 미등록 · {staffAwaitingContracts.length}명</strong>}
+                  {staffAwaitingContracts.map(profile=><button type="button" key={profile.id} disabled={isEmploymentCreatePanelOpen}
+                    onClick={()=>openStaffContract(profile)}>
+                    <strong>{profile.name}</strong><span>계약 작성</span><small>{[profile.job,profile.birth,profile.phone].filter(Boolean).join(' · ')}</small>
+                  </button>)}
+                  <strong>근로계약 · {employmentWorkerGroups.length}명</strong>
+                  {employmentWorkerGroups.length===0&&<p>{isEmploymentLoading?'불러오는 중입니다.':'표시할 계약이 없습니다.'}</p>}
+                  {employmentWorkerGroups.map(group=>{
+                    const contract=group.find(item=>item.id===selectedEmploymentContractId)??group[0];
+                    return <button type="button" key={contract.id} disabled={isEmploymentCreatePanelOpen}
+                      aria-pressed={selectedEmploymentContractId===contract.id}
+                      onClick={()=>setSelectedEmploymentContractId(contract.id)}>
+                      <strong>{contract.workerName}</strong><span>{contract.isDraft?'입력 중':getEmploymentContractStatus(contract,employmentCurrentYear).label}</span>
+                      <small>{contract.workerPhone||getEmploymentBirthDate(contract)||'연락처 미등록'}</small>
+                      <small>{contract.contractStartDate||'시작일 미입력'} ~ {contract.contractEndDate||'종료일 미입력'}</small>
+                    </button>;
+                  })}
+                </aside>
+                {contractEditor}
+                {contractDetail}
+                {!isEmploymentCreatePanelOpen&&!selectedEmploymentContract&&<div className="recipient-prompt">
+                  <Briefcase size={32}/><strong>근로자를 선택하세요</strong>계약을 확인하거나 미등록 직원의 계약을 작성할 수 있습니다.
+                </div>}
+              </div> : !hasEmploymentContracts && (isEmploymentLoading || employmentErrorMessage) ? (
                 isEmploymentLoading ? <p role="status">근로계약 목록을 불러오는 중입니다.</p> : null
               ) : filteredEmploymentContracts.length === 0 ? (
                 <div className="empty-state">
@@ -1701,112 +1858,12 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
 
       {!splitDirectory && recipientPanel}
 
-      {selectedEmploymentContract && (
-        <div className="detail-backdrop directory-side-backdrop" role="presentation" onClick={event => {
-          if (event.target === event.currentTarget) setSelectedEmploymentContractId(null);
-        }}>
-          <article className="recipient-overview-dialog directory-side-panel"
-            aria-label={`${selectedEmploymentContract.workerName} 근로계약 상세 정보`}>
-            <header className="recipient-overview-header">
-              <div><small>근로계약서</small><h2>{selectedEmploymentContract.workerName}</h2></div>
-              <button type="button" className="icon-button" aria-label="닫기" onClick={() => setSelectedEmploymentContractId(null)}><X size={20} /></button>
-            </header>
-            <div className="recipient-overview-meta">
-              <span>{getEmploymentBirthDate(selectedEmploymentContract) || "생년월일 미등록"} · {formatEmploymentAge(selectedEmploymentContract) ?? "나이 미계산"}</span>
-              <span>{selectedEmploymentContract.workerPhone ?? "전화번호 미등록"}</span>
-              <em className="recipient-directory-status">{getEmploymentContractStatus(selectedEmploymentContract, employmentCurrentYear).label}</em>
-            </div>
-            <div className="recipient-overview-body">
-              <section className="recipient-overview-card">
-                <div className="recipient-overview-card-heading"><h3>계약 요약</h3></div>
-                <dl className="recipient-overview-facts">
-                  <div><dt>계약 기간</dt><dd>{formatEmploymentPeriod(selectedEmploymentContract)}</dd></div>
-                  <div><dt>대표 금액</dt><dd>{selectedEmploymentContract.isDraft && !(selectedEmploymentContract.contractTerms[0]?.wageAmount ?? selectedEmploymentContract.wageAmount)
-                    ? "약정 미입력" : formatCurrency(selectedEmploymentContract.contractTerms[0]?.wageAmount ?? selectedEmploymentContract.wageAmount)}</dd></div>
-                </dl>
-              <div className="detail-actions">
-                <button type="button" className="secondary-button"
-                  onClick={() => openEmploymentRenewalPanel(selectedEmploymentContract, true)}>
-                  <Pencil size={17} />
-                  {selectedEmploymentContract.isDraft ? "상세 정보 입력" : "계약 수정"}
-                </button>
-                <button type="button" className="primary-button"
-                  disabled={Boolean(selectedEmploymentContract.isDraft)}
-                  title={selectedEmploymentContract.isDraft ? "상세 정보 등록 후 갱신할 수 있습니다." : undefined}
-                  onClick={() => selectedContractProfile ? openStaffContract(selectedContractProfile, selectedEmploymentContract) : openEmploymentRenewalPanel(selectedEmploymentContract)}>
-                  <Plus size={17} />
-                  추가/갱신계약
-                </button>
-                {selectedEmploymentContract.enabled && (
-                  <button
-                    type="button"
-                    className="danger-button"
-                    onClick={() => {
-                      setEmploymentContractToDeactivate(selectedEmploymentContract);
-                      setEmploymentDeactivateErrorMessage(null);
-                    }}
-                  >
-                    <Trash2 size={17} />
-                    계약 삭제
-                  </button>
-                )}
-              </div>
-              </section>
-
-            {selectedContractProfile && <section className="recipient-overview-card">
-              <h3>직원 기초정보</h3>
-              <dl className="recipient-overview-facts">
-                {[
-                  ['이름', selectedContractProfile.name], ['생년월일', selectedContractProfile.birth],
-                  ['연락처', selectedContractProfile.phone], ['직종', selectedContractProfile.job],
-                  ['재직 상태', selectedContractProfile.status], ['입사일', selectedContractProfile.start],
-                  ['퇴사일', selectedContractProfile.end], ['희망이음 직원번호', selectedContractProfile.hopeStaffNumber]
-                ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-              </dl>
-            </section>}
-
-            <section className="employment-history recipient-overview-card" aria-label="근로자 계약 이력">
-              <h3>계약 이력 ({selectedWorkerHistory.length}건)</h3>
-              {selectedWorkerHistory.map((history, index) => (
-                <button type="button" className="employment-history-item" key={history.id}
-                  aria-pressed={history.id === selectedEmploymentContract.id}
-                  onClick={() => setSelectedEmploymentContractId(history.id)}>
-                  <span>{formatEmploymentPeriod(history)}</span>
-                  <span>{index === 0 ? "최신 계약" : "이전 계약"} · {getEmploymentContractStatus(history, employmentCurrentYear).label}</span>
-                  <span>{history.id === selectedEmploymentContract.id ? "선택됨" : "상세 보기"}</span>
-                </button>
-              ))}
-            </section>
-
-            <section className="recipient-overview-card">
-              <EmploymentConditionsDetails contract={selectedEmploymentContract} recipients={recipients} />
-            </section>
-            <details className="recipient-overview-reference">
-              <summary>근로계약 관련 서류</summary>
-              <EmploymentContractAttachments key={selectedEmploymentContract.id} />
-            </details>
-            {employmentContractDetailSections.map((section) => (
-                <details className="recipient-overview-reference" key={section.title}>
-                  <summary>{section.title}</summary>
-                  <dl className="recipient-overview-facts">
-                    {section.fields.map((field) => (
-                      <div key={field.label}>
-                        <dt>{field.label}</dt>
-                        <dd>{field.value(selectedEmploymentContract) || "미등록"}</dd>
-                      </div>
-                  ))}
-                  </dl>
-                </details>
-              ))}
-            </div>
-          </article>
-        </div>
-      )}
+      {!contractSplit && contractDetail}
 
       {copayRecipientPicker && <CopayRecipientPicker row={copayRecipientPicker.row} recipients={copayRecipientPicker.recipients} busy={copayLinkBusy} error={copayLinkError} onChoose={recipient=>void chooseCopayRecipient(recipient)} onCreate={()=>beginCopayRecipientRegistration(copayRecipientPicker.row)} onClose={()=>{if(!copayLinkBusy){setCopayRecipientPicker(null);setCopayLinkError('');}}}/>}
       {isCreatePanelOpen && <RecipientFormPanel closeCreatePanel={closeCreatePanel} copayRecipientOrigin={copayRecipientOrigin} editingRecipientId={editingRecipientId} formErrorMessage={formErrorMessage} formErrorRef={formErrorRef} formState={formState} handleCreateRecipient={handleCreateRecipient} isSaving={isSaving} recipients={recipients} updateFormField={updateFormField} />}
 
-      {isEmploymentCreatePanelOpen && <EmploymentContractFormPanel addEmploymentTerm={addEmploymentTerm} closeEmploymentCreatePanel={closeEmploymentCreatePanel} employmentFormErrorMessage={employmentFormErrorMessage} employmentFormState={employmentFormState} employmentRenewalSource={employmentRenewalSource} handleCreateEmploymentContract={handleCreateEmploymentContract} includeWorkConditions={includeWorkConditions} isEditingEmploymentContract={isEditingEmploymentContract} isEmploymentSaving={isEmploymentSaving} recipients={recipients} removeEmploymentTerm={removeEmploymentTerm} serviceConditionMode={serviceConditionMode} setIncludeWorkConditions={setIncludeWorkConditions} setShowContractIdentity={setShowContractIdentity} showContractIdentity={showContractIdentity} staffContractSource={staffContractSource} updateEmploymentCondition={updateEmploymentCondition} updateEmploymentFormField={updateEmploymentFormField} updateEmploymentTermField={updateEmploymentTermField} />}
+      {!contractSplit && contractEditor}
 
       {recipientToDeactivate && <ConfirmDialog id="deactivate" title="수급자 정보 삭제"
         description={<>{recipientToDeactivate.name} 수급자 정보를 삭제하시겠습니까? 삭제하면 수급자 명부와 서비스 대상 목록에서 제외됩니다. 기존 계약·청구·수납 이력은 보존됩니다.</>}

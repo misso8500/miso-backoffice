@@ -164,7 +164,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
      <td className={compact ? 'service-assignment-identifier' : undefined}>{row.operationalName || '—'}</td>
      {compact ? <>
       <td>{row.careGrade || '—'}</td>
-      <CompactServiceWorkerCell name={row.name} selected={draft.has(row.id)} value={workerDraft[row.id] || []} workers={workerOptions}
+      <CompactServiceWorkerCell onCreated={worker=>setWorkerOptions(previous=>[worker,...previous])} name={row.name} selected={draft.has(row.id)} value={workerDraft[row.id] || []} workers={workerOptions}
        busy={busy} available={!workerLoading&&!workerError}
        onChange={value=>{setWorkerDraft(previous=>({...previous,[row.id]:value}));setNotice('');}}/>
      </> : <td>{row.serviceStartDate || '미입력'} ~ {row.serviceEndDate || '미입력'}</td>}
