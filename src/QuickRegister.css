@@ -1,0 +1,21 @@
+.qr-form{max-width:1180px;margin:auto;color:#18344a}
+.qr-layout{display:grid;grid-template-columns:minmax(0,1fr) 265px;gap:20px;align-items:start;margin:18px 0}
+.qr-layout fieldset{display:grid;gap:16px;min-width:0;padding:0;margin:0;border:none}
+.qr-layout section,.qr-layout aside,.qr-form footer{background:white;border:1px solid #dce5ed;border-radius:15px;padding:22px}
+.qr-layout section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.qr-layout h2,.qr-layout p,.qr-wide,.qr-self{grid-column:1/-1;margin:0}
+.qr-layout h2{font-size:17px}
+.qr-layout p{color:#526578;font-size:13px;line-height:1.6}
+.qr-layout label{display:grid;gap:7px;font-size:14px;font-weight:600;align-content:start}
+.qr-layout label.qr-self{display:flex;align-items:center;cursor:pointer}
+.qr-layout input:not([type=checkbox]),.qr-layout select{background:#fff;border:1px solid #bfcedc;color:inherit;border-radius:8px;padding:10px;width:100%;min-width:0;font-weight:400;font-size:16px;min-height:44px;scroll-margin-block:155px}
+.qr-layout input[readonly]{background:#eef3f7!important}
+.qr-layout b,.qr-layout small,.qr-form [role=alert]{color:#b53627}
+.qr-layout aside{position:sticky;top:84px}
+.qr-layout progress{width:100%;accent-color:#08796d;margin-top:12px}
+.qr-layout aside p{margin:12px 0}
+.qr-layout aside button{display:block;border:none;background:none;color:#135e88;padding:6px 0;cursor:pointer}
+.qr-form footer{position:sticky;bottom:0;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;box-shadow:0 -5px 22px #18344a0d;padding:14px;z-index:2}
+.qr-form [role=alert]{width:100%}
+@media(max-width:900px){.qr-layout{grid-template-columns:1fr}.qr-layout aside{position:static}.qr-layout aside button{display:inline-block;margin-right:12px}}
+@media(max-width:620px){.qr-layout section{grid-template-columns:1fr;padding:16px}.qr-form footer{display:grid;grid-template-columns:1fr 1fr;padding:9px;gap:6px}.qr-form footer button{padding:9px 4px;font-size:13px;justify-content:center}.qr-form [role=alert]{grid-column:1/-1}}
