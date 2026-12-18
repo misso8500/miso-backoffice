@@ -1,3 +1,4 @@
+import {readVisitTransfers} from './lib/visit-transfers';
 import PageHeading from './PageHeading';
 import { viewTitles } from './lib/navigation';
 import { useServiceMonth } from './lib/service-month';
@@ -14,7 +15,7 @@ import './WorkVisits.css';
 import './WorkRfid.css';
 import './NavigationTabs.css';
 
-type VisitRow={rounding:Rounding;plannedDates:string[];visitedDates:string[];servicePause:ServicePause|null;lastServicePause:ServicePause|null;recipientId:string;name:string;enabled:boolean;eligible:boolean;serviceStartDate:string;serviceEndDate:string;task:WorkTask|null};
+type VisitRow={longTermCareNumber?:string;rounding:Rounding;plannedDates:string[];visitedDates:string[];servicePause:ServicePause|null;lastServicePause:ServicePause|null;recipientId:string;name:string;enabled:boolean;eligible:boolean;serviceStartDate:string;serviceEndDate:string;task:WorkTask|null};
 type VisitMonth={month:string;dueDate:string;rows:VisitRow[]};
 type SavedRounding={month:string;recipientId:string;rounding:Rounding;task:WorkTask|null};
 const failure=(cause:unknown)=>cause instanceof Error?cause.message:'요청을 처리하지 못했습니다.';
@@ -58,6 +59,38 @@ export default function WorkVisits({onBusy,onDirty,initialRecipient}:{initialRec
  const rows=allRows.filter(row=>(!initialRecipient||query!==initialRecipient.name||row.recipientId===initialRecipient.id)&&(assignee==='all'||owner(row)===assignee)&&row.name.includes(query.trim()));
  const done=rows.filter(completed),remaining=rows.filter(row=>!completed(row)),planned=remaining.filter(row=>!held(row)&&row.plannedDates.length),unplanned=remaining.filter(row=>!held(row)&&!row.plannedDates.length);
  const candidates=allRows.filter(row=>(!initialRecipient||query!==initialRecipient.name||row.recipientId===initialRecipient.id)&&!completed(row)&&!row.plannedDates.includes(date)&&(assignee==='all'||owner(row)===assignee||!owner(row))&&row.name.includes(query.trim())&&row.name.includes(addQuery.trim()));
+ const [transferDate,setTransferDate]=useState('');
+ const importDay=transferDate.startsWith(month+'-')?transferDate:'';
+ async function importTransfers(file:File){
+  if(!importDay||busy||dirty||!context||data?.month!==month)return;
+  await act(async()=>{
+   const {visits,skipped}=await readVisitTransfers(await file.arrayBuffer(),importDay);
+   const pending=visits.flatMap(visit=>{
+    const matches=allRows.filter(row=>row.longTermCareNumber?.replace(/\s/g,'').toUpperCase()===visit.number);
+    const row=matches[0];
+    const staff=context.assignees.filter(person=>visitAssigneeIds.includes(person.id)&&person.name.trim()===visit.manager);
+    const reason=matches.length!==1||row.name.trim()!==visit.name?'이름·인정번호 불일치 또는 월 명단 제외':
+     visits.filter(item=>item.number===visit.number).length>1?'중복 전송':
+     staff.length!==1?'담당자 확인':completed(row)?'이미 완료':
+     held(row)||row.task?.status==='cancelled'?'보류·취소':'';
+    if(reason){skipped.push(visit.name+' '+reason);return [];}
+    return [{row,visit,assigneeId:staff[0].id}];
+   });
+   const omitted=()=>skipped.length?' 제외 '+skipped.length+'건 ('+skipped.join(', ')+')':'';
+   if(!pending.length){setNotice(importDay+' 반영 가능한 기록이 없습니다.'+omitted());return;}
+   const preview=pending.map(({visit:v})=>v.name+' · '+v.manager+' '+v.start+'–'+v.end).join('\n');
+   if(!window.confirm(importDay+' 전체 담당자 대상 '+pending.length+'건을 방문 완료로 저장할까요? 센터업무와 근태에도 반영됩니다.\n'+preview+'\n'+omitted()))return;
+   let count=0;
+   for(const {row,visit,assigneeId} of pending){
+    try{
+     const body={...row.rounding,recipientId:row.recipientId,date:importDay,assigneeId,status:'visited',confirmComplete:true,tagStartTime:visit.start,tagEndTime:visit.end};
+     applySaved(await requestJson<SavedRounding>('/api/work/service-rounding?month='+month,{method:'PUT',body:JSON.stringify(body)}));
+     count++;
+    }catch(cause){skipped.push(visit.name+' '+failure(cause));}
+   }
+   setNotice(importDay+' 방문 완료 '+count+'건 저장.'+omitted());
+  },{background:true});
+ }
  const selected=allRows.find(row=>row.recipientId===recipientId);
  const days=monthDays(month),today=workToday();
  const events=(day:string)=>rows.flatMap(row=>[...(row.plannedDates.includes(day)?[{row,kind:'planned' as const}]:[]),...(row.visitedDates.includes(day)?[{row,kind:'visited' as const}]:[])]);
@@ -65,6 +98,11 @@ export default function WorkVisits({onBusy,onDirty,initialRecipient}:{initialRec
  const personButton=(row:VisitRow)=><button key={row.recipientId} type="button" disabled={busy} className={`visit-person ${completed(row)?'is-done':''} ${row.recipientId===recipientId?'is-selected':''}`} onClick={()=>selectPerson(row)}><strong>{row.name}</strong><span>{assigneeName(owner(row))} · {status(row)}</span><small>{completed(row)?row.visitedDates.join(', ')||'방문일 확인 필요':row.plannedDates.join(', ')||'일정 미정'}{planTime(row)&&` · 계획 ${planTime(row)}`}</small></button>;
  return <section className="work-visits"><PageHeading guide="visits" title={viewTitles.visits} description="이 달의 수급자 중 누가 방문했고, 누구의 방문이 남았는지 한 달력에서 확인합니다."><button type="button" className="secondary-button" disabled={busy||loading} onClick={()=>{if(canLeave()){setDirty(false);setRecipientId('');void load();}}}>새로고침</button></PageHeading>
  <div className="rfid-toolbar"><div className="rfid-month-picker"><button type="button" className="secondary-button" aria-label="라운딩 이전 달" disabled={busy||month==='1000-01'} onClick={()=>changeMonth(moveWorkCalendar(month+'-01','month',-1).slice(0,7))}><ChevronLeft size={18}/></button><label>조회 월<input aria-label="라운딩 조회 월" type="month" min="1000-01" max="9999-12" value={month} disabled={busy} onChange={e=>changeMonth(e.target.value)}/></label><button type="button" className="secondary-button" aria-label="라운딩 다음 달" disabled={busy||month==='9999-12'} onClick={()=>changeMonth(moveWorkCalendar(month+'-01','month',1).slice(0,7))}><ChevronRight size={18}/></button></div><label>수급자 검색<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="이름 검색"/></label></div>
+ <div className="rfid-toolbar">
+  <label>전송일<input type="date" value={importDay} min={month+'-01'} max={days[days.length-1]<today?days[days.length-1]:today} disabled={busy||dirty||month>today.slice(0,7)} onChange={e=>setTransferDate(e.target.value)}/></label>
+  <label>전송내용 엑셀 등록<input type="file" accept=".xlsx" disabled={!importDay||importDay>today||busy||dirty||loading||!context||data?.month!==month} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void importTransfers(file);}}/></label>
+  <small>조회 월에서 방문일을 선택하세요. 검색·담당자 필터와 관계없이 해당 날짜의 방문 완료 기록을 불러옵니다.</small>
+ </div>
  {initialRecipient&&query===initialRecipient.name&&<p className="recipient-handoff-note">{initialRecipient.name}님의 라운딩을 보고 있습니다. <button type="button" disabled={busy} onClick={()=>setQuery('')}>전체 대상 보기</button></p>}
  <p className="rfid-guidance">방문요양 서비스 관리에서 체크하고 적용한 ‘이 달의 수급자’만 표시합니다. 보라색은 계획, 초록색은 실제 방문입니다. 담당 미지정 수급자는 ‘모두’에서 확인하세요.</p>
  <nav className="app-navigation-tabs visit-owner-tabs" aria-label="라운딩 담당자">{[{id:'all',name:'모두'},...visitAssigneeIds.map(id=>({id,name:id==='staff-park-jungyu'?'박준규':'황영상'}))].map(person=><button type="button" key={person.id} disabled={busy} aria-current={assignee===person.id?'page':undefined} onClick={()=>{if(canLeave()){setAssignee(person.id);setRecipientId('');setDirty(false);setAdding(false);setAddAssignee(person.id==='all'?'':person.id);}}}>{person.name}<span className="visit-tab-count">{allRows.filter(row=>person.id==='all'||owner(row)===person.id).length}</span></button>)}</nav>

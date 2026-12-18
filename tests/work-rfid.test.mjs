@@ -21,6 +21,7 @@ test('RFID schedule handles leap months, weekdays, Saturdays, designated dates a
 for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly settings and checks persist independently with conflict protection`, async t => {
   const db = new DatabaseSync(':memory:'); t.after(() => db.close());
   db.exec("CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER); INSERT INTO recipients VALUES('a','A','','2000-01-01','2999-12-31',1),('b','B','','','',1);");
+  db.exec("ALTER TABLE recipients ADD COLUMN long_term_care_number TEXT DEFAULT 'L1';")
   const bridge = { async connect() { return { async query(sql, params = []) {
     if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) { db.exec(sql); return { rows: [] }; }
     const values = [], converted = sql.replace(/ FOR UPDATE$/, '').replace(/\$(\d+)/g, (_, n) => { values.push(params[Number(n) - 1]); return '?'; });
@@ -61,6 +62,25 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly s
     await assert.rejects(async () => store.saveRfid(invalid.date?.startsWith('2999') ? '2999-02' : '2000-02', invalid, current), { status: 400 });
   }
   await assert.rejects(async () => store.saveRfid('2000-02', { ...input, recipientId: 'missing' }, current), { status: 404 });
+  const from=Date.parse('2000-02-01T10:00:00Z')/1000
+  const entry={number:'L1',from,to:from+3600,start:from,end:null,kind:'시작전송',worker:'W',line:3,file:'before.xlsx'}
+  const review={recipientId:'b',kind:'review',version:1,entry,note:'방문기록 대조'}
+  const save=body=>store.saveRfid('2000-02',body,current)
+  await assert.rejects(async()=>save({...review,note:' '}),{status:400})
+  await save(review)
+  await assert.rejects(async()=>save(review),{status:409})
+  await save({recipientId:'b',kind:'day',version:2,date:'2000-02-01',checked:true,note:'기존 확인'})
+  const resolve={...review,kind:'resolve',index:0,version:3,note:'종료 전송 보완'}
+  await assert.rejects(async()=>save(resolve),{status:400})
+  const after={...entry,file:'after.xlsx',end:entry.to,kind:'전송수정'}
+  await assert.rejects(async()=>save({...resolve,entry:{...after,end:entry.to+1801}}),{status:400})
+  await save({...resolve,entry:after})
+  const saved=(await store.rfidMonth('2000-02')).rows.find(r=>r.id==='b').document
+  assert.equal(saved.reviews[0].reason,review.note)
+  assert.equal(saved.reviews[0].completion.note,resolve.note)
+  assert.equal(saved.reviews[0].completion.after.end,entry.to)
+  assert.equal(saved.records['2000-02-01'].note,'기존 확인')
+  await assert.rejects(async()=>save({...resolve,entry:after,version:4}),{status:400})
   db.exec("CREATE TRIGGER reject_rfid BEFORE UPDATE ON work_rfid_months BEGIN SELECT RAISE(ABORT,'rollback'); END");
   await assert.rejects(async () => store.saveRfid('2000-02', { ...input, version: 4 }, current), /rollback/);
   assert.equal((await store.rfidMonth('2000-02')).rows.find(r => r.id === 'a').document.version, 4);

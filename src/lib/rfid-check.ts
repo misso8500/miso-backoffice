@@ -1,0 +1,68 @@
+import {checkRfid} from '../../shared/rfid-review.mjs'
+export {checkRfid}
+export type Entry = {
+  line:number; name:string; worker:string; number:string; kind:string
+  from:number; to:number; start:number|null; end:number|null
+}
+
+const pad = (value:number) => String(value).padStart(2,'0')
+export const day = (seconds:number) => new Date(seconds*1000).toISOString().slice(0,10)
+export const time = (seconds:number|null) => seconds===null?'없음':new Date(seconds*1000).toISOString().slice(11,19)
+export function difference(seconds:number) {
+  const n=Math.abs(seconds)
+  return (seconds<0?'−':'+')+Math.floor(n/60)+'분 '+pad(n%60)+'초'
+}
+
+function stamp(raw:string) {
+  const value=raw.trim().replace(/\s*\(수정\)$/,'')
+  if (!value || ['-','입력','미전송'].includes(value)) return null
+  const m=value.match(/^(\d{4})[.-](\d\d)[.-](\d\d)\s+(\d\d?):([0-5]\d)(?::([0-5]\d))?$/)
+  if (!m || +m[4]>23) throw Error('일시 형식 오류')
+  const iso=m.slice(1,4).join('-')
+  const seconds=Date.parse(iso+'T'+m[4].padStart(2,'0')+':'+m[5]+':'+(m[6]||'00')+'Z')/1000
+  if(!Number.isFinite(seconds)||day(seconds)!==iso) throw Error('날짜 오류')
+  return seconds
+}
+
+export async function parseRfid(buffer:ArrayBuffer, plans=false){
+  const {default:{Workbook}}=await import('exceljs')
+  const sheet=(await new Workbook().xlsx.load(buffer)).worksheets[0]
+  const columns=new Map<string,number>()
+  sheet?.getRow(2).eachCell((cell,i)=>{
+    if(cell.value==null)return
+    const label=cell.text.replace(/\s/g,'')
+    const group=sheet.getRow(1).getCell(i).text.replace(/\s/g,'')
+    columns.set(['시작','종료'].includes(label)?group+label:label,i)
+  })
+  const required=['수급자성명(서명)','인정관리번호','급여계약통보시작','급여계약통보종료']
+  if(!plans) required.push('구분','서비스제공시작','서비스제공종료')
+  if(!sheet||required.some(k=>!columns.has(k))) throw Error('수급자 전송파일의 두 줄 머리글과 급여계약통보 열을 확인하세요.')
+  const entries:Entry[]=[], errors:string[]=[]
+  sheet.eachRow((row,line)=>{
+    if(line<=2)return
+    const get=(key:string)=>columns.has(key)?row.getCell(columns.get(key)!).master.text.trim():''
+    const clean=(key:string)=>get(key).replace(/\s*\([YN]\)$/i,'').trim()
+    const name=clean('수급자성명(서명)'), number=get('인정관리번호').replace(/\s/g,'').toUpperCase()
+    if(!name&&!number&&!get('NO')&&!get('급여계약통보시작'))return
+    try{
+      const from=stamp(get('급여계약통보시작')),to=stamp(get('급여계약통보종료'))
+      if(!number||!name||from===null||to===null||from>=to) throw Error('수급자 또는 계획 시간 확인')
+      entries.push({line,name,number,worker:clean('요양요원(서명)'),kind:get('구분'),from,to,
+        start:plans?null:stamp(get('서비스제공시작')),end:plans?null:stamp(get('서비스제공종료'))})
+    }catch(e){errors.push(line+'행 '+(e instanceof Error?e.message:'입력 오류'))}
+  })
+  if(!entries.length&&!errors.length)throw Error('조회할 행이 없습니다.')
+  return {entries,errors}
+}
+
+export function compareRfid(records:Entry[], plans:Entry[]){
+  const key=(r:Entry)=>[r.number,r.from,r.to].join('|')
+  const found=new Set(records.map(key))
+  const result=[...records]
+  for(const p of plans){
+    if(found.has(key(p)))continue
+    found.add(key(p))
+    result.push({...p,kind:'계획표만 존재',start:null,end:null})
+  }
+  return result.map(row=>({...row,status:checkRfid(row)})).sort((a,b)=>a.from-b.from)
+}
