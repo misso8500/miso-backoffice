@@ -24,6 +24,7 @@ import MobileTabBar from './MobileTabBar';
 import './TopNavigation.css';
 import RecipientPlanPanel from "./RecipientPlanPanel";
 import RecipientList, { type RecipientView } from "./RecipientList";
+import QuickRegister from './QuickRegister';
 import { dateInputError } from "./lib/date-input";
 import DateInput from "./DateInput";
 import BasicEntryGrid from "./BasicEntryGrid";
@@ -124,7 +125,7 @@ const RecipientStatus = lazy(() => import('./RecipientStatus'));
 
 const viewIcons: Record<ViewId, typeof ClipboardCheck> = {
   work: ClipboardCheck, inbox: InboxIcon, recipientServices: ClipboardCheck, staffServiceConnections: Link2, visits: Car, rfid: ClipboardCheck, copay: Wallet,
-  recipients: Users, prospects: Users, periodicChecks: ClipboardCheck, recipientStatus: Table2,
+  recipients: Users, quickRegister: ClipboardCheck, prospects: Users, periodicChecks: ClipboardCheck, recipientStatus: Table2,
   staffDirectory: Users, employmentContracts: Briefcase, records: ClipboardCheck, staffCounseling: ClipboardCheck, training: GraduationCap, staffYearRoster: ListChecks, payroll: Calculator,
   institution: Briefcase, evaluation: ListChecks,
 };
@@ -139,6 +140,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [payrollBusy, setPayrollBusy] = useState(false);
   const [trainingDirty,setTrainingDirty]=useState(false),[trainingBusy,setTrainingBusy]=useState(false);
   const [recipientStatusDirty,setRecipientStatusDirty]=useState(false);
+  const [registerDirty,setRegisterDirty]=useState(false),[registerBusy,setRegisterBusy]=useState(false);
   const [periodicDirty,setPeriodicDirty]=useState(false),[periodicBusy,setPeriodicBusy]=useState(false);
   // Mounted on first visit and kept (its iframe holds unsaved input). Opening the app at ?view=copay is a first visit too.
   const [copayOpened, setCopayOpened] = useState(() => viewFromSearch(window.location.search, 'recipients') === 'copay');
@@ -191,6 +193,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     if(next!==activeView&&!focus&&selectedRecipientId){if(recipientDetailBusy)return false;if(recipientDetailDirty&&!window.confirm('저장하지 않은 수급자 입력을 닫고 이동할까요?'))return false;}
     if(next!==activeView&&activeView==='records'&&recordsDirty&&!window.confirm('저장하지 않은 근무기록을 닫고 이동할까요?'))return false;
     if(next!==activeView && activeView==='payroll' && (payrollBusy || (payrollDirty && !window.confirm('저장하지 않은 급여 입력을 닫고 이동할까요?')))) return false;
+    if(next!==activeView && activeView==='quickRegister' && (registerBusy || (registerDirty && !window.confirm('작성 중인 수급자 정보를 버리고 이동할까요?')))) return false;
     if(next!==activeView&&activeView==='periodicChecks'){if(periodicBusy)return false;if(periodicDirty&&!window.confirm('저장하지 않은 정기 평가 체크를 닫고 이동할까요?'))return false;}
     if(next!==activeView&&activeView==='recipientStatus'&&recipientStatusDirty&&!window.confirm('저장하지 않은 수급자 현황표 변경을 버리고 이동할까요?'))return false;
     if(next!==activeView&&activeView==='training'){if(trainingBusy)return false;if(trainingDirty&&!window.confirm('저장하지 않은 법정의무교육 수료 내역을 닫고 이동할까요?'))return false;}
@@ -214,10 +217,10 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     return true;
   }
   useEffect(()=>{
-    const warn=(event:BeforeUnloadEvent)=>{if(inboxDirty||inboxBusy||copayDirty||copayBusy||payrollDirty||payrollBusy||trainingDirty||periodicDirty||recipientStatusDirty){event.preventDefault();event.returnValue='';}};
+    const warn=(event:BeforeUnloadEvent)=>{if(inboxDirty||inboxBusy||copayDirty||copayBusy||payrollDirty||payrollBusy||trainingDirty||registerDirty||registerBusy||periodicDirty||recipientStatusDirty){event.preventDefault();event.returnValue='';}};
     window.addEventListener('beforeunload',warn);
     return()=>window.removeEventListener('beforeunload',warn);
-  },[inboxDirty,inboxBusy,copayDirty,copayBusy,payrollDirty,payrollBusy,trainingDirty,periodicDirty,recipientStatusDirty]);
+  },[inboxDirty,inboxBusy,copayDirty,copayBusy,payrollDirty,payrollBusy,trainingDirty,registerDirty,registerBusy,periodicDirty,recipientStatusDirty]);
   // The menu badge: read at start and whenever the window comes back, so a collection done meanwhile shows up.
   useEffect(()=>{
     let active=true;
@@ -404,7 +407,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   }, []);
 
   useEffect(() => {
-    if (activeView === 'recipients' && !backofficeUsers.length) void fetchBackofficeState();
+    if ((activeView === 'recipients' || activeView === 'quickRegister') && !backofficeUsers.length) void fetchBackofficeState();
   }, [activeView, backofficeUsers.length, fetchBackofficeState]);
 
   useEffect(() => {
@@ -413,7 +416,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   }, [activeView, fetchEmploymentContracts]);
 
   useEffect(() => {
-    if ((activeView === 'recipients' || activeView === 'staffServiceConnections' || activeView === 'periodicChecks') && !recipientRequest.current &&
+    if ((activeView === 'recipients' || activeView === 'quickRegister' || activeView === 'staffServiceConnections' || activeView === 'periodicChecks') && !recipientRequest.current &&
       Date.now() - (recipientsReadAt.current ?? -Infinity) >= directoryFreshnessMs) void fetchRecipients(false);
   }, [activeView, fetchRecipients]);
 
@@ -1392,7 +1395,14 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         {copayLinkBusy && <p className="copay-link-status" role="status">수급자 기초정보를 확인하고 있습니다.</p>}
         {(copayLinkError || copayPendingLink) && !copayRecipientPicker && <div className="error-banner" role="alert">{copayLinkError || '수급자 정보는 저장되었습니다. 종합현황 연결을 확인하고 있습니다.'}{copayPendingLink ? <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>void retryCopayRecipientLink()}>종합현황 연결 다시 시도</button> : <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>setCopayLinkError('')}>알림 닫기</button>}</div>}
         {copayOpened && <section className="copay-management-panel" hidden={activeView!=="copay"}><ScreenGuide view="copay"/><Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}><CopayManagement onDirty={setCopayDirty} onBusy={setCopayBusy} onRecipient={row=>void openCopayRecipient(row)} recipientRevision={copayRecipientRevision} active={activeView==='copay'}/></Suspense></section>}
-        {activeView === "staffDirectory" ? <StaffDirectory key={staffDirectoryRefresh} contracts={employmentContracts}
+        {activeView === "quickRegister" ? <QuickRegister recipients={recipients} users={backofficeUsers}
+          loading={isLoading} loadError={errorMessage} reload={()=>void fetchRecipients(false)}
+          onDirty={setRegisterDirty} onBusy={setRegisterBusy}
+          onSaved={(saved,another)=>{
+            updateRecipientList(list=>[...list.filter(item=>item.id!==saved.id),saved]);
+            showNotification(saved.name+(saved.isDraft?' 님을 임시저장했습니다.':' 님을 등록했습니다.'));
+            if(!another){setSelectedStatus('전체');setIsQuickAddOpen(false);goTo('recipients');}
+          }}/> : activeView === "staffDirectory" ? <StaffDirectory key={staffDirectoryRefresh} contracts={employmentContracts}
           loading={isEmploymentLoading} error={employmentErrorMessage} onReload={() => void fetchEmploymentContracts()}
           onOpenContract={contract => setSelectedEmploymentContractId(contract.id)} onCreateContract={openStaffContract} /> :
         activeView === "staffServiceConnections" ? <StaffServiceConnections key={recipientHandoff?.id ?? 'all'} initialRecipient={recipientHandoff ?? undefined} contracts={employmentContracts} recipients={recipients}

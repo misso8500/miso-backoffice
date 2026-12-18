@@ -4,6 +4,7 @@ import type { ViewId } from './navigation';
 export type ScreenGuideText = { steps: string[]; notHere?: string };
 
 export const screenGuides: Record<ViewId, ScreenGuideText> = {
+  quickRegister: { steps: ['인정서와 계약서를 보며 원하는 순서로 입력합니다.', '누락 항목을 누르면 해당 칸으로 이동합니다.', '여러 명을 등록할 때는 [저장 후 계속 등록]을 누릅니다.'] },
   work: {
     steps: [
       '할 일을 적고 [붙이기]를 누릅니다.',
