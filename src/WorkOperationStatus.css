@@ -16,9 +16,5 @@
   .work-operation-status,.work-operation-status.is-leaving,.work-operation-icons > svg { animation: none; transition: none; }
 }
 
-.app-data-loading { position:fixed;inset:0;z-index:10000;display:grid;place-items:center;align-content:center;gap:10px;padding:24px;background:#f3eff8d9;color:var(--text-secondary);pointer-events:none; }
-.app-data-loading strong { font-size:var(--text-emphasis, 15px);font-weight:500; }
-.app-data-loading small { font-size:var(--text-small, 13px);color:var(--text-tertiary); }
-@media(prefers-reduced-motion:reduce) { .app-data-loading .work-operation-spinner { animation:none; } }
 /* Phones: stay above the bottom tab bar (MobileTabBar). */
 @media(max-width:620px){.work-operation-status,.work-operation-status[popover]{bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 12px)}}

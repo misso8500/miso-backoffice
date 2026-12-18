@@ -34,6 +34,30 @@ try{
   const table=screen.locator('.periodic-table');
   await table.getByRole('rowheader',{name:new RegExp(first)}).waitFor();await table.getByRole('rowheader',{name:new RegExp(second)}).waitFor();
   assert.equal(await table.locator('tbody tr').count(),2);
+  // Hold a refresh open while the existing table remains usable.
+  const status=page.locator('.work-operation-status');
+  await status.waitFor({state:'hidden'});
+  const date=screen.getByLabel('회의일',{exact:true});
+  const original=await date.inputValue();
+  await date.fill('2026-03-02');
+  let release;
+  const held=new Promise(resolve=>{release=resolve});
+  await page.route('**/api/work/periodic-checks/2026/1',async route=>{await held;await route.continue()},{times:1});
+  await screen.getByRole('button',{name:'새로고침',exact:true}).click();
+  try {
+   await status.filter({hasText:'불러오는 중'}).waitFor({timeout:5000});
+   assert.equal(await page.locator('.app-data-loading').count(),0);
+   assert(await date.isDisabled());
+   assert(await screen.getByRole('button',{name:'회의 저장'}).isDisabled());
+   assert(await table.getByRole('button').first().isDisabled());
+   const search=screen.getByRole('searchbox');
+   await search.fill('없는이름테스트');
+   assert.equal(await table.getByRole('rowheader').count(),0);
+   await search.fill('');
+  } finally {release()}
+  await status.waitFor({state:'hidden'});
+  assert.equal(await date.inputValue(),'2026-03-02');
+  await date.fill(original);
   if(viewport.width===1440){
    // 칸을 눌러 롱텀케어에서 실시한 날짜만 체크한다.
    const editor=page.getByRole('dialog',{name:'정기 평가 체크'});

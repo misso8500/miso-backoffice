@@ -26,9 +26,9 @@ export const requestJson = async <T,>(path: string, options?: RequestInit, backg
     try { useWorkCacheIdentity(JSON.stringify(await getAuthHeaders())); }
     catch(error) { workCache.clear(); throw error; }
   }
-  const tracked = path.startsWith('/api/');
+  const tracked = path.startsWith('/api/') && !(method === 'GET' && background);
   const id = crypto.randomUUID();
-  const notify = (phase: 'start' | 'success' | 'error') => { if (tracked) window.dispatchEvent(new CustomEvent(workOperationEvent, { detail: { id, phase, read: method==='GET' && !background } })); };
+  const notify = (phase: 'start' | 'success' | 'error') => { if (tracked) window.dispatchEvent(new CustomEvent(workOperationEvent, { detail: { id, phase, read: method === 'GET' } })); };
   notify('start');
   try {
     const result = cached ? await workCache.get<T>(path,()=>requestJsonImpl<T>(path,options),{force:options?.cache==='reload'||options?.cache==='no-store'}) : await requestJsonImpl<T>(path, options);

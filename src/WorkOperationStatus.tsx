@@ -1,4 +1,3 @@
-import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Check, RefreshCw, X } from 'lucide-react';
 import './WorkOperationStatus.css';
@@ -6,9 +5,10 @@ import './WorkOperationStatus.css';
 export const workOperationEvent = 'miso-work-operation';
 export type WorkOperation = { id: string; phase: 'start' | 'success' | 'error'; read?: boolean };
 
-export default function WorkOperationStatus({ compact = false }: { compact?: boolean }) {
-  const [phase, setPhase] = useState<'hidden' | 'busy' | 'success' | 'error'>('hidden');
-  const [reading,setReading]=useState(false);
+export default function WorkOperationStatus() {
+  const [writePhase, setPhase] = useState<'hidden' | 'busy' | 'success' | 'error'>('hidden');
+  const [reading, setReading] = useState(false);
+  const phase = writePhase === 'hidden' && reading ? 'busy' : writePhase;
   const [leaving, setLeaving] = useState(false);
   const indicator = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -19,7 +19,10 @@ export default function WorkOperationStatus({ compact = false }: { compact?: boo
     }
   }, [phase]);
   useEffect(() => {
-    const active = new Set<string>(), reads = new Set<string>();
+    const active = new Set<string>();
+    // Time each read separately. A cache hit or short request never shows a spinner.
+    const reads = new Map<string, ReturnType<typeof setTimeout>>();
+    const visibleReads = new Set<string>();
     let failed = false;
     let started = 0;
     const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -27,14 +30,25 @@ export default function WorkOperationStatus({ compact = false }: { compact?: boo
     function clear() { for (const timer of timers) clearTimeout(timer); timers.clear(); }
     function update(event: Event) {
       const operation = (event as CustomEvent<WorkOperation>).detail;
+      if (operation.read) {
+        if (operation.phase === 'start') {
+          reads.set(operation.id, setTimeout(() => {
+            visibleReads.add(operation.id);
+            setReading(true);
+          }, 300));
+        } else {
+          clearTimeout(reads.get(operation.id));
+          reads.delete(operation.id);
+          if (visibleReads.delete(operation.id)) setReading(visibleReads.size > 0);
+        }
+        return;
+      }
       if (operation.phase === 'start') {
         clear();
         if (!active.size) { failed = false; started = Date.now(); }
-        if(operation.read)reads.add(operation.id);setReading(reads.size>0);
         active.add(operation.id); setLeaving(false); setPhase('busy');
       } else {
         if (!active.delete(operation.id)) return;
-        reads.delete(operation.id);setReading(reads.size>0);
         failed ||= operation.phase === 'error';
         if (!active.size) later(() => {
           setPhase(failed ? 'error' : 'success');
@@ -43,11 +57,17 @@ export default function WorkOperationStatus({ compact = false }: { compact?: boo
       }
     }
     window.addEventListener(workOperationEvent, update);
-    return () => { clear(); window.removeEventListener(workOperationEvent, update); };
+    return () => {
+      clear();
+      for (const timer of reads.values()) clearTimeout(timer);
+      window.removeEventListener(workOperationEvent, update);
+    };
   }, []);
   if (phase === 'hidden') return null;
-  return <>{reading&&!compact&&createPortal(<div className="app-data-loading" role="status" aria-live="polite"><RefreshCw size={28} className="work-operation-spinner" aria-hidden="true"/><strong>데이터를 불러오는 중입니다.</strong><small>잠시만 기다려 주세요.</small></div>,document.body)}<div ref={indicator} popover="manual" className={`work-operation-status is-${phase} ${leaving ? 'is-leaving' : ''}`} role="status" aria-live="polite">
+  const readOnly = writePhase === 'hidden';
+  const label = readOnly ? '불러오는 중' : phase === 'busy' ? '처리 중' : phase === 'success' ? '완료' : '처리 실패';
+  return <div ref={indicator} popover="manual" className={`work-operation-status is-${phase} ${leaving && !readOnly ? 'is-leaving' : ''}`} role="status" aria-live="polite">
     <span className="work-operation-icons" aria-hidden="true"><RefreshCw className="work-operation-spinner" size={23}/><Check className="work-operation-check" size={25}/><X className="work-operation-error" size={23}/></span>
-    <span>{phase === 'busy' ? '처리 중' : phase === 'success' ? '완료' : '처리 실패'}</span>
-  </div></>;
+    <span>{label}</span>
+  </div>;
 }
