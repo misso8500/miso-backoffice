@@ -2,7 +2,12 @@
 // SQLite and nested write transactions retain their existing connection.
 export async function readRows(q, statements, values) {
   const sets = [];
-  for (const sql of statements) sets.push((await q(sql, values)).rows);
+  for (const sql of statements) {
+    // The combined snapshot shares one parameter list. Inside a write transaction
+    // PostgreSQL validates the bind count separately for each SELECT.
+    const count = Math.max(0, ...Array.from(sql.matchAll(/\$(\d+)/g), match => Number(match[1])));
+    sets.push((await q(sql, values.slice(0, count))).rows);
+  }
   return sets;
 }
 
