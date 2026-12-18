@@ -104,11 +104,12 @@ try{
   await monthSheet.waitFor({state:'hidden'});
   assert.equal(await location(page),'이번 달 방문요양 › 라운딩');
 
-  // A group with one screen opens directly.
-  await tabs.getByRole('button',{name:'서류',exact:true}).click();
+  // Select the contacts screen from the institution sheet.
+  await tabs.getByRole('button',{name:'기관운영',exact:true}).click();
+  await page.getByRole('dialog',{name:'기관 운영 화면 목록'}).getByRole('button',{name:'기관 연락처·공문 서식',exact:true}).click();
   await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'기관 연락처·공문 서식'}).waitFor();
-  assert.equal(await page.getByRole('dialog',{name:/화면 목록/}).count(),0,'no sheet for a single-screen group');
-  assert.equal(await tabs.getByRole('button',{name:'서류',exact:true}).getAttribute('aria-current'),'true');
+  assert.equal(await page.getByRole('dialog',{name:/화면 목록/}).count(),0,'sheet closed after selection');
+  assert.equal(await tabs.getByRole('button',{name:'기관운영',exact:true}).getAttribute('aria-current'),'true');
   // 센터업무 holds two screens (이 달의 할 일, 고시 확인), so it opens a sheet.
   await tabs.getByRole('button',{name:'센터업무',exact:true}).click();
   await page.getByRole('dialog',{name:'센터 업무 화면 목록'}).getByRole('button',{name:'고시 확인',exact:true}).click();
@@ -183,12 +184,13 @@ try{
   await page.goBack();await at(page,'수급자 › 수급자 기초정보');
   await page.goForward();await at(page,'직원 › 법정의무교육');
 
-  // A single-screen tab pressed with a sheet open: the screen opens, focus rests on that tab, back returns here.
+  // Switch groups with a sheet open: the screen opens, focus rests on that tab, back returns here.
   await tabs.getByRole('button',{name:'이번 달',exact:true}).click();await sheet.waitFor();
-  await tabs.getByRole('button',{name:'서류',exact:true}).click();await sheet.waitFor({state:'hidden'});
+  await tabs.getByRole('button',{name:'기관운영',exact:true}).click();
+  await page.getByRole('dialog',{name:'기관 운영 화면 목록'}).getByRole('button',{name:'기관 연락처·공문 서식',exact:true}).click();await sheet.waitFor({state:'hidden'});
   await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'기관 연락처·공문 서식'}).waitFor();
   assert.equal(viewParam(page),'institution');
-  assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'서류','focus ends on the pressed tab');
+  assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'기관운영','focus ends on the pressed tab');
   await page.goBack();await at(page,'직원 › 법정의무교육');
 
   // Unsaved input: back asks; declining keeps screen, input and address; accepting goes back.
