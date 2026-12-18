@@ -144,6 +144,13 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
     ],
     notHere: '임금 신고는 희망이음에서 합니다.',
   },
+  evaluation: {
+    steps: [
+      '영역을 선택하거나 지표 번호와 업무 내용으로 검색합니다.',
+      '지표를 펼쳐 배점과 준비할 기록을 확인합니다.',
+      '주의사항과 원본 쪽수를 확인한 뒤 업무를 점검합니다.',
+    ],
+  },
   institution: {
     steps: [
       '[기관 연락처]에서 전화·팩스를 찾습니다.',

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { navGroups, viewTitles, locationLabel, isViewId } from '../src/lib/navigation.ts';
 
 test('every view belongs to exactly one group, in menu order', () => {
-  assert.deepEqual(navGroups.map(g=>g.tabLabel), ['센터업무','이번 달','수급자','직원','서류']);
+  assert.deepEqual(navGroups.map(g=>g.tabLabel), ['센터업무','이번 달','수급자','직원','기관운영']);
+  assert.deepEqual(navGroups[4].views, ['institution','evaluation']);
   assert.deepEqual(navGroups[0].views, ['work','inbox']);
   assert.deepEqual(navGroups[1].views, ['recipientServices','staffServiceConnections','visits','rfid','copay']);
   assert.deepEqual(navGroups.flatMap(g=>g.views).sort(), Object.keys(viewTitles).sort());

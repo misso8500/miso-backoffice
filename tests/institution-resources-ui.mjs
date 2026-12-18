@@ -41,7 +41,21 @@ try{
   await viewer.getByRole('button',{name:'닫기',exact:true}).click();await viewer.waitFor({state:'hidden'});
   slow=800;await page.getByRole('button',{name:'공문 서식',exact:true}).click();await page.getByText('공문 서식을 불러오고 있습니다.',{exact:true}).waitFor();slow=0;await page.getByText('공문 양식.hwp',{exact:true}).waitFor();
   await page.getByRole('button',{name:'평가·고시 자료',exact:true}).click();await page.getByText('2026 평가매뉴얼.pdf',{exact:true}).waitFor();
-assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await page.screenshot({path:`/private/tmp/miso-institution-templates-${viewport.width}.png`,fullPage:true,animations:'disabled'});assert.deepEqual(errors,[]);console.log(`PASS ${viewport.width}px: institution menu, phone/fax formatting, contact save/edit/conflict/archive/restore, template folder, unsaved-input protection, search and authenticated download`);await page.close();
+assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await page.screenshot({path:`/private/tmp/miso-institution-templates-${viewport.width}.png`,fullPage:true,animations:'disabled'});assert.deepEqual(errors,[]);console.log(`PASS ${viewport.width}px: institution menu, phone/fax formatting, contact save/edit/conflict/archive/restore, template folder, unsaved-input protection, search and authenticated download`);await openScreen(page,'평가지표 분석');
+  const analysis=page.locator('.evaluation');
+  await analysis.getByText('24개 지표 · 배점 100점').waitFor();
+  await analysis.getByRole('button',{name:/서비스 결과/}).click();
+  assert.equal(await analysis.locator('details').count(),3);
+  await analysis.getByLabel('평가지표 검색').fill('RFID');
+  await analysis.locator('summary').click();
+  await analysis.getByText(/상태 기록은 여전히 매주/).waitFor();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await analysis.getByRole('button',{name:'필터 초기화'}).click();
+  await analysis.getByLabel('연동 지표만 보기').check();
+  assert.equal(await analysis.locator('details').count(),5);
+  assert.deepEqual(errors,[]);
+  console.log('PASS evaluation analysis',viewport.width);
+  await page.close();
  }
  const before=await call('contacts');api.kill();await once(api,'exit');await startApi();assert.deepEqual(await call('contacts'),before);console.log('PASS API restart: institution contacts persist');
 }finally{await browser?.close();await server?.close();if(api&&api.exitCode===null){api.kill();await once(api,'exit');}await new Promise(resolve=>auth.close(resolve));await rm(dir,{recursive:true,force:true});}
