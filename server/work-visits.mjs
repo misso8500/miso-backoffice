@@ -1,3 +1,4 @@
+import {visibleCareNumber} from './recipient-drafts.mjs';
 import { workError, newWorkId } from './work-tasks.mjs';
 import {recipientNotDeleted} from './recipient-deletions.mjs';
 import { monthDays } from '../shared/staff-records.mjs';
@@ -32,7 +33,7 @@ export function createVisitStore(transaction, task, event) {
           const plannedDates=[...new Set([...plans.filter(row=>row.task_id===linked?.id).map(row=>row.work_date),...(record.plannedDate?[record.plannedDate]:[])])].sort();
           const visitedDates=[...new Set([...executions.filter(row=>row.task_id===linked?.id).map(row=>row.work_date),...(record.status==='visited'&&record.date?[record.date]:[])])].sort();
           const paused=pauses.find(row=>row.recipient_id===person.id&&!row.returned_date),last=pauses.find(row=>row.recipient_id===person.id);
-          return {rounding:record,plannedDates,visitedDates,recipientId:person.id,name:person.name,enabled:Boolean(person.enabled),eligible:Boolean(eligible(person,from,to)),serviceStartDate:person.service_start_date,serviceEndDate:person.service_end_date,servicePause:pauseFrom(paused),lastServicePause:pauseFrom(last),task:linked?task({...linked,visit_on_hold:holds.some(row=>row.task_id===linked.id)?1:0}):null};
+          return {rounding:record,plannedDates,visitedDates,recipientId:person.id,longTermCareNumber:visibleCareNumber(person.long_term_care_number),name:person.name,enabled:Boolean(person.enabled),eligible:Boolean(eligible(person,from,to)),serviceStartDate:person.service_start_date,serviceEndDate:person.service_end_date,servicePause:pauseFrom(paused),lastServicePause:pauseFrom(last),task:linked?task({...linked,visit_on_hold:holds.some(row=>row.task_id===linked.id)?1:0}):null};
         })};
       });
     },

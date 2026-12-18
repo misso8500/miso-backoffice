@@ -81,3 +81,24 @@
 .rfid-batch-bar { position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:0 2px 8px rgb(0 0 0 / 6%);font-size:var(--text-small, 13px); }
 .rfid-batch-bar span { flex:1 1 200px; }
 .rfid-date.is-pending { outline:2px dashed var(--warning-text);outline-offset:-3px; }
+
+.rf-check {background:white;border:1px solid #d4dee6;border-radius:14px;padding:16px;min-width:0;max-width:100%;margin:12px 0}
+.rf-check p,.rf-check details {font-size:14px;line-height:1.6;color:#44576a;overflow-wrap:anywhere}
+.rf-check .rfid-toolbar {flex-wrap:wrap}
+.rf-check input[type=file]{max-width:100%;width:240px}
+.rf-filters {display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.rf-filters button {background:white;color:#254252;border:1px solid #b7cbd3;padding:7px 10px;border-radius:8px;cursor:pointer}
+.rf-filters button[aria-pressed=true]{background:#17585a;color:white}
+.rf-results {max-height:460px;overflow:auto}
+.rf-results table {width:100%;border-spacing:0;font-size:14px;text-align:left;font-variant-numeric:tabular-nums}
+.rf-results th,.rf-results td {padding:9px;white-space:nowrap;border-bottom:1px solid #ddd;line-height:1.55}
+.rf-results th {position:sticky;top:0;background:#edf4f6;color:#274352}
+.rf-results td:last-child {white-space:normal;min-width:150px}
+.rf-results [data-level=yellow] td {background:#fff3b6;color:#694300}
+.rf-results [data-level=red] td {background:#ffe5e5;color:#911e25}
+.rf-review {border:1px solid #cadde2;border-radius:10px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.rf-review select {display:block;max-width:100%;padding:6px}
+.rf-note {display:grid;gap:6px;min-width:190px;max-width:450px}
+.rf-note textarea {resize:vertical;padding:8px;font:inherit;min-height:64px}
+.rf-results td:nth-last-child(2) {white-space:normal;min-width:150px}
+.rf-check summary {cursor:pointer;font-weight:600}

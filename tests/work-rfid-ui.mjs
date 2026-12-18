@@ -25,11 +25,13 @@ try {
         const month = url.searchParams.get('month');
         const blank = () => ({ version: 0, settings: emptyRfidSettings(), records: {} });
         if (method === 'GET') reads++;
-        if (method === 'GET') return route.fulfill({ json: { month, rows: [{ id: 'a', name: '김미소', operationalName: '오전 방문', enabled: true, selected: true, serviceStartDate: '2026-01-01', serviceEndDate: '2026-12-31', document: documents.get(month) ?? blank() }] } });
+        if (method === 'GET') return route.fulfill({ json: { month, rows: [{ id: 'a', name: '김미소', careNumber:'L123', operationalName: '오전 방문', enabled: true, selected: true, serviceStartDate: '2026-01-01', serviceEndDate: '2026-12-31', document: documents.get(month) ?? blank() }] } });
         if (failNext) { failNext = false; return route.fulfill({ status: 409, json: { error: '다른 화면에서 내역이 변경되었습니다.' } }); }
         const body = route.request().postDataJSON(), doc = structuredClone(documents.get(month) ?? blank());
         assert.equal(body.version, doc.version); saves++;
-        if (body.kind === 'settings') doc.settings = body.settings;
+        if(body.kind==='review') doc.reviews=[{before:body.entry,reason:body.note,createdAt:new Date().toISOString(),createdBy:'tester'}]
+        else if(body.kind==='resolve') doc.reviews[body.index].completion={after:body.entry,note:body.note,updatedBy:'tester',updatedAt:new Date().toISOString()}
+        else if (body.kind === 'settings') doc.settings = body.settings;
         else { assert.equal(body.kind, 'days'); for (const day of body.days) doc.records[day.date] = { checked: day.checked, note: day.note }; }
         doc.version++; documents.set(month, doc);
         return route.fulfill({ json: { month, recipientId: 'a', document: doc } });
@@ -117,6 +119,26 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), true);
     assert.deepEqual(errors, []);
     assert.equal(saves, 3, 'settings, one batch of two dates, one retry');
+    const {default:{Workbook}}=await import('exceljs')
+    const date=(await page.locator('.rfid-month-picker input').inputValue()).replace('-','.')+'.01 '
+    async function file(corrected){
+      const book=new Workbook(), sheet=book.addWorksheet('RFID')
+      sheet.addRow(['','','','','급여계약통보','급여계약통보','서비스제공','서비스제공'])
+      sheet.addRow(['수급자성명(서명)','인정관리번호','요양요원(서명)','구분','시작','종료','시작','종료'])
+      sheet.addRow(['김미소','L123','직원',corrected?'전송수정':'시작전송',date+'09:00',date+'10:00',date+'09:01',corrected?date+'10:01':'입력'])
+      return {name:'test.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await book.xlsx.writeBuffer()}
+    }
+    await page.getByLabel('수급자 전송파일 (.xlsx)').setInputFiles(await file(false))
+    await page.getByLabel('김미소 수정 근거').fill('방문일지 확인')
+    await page.getByRole('button',{name:'근거 저장'}).click()
+    await page.locator('.rf-review').waitFor()
+    await page.getByLabel('롱텀 수정본 재업로드').setInputFiles(await file(true))
+    await page.locator('.rf-review select').selectOption('3')
+    await page.getByLabel('김미소 수정 내역').fill('종료 기록 수정')
+    await page.getByRole('button',{name:'업데이트 완료'}).click()
+    await page.getByText(/업데이트 완료 1건/).click()
+    await page.getByText(/수정 내역 · 종료 기록 수정/).waitFor()
+    assert.deepEqual(errors,[])
     await page.close();
   }
   console.log('RFID desktop/mobile: tab, accordion, service settings, batched checks and notes, retry, future dates and month isolation passed');
