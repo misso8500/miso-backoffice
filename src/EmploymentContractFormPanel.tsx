@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import { formatPhoneNumberInput } from './lib/phone-input';
 import DateInput from './DateInput';
 import EmploymentConditionsEditor from './EmploymentConditionsEditor';
@@ -10,6 +11,7 @@ import type { StaffProfile } from './lib/staff-directory';
 import type { EmploymentContractFormState, EmploymentContractTermFormState } from './lib/directory-forms';
 
 type EmploymentContractFormPanelProps = {
+  embedded?: boolean;
   addEmploymentTerm: () => void;
   closeEmploymentCreatePanel: () => void;
   employmentFormErrorMessage: string | null;
@@ -32,8 +34,9 @@ type EmploymentContractFormPanelProps = {
 };
 
 // 근로계약 신규 등록·갱신·수정 패널.
-// Moved out of App.tsx unchanged; App still owns the state and passes it in.
-export default function EmploymentContractFormPanel({ addEmploymentTerm, closeEmploymentCreatePanel, employmentFormErrorMessage, employmentFormState, employmentRenewalSource, handleCreateEmploymentContract, includeWorkConditions, isEditingEmploymentContract, isEmploymentSaving, recipients, removeEmploymentTerm, serviceConditionMode, setIncludeWorkConditions, setShowContractIdentity, showContractIdentity, staffContractSource, updateEmploymentCondition, updateEmploymentFormField, updateEmploymentTermField }: EmploymentContractFormPanelProps) {
+// Switching modes keeps the same form state, including any detailed fields already entered.
+export default function EmploymentContractFormPanel({ embedded, addEmploymentTerm, closeEmploymentCreatePanel, employmentFormErrorMessage, employmentFormState, employmentRenewalSource, handleCreateEmploymentContract, includeWorkConditions, isEditingEmploymentContract, isEmploymentSaving, recipients, removeEmploymentTerm, serviceConditionMode, setIncludeWorkConditions, setShowContractIdentity, showContractIdentity, staffContractSource, updateEmploymentCondition, updateEmploymentFormField, updateEmploymentTermField }: EmploymentContractFormPanelProps) {
+  const [simple,setSimple]=useState(Boolean(embedded&&!employmentRenewalSource));
   return (
         <div className="detail-backdrop directory-side-backdrop" role="presentation" onClick={event=>{if(event.target===event.currentTarget)(closeEmploymentCreatePanel)();}}>
           <article className="recipient-overview-dialog directory-side-panel" aria-label={isEditingEmploymentContract ? "근로계약 수정" : employmentRenewalSource ? "추가/갱신계약 작성" : "근로계약 등록"}>
@@ -42,8 +45,13 @@ export default function EmploymentContractFormPanel({ addEmploymentTerm, closeEm
                 <h2>{isEditingEmploymentContract ? "근로계약 수정" : employmentRenewalSource ? "추가/갱신계약 작성" : "근로계약 등록"}</h2></div>
               <button type="button" className="icon-button" onClick={closeEmploymentCreatePanel} aria-label="닫기"><X size={20} /></button>
             </header>
-            <form className="staff-overview-form directory-contract-form" onSubmit={handleCreateEmploymentContract}>
+            <form className="staff-overview-form directory-contract-form" noValidate={simple} onSubmit={event=>void handleCreateEmploymentContract(event,simple)}>
               <div className="recipient-overview-body">
+              {embedded&&!employmentRenewalSource&&<div className="contract-mode">
+                <button type="button" aria-pressed={simple} onClick={()=>setSimple(true)}>간편 입력</button>
+                <button type="button" aria-pressed={!simple} onClick={()=>setSimple(false)}>전체 입력</button>
+                <small>{simple?'이름만 필수입니다. 전체 입력에서 작성한 내용도 함께 임시 저장됩니다.':'정식 등록에 필요한 정보와 근무조건을 입력하세요.'}</small>
+              </div>}
               {employmentRenewalSource?.isDraft && <p className="condition-review">정보 입력 중인 계약입니다. 임시 저장으로 나누어 보완하고, 필수 정보와 근무 조건을 채운 뒤 상세 정보 등록 완료를 눌러 주세요.</p>}
 
               {employmentRenewalSource && (
@@ -74,7 +82,7 @@ export default function EmploymentContractFormPanel({ addEmploymentTerm, closeEm
                     />
                   </label>
                   <label>
-                    <span>연락처</span>
+                    <span>연락처{simple?' (선택)':''}</span>
                     <input
                       value={employmentFormState.workerPhone}
                       onChange={(event) =>
@@ -83,9 +91,10 @@ export default function EmploymentContractFormPanel({ addEmploymentTerm, closeEm
                           formatPhoneNumberInput(event.target.value)
                         )
                       }
-                      required
+                      required={!simple}
                     />
                   </label>
+                  {!simple&&<>
                   <label className="wide-field">
                     <span>주민번호</span>
                     <input
@@ -144,19 +153,20 @@ export default function EmploymentContractFormPanel({ addEmploymentTerm, closeEm
                       required
                     />
                   </label>
+                  </>}
                 </div>
               </section>
 
               <section className="form-section recipient-overview-card" aria-labelledby="employment-period-title">
-                <h3 id="employment-period-title">계약 기간</h3>
+                <h3 id="employment-period-title">계약 기간{simple?" (선택)":""}</h3>
                 <div className="form-grid">
                   <label><span>계약 시작일</span>
-                    <DateInput {...dateInputLimits} required value={employmentFormState.contractStartDate}
+                    <DateInput {...dateInputLimits} required={!simple} value={employmentFormState.contractStartDate}
                       onChange={(event) => updateEmploymentFormField("contractStartDate", limitDateYear(event.target.value))} />
                   </label>
                   <label><span>계약 종료일</span>
                     <DateInput {...dateInputLimits} min={employmentFormState.contractStartDate || dateInputLimits.min}
-                      required value={employmentFormState.contractEndDate}
+                      required={!simple} value={employmentFormState.contractEndDate}
                       onChange={(event) => updateEmploymentFormField("contractEndDate", limitDateYear(event.target.value))} />
                   </label>
                 </div>
@@ -164,13 +174,13 @@ export default function EmploymentContractFormPanel({ addEmploymentTerm, closeEm
                   <p>{formatEmploymentPeriod(employmentFormState)}</p>}
               </section>
 
-              <EmploymentConditionsEditor detailed={includeWorkConditions} onEnable={() => setIncludeWorkConditions(true)}
+              {!simple&&<EmploymentConditionsEditor detailed={includeWorkConditions} onEnable={() => setIncludeWorkConditions(true)}
                 terms={employmentFormState.terms} recipients={recipients}
                 startDate={employmentFormState.contractStartDate} endDate={employmentFormState.contractEndDate}
                 monthlyTravelAllowance={employmentFormState.monthlyTravelAllowance}
                 onTravelChange={(value) => updateEmploymentFormField("monthlyTravelAllowance", value)}
                 onAdd={addEmploymentTerm} onRemove={removeEmploymentTerm}
-                onTermChange={updateEmploymentTermField} onConditionChange={updateEmploymentCondition} />
+                onTermChange={updateEmploymentTermField} onConditionChange={updateEmploymentCondition} />}
 
               </div>
               <div className="form-actions recipient-overview-save-host staff-overview-footer">
@@ -181,13 +191,13 @@ export default function EmploymentContractFormPanel({ addEmploymentTerm, closeEm
                 >
                   취소
                 </button>
-                {(!isEditingEmploymentContract || employmentRenewalSource?.isDraft) && (
+                {!simple&&(!isEditingEmploymentContract || employmentRenewalSource?.isDraft) && (
                   <button type="button" className="secondary-button" disabled={isEmploymentSaving}
                     onClick={() => void handleCreateEmploymentContract(undefined, true)}><Save size={16} /> 입력한 내용 임시 저장</button>
                 )}
                 <button type="submit" className="primary-button" disabled={isEmploymentSaving}>
                   <Save size={18} />
-                  {isEmploymentSaving ? "저장 중" : employmentRenewalSource?.isDraft ? "상세 정보 등록 완료" : "저장"}
+                  {isEmploymentSaving ? "저장 중" : simple ? "임시 저장" : employmentRenewalSource?.isDraft ? "상세 정보 등록 완료" : "저장"}
                 </button>
               </div>
             </form>
