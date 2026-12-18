@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 
 const paths = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0");
 const blocked = paths.filter(path =>
-  /(^|\/)tmp\/|\.(?:sqlite3?|db)(?:-.*)?$|\.(?:dump|bak)$|(^|\/)miso-backoffice\.local\.json$/i.test(path)
+  /(^|\/)tmp\/|\.(?:sqlite3?|db)(?:-.*)?$|\.(?:dump|bak|miso|miso\.partial)$|(^|\/)(?:backup\.key|miso-backoffice\.local\.json)$/i.test(path)
   || /(^|\/)\.env(?!\.example$)[^/]*$/i.test(path)
 );
 if (blocked.length) {

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadEmploymentContracts, loadRecipients, requestJson } from './storage';
 import {
-  buildMonthRows, confirmPayrollMonth, headerIssues, loadPayrollMonth, loadPayrollProfiles, loadPayrollSettings, migrateLegacyRows, previousHours,
+  buildMonthRows, confirmPayrollMonth, headerIssues, loadPreviousHours, loadPayrollMonth, loadPayrollProfiles, loadPayrollSettings, migrateLegacyRows, previousHours,
   reopenPayrollMonth, resolveTerms, savePayrollMonth, savePayrollProfile,
   type PayrollMonthV2, type PayrollOverrides, type PayrollProfileEntry, type ServiceRosterRow
 } from './lib/payroll';
@@ -52,7 +52,7 @@ function prepareRows(saved: PayrollMonthV2, month: string, roster: ServiceRoster
 
 type CopayRow = { copay?: unknown; recipientId?: string | null };
 /** 본인부담금 관리의 같은 서비스월 금액: 수급자 id → 본인부담금. 서버 확정과 같이 저장된 행의 recipientId를 쓴다. 못 불러오면 null. */
-const loadCopays = (month: string) => requestJson<{ rows?: CopayRow[] }>('/api/work/copay?month=' + month)
+const loadCopays = (month: string) => requestJson<{ rows?: CopayRow[] }>('/api/work/copay?month=' + month + '&view=payroll')
   .then(value => {
     const copays: Record<string, number> = {};
     for (const row of value.rows ?? []) if (row?.recipientId) copays[row.recipientId] = Number(row.copay) || 0;
@@ -80,6 +80,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   const [roster, setRoster] = useState<ServiceRosterRow[] | null>(null);
   const [previous, setPrevious] = useState(() => previousHours([]));
   const [retry, setRetry] = useState(0);
+  const lastRetry = useRef(retry);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -97,12 +98,14 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
     let ignore = false;
     const year = Number(month.slice(0, 4));
     setData(null); setError(''); setNotice(''); setInstitution(null);
-    Promise.all([loadPayrollMonth(month), loadEmploymentContracts(), loadRecipients(),
-      requestJson<{ rows: ServiceRosterRow[] }>('/api/work/service-month?month=' + month)
+    const reload = lastRetry.current !== retry;
+    lastRetry.current = retry;
+    Promise.all([loadPayrollMonth(month), loadEmploymentContracts(false, reload), loadRecipients(false, reload),
+      requestJson<{ rows: ServiceRosterRow[] }>('/api/work/service-month?month=' + month, reload ? {cache:'reload'} : undefined)
         .then(value => Array.isArray(value.rows) ? value.rows : null).catch(() => null),
-      loadPayrollMonth(shiftMonth(month, -1)).then(value => value.rows ?? []).catch(() => [] as HourRow[]),
-      loadPayrollProfiles().then(value => value.profiles ?? {}).catch(() => null),
-      loadPayrollSettings(year).catch(() => null), loadCopays(month)])
+      loadPreviousHours(shiftMonth(month, -1)).then(value => value.rows ?? []).catch(() => [] as HourRow[]),
+      loadPayrollProfiles(reload).then(value => value.profiles ?? {}).catch(() => null),
+      loadPayrollSettings(year, reload).catch(() => null), loadCopays(month)])
       .then(([saved, contracts, recipients, roster, last, profiles, settings, copays]) => {
         if (ignore) return;
         setContracts(contracts); setRecipients(recipients); setRoster(roster); setPrevious(previousHours(last));

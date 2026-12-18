@@ -175,8 +175,10 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       return true;
     }
     if(path==='/api/work/payroll') {
-      const month=new URL(request.url,'http://localhost').searchParams.get('month');
-      if(request.method==='GET')sendJson(response,200,await store.payrollMonth(month));
+      const query = new URL(request.url,'http://localhost').searchParams;
+      const month = query.get('month');
+      if(request.method==='GET')sendJson(response,200,query.get('view') === 'hours'
+        ? await store.payrollPreviousHours(month) : await store.payrollMonth(month));
       else if(request.method==='PUT')sendJson(response,200,await store.savePayrollMonth(month,await readWorkBody(request,4000000),current));
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
@@ -206,8 +208,10 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       return true;
     }
     if(path==='/api/work/copay') {
-      const month=new URL(request.url,'http://localhost').searchParams.get('month');
-      if(request.method==='GET')sendJson(response,200,await store.copayMonth(month));
+      const query = new URL(request.url,'http://localhost').searchParams;
+      const month = query.get('month');
+      if(request.method==='GET')sendJson(response,200,query.get('view') === 'payroll'
+        ? await store.payrollCopays(month) : await store.copayMonth(month));
       else if(request.method==='PUT')sendJson(response,200,await store.saveCopay(month,await readWorkBody(request,1500000),current));
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
@@ -357,7 +361,16 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     // rule still generates its tasks immediately.
     if ((path === '/api/work/context' || path === '/api/work/tasks') && request.method === 'GET') {
       const today = recurrenceToday();
-      if (recurringEnsured.get(store) !== today) { await store.ensureRecurring(today); recurringEnsured.set(store, today); }
+      let run = recurringEnsured.get(store);
+      if (run?.day !== today) {
+        run = { day: today, pending: store.ensureRecurring(today) };
+        recurringEnsured.set(store, run);
+      }
+      try { await run.pending; }
+      catch (error) {
+        if (recurringEnsured.get(store) === run) recurringEnsured.delete(store);
+        throw error;
+      }
     }
     if (categoryRoute) {
       if (request.method === 'GET' && !categoryRoute[1]) sendJson(response, 200, { categories: await store.categories(), canManage: canManageCategories(current) });
@@ -388,8 +401,8 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       const body = await readWorkBody(request), id = decodeURIComponent(executionRoute[1]);
       sendJson(response, 200, executionRoute[2] ? await store.cancelExecution(id, body.version, current) : await store.updateExecution(id, body, current));
     } else if (path === '/api/work/context' && request.method === 'GET') {
-      const categories = await store.categories();
-      sendJson(response, 200, { ...current, categories: categories.filter(row => row.active).map(row => row.id), categoryLabels: Object.fromEntries(categories.map(row => [row.id, row.name])), canManageCategories: canManageCategories(current), references: await store.references() });
+      const [categories, references] = await Promise.all([store.categories(), store.references()]);
+      sendJson(response, 200, { ...current, categories: categories.filter(row => row.active).map(row => row.id), categoryLabels: Object.fromEntries(categories.map(row => [row.id, row.name])), canManageCategories: canManageCategories(current), references });
     }
     else if (path === '/api/work/tasks' && request.method === 'GET') {
       const query = new URL(request.url, 'http://localhost').searchParams;

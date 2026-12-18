@@ -3,6 +3,7 @@ import { readWorkBody, workError } from './work-tasks.mjs';
 import { collectMail, createNaverImapClient } from './inbox-mail.mjs';
 import { collectNotices, noticeSources } from './inbox-notices.mjs';
 import { sendDigest, createNaverSmtpTransport } from './inbox-digest.mjs';
+import { addPortalAttachment, fillPortalDetail, importPortalNotices } from './inbox-portal.mjs';
 
 // SVG and anything scriptable must never render on the app origin, so the allowlist is exact.
 const inlineTypes = /^(application\/pdf|image\/(png|jpeg|gif|webp|bmp))$/i;
@@ -77,6 +78,21 @@ export async function handleInboxRequest(path, request, response, sendJson, stor
     const mail = await runMail(store, deps, env);
     const notices = await runNotices(store, deps);
     sendJson(response, 200, { mail, notices });
+    return true;
+  }
+  if (rest === '/portal') {
+    if (method !== 'POST') throw bad();
+    sendJson(response, 200, await importPortalNotices(store, await readWorkBody(request, 200000)));
+    return true;
+  }
+  if (rest === '/portal/detail') {
+    if (method !== 'POST') throw bad();
+    sendJson(response, 200, await fillPortalDetail(store, await readWorkBody(request, 400000)));
+    return true;
+  }
+  if (rest === '/portal/attachment') {
+    if (method !== 'POST') throw bad();
+    sendJson(response, 200, await addPortalAttachment(store, request, query));
     return true;
   }
   if (rest === '/senders') {

@@ -35,6 +35,10 @@ for(const mode of ['sqlite','postgres-adapter']){
       assert.equal(d.status,'draft');assert.equal(d.version,3);assert.deepEqual(d.rows,[]);assert.equal(d.legacy.workRows[0].id,'w');
       d=await store.savePayrollMonth('2026-10',{version:3,rows:[row()],overrides:{}},current);
       assert.equal(d.version,4);assert.equal(d.rows.length,1);assert.equal(d.legacy.workRows[0].id,'w');
+      const {workerKey,recipientId,care,hours}=d.rows[0];
+      assert.deepEqual(await store.payrollPreviousHours('2026-10'),{rows:[{workerKey,recipientId,care,hours}]});
+      await assert.rejects(store.savePayrollMonth('2026-10',{version:4,rows:[row(),row({id:'b',contractId:'missing',recipientId:'r2'})],overrides:{}},current),{status:400});
+      assert.equal((await store.payrollMonth('2026-10')).version,4);
       d=await store.payrollMonth('2026-10');assert.equal(d.legacy.workRows[0].id,'w');assert.equal(d.rows[0].hours,54);
       db.prepare('INSERT INTO payroll_months VALUES(?,?,?,?,?)').run('2026-09',1,JSON.stringify([{contractId:'c1'}]),'old','2026-09-30T00:00:00.000Z');
       d=await store.payrollMonth('2026-09');assert.equal(d.status,'draft');assert.equal(d.legacy[0].contractId,'c1');

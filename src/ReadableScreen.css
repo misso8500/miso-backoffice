@@ -74,7 +74,7 @@
 :where(.readable-screen) .readable-batch-bar strong { font-size: var(--text-emphasis); }
 :where(.readable-screen) .readable-batch-bar small { font-size: var(--text-caption); color: var(--text-neutral); }
 
-/* 불러오는 중·처리 중: 보라 막 대신 흰 막 위에 진한 글자로 무엇을 하는지 적는다. */
+/* 불러오는 중·처리 중: 화면 안에 진행 상태를 표시한다. */
 :where(.readable-screen) .readable-loading {
   margin: 0;
   padding: 20px;
@@ -86,9 +86,6 @@
   font-weight: 700;
   text-align: center;
 }
-body:has(.readable-screen) .app-data-loading { background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text-strong); }
-body:has(.readable-screen) .app-data-loading strong { font-size: var(--text-subtitle); font-weight: 700; }
-body:has(.readable-screen) .app-data-loading small { font-size: var(--text-body); color: var(--text-neutral); }
 body:has(.readable-screen) .work-operation-status { font-size: var(--text-body); font-weight: 700; }
 body:has(.readable-screen) .work-operation-status.is-busy { color: var(--text-strong); border-color: var(--line-rule); }
 

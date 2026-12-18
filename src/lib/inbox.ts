@@ -39,6 +39,24 @@ export const loadInboxItems = (status: InboxStatus | 'all') => request<InboxItem
 export const loadInboxItem = (id: string) => request<InboxDetail>(`${base}/${encodeURIComponent(id)}`);
 export const loadInboxSummary = () => request<InboxSummary>(`${base}/summary`);
 export const collectInbox = () => request<InboxCollectResult>(`${base}/collect`, { method: 'POST' });
+export type PortalNeed = { sourceKey: string; blbdId: string; artiNo: string };
+export type PortalImportResult = { received: number; kept: number; saved: number; needDetail: PortalNeed[]; unnumbered: number };
+const portalKey = 'miso.portalImport';
+/** Rows the 장기요양정보시스템 bookmark handed over on this visit, taken once. */
+export function takePortalRows(): unknown[] | null {
+  const raw = sessionStorage.getItem(portalKey);
+  if (!raw) return null;
+  sessionStorage.removeItem(portalKey);
+  try { const rows = JSON.parse(raw); return Array.isArray(rows) ? rows : null; } catch { return null; }
+}
+export const importPortalNotices = (items: unknown[]) => request<PortalImportResult>(`${base}/portal`, post({ items }));
+export const fillPortalDetail = (sourceKey: string, body: string, skipped: { filename: string; size: number }[]) =>
+  request<{ id: string }>(`${base}/portal/detail`, post({ sourceKey, body, skipped }));
+export const uploadPortalAttachment = (sourceKey: string, filename: string, bytes: Uint8Array) =>
+  request<{ id: string; added: boolean }>(`${base}/portal/attachment?${new URLSearchParams({ item: sourceKey, name: filename })}`,
+    { method: 'POST', body: bytes as BodyInit, headers: { 'Content-Type': 'application/octet-stream' } });
+/** Files bigger than this are listed on the item but opened from the portal (the server takes one ~4.5MB request). */
+export const portalFileLimit = 4 * 1024 * 1024;
 export const loadInboxSenders = () => request<InboxSender[]>(`${base}/senders`);
 export const addInboxSender = (pattern: string, label: string) => request<InboxSender>(`${base}/senders`, post({ pattern, label }));
 export const deleteInboxSender = (id: string) => request<{ id: string }>(`${base}/senders/${encodeURIComponent(id)}`, { method: 'DELETE' });

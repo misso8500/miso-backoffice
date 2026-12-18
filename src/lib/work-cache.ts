@@ -1,11 +1,45 @@
 import { createWorkQueryCache } from '../../shared/work-query-cache.mjs';
 import { isTrafficRunVisible, trafficBoard } from '../../shared/work-traffic.mjs';
 export const workCache = createWorkQueryCache();
+export const directoryFreshnessMs = 30_000;
+export const directoryCache = createWorkQueryCache({ttl:directoryFreshnessMs,limit:3});
+export const monthlyCache = createWorkQueryCache({ttl:30_000, limit:12});
+export function clearSessionCaches() {
+  workCache.clear();
+  directoryCache.clear();
+  monthlyCache.clear();
+}
 let identity: string | undefined;
-export function useWorkCacheIdentity(next: string) { if(identity !== next) { identity=next; workCache.clear(); } }
+export function useWorkCacheIdentity(next: string) { if(identity !== next) { identity=next; clearSessionCaches(); } }
 export function invalidateWorkData() { workCache.invalidate(()=>true); }
 export function applyWorkMutation(path:string,value:any) {
   const base=path.split('?')[0];
+  if (base === '/api/work/rfid') {
+    monthlyCache.update(key => key === path, data => ({
+      ...data, rows: data.rows.map((row: {id:string}) =>
+        row.id === value.recipientId ? {...row, document:value.document} : row)
+    }), {preserveAge:true});
+    return;
+  }
+  if (base === '/api/work/payroll/settings') {
+    monthlyCache.update(key => key === path, () => value);
+    return;
+  }
+  if (base === '/api/work/payroll/profiles') {
+    const worker = new URLSearchParams(path.split('?')[1]).get('key');
+    if (worker) monthlyCache.update(key => key === base, data => ({
+      profiles: {...data.profiles, [worker]: value}
+    }), {preserveAge:true});
+    return;
+  }
+  if (base === '/api/work/payroll/history-import') {
+    monthlyCache.invalidate(key => key.startsWith('/api/work/payroll/'));
+  }
+  // Payroll writes never change calendar or task records.
+  if (base === '/api/work/payroll' || base.startsWith('/api/work/payroll/')) return;
+  if (base === '/api/work/service-month') {
+    monthlyCache.invalidate(key => key === '/api/work/rfid?month=' + value?.month);
+  }
   if (base.startsWith('/api/work/quick-memos')) {
     if (value?.task) applyWorkMutation(`/api/work/tasks/${value.task.id}`, value.task);
     if (value?.plan) applyWorkMutation('/api/work/plans', value.plan);

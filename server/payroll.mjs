@@ -1,7 +1,6 @@
 import { workError } from './work-tasks.mjs';
 import { defaultPayrollSettings, workerLedger } from '../shared/payroll-rules.mjs';
 import { parsePayrollLedgerWorkbook } from './payroll-history-import.mjs';
-import { institutionInfo } from './institution-info.mjs';
 
 // 급여 월 저장 구조 2: 근무시간 행·덮어쓰기를 저장하고, 확정 시 서버가 다시 계산해 스냅샷으로 잠근다.
 // 옛 payload(entries/workRows/reviews 또는 배열)는 legacy로 그대로 보존한다.
@@ -155,7 +154,9 @@ function unpackMonth(row) {
 }
 const packMonth = data => JSON.stringify({ schema: 2, ...Object.fromEntries(Object.keys(emptyMonth()).map(k => [k, data[k]])) });
 
-export function createPayrollStore(transaction) {
+export function createPayrollStore(transaction, read, postgres) {
+  const provider = `${postgres ? 'payload::jsonb' : 'payload'} -> 'meta' ->> 'provider'`;
+  const monthSql = 'SELECT version,payload,updated_at FROM payroll_months WHERE month=$1';
   async function writeMonth(q, month, version, current, mutate) {
     const old = (await q(`SELECT * FROM payroll_months WHERE month=$1${q.forUpdate || ''}`, [month])).rows[0];
     if (Number(old?.version ?? 0) !== version) conflict('다른 사용자가 이 달의 급여대장을 변경했습니다. 최신 자료를 확인해 주세요.');
@@ -168,7 +169,11 @@ export function createPayrollStore(transaction) {
     return unpackMonth(saved.rows[0]);
   }
   async function readSettings(q, year) {
-    const row = (await q('SELECT * FROM payroll_settings WHERE year=$1', [year])).rows[0];
+    const row = (await q(settingsSql, [year])).rows[0];
+    return settingsEntry(row,year);
+  }
+  const settingsSql = 'SELECT version,payload FROM payroll_settings WHERE year=$1';
+  function settingsEntry(row,year) {
     return row ? { version: Number(row.version), settings: JSON.parse(row.payload) } : { version: 0, settings: defaultPayrollSettings(year) };
   }
   async function writeVersioned(q, table, column, key, version, payload, current) {
@@ -183,9 +188,17 @@ export function createPayrollStore(transaction) {
   return {
     async payrollMonth(month) {
       checkMonth(month);
-      // 명세서에 쓰는 기관명을 함께 돌려준다(본인부담금 화면의 기관 공통정보).
-      return transaction(async q => ({ ...unpackMonth((await q('SELECT * FROM payroll_months WHERE month=$1', [month])).rows[0]),
-        institution: { name: (await institutionInfo(q)).name } }));
+      const [[row], [institution]] = await read([
+        monthSql,
+        `SELECT ${provider} AS name FROM copay_months WHERE (${provider}) <> '' ORDER BY month DESC LIMIT 1`
+      ], [month]);
+      return { ...unpackMonth(row), institution: { name: institution?.name ?? '' } };
+    },
+    async payrollPreviousHours(month) {
+      checkMonth(month);
+      const [[row]] = await read([monthSql], [month]);
+      return { rows: unpackMonth(row).rows.map(({workerKey, recipientId, care, hours}) =>
+        ({workerKey, recipientId, care, hours})) };
     },
     async savePayrollMonth(month, body, current) {
       checkMonth(month);
@@ -193,9 +206,15 @@ export function createPayrollStore(transaction) {
       const rows = normalizeRows(body.rows);
       const overrides = normalizeOverrides(body.overrides);
       return transaction(async q => {
-        for (const id of new Set(rows.map(r => r.contractId).filter(Boolean))) {
-          const contract = (await q('SELECT is_draft, contract_start_date, contract_end_date FROM employment_contracts WHERE id=$1', [id])).rows[0];
-          if (!contract || contract.is_draft || !contract.contract_start_date || contract.contract_start_date > month + '-31' || (contract.contract_end_date && contract.contract_end_date < month + '-01')) invalid('해당 월의 근로계약서를 확인해 주세요.');
+        const ids = [...new Set(rows.map(r => r.contractId).filter(Boolean))];
+        if (ids.length) {
+          const params = ids.map((_, index) => '$' + (index + 1)).join(',');
+          const contracts = (await q(`SELECT is_draft, contract_start_date, contract_end_date
+            FROM employment_contracts WHERE id IN (${params})`, ids)).rows;
+          if (contracts.length !== ids.length || contracts.some(c => c.is_draft || !c.contract_start_date ||
+              c.contract_start_date > month + '-31' || (c.contract_end_date && c.contract_end_date < month + '-01'))) {
+            invalid('해당 월의 근로계약서를 확인해 주세요.');
+          }
         }
         return writeMonth(q, month, version, current, old => {
           if (old.status !== 'draft') conflict('확정한 달은 수정할 수 없습니다. 확정을 해제한 뒤 수정해 주세요.');
@@ -305,7 +324,8 @@ export function createPayrollStore(transaction) {
     },
     async payrollSettings(year) {
       const y = checkYear(year);
-      return transaction(q => readSettings(q, y));
+      const [[row]] = await read([settingsSql], [y]);
+      return settingsEntry(row, y);
     },
     async savePayrollSettings(year, body, current) {
       const y = checkYear(year);
@@ -314,8 +334,10 @@ export function createPayrollStore(transaction) {
       return transaction(async q => ({ version: await writeVersioned(q, 'payroll_settings', 'year', y, version, settings, current), settings }));
     },
     async payrollProfiles() {
-      return transaction(async q => ({ profiles: Object.fromEntries((await q('SELECT worker_key,version,payload FROM payroll_worker_profiles ORDER BY worker_key', [])).rows
-        .map(r => [r.worker_key, { version: Number(r.version), profile: JSON.parse(r.payload) }])) }));
+      const [rows] = await read(['SELECT worker_key,version,payload FROM payroll_worker_profiles ORDER BY worker_key']);
+      return { profiles: Object.fromEntries(rows.map(r => [r.worker_key, {
+        version: Number(r.version), profile: JSON.parse(r.payload)
+      }])) };
     },
     async savePayrollProfile(workerKey, body, current) {
       const key = checkWorkerKey(workerKey);

@@ -76,7 +76,7 @@ function RfidWorkspace({ row, month, onSaved, onBusy }: { row: RfidRecipient; mo
     if (lock.current || !window.confirm('저장하지 않은 변경을 버리고 최신 RFID 내역을 불러올까요?')) return;
     lock.current = true; setBusy(true);
     try {
-      const value = await requestJson<Month>(`/api/work/rfid?month=${month}`);
+      const value = await requestJson<Month>(`/api/work/rfid?month=${month}`, {cache: 'reload'});
       const latest = value.rows.find(r => r.id === row.id)?.document;
       if (!latest) throw new Error('수급자 내역을 찾을 수 없습니다.');
       onSaved(latest); setSettings(latest.settings); setPending({}); setError(''); setNotice('최신 내역을 불러왔습니다.');
@@ -125,7 +125,12 @@ export default function WorkRfid({ onBusy }: { onBusy: (busy: boolean) => void }
     window.addEventListener('miso-work-session-change', reset);
     return () => window.removeEventListener('miso-work-session-change', reset);
   }, []);
-  useEffect(() => { let active = true; setLoading(true); setError(''); setData(null); void requestJson<Month>(`/api/work/rfid?month=${month}`).then(value => { if (active) setData(value); }).catch(e => { if (active) setError(failure(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [month, revision]);
+  const lastRevision = useRef(revision);
+  useEffect(() => {
+    const reload = revision !== lastRevision.current;
+    lastRevision.current = revision;
+    let active = true; setLoading(true); setError(''); setData(null);
+    void requestJson<Month>(`/api/work/rfid?month=${month}`, reload ? {cache:'reload'} : undefined).then(value => { if (active) setData(value); }).catch(e => { if (active) setError(failure(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [month, revision]);
   function leave() { return !busy || window.confirm('저장하지 않은 변경을 버리고 이동할까요?'); }
   function changeMonth(value: string) { if (/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value) && value !== month && leave()) { setMonth(value); setSelected(''); setVisited(new Set()); setBusy(false); } }
   const rows = (data?.rows ?? []).filter(r => `${r.name} ${r.operationalName}`.includes(query.trim()) && (filter === 'all' || r.selected));

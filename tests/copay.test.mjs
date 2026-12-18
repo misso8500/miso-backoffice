@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {readFileSync,readdirSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import ExcelJS from 'exceljs';
 import {createSqliteWorkStore,createPostgresWorkStore} from '../server/work-task-stores.mjs';
 import {parseCopayWorkbook} from '../server/copay-import.mjs';
@@ -30,6 +30,8 @@ test('preview is readonly; import, atomic ledger save, conflicts, reviews and re
     const upload={file:(await fixture()).toString('base64'),filename:'test.xlsx'};
     const preview=await store.importCopay(upload,current);assert.equal(preview.unmatched,1);assert.equal(preview.rows[0].recipientId,'r1');assert.equal((await store.copayMonth('2026-09')).rows.length,0);
     let d=await store.importCopay({...upload,apply:true,acknowledged:true,version:0},current);assert.equal(d.version,1);assert.equal(d.rows[0].code,'LTC-001');
+    assert.deepEqual((await store.payrollCopays('2026-09')).rows,
+      d.rows.filter(r=>r.recipientId).map(({recipientId,copay})=>({recipientId,copay})));
     const change={id:1,payment:{date:'2026-10-23',amount:75960,payer:'보호자',bank:true,item:''},familyCare:true,deductionNote:'가족요양 정산 공제'};
     await assert.rejects(store.saveCopay('2026-09',{version:1,changes:[change,{...change,id:2,payment:{...change.payment,date:'2026-02-30'}}]},current),e=>e.status===400);
     assert.equal((await store.copayMonth('2026-09')).rows[0].payment,null,'failed batch rolls back all rows');
@@ -94,7 +96,8 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: copay identity li
   }finally{db.close();}
 });
 // The user's source workbook stays local and is never copied into a test fixture.
-const source=readdirSync('tmp').find(f=>f.endsWith('.xlsx'));
-if(source)test('local reference workbook reads both sheets without shifted columns',async()=>{
+const source=process.env.MISO_COPAY_TEST_WORKBOOK;
+test('local reference workbook reads both sheets without shifted columns',{skip:!source},async()=>{
+  assert.match(source,/^[^/\\]+\.xlsx$/i);
   const d=await parseCopayWorkbook(readFileSync(`tmp/${source}`),source);assert.equal(d.rows.length,50);assert.equal(d.sums.copay,4111330);assert.equal(d.rows.at(-1).limit,1208900);assert.equal(d.rows.at(-1).usage,658320);assert(d.warnings.length>0);
 });

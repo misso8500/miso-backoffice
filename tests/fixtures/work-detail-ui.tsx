@@ -50,6 +50,6 @@ function RecordFixture({ calendar }: { calendar: boolean }) {
   </div>;
 }
 const fixture = new URLSearchParams(location.search).get('fixture');
-createRoot(document.getElementById('root')!).render(<div className="sidebar-preview"><main className="main-content"><WorkOperationStatus compact/>
+createRoot(document.getElementById('root')!).render(<div className="sidebar-preview"><main className="main-content"><WorkOperationStatus/>
   {fixture ? <RecordFixture calendar={fixture === 'calendar'}/> : <WorkHub/>}
 </main></div>);

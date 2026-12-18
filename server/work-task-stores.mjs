@@ -1,3 +1,4 @@
+import { snapshotReader } from './read-snapshot.mjs';
 import { createQuickMemoStore } from './work-quick-memos.mjs';
 import {createCarePlanImportStore} from './care-plan-import.mjs';
 import {createRecipientBasicInfoStore} from './recipient-basic-info.mjs';
@@ -37,7 +38,8 @@ const task = row => ({ id: row.id, requesterId: row.requester_id, assigneeId: ro
   onHold: Boolean(row.visit_on_hold), related: JSON.parse(row.related), status: row.status === 'open' && row.completed_at ? 'done' : row.status, completedAt: row.completed_at ?? null, version: Number(row.version),
   createdAt: row.created_at, updatedAt: row.updated_at, updatedBy: row.updated_by });
 
-function createWorkStore(transaction, canEdit, options = {}) {
+function createWorkStore(transaction, canEdit, options = {}, pool) {
+  const read = snapshotReader(transaction, pool);
   const staffDirectory = () => createStaffDirectoryStore(transaction, options);
   const refs = async q => {
     const recipients = (await q(`SELECT id,name,operational_name,is_draft FROM recipients WHERE enabled = TRUE AND ${recipientNotDeleted()} ORDER BY name`, [])).rows;
@@ -143,16 +145,16 @@ function createWorkStore(transaction, canEdit, options = {}) {
     ...createProspectStore(transaction),
     ...createQuickMemoStore(transaction, createTask),
     ...createInboxStore(transaction),
-    ...createRfidStore(transaction),
-    ...createCopayStore(transaction),
-    ...createPayrollStore(transaction),
+    ...createRfidStore(transaction, read),
+    ...createCopayStore(transaction, read),
+    ...createPayrollStore(transaction, read, Boolean(pool?.query)),
     ...staffDirectory(),
     ...createPeriodicCheckStore(transaction),
     ...createStaffTrainingStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
     ...createStaffYearRosterStore(transaction),
     ...createStaffYearDocumentsStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
     ...createRecipientYearStatusStore(transaction),
-    ...createRecipientServiceMonthStore(transaction),
+    ...createRecipientServiceMonthStore(transaction, read),
     ...createServiceRoundingStore(transaction,task,event),
     // Selection, caregiver matching and rounding edits made on the service screen are saved
     // together: one request, one transaction. Any failure (validation, version conflict)
@@ -356,5 +358,39 @@ export function createPostgresWorkStore(pool, canEdit) {
     } catch (error) { await client.query('ROLLBACK'); throw error; }
     finally { client.release(); }
   };
-  return createWorkStore(transaction, canEdit);
+  const store = createWorkStore(transaction, canEdit, {}, pool);
+  const synchronize = store.members;
+  // Only bootstrap missing accounts or repair a changed profile/roster.
+  // Normal requests still verify the authenticated identity against the DB.
+  const lookup = async (user, emails) => {
+    const client = await pool.connect();
+    let rows;
+    try {
+      ({ rows } = await client.query(`
+        SELECT id, name, email, auth_id, NULL AS sort_order FROM work_members
+        UNION ALL
+        SELECT id, name, NULL, NULL, sort_order FROM work_assignees
+        ORDER BY name, id`, []));
+    } finally { client.release(); }
+    const allowed = new Set(emails);
+    const members = rows.filter(row => row.email != null && allowed.has(row.email));
+    const me = members.find(row => row.email === user.email.toLowerCase());
+    const ready = fixedWorkAssignees.every(a => rows.some(row =>
+      row.email == null && row.id === a.id && row.name === a.name && row.sort_order === a.order));
+    if (!ready || !me || me.auth_id !== user.id || me.name !== user.name || members.length !== allowed.size) {
+      return synchronize(user, emails);
+    }
+    return { me: member(me), members: members.map(member), assignees: fixedWorkAssignees.map(({id,name}) => ({id,name})) };
+  };
+  // A page may start multiple API requests for the same authenticated member.
+  // Share only the in-flight check, never a completed authorization result.
+  const checking = new Map();
+  store.members = (user, emails) => {
+    const key = JSON.stringify([user.id, user.email, user.name, emails]);
+    if (!checking.has(key)) {
+      checking.set(key, lookup(user, emails).finally(() => checking.delete(key)));
+    }
+    return checking.get(key);
+  };
+  return store;
 }

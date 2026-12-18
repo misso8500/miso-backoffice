@@ -68,7 +68,8 @@ export default function RecipientPeriodicChecks({ recipients, onDirty, onBusy }:
       const keepMeeting = keep && meetingDirty && value.meeting.version === data?.meeting.version;
       setData(value); setPending(kept);
       setMeeting(keepMeeting ? meeting : { meetingDate: value.meeting.meetingDate, appliedDate: value.meeting.appliedDate });
-      if (keep && dropped) setNotice(`다른 화면에서 바뀐 ${dropped}명의 저장 전 체크를 버리고 최신 내용을 불러왔습니다. 다시 확인해 주세요.`);
+      if (keep && meetingDirty && !keepMeeting) setNotice('회의 기록이 다른 화면에서 변경되어 최신 내용으로 갱신했습니다. 날짜를 다시 확인해 주세요.');
+      else if (keep && dropped) setNotice(`다른 화면에서 바뀐 ${dropped}명의 저장 전 체크를 버리고 최신 내용을 불러왔습니다. 다시 확인해 주세요.`);
     } catch (cause) { if (run === request.current) setError(failure(cause, '정기 평가 현황을 불러오지 못했습니다.')); }
     finally { if (run === request.current) setLoading(false); }
   }
@@ -81,7 +82,7 @@ export default function RecipientPeriodicChecks({ recipients, onDirty, onBusy }:
   function move(nextYear: number, nextHalf: Half) {
     if (busy || loading || (nextYear === year && nextHalf === half)) return;
     if (dirty && !window.confirm('저장하지 않은 평가 체크·사례관리 회의 입력을 버리고 이동할까요?')) return;
-    setNotice(''); setYear(nextYear); setHalf(nextHalf);
+    setNotice(''); setData(null); setPending({}); setLoading(true); setYear(nextYear); setHalf(nextHalf);
   }
   const entryOf = (row: Row, key: string) => { const change = pending[row.recipientId]; return change && key in change ? change[key] : row.record.items[key] ?? null; };
   function stage(row: Row, key: string, entry: CheckEntry | null) {
@@ -93,7 +94,7 @@ export default function RecipientPeriodicChecks({ recipients, onDirty, onBusy }:
     });
   }
   async function saveAll() {
-    if (!data || !pendingCount || busy) return;
+    if (!data || !pendingCount || busy || loading) return;
     setBusy(true); setError(''); setNotice('');
     try {
       const changes = Object.entries(pending).map(([recipientId, items]) => ({ recipientId, version: data.rows.find(r => r.recipientId === recipientId)?.record.version ?? 0, items }));
@@ -105,7 +106,7 @@ export default function RecipientPeriodicChecks({ recipients, onDirty, onBusy }:
     finally { setBusy(false); }
   }
   async function saveMeeting() {
-    if (!data || busy) return;
+    if (!data || busy || loading) return;
     setBusy(true); setError(''); setNotice('');
     try { const saved = await requestJson<Meeting>(`/api/work/periodic-checks/${year}/${half}/meeting`, { method: 'PUT', body: JSON.stringify({ version: data.meeting.version, ...meeting }) }); setData(old => old && { ...old, meeting: saved }); setNotice('사례관리 회의를 저장했습니다.'); }
     catch (cause) { setError(failure(cause, '사례관리 회의를 저장하지 못했습니다.')); }
@@ -145,17 +146,17 @@ export default function RecipientPeriodicChecks({ recipients, onDirty, onBusy }:
     </div>
     {data && <fieldset className="periodic-meeting" aria-label="사례관리 회의">
       <legend>사례관리 회의 <small>기관 단위 · 반기 1회 · 회의 다음 날부터 30일 안에 반영</small></legend>
-      <label>회의일<input type="date" min={range.start} max={range.end} value={meeting.meetingDate} disabled={busy} onChange={event => { const value = event.target.value; setMeeting(m => ({ meetingDate: value, appliedDate: value ? m.appliedDate : '' })); }} /></label>
-      <label>반영일<input type="date" min={meeting.meetingDate ? addDays(meeting.meetingDate, 1) : undefined} max={meeting.meetingDate ? addDays(meeting.meetingDate, 30) : undefined} value={meeting.appliedDate} disabled={busy || !meeting.meetingDate} onChange={event => setMeeting(m => ({ ...m, appliedDate: event.target.value }))} /></label>
+      <label>회의일<input type="date" min={range.start} max={range.end} value={meeting.meetingDate} disabled={busy || loading} onChange={event => { const value = event.target.value; setMeeting(m => ({ meetingDate: value, appliedDate: value ? m.appliedDate : '' })); }} /></label>
+      <label>반영일<input type="date" min={meeting.meetingDate ? addDays(meeting.meetingDate, 1) : undefined} max={meeting.meetingDate ? addDays(meeting.meetingDate, 30) : undefined} value={meeting.appliedDate} disabled={busy || loading || !meeting.meetingDate} onChange={event => setMeeting(m => ({ ...m, appliedDate: event.target.value }))} /></label>
       <span className={!data.meeting.meetingDate ? 'is-overdue' : data.meeting.appliedDate ? 'is-done' : ''}>{!data.meeting.meetingDate ? `${halfLabel} 회의 미실시` : data.meeting.appliedDate ? '반영 완료' : `반영 기한 ${meetingDue}`}</span>
-      <button type="button" className="secondary-button" disabled={busy || (meeting.meetingDate === data.meeting.meetingDate && meeting.appliedDate === data.meeting.appliedDate)} onClick={() => void saveMeeting()}>회의 저장</button>
+      <button type="button" className="secondary-button" disabled={busy || loading || (meeting.meetingDate === data.meeting.meetingDate && meeting.appliedDate === data.meeting.appliedDate)} onClick={() => void saveMeeting()}>회의 저장</button>
     </fieldset>}
     {error && <p role="alert" className="work-day-error">{error}</p>}
     {notice && <p role="status" className="work-notice">{notice}</p>}
     {pendingCount > 0 && <div className="periodic-batch-bar" role="region" aria-label="저장하지 않은 평가 체크">
       <span>저장하지 않은 평가 체크 {pendingCount}건</span>
-      <button type="button" className="secondary-button" disabled={busy} onClick={() => { if (window.confirm('저장하지 않은 평가 체크를 모두 취소할까요?')) setPending({}); }}>모두 취소</button>
-      <button type="button" className="primary-button" disabled={busy} onClick={() => void saveAll()}>{busy ? '저장 중…' : `${pendingCount}건 한 번에 저장`}</button>
+      <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => { if (window.confirm('저장하지 않은 평가 체크를 모두 취소할까요?')) setPending({}); }}>모두 취소</button>
+      <button type="button" className="primary-button" disabled={busy || loading} onClick={() => void saveAll()}>{busy ? '저장 중…' : `${pendingCount}건 한 번에 저장`}</button>
     </div>}
     {loading && !data ? <p role="status">정기 평가 현황을 불러오는 중입니다.</p> : data && <div className="periodic-table-scroll wide-table-scroll">
       <table className="periodic-table">
@@ -174,7 +175,7 @@ export default function RecipientPeriodicChecks({ recipients, onDirty, onBusy }:
             {periodicItems.map(item => {
               const { entry, status } = cellOf(row, item), key = itemKey(item.id, half), unsaved = Boolean(pending[row.recipientId] && key in pending[row.recipientId]);
               return <td key={item.id} className={`periodic-cell is-${status.kind}${unsaved ? ' is-pending' : ''}`}>
-                <button type="button" disabled={busy} title={entry && 'na' in entry && entry.reason ? entry.reason : undefined} aria-label={`${row.name} ${item.label}: ${status.text}${unsaved ? ' 저장 전' : ''}. 실시일 체크`} onClick={() => setEditing({ row, item })}>
+                <button type="button" disabled={busy || loading} title={entry && 'na' in entry && entry.reason ? entry.reason : undefined} aria-label={`${row.name} ${item.label}: ${status.text}${unsaved ? ' 저장 전' : ''}. 실시일 체크`} onClick={() => setEditing({ row, item })}>
                   <span>{status.text}</span>{unsaved && <small>저장 전</small>}
                 </button>
               </td>;

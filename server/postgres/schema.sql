@@ -446,6 +446,10 @@ CREATE TABLE IF NOT EXISTS copay_events (
   created_at TEXT NOT NULL,
   UNIQUE(month,version)
 );
+ALTER TABLE public.copay_months ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.copay_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.copay_months FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.copay_events FROM PUBLIC, anon, authenticated;
 CREATE TABLE IF NOT EXISTS work_rfid_months (
   month TEXT NOT NULL,
   recipient_id TEXT NOT NULL REFERENCES recipients(id),

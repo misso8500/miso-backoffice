@@ -151,8 +151,8 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
     {previewError && <p role="alert" className="work-day-error">{previewError}</p>}
     {pendingCount > 0 && <div className="training-batch-bar" role="region" aria-label="저장하지 않은 수료 내역">
       <span>저장하지 않은 수료 내역 {pendingCount}건</span>
-      <button type="button" className="secondary-button" disabled={busy} onClick={() => { if (window.confirm('저장하지 않은 수료 내역을 모두 취소할까요?')) setPending({}); }}>모두 취소</button>
-      <button type="button" className="primary-button" disabled={busy} onClick={() => void saveAll()}>{busy ? '저장 중…' : `${pendingCount}건 한 번에 저장`}</button>
+      <button type="button" className="secondary-button" disabled={busy || loading} onClick={() => { if (window.confirm('저장하지 않은 수료 내역을 모두 취소할까요?')) setPending({}); }}>모두 취소</button>
+      <button type="button" className="primary-button" disabled={busy || loading} onClick={() => void saveAll()}>{busy ? '저장 중…' : `${pendingCount}건 한 번에 저장`}</button>
     </div>}
     {loading && !data ? <p role="status">법정의무교육 현황을 불러오는 중입니다.</p> : data && <div className="training-table-scroll wide-table-scroll">
       <table className="training-table">
@@ -184,7 +184,7 @@ export default function StaffTraining({ onDirty, onBusy }: { onDirty: (dirty: bo
               const files = found?.items[item.id] ?? [];
               const label = entry ? `수료 ${entry.date} ${methodLabels[entry.method]}` : required === true ? '미수료' : required === null ? '생년 확인 필요' : required === false && item.required === 'birthYear' ? '올해 대상 아님' : '선택';
               return <td key={item.id} className={`training-cell${entry ? ' is-done' : required === true ? ' is-missing' : ' is-optional'}${unsaved ? ' is-pending' : ''}`}>
-                <button type="button" className="training-cell-button" disabled={busy} aria-label={`${worker.name} ${item.name}: ${label}${unsaved ? ' 저장 전' : ''}. 수료 내역 입력`} onClick={() => setEditing({ worker, item })}>
+                <button type="button" className="training-cell-button" disabled={busy || loading} aria-label={`${worker.name} ${item.name}: ${label}${unsaved ? ' 저장 전' : ''}. 수료 내역 입력`} onClick={() => setEditing({ worker, item })}>
                   {entry ? <><Check size={14} aria-hidden="true" /><span>{entry.date.slice(5).replace('-', '.')}</span><small>{methodLabels[entry.method]}</small></> : <span aria-hidden={label === '선택' ? true : undefined}>{label === '선택' ? '—' : label}</span>}
                   {unsaved && <small className="training-pending-label">저장 전</small>}
                 </button>

@@ -41,6 +41,24 @@ try{
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.__copiedAddress=text;}},configurable:true}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
   await page.locator('.recipient-directory-row').first().waitFor();assert.equal(await page.locator('.recipient-directory-row').count(),baseline+3);
+  // Payroll reads the same directory. Reuse the fresh snapshot without sharing mutable rows.
+  let sharedReads = 0;
+  const countReads = request => { if(request.url().endsWith('/api/recipients')) sharedReads++; };
+  page.on('request', countReads);
+  assert(await page.evaluate(async () => {
+    const {loadRecipients} = await import('/src/storage.ts');
+    const one = await loadRecipients();
+    one[0].name = 'changed only in the consumer';
+    return (await loadRecipients())[0].name !== one[0].name;
+  }));
+  assert.equal(sharedReads, 0);
+  await page.evaluate(async () => {
+    const {loadRecipients} = await import('/src/storage.ts');
+    window.dispatchEvent(new Event('miso-work-session-change'));
+    await Promise.all([loadRecipients(), loadRecipients()]);
+  });
+  assert.equal(sharedReads, 1);
+  page.off('request', countReads);
   const recipientsTab = '수급자 기초정보', employmentTab = '근로계약서';
   const selectTab = tab => openScreen(page, tab);
   const recipientSearch = page.getByLabel('수급자 검색', { exact: true });

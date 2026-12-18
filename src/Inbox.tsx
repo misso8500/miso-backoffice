@@ -7,11 +7,13 @@ import DateInput from './DateInput';
 import PageHeading from './PageHeading';
 import { daysUntil, deadlineBucket, seoulToday } from '../shared/inbox-deadlines.mjs';
 import { filterDescription, ruleBadge, suggestRule } from '../shared/inbox-filters.mjs';
+import { portalBookmarklet } from '../shared/portal-bookmarklet.mjs';
+import { receivePortalDetails } from './lib/portal-import';
 import { loadWorkContext, type WorkAssignee } from './lib/work-tasks';
 import {
   addInboxFilter, addInboxSender, canViewAttachment, collectInbox, deleteInboxFilter, deleteInboxSender, dismissInboxItems, downloadInboxAttachment, editInboxMemo, failureLabels,
   loadInboxFilters, loadInboxItem, loadInboxItems, loadInboxSenders, loadInboxSummary, markInboxNoDeadline, monthDay, reopenInboxItem, restoreInboxItems, scheduleInboxItem,
-  senderName, seoulMonthDay, seoulMonthDayTime, viewInboxAttachment,
+  senderName, seoulMonthDay, seoulMonthDayTime, viewInboxAttachment, takePortalRows, importPortalNotices,
   type InboxConnection, type InboxDetail, type InboxFilter, type InboxFilterField, type InboxItem, type InboxMemo, type InboxMemoInput, type InboxSender, type InboxSource,
   type InboxStatus, type InboxSummary
 } from './lib/inbox';
@@ -162,6 +164,30 @@ export default function Inbox({ initialItemId, onOpenBoard, onDirty, onBusy, onS
 
   useEffect(() => { setItems(null); void refreshList(tab); }, [tab, refreshList]);
   useEffect(() => { void refreshSummary(); }, [refreshSummary]);
+  // 장기요양정보시스템 북마크로 넘어온 공지를 한 번 넣는다(main.tsx가 주소에서 꺼내 둔 것).
+  useEffect(() => {
+    const rows = takePortalRows();
+    if (!rows) return;
+    setBusy(true);
+    void (async () => {
+      try {
+        const result = await importPortalNotices(rows);
+        const listed = result.kept ? `장기요양정보시스템 공지 ${result.kept}건을 읽어 새 글 ${result.saved}건을 넣었습니다.` : '장기요양정보시스템에서 넘어온 최근 60일 공지가 없습니다.';
+        setNotice(listed);
+        setTab('unreviewed'); void refreshList('unreviewed'); void refreshSummary();
+        if (!result.needDetail.length) {
+          if (result.unnumbered) setNotice(`${listed} 이 화면 목록에는 글 번호가 없어 본문·첨부는 받지 못했습니다. 정보시스템의 공지사항 게시판 화면에서 다시 눌러 주세요.`);
+          return;
+        }
+        const got = await receivePortalDetails(result.needDetail, ({ done, total }) => setNotice(`${listed} 본문·첨부 받는 중 ${done}/${total}`));
+        setNotice(`${listed} 본문 ${got.filled}건, 첨부 ${got.files}개를 받았습니다.`
+          + (got.bigFiles ? ` 4MB가 넘는 첨부 ${got.bigFiles}개는 이름만 적어 두었습니다(정보시스템에서 엽니다).` : '')
+          + (got.failed ? ` ${got.failed}건은 받지 못했습니다${got.error ? `(${got.error})` : ''}. 정보시스템에서 다시 누르면 그 글만 다시 받습니다.` : ''));
+        void refreshList('unreviewed');
+      } catch (cause) { setNotice(fail(cause, '장기요양정보시스템 공지를 넣지 못했습니다.')); }
+      finally { setBusy(false); }
+    })();
+  }, [refreshList, refreshSummary]);
   useEffect(() => { void loadWorkContext().then(context => setAssignees(context.assignees)).catch(() => setAssignees([])); }, []);
   useEffect(() => {
     if (!selectedId) { setDetail(null); return; }
@@ -399,6 +425,7 @@ function SourcesHelp({ sources, connection, onClose }: { sources: InboxSource[];
         <p>{sourceNotes[source.key] ?? '목록의 제목·날짜·원문 링크.'} 매일 새벽 4시 20분.</p>
         <a href={source.url} target="_blank" rel="noopener noreferrer">출처 열기 <ExternalLink size={14} aria-hidden="true"/></a>
       </li>)}
+      <PortalBookmark/>
       <li>
         <strong>센터 공용 메일(네이버)</strong> <span className="inbox-label">메일</span>
         <p>발신처 관리에 등록한 주소·도메인에서 온 메일의 보낸 사람·제목·본문·첨부(파일당 15MB까지). 매일 새벽 4시, 한 번에 30통까지. 메일함은 읽기만 하고 읽음 표시·삭제·이동은 하지 않습니다.</p>
@@ -409,9 +436,33 @@ function SourcesHelp({ sources, connection, onClose }: { sources: InboxSource[];
         <p>매일 새벽 4시 50분, 미확인 연락과 가까운 마감·수집 실패를 공용 메일로 보냅니다.</p>
       </li>
     </ul>
-    <p className="inbox-sources-out"><strong>가져오지 않는 것:</strong> 등록하지 않은 발신처의 메일, 공단 글의 첨부 파일(원문에서 엽니다), 15MB가 넘는 첨부의 내용, 공단 목록 두 번째 페이지부터의 글.</p>
+    <p className="inbox-sources-out"><strong>가져오지 않는 것:</strong> 등록하지 않은 발신처의 메일, 공단 글의 첨부 파일(원문에서 엽니다), 15MB가 넘는 첨부의 내용, 공단 목록 두 번째 페이지부터의 글, 장기요양정보시스템 공지 중 4MB가 넘는 첨부(이름만 적어 둡니다).</p>
     <p className="inbox-sources-out">자동 정리 규칙에 맞는 연락은 지우지 않고 정리됨 탭으로 보냅니다.</p>
   </section>;
+}
+
+/** 장기요양정보시스템 needs the center's certificate, so nothing reads it on a schedule: a bookmark sends what the logged-in screen shows. */
+function PortalBookmark() {
+  const code = useMemo(() => portalBookmarklet(window.location.origin), []);
+  const [copied, setCopied] = useState('');
+  // React refuses javascript: in href, so the address is set on the element itself.
+  const link = useCallback((element: HTMLAnchorElement | null) => { element?.setAttribute('href', code); }, [code]);
+  async function copy() {
+    try { await navigator.clipboard.writeText(code); setCopied('복사했습니다. 새 북마크의 주소(URL) 칸에 붙여 넣으세요.'); }
+    catch { setCopied('복사하지 못했습니다. 아래 버튼을 북마크바로 끌어다 놓아 주세요.'); }
+  }
+  return <li className="inbox-portal">
+    <strong>장기요양정보시스템 공지</strong> <span className="inbox-label">기관 안내</span> <span className="inbox-label">오류지정일</span>
+    <p>공인인증서로 로그인해야 보이는 곳이라 자동으로 가져오지 않습니다. 로그인한 뒤 공지사항 목록이 보일 때 아래 버튼(북마크)을 한 번 누르면,
+      보이는 공지가 미확인으로 쌓이고, 이어서 본문과 첨부파일(4MB까지)도 하나씩 받아 옵니다. 받는 동안 정보시스템 창은 닫지 마세요. 최근 60일 글만 받고, 본문을 이미 받은 글은 다시 받지 않습니다.
+      스마트장기요양 오류 지정·장애·중단 안내에는 ‘오류지정일’ 이름표가 붙습니다. 인증서·로그인 정보는 넘기지 않습니다.</p>
+    <p className="inbox-portal-actions">
+      <a ref={link} className="secondary-button" draggable onClick={event => { event.preventDefault(); setCopied('이 버튼은 여기서 누르지 않습니다. 북마크바로 끌어다 놓은 뒤 장기요양정보시스템에서 눌러 주세요.'); }}>고시 확인으로 보내기</a>
+      <button type="button" className="secondary-button" onClick={() => void copy()}>북마크 주소 복사</button>
+    </p>
+    <p className="inbox-sources-state">버튼을 브라우저 북마크바로 끌어다 놓아 한 번만 등록하면 됩니다.</p>
+    {copied && <p className="inbox-sources-state" role="status">{copied}</p>}
+  </li>;
 }
 
 /** 메일 연동: is the shared mailbox connected, and how to connect it. Secrets stay in the server's environment. */

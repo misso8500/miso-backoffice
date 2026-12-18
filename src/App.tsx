@@ -1,3 +1,4 @@
+import { directoryCache, directoryFreshnessMs } from './lib/work-cache';
 import { loadStaffProfiles, saveStaffProfile, staffDirectoryEntries, type StaffProfile } from './lib/staff-directory';
 import {getRecipientStatus} from '../shared/recipient-directory.mjs';
 import {formatPhoneNumberInput} from './lib/phone-input';
@@ -310,7 +311,6 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const employmentReadAt = useRef<number | null>(null);
   const employmentRequest = useRef(0);
   const employmentLoadGeneration = useRef(0);
-  const directoryFreshnessMs = 30_000;
   const invalidateDirectory = useCallback((type: 'recipient' | 'worker') => {
     if (type === 'recipient') {
       if (recipientsReadAt.current !== null) recipientsReadAt.current = -Infinity;
@@ -326,7 +326,11 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   }, []);
 
   useEffect(() => {
-    const changed = (event: Event) => invalidateDirectory((event as CustomEvent<'recipient' | 'worker'>).detail);
+    const changed = (event: Event) => {
+      const type = (event as CustomEvent<'recipient' | 'worker'>).detail;
+      invalidateDirectory(type);
+      if (type === 'recipient') invalidateDirectory('worker');
+    };
     window.addEventListener(directoryChangedEvent, changed);
     return () => window.removeEventListener(directoryChangedEvent, changed);
   }, [invalidateDirectory]);
@@ -341,16 +345,16 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     setEmploymentContracts(update);
   }
 
-  const fetchRecipients = useCallback(async () => {
+  const fetchRecipients = useCallback(async (reload = true) => {
     const generation=++recipientLoadGeneration.current;
     recipientRequest.current = generation;
     setIsLoading(true);
 
     try {
-      const loadedRecipients = await loadRecipients(true);
+      const loadedRecipients = await loadRecipients(true, reload);
       if(generation!==recipientLoadGeneration.current)return;
       setRecipients(loadedRecipients);
-      recipientsReadAt.current = Date.now();
+      recipientsReadAt.current = directoryCache.readAt('/api/recipients') ?? -Infinity;
       setHasRecipients(true);
       setErrorMessage(null);
     } catch (error) {
@@ -363,16 +367,16 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     }
   }, []);
 
-  const fetchEmploymentContracts = useCallback(async () => {
+  const fetchEmploymentContracts = useCallback(async (reload = true) => {
     const generation = ++employmentLoadGeneration.current;
     employmentRequest.current = generation;
     setIsEmploymentLoading(true);
 
     try {
-      const loadedContracts = await loadEmploymentContracts(true);
+      const loadedContracts = await loadEmploymentContracts(true, reload);
       if (generation !== employmentLoadGeneration.current) return;
       setEmploymentContracts(loadedContracts);
-      employmentReadAt.current = Date.now();
+      employmentReadAt.current = directoryCache.readAt('/api/employment-contracts') ?? -Infinity;
       setHasEmploymentContracts(true);
       setEmploymentErrorMessage(null);
     } catch (error) {
@@ -399,17 +403,17 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   }, []);
 
   useEffect(() => {
-    void fetchBackofficeState();
-  }, [fetchBackofficeState]);
+    if (activeView === 'recipients' && !backofficeUsers.length) void fetchBackofficeState();
+  }, [activeView, backofficeUsers.length, fetchBackofficeState]);
 
   useEffect(() => {
     if (['employmentContracts','staffDirectory','staffServiceConnections'].includes(activeView) && !employmentRequest.current &&
-      Date.now() - (employmentReadAt.current ?? -Infinity) >= directoryFreshnessMs) void fetchEmploymentContracts();
+      Date.now() - (employmentReadAt.current ?? -Infinity) >= directoryFreshnessMs) void fetchEmploymentContracts(false);
   }, [activeView, fetchEmploymentContracts]);
 
   useEffect(() => {
     if ((activeView === 'recipients' || activeView === 'staffServiceConnections' || activeView === 'periodicChecks') && !recipientRequest.current &&
-      Date.now() - (recipientsReadAt.current ?? -Infinity) >= directoryFreshnessMs) void fetchRecipients();
+      Date.now() - (recipientsReadAt.current ?? -Infinity) >= directoryFreshnessMs) void fetchRecipients(false);
   }, [activeView, fetchRecipients]);
 
   useEffect(() => {
@@ -637,7 +641,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     if(copayLinkBusy)return;
     setCopayLinkBusy(true); setCopayLinkError('');
     try {
-      const people=await loadRecipients(); setRecipients(people);
+      const people=await loadRecipients(false, true); setRecipients(people);
       const linked=people.find(p=>p.id===row.recipientId);
       if(linked){
         setActiveView('recipients'); setIsQuickAddOpen(false); setSelectedStatus('전체');
@@ -1382,7 +1386,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
 
       <main className="main-content">
         <Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}>
-        <WorkOperationStatus compact={activeView === "work"}/>
+        <WorkOperationStatus/>
         {activeView !== 'work' && activeView !== 'records' && <LocationBar view={activeView}/>}
         {copayLinkBusy && <p className="copay-link-status" role="status">수급자 기초정보를 확인하고 있습니다.</p>}
         {(copayLinkError || copayPendingLink) && !copayRecipientPicker && <div className="error-banner" role="alert">{copayLinkError || '수급자 정보는 저장되었습니다. 종합현황 연결을 확인하고 있습니다.'}{copayPendingLink ? <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>void retryCopayRecipientLink()}>종합현황 연결 다시 시도</button> : <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>setCopayLinkError('')}>알림 닫기</button>}</div>}
