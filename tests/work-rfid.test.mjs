@@ -69,7 +69,9 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly s
   await assert.rejects(async()=>save({...review,note:' '}),{status:400})
   await save(review)
   await assert.rejects(async()=>save(review),{status:409})
-  await save({recipientId:'b',kind:'day',version:2,date:'2000-02-01',checked:true,note:'기존 확인'})
+  const check={recipientId:'b',kind:'day',version:2,date:'2000-02-01',checked:true,note:'기존 확인',tags:[entry]}
+  await assert.rejects(async()=>save({...check,date:'2000-02-02'}),{status:400})
+  await save(check)
   const resolve={...review,kind:'resolve',index:0,version:3,note:'종료 전송 보완'}
   await assert.rejects(async()=>save(resolve),{status:400})
   const after={...entry,file:'after.xlsx',end:entry.to,kind:'전송수정'}
@@ -80,6 +82,7 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly s
   assert.equal(saved.reviews[0].completion.note,resolve.note)
   assert.equal(saved.reviews[0].completion.after.end,entry.to)
   assert.equal(saved.records['2000-02-01'].note,'기존 확인')
+  assert.equal(saved.records['2000-02-01'].tags[0].kind,'시작전송')
   await assert.rejects(async()=>save({...resolve,entry:after,version:4}),{status:400})
   db.exec("CREATE TRIGGER reject_rfid BEFORE UPDATE ON work_rfid_months BEGIN SELECT RAISE(ABORT,'rollback'); END");
   await assert.rejects(async () => store.saveRfid('2000-02', { ...input, version: 4 }, current), /rollback/);

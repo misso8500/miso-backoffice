@@ -1,5 +1,5 @@
 export type RfidSettings = { totalDays: number | null; totalHours: number | null; pattern: 'weekdays' | 'monSat' | 'custom'; dates: string[]; notes: string };
-export type RfidRecord = { checked: boolean; note: string; updatedAt?: string; updatedBy?: string };
+export type RfidRecord = { checked: boolean; note: string; updatedAt?: string; updatedBy?: string; tags?: Omit<import('./rfid-review.mjs').Snapshot,'file'>[] };
 export type RfidDocument = { reviews?:import("./rfid-review.mjs").Review[]; version: number; settings: RfidSettings; records: Record<string, RfidRecord> };
 export type RfidRecipient = { careNumber?:string; id: string; name: string; operationalName: string; serviceStartDate: string; serviceEndDate: string; selected: boolean; enabled: boolean; document: RfidDocument };
 export function emptyRfidSettings(): RfidSettings;

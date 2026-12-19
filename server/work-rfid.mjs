@@ -11,7 +11,7 @@ function saveReview(reviews,body,month,actor,now){
   if(!valid(from)||!valid(to)||from>=to||!date(from).startsWith(month+'-')||
      [start,end].some(n=>n!==null&&!valid(n))||!Number.isSafeInteger(line)||line<3||
      [worker,kind,file].some(v=>typeof v!=='string'||v.length>300)||!file.trim()) invalid()
-  const snapshot={from,to,start,end,worker,kind,line,file}
+  const snapshot={from,to,start,end,worker,kind,line,file,edited:entry.edited===true}
   if(body.kind==='review'){
     if(checkRfid(snapshot)==='정상')invalid()
     if(reviews.some(r=>!r.completion&&r.before.from===from&&r.before.to===to))throw workError(409,'이미 수정 대기 중인 일정입니다.')
@@ -71,11 +71,26 @@ export function createRfidStore(transaction, read) {
         const payload = document(old);
         if (body.kind==='review'||body.kind==='resolve') {
           const person=(await q('SELECT long_term_care_number FROM recipients WHERE id=$1',[body.recipientId])).rows[0]
-          if(!body.entry?.number||visibleCareNumber(person.long_term_care_number)?.replace(/s/g,'').toUpperCase()!==body.entry.number)throw workError(400,'수급자 인정번호를 확인해 주세요.')
+          if(!body.entry?.number||visibleCareNumber(person.long_term_care_number)?.replace(/\s/g,'').toUpperCase()!==body.entry.number)throw workError(400,'수급자 인정번호를 확인해 주세요.')
           saveReview(payload.reviews,body,month,current.me.id,now)
         }
         else if (body.kind === 'settings') payload.settings = { totalDays: body.settings.totalDays, totalHours: body.settings.totalHours, pattern: body.settings.pattern, dates: [...new Set(body.settings.dates)].sort(), notes: body.settings.notes.trim() };
-        else for (const day of body.kind === 'days' ? body.days : [body]) payload.records[day.date] = { checked: day.checked, note: day.note.trim(), updatedBy: current.me.id, updatedAt: now };
+        else for (const day of body.kind === 'days' ? body.days : [body]) {
+          let tags=payload.records[day.date]?.tags
+          if(day.tags!==undefined){
+            const invalid=()=>{throw workError(400,'RFID 전송 내역을 확인해 주세요.')}
+            if(!Array.isArray(day.tags)||!day.tags.length||day.tags.length>100)invalid()
+            tags=day.tags.map(tag=>{
+              const valid=n=>Number.isSafeInteger(n)&&Math.abs(n)<253402300800
+              if(!tag||!valid(tag.from)||!valid(tag.to)||tag.from>=tag.to||new Date(tag.from*1000).toISOString().slice(0,10)!==day.date||
+                [tag.start,tag.end].some(n=>n!==null&&!valid(n))||[tag.worker,tag.kind].some(v=>typeof v!=='string'||v.length>300)||
+                !Number.isSafeInteger(tag.line)||tag.line<3)invalid()
+              const {from,to,start,end,worker,kind,line}=tag
+              return {from,to,start,end,worker,kind,line,edited:tag.edited===true}
+            })
+          }
+          payload.records[day.date] = { checked: day.checked, note: day.note.trim(), updatedBy: current.me.id, updatedAt: now, tags };
+        }
         const saved = (await q('UPDATE work_rfid_months SET payload=$1,version=version+1,updated_by=$2,updated_at=$3 WHERE month=$4 AND recipient_id=$5 AND version=$6 RETURNING *', [JSON.stringify({ settings: payload.settings, records: payload.records, reviews:payload.reviews }), current.me.id, now, month, body.recipientId, body.version])).rows[0];
         if (!saved) throw workError(409, 'RFID 내역이 변경되었습니다. 최신 내역을 불러와 주세요.');
         return { month, recipientId: body.recipientId, document: document(saved) };

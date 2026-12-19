@@ -42,6 +42,13 @@
 .rfid-calendar-heading h3 { font-size: var(--text-emphasis, 15px); margin: 0; color: var(--text-accent); }
 .rfid-calendar-heading small { color: #8a7899; font-size: var(--text-caption, 12px); }
 .rfid-calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 6px; }
+.rfid-date:has(.rfid-tag) { aspect-ratio:auto; height:auto; gap:4px; white-space:normal; }
+.rfid-tag { display:inline-block; max-width:100%; padding:2px 4px; border-radius:5px; background:#ffe4df; color:#922822; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+.rfid-tag[data-status="전송완료"] { background:#cef0df; color:#135d42; }
+.rfid-tag[data-status="전송수정"] { background:#ffedbf; color:#754200; }
+.rfid-tag[data-status="시작미전송"] { background:#dceaff; color:#194f91; }
+.rfid-tag[data-status="종료미전송"] { background:#eee1ff; color:#603299; }
+.rfid-tag-detail { padding:9px; background:#f6f7fa; color:#36384b; border-radius:8px; font-size:13px; line-height:1.7; font-variant-numeric:tabular-nums; }
 .rfid-weekday { text-align: center; font-size: var(--text-caption, 12px); color: #7f718c; padding-bottom: 7px; }
 .rfid-weekday.day-0 { color: #be6e78; }
 .rfid-weekday.day-6 { color: #6483b1; }

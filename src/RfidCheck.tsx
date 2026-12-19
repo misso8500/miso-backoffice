@@ -1,8 +1,8 @@
-import {useState} from 'react'
-import {compareRfid,day,difference,parseRfid,time,type Entry} from './lib/rfid-check'
+import {useState,useEffect,useMemo} from 'react'
+import {compareRfid,day,difference,parseRfid,time,tagLabel,type Entry} from './lib/rfid-check'
 
 type Source={file:string;entries:Entry[];errors:string[]}
-const filters=['이상 전체','계획 불일치','태그미전송','종료미전송','시작미전송','초과전송','시간 오류','정상','전체']
+const filters=['이상 전체','계획 불일치','태그미전송','종료미전송','시작미전송','초과전송','시간 오류','전송수정','전송완료','전체']
 function stampLabel(n:number|null,base:number){
   return n!==null&&day(n)!==day(base)?day(n)+' '+time(n):time(n)
 }
@@ -11,12 +11,12 @@ import {requestJson} from './storage'
 import type {RfidDocument,RfidRecipient} from '../shared/work-rfid.mjs'
 import {checkRfid,sameTransfer,type Snapshot} from '../shared/rfid-review.mjs'
 
-type Props={month:string;people:RfidRecipient[];locked:boolean;onSaving:(value:boolean)=>void;onSaved:(id:string,doc:RfidDocument)=>void}
-function describe(r:Snapshot){
-  return [day(r.from),r.worker,r.kind,'계획 '+time(r.from)+'–'+stampLabel(r.to,r.from),'실제 '+stampLabel(r.start,r.from)+'–'+stampLabel(r.end,r.from),checkRfid(r),r.file+' '+r.line+'행'].join(' · ')
+type Props={onRows:(rows:ReturnType<typeof compareRfid>)=>void;month:string;people:RfidRecipient[];locked:boolean;onSaving:(value:boolean)=>void;onSaved:(id:string,doc:RfidDocument)=>void}
+function describe(r:Snapshot,edited=false){
+  return [day(r.from),r.worker,r.kind,'계획 '+time(r.from)+'–'+stampLabel(r.to,r.from),'실제 '+stampLabel(r.start,r.from)+'–'+stampLabel(r.end,r.from),checkRfid(r)==='정상'?(edited?'전송수정':tagLabel(r)):checkRfid(r),r.file+' '+r.line+'행'].join(' · ')
 }
 const normalize=(s?:string)=>s?.replace(/\s/g,'').toUpperCase()
-export default function RfidCheck({month,people,locked,onSaving,onSaved}:Props){
+export default function RfidCheck({month,people,locked,onSaving,onSaved,onRows}:Props){
   const [saving,setSaving]=useState(false),[message,setMessage]=useState('')
   const [recheck,setRecheck]=useState(false)
   const [notes,setNotes]=useState<Record<string,string>>({})
@@ -39,10 +39,11 @@ export default function RfidCheck({month,people,locked,onSaving,onSaved}:Props){
     }catch(e){setError(e instanceof Error?e.message:'파일을 읽지 못했습니다.')}
     finally{setBusy(false)}
   }
-  const rows=compareRfid(source?.entries??[],plans?.entries??[])
+  const rows=useMemo(()=>compareRfid(source?.entries??[],plans?.entries??[],people),[source,plans,people])
+  useEffect(()=>{onRows(rows)},[rows,onRows])
   const scoped=rows.filter(r=>(!date||day(r.from)===date)&&[r.name,r.worker,r.number].some(s=>s.includes(query.trim())))
-  const matches=(f:string,status:string)=>f==='전체'||(f==='이상 전체'?status!=='정상':status===f)
-  const visible=scoped.filter(r=>matches(filter,r.status))
+  const matches=(f:string,r:typeof rows[number])=>f==='전체'||(f==='이상 전체'?r.status!=='정상':r.tag===f||r.status===f)
+  const visible=scoped.filter(r=>matches(filter,r))
   const history=people.flatMap(person=>(person.document.reviews??[]).map((review,index)=>({person,review,index})))
   const pending=history.filter(item=>!item.review.completion)
   const done=history.filter(item=>item.review.completion)
@@ -68,7 +69,7 @@ export default function RfidCheck({month,people,locked,onSaving,onSaved}:Props){
     </div>
   }
   function reason(r:Entry & {status:string}){
-    if(r.status==='정상')return '—'
+    if(r.status==='정상'||r.status==='전송수정')return '—'
     if(!day(r.from).startsWith(month))return day(r.from).slice(0,7)+' 월 선택 필요'
     const matches=people.filter(p=>normalize(p.careNumber)===r.number&&p.name.trim()===r.name)
     if(matches.length!==1)return locked?'명단 확인 중':'수급자명·인정번호 확인'
@@ -104,7 +105,7 @@ export default function RfidCheck({month,people,locked,onSaving,onSaved}:Props){
             <option value="">전송 건 선택 ({candidates.length}건)</option>
             {candidates.map(r=><option key={r.line} value={r.line}>{describe({...r,file:source.file})}</option>)}
           </select></label>
-          {chosen&&<><p>수정 후 · {describe({...chosen,file:source.file})}</p>
+          {chosen&&<><p>수정 후 · {describe({...chosen,file:source.file},true)}</p>
           {sameTransfer(review.before,chosen)?'변경 없음':checkRfid(chosen)!=='정상'?'이상이 남아 있습니다. 롱텀 수정 후 다시 올려 주세요.':editor(key,person,chosen,source.file,index)}</>}
           </>:<p>같은 수급자와 계획일의 전송 건이 없습니다.</p>)}
       </article>
@@ -116,23 +117,23 @@ export default function RfidCheck({month,people,locked,onSaving,onSaved}:Props){
           <strong>{person.name} · 수정 근거 · {review.reason}</strong>
           <p>{review.createdBy} · {new Date(review.createdAt).toLocaleString()} · {describe(review.before)}</p>
           <strong>수정 내역 · {c.note}</strong>
-          <p>{c.updatedBy} · {new Date(c.updatedAt).toLocaleString()} · {describe(c.after)}</p>
+          <p>{c.updatedBy} · {new Date(c.updatedAt).toLocaleString()} · {describe(c.after,true)}</p>
         </article>
       })}
     </details>
     {source&&<>
-      <p>시작·종료 각각 ±30분까지 정상입니다. 시작이 범위 안이고 종료가 30분 넘게 늦으면 초과전송입니다. 원본 구분이 미전송이면 표시 시각이 있어도 미전송으로 봅니다. 진행 중인 시작전송은 종료 여부를 재확인하세요.</p>
+      <p>시작·종료 각각 ±30분까지 허용합니다. 수정된 전송은 허용 범위 안에서도 전송수정으로 표시합니다. 시작이 범위 안이고 종료가 30분 넘게 늦으면 초과전송입니다. 원본 구분이 미전송이면 표시 시각이 있어도 미전송으로 봅니다. 진행 중인 시작전송은 종료 여부를 재확인하세요.</p>
       <div className="rfid-toolbar"><label>계획일<select value={date} onChange={e=>setDate(e.target.value)}><option value="">전체 기간</option>{[...new Set(rows.map(r=>day(r.from)))].map(d=><option key={d}>{d}</option>)}</select></label>
       <label>파일 내 검색<input type="search" value={query} placeholder="수급자·요양요원·인정번호" onChange={e=>setQuery(e.target.value)}/></label></div>
-      <div className="rf-filters">{filters.map(f=><button key={f} type="button" aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f} {scoped.filter(r=>matches(f,r.status)).length}</button>)}</div>
+      <div className="rf-filters">{filters.map(f=><button key={f} type="button" aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f} {scoped.filter(r=>matches(f,r)).length}</button>)}</div>
       {!visible.length?<p>해당하는 내역이 없습니다.</p>:<div className="rf-results"><table><thead><tr>{['판정 / 원본 구분','계획일 / 원본 행','수급자 / 요양요원','급여계약통보','서비스제공 (원본)','시작 차이 / 종료 차이','확인 사항','수정 근거'].map(h=><th key={h}>{h}</th>)}</tr></thead>
-      <tbody>{visible.map(r=><tr key={r.kind+':'+r.line} data-level={r.status==='정상'?'ok':r.status==='계획 불일치'?'yellow':'red'}>
-        <td><b>{r.status}</b><br/>{r.kind}</td>
+      <tbody>{visible.map(r=><tr key={r.kind+':'+r.line} data-level={r.status==='정상'?'ok':['계획 불일치','전송수정'].includes(r.status)?'yellow':'red'}>
+        <td><b>{r.tag}</b>{r.status!=='정상'&&r.status!==r.tag&&<> · {r.status}</>}<br/>{r.kind}</td>
         <td>{day(r.from)}<br/>{r.line}행</td><td>{r.name} · {r.number.slice(-4)}<br/>{r.worker}</td>
         <td>{time(r.from)}<br/>{stampLabel(r.to,r.from)}</td>
         <td>{stampLabel(r.start,r.from)}<br/>{stampLabel(r.end,r.from)}</td>
         <td>{r.start===null?'—':difference(r.start-r.from)}<br/>{r.end===null?'—':difference(r.end-r.to)}</td>
-        <td>{r.status==='계획 불일치'?'30분 범위 이탈 · 실제 제공 시각과 변경 근거 확인 후 계획 조정':r.status==='초과전송'?'계획 종료 +30분 초과':r.status==='정상'?'허용 범위':r.status==='시간 오류'?'시작·종료 순서 확인':'원본 태그 확인'}</td>
+        <td>{r.status==='계획 불일치'?'30분 범위 이탈 · 실제 제공 시각과 변경 근거 확인 후 계획 조정':r.status==='초과전송'?'계획 종료 +30분 초과':r.status==='전송수정'?'수정 후 허용 범위':r.status==='정상'?'허용 범위':r.status==='시간 오류'?'시작·종료 순서 확인':'원본 태그 확인'}</td>
         <td>{reason(r)}</td>
       </tr>)}</tbody></table></div>}
     </>}
