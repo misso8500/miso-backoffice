@@ -1,7 +1,9 @@
 import {checkRfid} from '../../shared/rfid-review.mjs'
+import type {Snapshot,Review} from '../../shared/rfid-review.mjs'
+import type {RfidRecipient} from '../../shared/work-rfid.mjs'
 export {checkRfid}
 export type Entry = {
-  line:number; name:string; worker:string; number:string; kind:string
+  line:number; name:string; worker:string; number:string; kind:string; edited?:boolean
   from:number; to:number; start:number|null; end:number|null
 }
 
@@ -48,6 +50,7 @@ export async function parseRfid(buffer:ArrayBuffer, plans=false){
       const from=stamp(get('급여계약통보시작')),to=stamp(get('급여계약통보종료'))
       if(!number||!name||from===null||to===null||from>=to) throw Error('수급자 또는 계획 시간 확인')
       entries.push({line,name,number,worker:clean('요양요원(서명)'),kind:get('구분'),from,to,
+        edited:!plans && ['서비스제공시작','서비스제공종료'].some(k=>/\(수정\)$/.test(get(k))),
         start:plans?null:stamp(get('서비스제공시작')),end:plans?null:stamp(get('서비스제공종료'))})
     }catch(e){errors.push(line+'행 '+(e instanceof Error?e.message:'입력 오류'))}
   })
@@ -55,7 +58,19 @@ export async function parseRfid(buffer:ArrayBuffer, plans=false){
   return {entries,errors}
 }
 
-export function compareRfid(records:Entry[], plans:Entry[]){
+export type Tag = Omit<Snapshot,'file'>
+export function tagLabel(row:Tag,reviews:Review[]=[]){
+  const result=checkRfid(row)
+  if(result.endsWith('미전송'))return result
+  const corrected=reviews.some(({before,completion})=>{
+    const after=completion?.after
+    return after ? after.from===row.from && after.to===row.to && after.start===row.start && after.end===row.end :
+      before.from===row.from && before.to===row.to && result==='정상'
+  })
+  return row.edited || row.kind.includes('수정') || corrected ? '전송수정' : '전송완료'
+}
+
+export function compareRfid(records:Entry[], plans:Entry[],people:RfidRecipient[]=[]){
   const key=(r:Entry)=>[r.number,r.from,r.to].join('|')
   const found=new Set(records.map(key))
   const result=[...records]
@@ -64,5 +79,16 @@ export function compareRfid(records:Entry[], plans:Entry[]){
     found.add(key(p))
     result.push({...p,kind:'계획표만 존재',start:null,end:null})
   }
-  return result.map(row=>({...row,status:checkRfid(row)})).sort((a,b)=>a.from-b.from)
+  const byNumber=new Map<string,RfidRecipient|null>()
+  for(const person of people){
+    const number=person.careNumber?.replace(/\s/g,'').toUpperCase()
+    if(number)byNumber.set(number,byNumber.has(number)?null:person)
+  }
+  return result.map(row=>{
+    const person=byNumber.get(row.number)
+    const match=person && person.name.trim()===row.name ? person : undefined
+    const tag=tagLabel(row,match?.document.reviews)
+    const timing=checkRfid(row)
+    return {...row,recipientId:match?.id,tag,status:timing==='정상'&&tag==='전송수정'?tag:timing}
+  }).sort((a,b)=>a.from-b.from)
 }

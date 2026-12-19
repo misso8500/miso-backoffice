@@ -50,7 +50,9 @@ try {
       assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'이번 달 방문요양 › RFID 확인');
     }
     await page.locator('.rfid-recipient-toggle').click();
-    await page.locator('.rfid-settings-toggle').click();
+    await page.clock.runFor(450);
+    await page.locator('.rfid-settings-toggle').press('Enter');
+    await page.clock.runFor(450);
     await page.getByLabel('총 근무일').fill('20');
     await page.getByLabel('총 근무시간').fill('60');
     await page.getByLabel('근무 유형').selectOption('custom');
@@ -129,6 +131,7 @@ try {
       return {name:'test.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await book.xlsx.writeBuffer()}
     }
     await page.getByLabel('수급자 전송파일 (.xlsx)').setInputFiles(await file(false))
+    await page.locator('.rfid-date .rfid-tag').filter({hasText:'종료미전송'}).waitFor()
     await page.getByLabel('김미소 수정 근거').fill('방문일지 확인')
     await page.getByRole('button',{name:'근거 저장'}).click()
     await page.locator('.rf-review').waitFor()
@@ -138,6 +141,9 @@ try {
     await page.getByRole('button',{name:'업데이트 완료'}).click()
     await page.getByText(/업데이트 완료 1건/).click()
     await page.getByText(/수정 내역 · 종료 기록 수정/).waitFor()
+    await page.locator('.rfid-date .rfid-tag').filter({hasText:'전송수정'}).click()
+    await editor.getByText('실제 09:01:00 – 10:01:00').waitFor()
+    await page.getByRole('button',{name:'전송수정 1',exact:true}).waitFor()
     assert.deepEqual(errors,[])
     await page.close();
   }

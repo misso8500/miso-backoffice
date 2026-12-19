@@ -1,3 +1,4 @@
+import {compareRfid,day,time,tagLabel,checkRfid,type Tag} from './lib/rfid-check';
 import RfidCheck from './RfidCheck';
 import PageHeading from './PageHeading';
 import { viewTitles } from './lib/navigation';
@@ -11,11 +12,16 @@ import { rfidMonthDates, rfidScheduled, type RfidDocument, type RfidRecipient, t
 import './WorkRfid.css';
 
 type Month = { month: string; rows: RfidRecipient[] };
+const emptyPeople:RfidRecipient[]=[];
+type Transfers=ReturnType<typeof compareRfid>;
+function TagBadge({label}:{label:string}){
+  return <b className="rfid-tag" data-status={label}>{label}</b>
+}
 type Day = { checked: boolean; note: string };
 const failure = (e: unknown) => e instanceof Error ? e.message : 'RFID 내역을 저장하지 못했습니다.';
 const patternLabels = { weekdays: '평일', monSat: '월~토', custom: '지정일' };
 
-function RfidWorkspace({ row, month, onSaved, onBusy }: { row: RfidRecipient; month: string; onSaved: (doc: RfidDocument) => void; onBusy: (busy: boolean) => void }) {
+function RfidWorkspace({ transfers, row, month, onSaved, onBusy }: { transfers:Transfers; row: RfidRecipient; month: string; onSaved: (doc: RfidDocument) => void; onBusy: (busy: boolean) => void }) {
   const [settings, setSettings] = useState(row.document.settings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [date, setDate] = useState('');
@@ -24,6 +30,28 @@ function RfidWorkspace({ row, month, onSaved, onBusy }: { row: RfidRecipient; mo
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const lock = useRef(false);
   const dates = rfidMonthDates(month), today = workToday();
+  const imported:Record<string,Tag[]>={};
+  for(const t of transfers){
+    if(t.recipientId!==row.id||!day(t.from).startsWith(month+'-'))continue;
+    const {from,to,start,end,worker,kind,line}=t;
+    (imported[day(from)]??=[]).push({from,to,start,end,worker,kind,line,edited:t.tag==='전송수정'||t.edited});
+  }
+  const reviews=row.document.reviews??[];
+  function tags(d:string){
+    if(imported[d])return imported[d];
+    const saved=[...(row.document.records[d]?.tags??[])];
+    for(const review of reviews){
+      const {before,completion}=review;
+      if(day(before.from)!==d)continue;
+      const index=saved.findIndex(t=>t.from===before.from&&t.to===before.to);
+      const current=completion?.after??before;
+      if(index<0){
+        if(!saved.some(t=>t.from===current.from&&t.to===current.to))saved.push(current);
+      }else if(completion && (row.document.records[d]?.updatedAt??'')<completion.updatedAt)saved[index]=current;
+    }
+    return saved;
+  }
+  const label=(tag:Tag)=>tagLabel(tag,reviews);
   const savedRecord = (d: string): Day => ({ checked: Boolean(row.document.records[d]?.checked), note: row.document.records[d]?.note ?? '' });
   const record = (d: string): Day => pending[d] ?? savedRecord(d);
   const draft = date ? record(date) : { checked: false, note: '' };
@@ -56,7 +84,7 @@ function RfidWorkspace({ row, month, onSaved, onBusy }: { row: RfidRecipient; mo
     if (lock.current || !pendingDates.length) return;
     lock.current = true; setBusy(true); setError(''); setNotice('');
     try {
-      const value = await requestJson<{ document: RfidDocument }>(`/api/work/rfid?month=${month}`, { method: 'PUT', body: JSON.stringify({ kind: 'days', recipientId: row.id, version: row.document.version, days: pendingDates.map(d => ({ date: d, ...pending[d] })) }) });
+      const value = await requestJson<{ document: RfidDocument }>(`/api/work/rfid?month=${month}`, { method: 'PUT', body: JSON.stringify({ kind: 'days', recipientId: row.id, version: row.document.version, days: pendingDates.map(d => ({ date: d, ...pending[d], tags: imported[d] })) }) });
       onSaved(value.document); setPending({});
       setNotice(`${pendingDates.length}일 RFID 내역을 한 번에 저장했습니다.`);
     } catch (e) { setError(failure(e)); }
@@ -102,10 +130,20 @@ function RfidWorkspace({ row, month, onSaved, onBusy }: { row: RfidRecipient; mo
       <section className="rfid-calendar" aria-label={`${row.name} ${month} RFID 달력`}><div className="rfid-calendar-heading"><h3>{Number(month.slice(5))}월 RFID 체크</h3><small>날짜를 눌러 확인·비고 작성 · 여러 날짜를 고친 뒤 한 번에 저장</small></div><div className="rfid-calendar-grid">
         {['일', '월', '화', '수', '목', '금', '토'].map((label, i) => <span className={`rfid-weekday day-${i}`} key={label}>{label}</span>)}
         {Array.from({ length: offset }, (_, i) => <span key={`empty-${i}`} aria-hidden="true"/>)}
-        {dates.map(d => { const value = record(d), unsaved = Boolean(pending[d]), planned = scheduled.includes(d); return <button type="button" key={d} disabled={busy} className={`rfid-date ${planned ? 'is-scheduled' : ''} ${value.checked ? 'is-checked' : ''} ${unsaved ? 'is-pending' : ''} ${d === date ? 'is-selected' : ''} ${d === today ? 'is-today' : ''}`} aria-pressed={d === date} aria-label={`${d} ${value.checked ? '확인 완료' : planned ? '확인 전' : '예정 없음'}${value.note ? ' 비고 있음' : ''}${unsaved ? ' 저장 전' : ''}`} onClick={() => selectDate(d)}><span>{Number(d.slice(-2))}{d === today && <small>오늘</small>}</span><strong>{value.checked ? <><Check size={14}/>확인</> : planned ? '확인 전' : '—'}</strong>{(value.note || unsaved) && <small className="rfid-note-dot">{unsaved ? '저장 전' : '비고'}</small>}</button>; })}
+        {dates.map(d => { const value = record(d), unsaved = Boolean(pending[d]), planned = scheduled.includes(d); return <button type="button" key={d} disabled={busy} className={`rfid-date ${planned ? 'is-scheduled' : ''} ${value.checked ? 'is-checked' : ''} ${unsaved ? 'is-pending' : ''} ${d === date ? 'is-selected' : ''} ${d === today ? 'is-today' : ''}`} aria-pressed={d === date} aria-label={`${d} ${tags(d).map(label).join(' ')} ${value.checked ? '확인 완료' : planned ? '확인 전' : '예정 없음'}${value.note ? ' 비고 있음' : ''}${unsaved ? ' 저장 전' : ''}`} onClick={() => selectDate(d)}><span>{Number(d.slice(-2))}{d === today && <small>오늘</small>}</span>{tags(d).map((tag,i)=><TagBadge key={i} label={label(tag)}/>)}<strong>{value.checked ? <><Check size={14}/>확인</> : planned ? '확인 전' : '—'}</strong>{(value.note || unsaved) && <small className="rfid-note-dot">{unsaved ? '저장 전' : '비고'}</small>}</button>; })}
       </div><div className="rfid-calendar-legend"><span>보라 · 예정</span><span>초록 · 확인 완료</span><span>비고 · 작성 내역 있음</span><span>저장 전 · 아직 저장하지 않은 변경</span></div></section>
       <div className="rfid-editor-slide" inert={!date}><div className="rfid-editor-clip"><aside className="rfid-day-editor" aria-label="RFID 업무내역 작성"><header><div><small>{row.name} · RFID 업무내역</small><h3>{date || '날짜 선택'}</h3></div><button className="icon-button" type="button" disabled={busy} aria-label="RFID 업무내역 닫기" onClick={() => selectDate('')}><X size={18}/></button></header>{date && <form onSubmit={e => { e.preventDefault(); void saveDays(); }}>
         <p className="rfid-day-hint">{scheduled.includes(date) ? '서비스 예정일입니다.' : '서비스 예정 외 날짜입니다. 필요하면 확인 내역을 남길 수 있습니다.'}</p>
+        {tags(date).map((tag,i)=>{
+          const result=checkRfid(tag);
+          const stamp=(n:number|null)=>n!==null&&day(n)!==date?day(n)+' '+time(n):time(n);
+          return <div className="rfid-tag-detail" key={i}>
+            <div><TagBadge label={label(tag)}/> {tag.worker} · {tag.kind} · {tag.line}행</div>
+            <div>계획 {time(tag.from)} – {stamp(tag.to)}</div>
+            <div>실제 {stamp(tag.start)} – {stamp(tag.end)}</div>
+            {result!=='정상'&&result!==label(tag)&&<strong>{result}</strong>}
+          </div>
+        })}
         <label className={`rfid-check-action ${draft.checked ? 'is-checked' : ''}`}><input type="checkbox" checked={draft.checked} disabled={busy || date > today} onChange={e => editDay(date, { checked: e.target.checked })}/><span><strong>RFID 확인 완료</strong><small>{busy ? '저장 중…' : '다른 날짜 변경과 함께 한 번에 저장'}</small></span></label>
         {date > today && <p className="rfid-day-hint">미래 날짜는 비고만 작성할 수 있습니다.</p>}
         <label className="rfid-note-label">비고 <small>선택</small><textarea value={draft.note} disabled={busy} maxLength={5000} rows={6} placeholder="누락, 시간 차이 등 확인이 필요한 내용을 적어 주세요." onChange={e => editDay(date, { note: e.target.value })} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void saveDays(); } }}/></label>
@@ -118,6 +156,7 @@ function RfidWorkspace({ row, month, onSaved, onBusy }: { row: RfidRecipient; mo
 export default function WorkRfid({ onBusy }: { onBusy: (busy: boolean) => void }) {
   const [month, setMonth] = useServiceMonth(), [data, setData] = useState<Month | null>(null);
   const [selected, setSelected] = useState(''), [query, setQuery] = useState(''), [filter, setFilter] = useState('all');
+  const [transfers,setTransfers]=useState<Transfers>([]);
   const [reviewSaving,setReviewSaving]=useState(false);
   const [visited, setVisited] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
@@ -139,10 +178,10 @@ export default function WorkRfid({ onBusy }: { onBusy: (busy: boolean) => void }
   return <section className="work-rfid" aria-label="RFID 업무 관리"><PageHeading guide="rfid" title={viewTitles.rfid} description="수급자별 서비스 일정과 한 달의 확인 내역을 함께 관리합니다."><button type="button" className="secondary-button" disabled={loading || busy} onClick={() => setRevision(n => n + 1)}><RefreshCw size={16}/>새로고침</button></PageHeading>
 
     <div className="rfid-toolbar"><div className="rfid-month-picker"><button className="secondary-button" aria-label="RFID 이전 달" disabled={busy || reviewSaving || loading || month === '1000-01'} onClick={() => changeMonth(moveWorkCalendar(`${month}-01`, 'month', -1).slice(0, 7))}><ChevronLeft size={18}/></button><label>조회 월<input type="month" min="1000-01" max="9999-12" value={month} disabled={busy || reviewSaving || loading} onChange={e => changeMonth(e.target.value)}/></label><button className="secondary-button" aria-label="RFID 다음 달" disabled={busy || reviewSaving || loading || month === '9999-12'} onClick={() => changeMonth(moveWorkCalendar(`${month}-01`, 'month', 1).slice(0, 7))}><ChevronRight size={18}/></button></div><label>수급자 검색<input type="search" placeholder="이름·운영상 표기" value={query} disabled={busy} onChange={e => setQuery(e.target.value)}/></label><label>대상<select value={filter} disabled={busy} onChange={e => setFilter(e.target.value)}><option value="all">전체 수급자</option><option value="service">이 달의 서비스 수급자</option></select></label></div>
-    <RfidCheck key={revision} month={month} people={data?.month===month?data.rows:[]} locked={busy||loading} onSaving={setReviewSaving}
+    <RfidCheck onRows={setTransfers} key={revision} month={month} people={data?.month===month?data.rows:emptyPeople} locked={busy||loading} onSaving={setReviewSaving}
       onSaved={(id,document)=>setData(old=>old&&{...old,rows:old.rows.map(row=>row.id===id?{...row,document}:row)})}/>
-    <p className="rfid-guidance">수급자를 펼치면 월간 달력이 나타납니다. 서비스 대상 선택은 방문요양 서비스 관리와 연결되며, 근무일·시간·유형은 이 화면에서 월별로 저장합니다.</p>
+    <p className="rfid-guidance">전송파일을 올리면 수급자별 달력에 태그가 표시됩니다. 날짜를 눌러 상세 내역을 확인하세요. 체크나 비고를 변경하고 저장하면 해당 날짜의 태그도 저장됩니다. 서비스 대상 선택은 방문요양 서비스 관리와 연결되며, 근무일·시간·유형은 이 화면에서 월별로 저장합니다.</p>
     {error && <p className="work-day-error" role="alert">{error}<button className="secondary-button" onClick={() => setRevision(n => n + 1)}>다시 불러오기</button></p>}
-    {loading ? <p role="status">RFID 월간 내역을 불러오는 중입니다.</p> : <div className="rfid-recipients">{rows.map(row => { const open = selected === row.id, count = Object.values(row.document.records).filter(r => r.checked).length; return <section key={row.id} className={`rfid-recipient ${open ? 'is-open' : ''}`}><button type="button" className="rfid-recipient-toggle" aria-expanded={open} aria-controls={`rfid-recipient-${row.id}`} disabled={busy||reviewSaving} onClick={() => { if (leave()) { setVisited(old => new Set([...old, row.id])); setSelected(open ? '' : row.id); setBusy(false); } }}><span className="rfid-avatar">{row.name.slice(0, 1)}</span><span><strong>{row.name}</strong><small>{row.operationalName || '방문요양'} · {row.selected ? '이 달 서비스 대상' : '서비스 대상 미선택'}{!row.enabled ? ' · 비활성' : ''}</small></span><span className="rfid-recipient-count">확인 {count}일</span><ChevronDown size={20} className={open ? 'is-open' : ''}/></button><div id={`rfid-recipient-${row.id}`} className={`rfid-collapse ${open ? 'is-open' : ''}`} inert={!open}><div className="rfid-collapse-clip">{visited.has(row.id) && <RfidWorkspace key={`${month}:${row.id}:${revision}`} row={row} month={month} onBusy={setBusy} onSaved={doc => setData(old => old ? { ...old, rows: old.rows.map(r => r.id === row.id ? { ...r, document: doc } : r) } : old)}/>}</div></div></section>; })}{!rows.length && <p className="empty-state">{data?.rows.length ? '조건에 맞는 수급자가 없습니다.' : '등록된 수급자가 없습니다.'}</p>}</div>}
+    {loading ? <p role="status">RFID 월간 내역을 불러오는 중입니다.</p> : <div className="rfid-recipients">{rows.map(row => { const open = selected === row.id, count = Object.values(row.document.records).filter(r => r.checked).length; return <section key={row.id} className={`rfid-recipient ${open ? 'is-open' : ''}`}><button type="button" className="rfid-recipient-toggle" aria-expanded={open} aria-controls={`rfid-recipient-${row.id}`} disabled={busy||reviewSaving} onClick={() => { if (leave()) { setVisited(old => new Set([...old, row.id])); setSelected(open ? '' : row.id); setBusy(false); } }}><span className="rfid-avatar">{row.name.slice(0, 1)}</span><span><strong>{row.name}</strong><small>{row.operationalName || '방문요양'} · {row.selected ? '이 달 서비스 대상' : '서비스 대상 미선택'}{!row.enabled ? ' · 비활성' : ''}</small></span><span className="rfid-recipient-count">확인 {count}일</span><ChevronDown size={20} className={open ? 'is-open' : ''}/></button><div id={`rfid-recipient-${row.id}`} className={`rfid-collapse ${open ? 'is-open' : ''}`} inert={!open}><div className="rfid-collapse-clip">{visited.has(row.id) && <RfidWorkspace transfers={transfers} key={`${month}:${row.id}:${revision}`} row={row} month={month} onBusy={setBusy} onSaved={doc => setData(old => old ? { ...old, rows: old.rows.map(r => r.id === row.id ? { ...r, document: doc } : r) } : old)}/>}</div></div></section>; })}{!rows.length && <p className="empty-state">{data?.rows.length ? '조건에 맞는 수급자가 없습니다.' : '등록된 수급자가 없습니다.'}</p>}</div>}
   </section>;
 }
