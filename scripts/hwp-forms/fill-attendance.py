@@ -13,7 +13,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import olefile
 import cfb
-from hwprec import Rec, parse, dump, decompress, compress, para_text
+from hwprec import Rec, parse, dump, decompress, compress, para_text, cells, set_cell
 
 # Character shapes of the form (DocInfo CHAR_SHAPE ids), as the filled cells of the drawn months use them.
 CS_DAY, CS_TIME, CS_NOTE = 14, 13, 15
@@ -26,49 +26,6 @@ def blocks(recs):
     tops = [n for n, r in enumerate(recs) if r.tag == 71 and r.level == 1]
     ends = tops[1:] + [len(recs)]
     return [(s, e, bytes(recs[s].data[:4])[::-1].decode('latin1')) for s, e in zip(tops, ends)]
-
-
-def cells(block):
-    """(row, col) -> index of the cell's first PARA_HEADER in block."""
-    out = {}
-    for n, r in enumerate(block):
-        if r.tag == 72:
-            col, row = struct.unpack_from('<HH', r.data, 8)
-            out[(row, col)] = n + 1
-    return out
-
-
-def set_paragraph(block, at, text, cs=None):
-    """Replaces the text of the paragraph whose PARA_HEADER is block[at]; returns the new block."""
-    head = block[at]
-    assert head.tag == 66, 'not a paragraph header'
-    end = at + 1
-    while end < len(block) and block[end].level > head.level:
-        end += 1
-    parts = block[at + 1:end]
-    if any(r.tag not in (67, 68, 69) for r in parts):
-        raise ValueError('paragraph holds controls; refusing to rewrite it')
-    shapes = next(r for r in parts if r.tag == 68)
-    seg = next(r for r in parts if r.tag == 69)
-    level = head.level + 1
-    new_head = copy.deepcopy(head)
-    flag = struct.unpack_from('<I', head.data, 0)[0] & 0x80000000
-    struct.pack_into('<I', new_head.data, 0, flag | (len(text) + 1))
-    struct.pack_into('<I', new_head.data, 4, 0)  # no controls in the text
-    if cs is None:
-        cs = struct.unpack_from('<I', shapes.data, 4)[0]
-    struct.pack_into('<HHH', new_head.data, 12, 1, 0, 1)
-    new = [new_head]
-    if text:
-        new.append(Rec(67, level, (text + '\r').encode('utf-16le')))
-    new.append(Rec(68, level, struct.pack('<II', 0, cs)))
-    new.append(Rec(69, level, bytes(seg.data[:36])))
-    return block[:at] + new + block[end:]
-
-
-def set_cell(block, row, col, text, cs=None):
-    at = cells(block)[(row, col)]
-    return set_paragraph(block, at, text, cs)
 
 
 def set_title(block, title):

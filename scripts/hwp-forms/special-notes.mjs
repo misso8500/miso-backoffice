@@ -3,18 +3,24 @@
 // is left to the 업무수행일지; only out-of-routine work is named, the first rule that matches wins.
 // 수급자 댁 방문 and 병원 동행 are 사회복지사 work, so they are not named while the worker was a 사무원.
 //
-//   node scripts/hwp-forms/special-notes.mjs --in tmp/talk-work/hwang-days.json --social-from 2026-01 --out tmp/forms/notes.json
+// With --visits (the output of visits.mjs), 수급자 댁 방문 is named on exactly the days of the 방문 업무수행일지,
+// so the two documents agree.
+//
+//   node scripts/hwp-forms/special-notes.mjs --in tmp/talk-work/hwang-days.json --social-from 2026-01 \
+//     [--visits tmp/forms/visits.json] --out tmp/forms/notes.json
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args[i + 1]; };
 const input = option('--in', 'tmp/talk-work/hwang-days.json'), out = option('--out', 'tmp/forms/notes.json');
 const socialFrom = option('--social-from', '2026-01');
+const visitsFile = option('--visits');
+const visitDays = visitsFile ? new Set(JSON.parse(readFileSync(visitsFile, 'utf8')).visits.map(v => v.date)) : null;
 const callNames = option('--call', '황샘,황쌤,황선생,영상샘,영상쌤,영상씨,@황영상').split(',');
 
 const RULES = [
-  { note: '병원 동행', test: /병원.{0,20}동행|동행.{0,20}병원|병원\s*모시/, social: true },
   { note: '수급자 댁 방문', test: /라운딩|어르신\s*댁|가정\s*방문|댁\s*방문/, social: true },
+  { note: '병원 동행', test: /병원.{0,20}동행|동행.{0,20}병원|병원\s*모시/, social: true },
   { note: '신규 수급자 계약', test: /신규\s*(급여)?\s*계약|급여계약\s*등록|욕구사정|수급자.{0,10}계약서/ },
   { note: '서비스 종결 처리', test: /계약\s*해지|해지\s*(처리|종료)|종료\s*처리/ },
   { note: '등급 신청 지원', test: /장기요양\s*(인정)?\s*신청|등급\s*(신청|갱신)|갱신\s*신청|의사\s*소견서/ },
@@ -45,7 +51,7 @@ const notes = {};
 for (const day of days) {
   const social = day.date.slice(0, 7) >= socialFrom;
   const text = [...day.morning, ...day.afternoon, ...(day.after ?? [])].map(m => (m.kind === 'instruction' ? ownPart(m.text) : m.text)).join('\n');
-  const rule = RULES.find(r => (social || !r.social) && r.test.test(text));
+  const rule = RULES.find(r => (social || !r.social) && (visitDays && r.note === '수급자 댁 방문' ? visitDays.has(day.date) : r.test.test(text)));
   if (rule) notes[day.date] = rule.note;
 }
 writeFileSync(out, JSON.stringify(notes, null, 1));
