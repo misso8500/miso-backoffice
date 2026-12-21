@@ -3,8 +3,8 @@
 // is left to the 업무수행일지; only out-of-routine work is named, the first rule that matches wins.
 // 수급자 댁 방문 and 병원 동행 are 사회복지사 work, so they are not named while the worker was a 사무원.
 //
-// With --visits (the output of visits.mjs), 수급자 댁 방문 is named on exactly the days of the 방문 업무수행일지,
-// so the two documents agree.
+// With --visits (the output of visits.mjs), 수급자 댁 방문 is named only on days a visit was reported, and a day
+// with a visit only planned in the chat reads 수급자 방문 계획.
 //
 //   node scripts/hwp-forms/special-notes.mjs --in tmp/talk-work/hwang-days.json --social-from 2026-01 \
 //     [--visits tmp/forms/visits.json] --out tmp/forms/notes.json
@@ -15,7 +15,10 @@ const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 
 const input = option('--in', 'tmp/talk-work/hwang-days.json'), out = option('--out', 'tmp/forms/notes.json');
 const socialFrom = option('--social-from', '2026-01');
 const visitsFile = option('--visits');
-const visitDays = visitsFile ? new Set(JSON.parse(readFileSync(visitsFile, 'utf8')).visits.map(v => v.date)) : null;
+const visitList = visitsFile ? JSON.parse(readFileSync(visitsFile, 'utf8')) : null;
+const visitDays = visitList ? new Set(visitList.visits.map(v => v.date)) : null;
+// A visit the chat only planned is written as a plan, never as a visit.
+const planDays = visitList ? new Set(visitList.plannedOnly.map(v => v.date)) : new Set();
 const callNames = option('--call', '황샘,황쌤,황선생,영상샘,영상쌤,영상씨,@황영상').split(',');
 
 const RULES = [
@@ -54,6 +57,7 @@ for (const day of days) {
   const rule = RULES.find(r => (social || !r.social) && (visitDays && r.note === '수급자 댁 방문' ? visitDays.has(day.date) : r.test.test(text)));
   if (rule) notes[day.date] = rule.note;
 }
+for (const date of planDays) if (date.slice(0, 7) >= socialFrom && notes[date] !== '수급자 댁 방문') notes[date] = '수급자 방문 계획';
 writeFileSync(out, JSON.stringify(notes, null, 1));
 const count = {};
 for (const note of Object.values(notes)) count[note] = (count[note] ?? 0) + 1;

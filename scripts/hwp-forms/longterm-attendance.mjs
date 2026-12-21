@@ -42,7 +42,7 @@ for (let [y, m] = from.split('-').map(Number); `${y}-${String(m).padStart(2, '0'
   const r = results[0];
   const same = results.every(x => JSON.stringify(x.days) === JSON.stringify(r.days));
   console.log(month, r.file, `rule=${r.breakRule} worked=${r.worked} sheet=${r.sheetWorked} leave=${r.sheetLeave}`, files.length > 1 ? (same ? '(중복 파일 동일)' : '(중복 파일 내용 다름!)') : '');
-  months.push({ month, file: r.file, breakRule: r.breakRule, worked: r.worked, sheetWorked: r.sheetWorked, sheetLeave: r.sheetLeave, days: r.days });
+  months.push({ month, file: r.file, breakRule: r.breakRule, worked: r.worked, sheetWorked: r.sheetWorked, sheetLeave: r.sheetLeave, sheetTotal: r.sheetTotal, days: r.days });
 }
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify({ worker: name, months }, null, 1));

@@ -55,7 +55,10 @@ def month_values(month, social_from, notes):
     leave = [d for d in month['days'] if d['kind'] == 'leave']
     usual = Counter((d['start'], d['end'], d['hours']) for d in work).most_common(1)
     start, end, hrs = usual[0][0] if usual else ('09:00', '18:00', 8)
-    total = sum(d['hours'] for d in work)
+    # 롱텀케어's own 총계 (근무 + 휴가) is the month's total; the day-by-day sum only stands in when it is missing.
+    total = month.get('sheetTotal')
+    if total is None:
+        total = sum(d['hours'] for d in work) + 8 * sum(d['leaveDays'] for d in leave)
     role = '사회복지사' if month['month'] >= social_from else '사무원'
     return {
         'title': f'{y}년  ({m})월  {role} 출근부 ',
@@ -82,7 +85,9 @@ def fill_month(pair, v):
             start, end, hrs = d['start'], d['end'], hours_text(d['hours'])
             note = v['notes'].get(date, '')
         elif d and d['kind'] == 'leave':
-            note = '연차' if d['leaveDays'] == 1 else '반차'
+            # As the hand-made months wrote it: a full day's hours with "연차 사용" in 비고.
+            start, end = '09:00', '18:00' if d['leaveDays'] == 1 else '13:00'
+            hrs, note = ('8', '연차 사용') if d['leaveDays'] == 1 else ('4', '반차 사용')
         elif d and d['kind'] == 'other':
             note = d['note'][:10]
         if (row, cols['day']) not in cells(grid):
@@ -129,7 +134,7 @@ def main():
         for t in pair:
             struct.pack_into('<I', t[0].data, 36, random.getrandbits(31))  # each table its own instance id
             body += t
-        report.append(f"{month['month']} 출근 {v['work']}일 근무 {hours_text(v['total'])}시간 (롱텀 주간 {month.get('sheetWorked')})")
+        report.append(f"{month['month']} 출근 {v['work']}일 근무 {hours_text(v['total'])}시간 (일별 합 {hours_text(sum(d['hours'] for d in month['days']))} + 연차)")
 
     # The first paragraph: section and column definitions, then one inline table character per table.
     head, text, shapes, segs = recs[0], recs[1], recs[2], recs[3]
