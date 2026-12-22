@@ -132,7 +132,10 @@ export default function WorkTaskDetails({ task, context, activity, disabled, onS
       {task.completedAt && <div className="work-detail-field"><dt>완료일</dt><dd>{new Date(task.completedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</dd></div>}
     </dl>
     <section className="work-detail-section"><div className="work-field-value"><h4>상세 내용</h4>{pencil('description')}</div>{fields.includes('description') ? fieldEditor('description') : <p className="work-inline-description">{task.description || '추가된 내용이 없습니다.'}</p>}</section>
-    <section className="work-detail-section"><div className="work-field-value"><h4>수급자·근로자 연결</h4>{pencil('related')}</div>{fields.includes('related') ? fieldEditor('related') : <div className="work-linked">{task.related.length ? task.related.map(r => <span key={`${r.type}:${r.id}`}>{r.name}{r.info && <small>{r.info}</small>}</span>) : <small>연결 없음</small>}</div>}</section>
+    <section className="work-detail-section"><div className="work-field-value"><h4>수급자·근로자 연결</h4>{pencil('related')}</div>{fields.includes('related') ? fieldEditor('related') : <div className="work-linked">{task.related.length ? task.related.map(r => {
+      const info=r.type==='recipient'?context.references.find(p=>p.type===r.type&&p.id===r.id)?.info:r.info;
+      return <span key={`${r.type}:${r.id}`}>{r.name}{info && <small>{info}</small>}</span>;
+    }) : <small>연결 없음</small>}</div>}</section>
     {field && <div className="work-detail-savebar"><span>수정 중 · {fields.length}개 항목</span><div className="work-inline-buttons"><button type="submit" className="primary-button" disabled={blocked}>{busy ? '저장 중…' : '변경사항 저장'}</button><button type="button" className="secondary-button" disabled={blocked} onClick={closeEditor}>전체 취소</button></div></div>}
     {error && <p ref={errorBox} tabIndex={-1} role="alert" className="work-day-error">{error} 입력 내용은 유지됩니다. 최신 목록을 확인한 뒤 다시 편집해 주세요.</p>}
     </form>

@@ -1,3 +1,4 @@
+import {recipientLabels} from '../shared/recipient-labels.mjs';
 import {currentCalendars} from './service-calendars.mjs';
 import {checkRfid,sameTransfer} from '../shared/rfid-review.mjs'
 import {visibleCareNumber} from './recipient-drafts.mjs'
@@ -37,15 +38,16 @@ export function createRfidStore(transaction, read) {
     rfidMonth(month) {
       if (!monthValid(month)) throw workError(400, '조회 월을 확인해 주세요.');
       return read([
-        `SELECT id,name,long_term_care_number,operational_name,service_start_date,service_end_date,enabled FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`,
+        `SELECT id,name,long_term_care_number,birth_date,service_start_date,service_end_date,enabled FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`,
         'SELECT recipient_id,version,payload FROM work_rfid_months WHERE month=$1',
         'SELECT recipient_ids FROM recipient_service_months WHERE month=$1', currentCalendars
       ], [month]).then(([people, docs, [selection], calendars]) => {
+        const labels=recipientLabels(people);
         const schedules=new Map(calendars.map(row=>[row.recipient_id,JSON.parse(row.payload)]));
         const selected = new Set(selection ? JSON.parse(selection.recipient_ids) : []);
         const byId = new Map(docs.map(row => [row.recipient_id, row]));
         const rows = people.filter(p => p.enabled || byId.has(p.id) || schedules.has(p.id)).map(p => ({
-          id: p.id, schedule:schedules.get(p.id)??[], careNumber: visibleCareNumber(p.long_term_care_number), name: p.name, operationalName: p.operational_name || '',
+          id: p.id, schedule:schedules.get(p.id)??[], careNumber: visibleCareNumber(p.long_term_care_number), name: p.name, identityLabel: labels.get(p.id) || '',
           serviceStartDate: p.service_start_date || '', serviceEndDate: p.service_end_date || '',
           enabled: Boolean(p.enabled), selected: selected.has(p.id), document: document(byId.get(p.id))
         }));

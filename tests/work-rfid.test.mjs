@@ -22,7 +22,7 @@ test('RFID schedule handles leap months, weekdays, Saturdays, designated dates a
 
 for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly settings and checks persist independently with conflict protection`, async t => {
   const db = new DatabaseSync(':memory:'); t.after(() => db.close());
-  db.exec("CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER); INSERT INTO recipients VALUES('a','A','','2000-01-01','2999-12-31',1),('b','B','','','',1);");
+  db.exec("CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER); INSERT INTO recipients(id,name,operational_name,service_start_date,service_end_date,enabled) VALUES('a','A','','2000-01-01','2999-12-31',1),('b','B','','','',1);");
   db.exec("ALTER TABLE recipients ADD COLUMN long_term_care_number TEXT DEFAULT 'L1';")
   const bridge = { async connect() { return { async query(sql, params = []) {
     if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) { db.exec(sql); return { rows: [] }; }

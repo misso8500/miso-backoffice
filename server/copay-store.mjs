@@ -1,3 +1,4 @@
+import {recipientLabels} from '../shared/recipient-labels.mjs';
 import {randomUUID} from 'node:crypto';
 import {workError} from './work-tasks.mjs';
 import {parseCopayWorkbook} from './copay-import.mjs';
@@ -20,15 +21,16 @@ export function validateCopayPayment(input,due){
 export function createCopayStore(transaction, read){
   const select=async(q,month,lock=false)=>(await q(`SELECT * FROM copay_months WHERE month=$1${lock?(q.forUpdate||''):''}`,[month])).rows[0];
   const list=async q=>(await q('SELECT month,version FROM copay_months ORDER BY month DESC',[])).rows.map(r=>({month:r.month,version:Number(r.version)}));
-  const people=async q=>(await q(`SELECT id,name,long_term_care_number,operational_name FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`,[])).rows;
+  const people=async q=>(await q(`SELECT id,name,long_term_care_number,birth_date FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`,[])).rows;
   async function withRecipientLinks(q,data){
     const recipients=await people(q);
+    const labels=recipientLabels(recipients);
     const deleted=new Set((await q('SELECT recipient_id FROM recipient_deletions',[])).rows.map(r=>r.recipient_id));
     return {...data,rows:data.rows.map(row=>{
-      if(deleted.has(row.recipientId))return {...row,recipientLink:{recipientId:null,operationalName:'',status:'deleted',candidateCount:0}};
+      if(deleted.has(row.recipientId))return {...row,recipientLink:{recipientId:null,identityLabel:'',status:'deleted',candidateCount:0}};
       const linked=recipients.find(p=>p.id===row.recipientId);
       const candidates=linked?[]:recipients.filter(p=>Boolean(row.code&&p.long_term_care_number===row.code)||normalizeName(p.name)===normalizeName(row.name));
-      return {...row,...(linked?{code:visibleCareNumber(linked.long_term_care_number)}:{}),recipientLink:{recipientId:linked?.id||null,operationalName:linked?.operational_name?.trim()||'',status:linked?'linked':candidates.length?'unlinked':'unregistered',candidateCount:candidates.length}};
+      return {...row,...(linked?{code:visibleCareNumber(linked.long_term_care_number)}:{}),recipientLink:{recipientId:linked?.id||null,identityLabel:labels.get(linked?.id)||'',status:linked?'linked':candidates.length?'unlinked':'unregistered',candidateCount:candidates.length}};
     })};
   }
   async function write(q,month,body,current,kind,mutate){

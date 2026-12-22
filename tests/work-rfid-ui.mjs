@@ -53,7 +53,7 @@ try {
         if (method === 'GET') reads++;
         if (method === 'GET') return route.fulfill({ json: { month, rows: [{ id: 'a', name: '김미소', careNumber:'L1234567890',
           schedule:month==='2026-11'?['01','02','03'].map(day=>({date:'2026-11-'+day,start:'09:00',end:'10:00',kind:'방문',worker:'직원'})):[],
-          operationalName: '오전 방문', enabled: true, selected: true, serviceStartDate: '2026-01-01', serviceEndDate: '2026-12-31', document: documents.get(month) ?? blank() }] } });
+          identityLabel: '', enabled: true, selected: true, serviceStartDate: '2026-01-01', serviceEndDate: '2026-12-31', document: documents.get(month) ?? blank() }] } });
         if (failNext) { failNext = false; return route.fulfill({ status: 409, json: { error: '다른 화면에서 내역이 변경되었습니다.' } }); }
         const body = route.request().postDataJSON(), doc = structuredClone(documents.get(month) ?? blank());
         assert.equal(body.version, doc.version); saves++;
@@ -68,6 +68,7 @@ try {
       if (url.pathname.endsWith('/tasks')) return route.fulfill({ json: [] });
       if (url.pathname.endsWith('/task-maps')) return route.fulfill({ json: { templates: [], runs: [], nodes: [], today: '2026-11-02' } });
       if (url.pathname.endsWith('/day')) return route.fulfill({ json: { date: url.searchParams.get('date'), assignee: 'all', plans: [], executions: [] } });
+      if (url.pathname==='/api/work/scheduled-recipients')return route.fulfill({json:[]});
       throw new Error(`Unexpected ${url.pathname}`);
     });
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);

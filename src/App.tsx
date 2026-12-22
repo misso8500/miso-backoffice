@@ -1,3 +1,4 @@
+import {recipientLabels} from '../shared/recipient-labels.mjs';
 import {MonthNavigation,type MonthJump} from './lib/month-jump';
 import { directoryCache, directoryFreshnessMs } from './lib/work-cache';
 import { loadStaffProfiles, saveStaffProfile, staffDirectoryEntries, type StaffProfile } from './lib/staff-directory';
@@ -478,6 +479,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       .catch(()=>{if(active){setScheduleError(true);setServiceFilter('all');}});
     return ()=>{active=false;};
   },[activeView,currentMonth,scheduleRetry]);
+  const labels=useMemo(()=>recipientLabels(recipients),[recipients]);
   const filteredRecipients = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
 
@@ -506,7 +508,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
 
         return [
           recipient.name,
-          recipient.operationalName,
+          labels.get(recipient.id),
           recipient.longTermCareNumber,
           recipient.careGrade,
           recipient.medicalHistory,
@@ -527,7 +529,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       })
       .sort((a,b)=>(prioritize?servicePriority(a,!!scheduled?.has(a.id))-servicePriority(b,!!scheduled?.has(b.id)):0)
         ||compareRecipients(a,b,recipientSort));
-  }, [recipients, searchQuery, selectedStatus, selectedAssignedUserId, showEnabledOnly,recipientAttention,recipientSort,scheduled,prioritize,serviceFilter]);
+  }, [recipients, searchQuery, selectedStatus, selectedAssignedUserId, showEnabledOnly,recipientAttention,recipientSort,scheduled,prioritize,serviceFilter,labels]);
 
   const selectedRecipient =
     recipients.find((recipient) => recipient.id === selectedRecipientId) ?? null;
@@ -684,8 +686,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       const linked=people.find(p=>p.id===row.recipientId);
       if(linked){
         setActiveView('recipients'); setIsQuickAddOpen(false); setSelectedStatus('전체');
-        if(!linked.operationalName?.trim()){openRecipientEditPanel(linked);setCopayRecipientOrigin(row);}
-        else {setSelectedRecipientId(linked.id);setIsCreatePanelOpen(false);}
+        setSelectedRecipientId(linked.id);setIsCreatePanelOpen(false);
       } else {
         const normalize=(v:string)=>v.replace(/\s/g,'');
         const candidates=people.filter(p=>Boolean(row.code&&p.longTermCareNumber===row.code)||normalize(p.name)===normalize(row.name));
@@ -711,11 +712,10 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     if(!copayRecipientPicker||copayLinkBusy)return;
     setCopayLinkBusy(true);setCopayLinkError('');
     try {
-      const version=await connectCopayRecipient(copayRecipientPicker.row,recipient,true);
-      const row={...copayRecipientPicker.row,version,recipientId:recipient.id};setCopayRecipientPicker(null);
+      await connectCopayRecipient(copayRecipientPicker.row,recipient,true);
+      setCopayRecipientPicker(null);
       setActiveView('recipients');setSelectedStatus('전체');
-      if(!recipient.operationalName?.trim()){openRecipientEditPanel(recipient);setCopayRecipientOrigin(row);}
-      else setSelectedRecipientId(recipient.id);
+      setSelectedRecipientId(recipient.id);
       showNotification('종합현황을 수급자 기초정보와 연결했습니다.');
     }catch(e){setCopayLinkError(e instanceof Error?e.message:'수급자를 연결하지 못했습니다.');}
     finally{setCopayLinkBusy(false);}
@@ -1346,7 +1346,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     setIsQuickAddOpen(false);
     closeCreatePanel();
   }
-  const recipientPanel = selectedRecipient && <RecipientOverviewPanel embedded={splitDirectory} key={selectedRecipient.id} recipient={selectedRecipient} users={backofficeUsers} status={getRecipientStatus(selectedRecipient)} initialSection={recipientView==='plan'||planEditingRequested?'plan':'basic'}
+  const recipientPanel = selectedRecipient && <RecipientOverviewPanel identityLabel={labels.get(selectedRecipient.id)} embedded={splitDirectory} key={selectedRecipient.id} recipient={selectedRecipient} users={backofficeUsers} status={getRecipientStatus(selectedRecipient)} initialSection={recipientView==='plan'||planEditingRequested?'plan':'basic'}
         onClose={()=>setSelectedRecipientId(null)} onSectionChange={()=>setPlanEditingRequested(false)}
         onNavigate={view=>{setActiveView(view,{id:selectedRecipient.id,name:selectedRecipient.name});setSelectedRecipientId(null);}}
         busy={isSaving||assigningRecipientIds.includes(selectedRecipient.id)} onDirty={setRecipientDetailDirty} onBusy={setRecipientDetailBusy}
@@ -1664,7 +1664,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
                     {person.servicePaused&&<small>일시정지</small>}
                     {scheduled?.has(person.id)&&<small>이달 일정 등록</small>}
                     {renewalLabel(getRecipientStatus(person))&&<small>{renewalLabel(getRecipientStatus(person))}</small>}
-                    <small>{[person.birthDate,person.operationalName].filter(Boolean).join(' · ')}</small>
+                    <small>{[person.birthDate,labels.get(person.id)].filter(Boolean).join(' · ')}</small>
                     <small>{person.phone||person.representativePhone||'연락처 미등록'}</small>
                     {person.isDraft && <span>정보 보완 필요</span>}
                     {!isRecipientEnabled(person)&&<span>비활성</span>}
@@ -1699,7 +1699,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
               <p>{searchQuery ? "검색 결과가 없습니다." : "표시할 수급자가 없습니다."}</p>
             </div>
           ) : (
-            <RecipientList scheduled={scheduled} recipients={filteredRecipients} view={recipientView} users={backofficeUsers} status={getRecipientStatus}
+            <RecipientList labels={labels} scheduled={scheduled} recipients={filteredRecipients} view={recipientView} users={backofficeUsers} status={getRecipientStatus}
               open={r=>{setPlanEditingRequested(false);setSelectedRecipientId(r.id);}} edit={r=>{if(recipientView==='plan'){setPlanEditingRequested(true);setSelectedRecipientId(r.id);}else openRecipientEditPanel(r);}}
               remove={r=>{setRecipientToDeactivate(r);setDeactivateErrorMessage(null);}}
               assign={(r,id)=>void handleAssignedBackofficeUserUpdate(r,id)} assigning={assigningRecipientIds} errors={assignmentErrors} />

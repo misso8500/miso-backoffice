@@ -36,7 +36,7 @@ try{
   const row=table.getByRole('row').filter({hasText:'서비스매칭 A'});
   const other=table.getByRole('row').filter({hasText:'서비스매칭 B'});
   await row.waitFor();await other.waitFor();
-  for(const header of ['수급자','업무식별자','등급','요양보호사 · 서비스 구분','담당자']) await table.getByRole('columnheader',{name:header,exact:true}).waitFor();
+  for(const header of ['수급자','동명이인 구분','등급','요양보호사 · 서비스 구분','담당자']) await table.getByRole('columnheader',{name:header,exact:true}).waitFor();
   // 시인성: 본문 16px, 바깥 테두리와 머리글 아래 선만 진하고 칸 선은 옅게 하나로, 이름 열만 다른 바탕 없음,
   // 비활성 '선택·매칭 적용'은 흐리게 겹치지 않고 글자가 읽히며, 작은 아이콘·연필 버튼 크기는 그대로.
   const look=await page.evaluate(()=>{
@@ -118,7 +118,7 @@ try{
   await apply.click();await page.getByRole('status').filter({hasText:'선택과 요양보호사 매칭을 적용'}).waitFor();
   assert.deepEqual((await call('work/service-month?month='+month)).rows.find(person=>person.id===ids[0]).workers,[]);
   await openScreen(page,'서비스 관리');
-  await page.getByText('이 달에 요양보호사가 연결된 수급자가 없습니다.',{exact:false}).waitFor();
+  await page.getByText('이달 달력을 등록하거나 서비스 매칭에서 배정을 적용하세요.',{exact:false}).waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'table overflow must stay inside its scroller');
   // Start with the selected recipient, then continue the new worker's contract without retyping the name.
   await openScreen(page,'서비스 매칭');

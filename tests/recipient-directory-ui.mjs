@@ -140,6 +140,9 @@ try{
   await recipientSearch.fill('');
   const sort=page.getByRole('combobox',{name:'수급자 정렬 기준',exact:true}),asc=page.getByRole('button',{name:'↑ 오름차순',exact:true}),desc=page.getByRole('button',{name:'↓ 내림차순',exact:true});
   const names=()=>page.locator('.recipient-directory-identity>strong').evaluateAll(nodes=>nodes.map(node=>node.firstChild.textContent));
+  const codes=await page.locator('.neutral-label').allTextContents();
+  assert.equal(new Set(codes).size,2);assert.ok(codes.every(c=>c.includes('1940 · 구분')));
+  assert.equal(await page.getByText('김확인 / 0',{exact:true}).count(),0);
   const priority=page.getByLabel('이달 일정 우선');
   assert.ok(await priority.isChecked());
   assert.ok(await page.locator('.recipient-directory-row').last().evaluate(row=>row.classList.contains('is-paused')));
@@ -165,9 +168,9 @@ try{
   await draftPanel.getByLabel('장기요양인정번호',{exact:true}).fill('1234567890');await draftSave.click();await draftPanel.getByRole('alert').waitFor();assert.match(await draftPanel.getByRole('alert').innerText(),/다른 수급자/);
   await draftPanel.getByLabel('장기요양인정번호',{exact:true}).fill(index?'5555555556':'5555555555');
   await draftPanel.getByLabel('수급자 연락처',{exact:true}).fill(index?'01044440001':'01044440000');
-  await draftPanel.getByLabel('업무식별명',{exact:true}).fill('통합 입력 테스트');
+  assert.equal(await draftPanel.getByLabel('업무식별명',{exact:true}).count(),0);
   const beforeSave=basicWrites;await draftSave.click();await draftPanel.getByText('기초정보·연락처·담당자·계약정보를 함께 저장했습니다.',{exact:true}).waitFor();assert.equal(basicWrites,beforeSave+1);assert.equal(legacyWrites,0);
-  const partial=await call('recipients/'+ids[2]);assert.equal(partial.longTermCareNumber,index?'L5555555556':'L5555555555');assert.equal(partial.operationalName,'통합 입력 테스트');assert.equal(partial.isDraft,true);assert(await draftPanel.getByRole('button',{name:'저장하고 등록 완료',exact:true}).isDisabled());
+  const partial=await call('recipients/'+ids[2]);assert.equal(partial.longTermCareNumber,index?'L5555555556':'L5555555555');assert.equal(partial.operationalName??'','');assert.equal(partial.isDraft,true);assert(await draftPanel.getByRole('button',{name:'저장하고 등록 완료',exact:true}).isDisabled());
   await draftPanel.getByRole('button',{name:'수급자 상세 닫기',exact:true}).click();
   assert.equal(await page.getByText('오전 근무 조건',{exact:true}).count(),0,'long care notes should not be in the default directory');
   const open=async()=>{const before=await call('recipients/'+ids[0]);await page.locator('.recipient-directory-row').filter({hasText:before.phone}).getByRole('button',{name:'김확인 수급자 상세',exact:true}).click();};
@@ -184,7 +187,7 @@ try{
 
   const contactResponse=page.waitForResponse(response=>response.url().endsWith('/api/recipients/'+ids[0]+'/basic-info')&&response.request().method()==='PUT');
   await panel.getByRole('button',{name:'변경사항 함께 저장',exact:true}).click();const response=await contactResponse;assert(response.ok(),await response.text());await panel.getByText('기초정보·연락처·담당자·계약정보를 함께 저장했습니다.',{exact:true}).waitFor();
-  const saved=await call('recipients/'+ids[0]);assert.equal(saved.phone,nextPhone);assert.equal(saved.caregiverRequirements,'오전 근무 조건');assert.equal(saved.medicalHistory,'방문 시 보행 유의');assert.equal(saved.serviceEndDate,'2027-12-31');
+  const saved=await call('recipients/'+ids[0]);assert.equal(saved.operationalName,'김확인 / 0');assert.equal(saved.phone,nextPhone);assert.equal(saved.caregiverRequirements,'오전 근무 조건');assert.equal(saved.medicalHistory,'방문 시 보행 유의');assert.equal(saved.serviceEndDate,'2027-12-31');
   // Contact conflicts must preserve the typed values and offer a usable reload.
   await panel.getByLabel('수급자 연락처',{exact:true}).fill('010-9999-9999');
   await call('recipients/'+ids[0]+'/contact','PUT',{phone:saved.phone,address:saved.address+' 최신',representativeName:saved.representativeName,representativeRelation:saved.representativeRelation,representativePhone:saved.representativePhone,updatedAt:saved.updatedAt});
@@ -217,7 +220,7 @@ try{
   await draftPanel.getByLabel('수급자 연락처',{exact:true}).fill('01012345678');await draftPanel.getByRole('button',{name:'수급자 본인이 연락자',exact:true}).click();
   await draftPanel.getByLabel('생년월일',{exact:true}).fill('1940-01-01');await draftPanel.getByLabel('장기요양등급',{exact:true}).selectOption('3등급');await draftPanel.getByLabel('방문 주소',{exact:true}).fill('통합저장 주소');
   await draftPanel.getByLabel('이용계약 시작일',{exact:true}).fill('2026-01-01');await draftPanel.getByLabel('이용계약 만료일',{exact:true}).fill('2028-12-31');
-  await draftPanel.getByLabel('업무식별명',{exact:true}).fill('');
+  assert.equal(await draftPanel.getByLabel('업무식별명',{exact:true}).count(),0);
   await draftPanel.getByLabel('대표 연락자 연락처',{exact:true}).fill('01098765432');const requestsBeforeCopy=basicWrites;
   await draftPanel.getByRole('button',{name:'보호자와 연락처 동일',exact:true}).click();assert.equal(await draftPanel.getByLabel('수급자 연락처',{exact:true}).inputValue(),'010-9876-5432');assert.equal(basicWrites,requestsBeforeCopy,'copy is local until unified save');
   const phoneBox=await draftPanel.getByLabel('수급자 연락처',{exact:true}).boundingBox(),addressBox=await draftPanel.getByLabel('방문 주소',{exact:true}).boundingBox();assert.equal(phoneBox.height,addressBox.height,'phone and address inputs have equal heights');if(!index)assert(Math.abs(phoneBox.y-addressBox.y)<2,'desktop first-row inputs align');

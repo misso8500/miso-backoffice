@@ -17,7 +17,7 @@ import {workToday} from './lib/work-tasks';
 import {useWorkCacheUpdates} from './lib/use-work-cache';
 import './RecipientServiceMonth.css';
 import RecipientRoundingCells,{emptyRounding,type Rounding} from './RecipientRoundingCells';
-type Row={servicePaused?:boolean;schedule?:ScheduleEntry[];id:string;name:string;operationalName:string;careGrade?:string;serviceStartDate:string;serviceEndDate:string;enabled:boolean;isDraft:boolean;checked:boolean;workers?:WorkerMatch[];rounding?:Rounding};
+type Row={servicePaused?:boolean;schedule?:ScheduleEntry[];id:string;name:string;identityLabel:string;careGrade?:string;serviceStartDate:string;serviceEndDate:string;enabled:boolean;isDraft:boolean;checked:boolean;workers?:WorkerMatch[];rounding?:Rounding};
 type Data={month:string;version:number;updatedAt:string|null;rows:Row[];assignees?:{id:string;name:string}[]};
 export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,connectionContracts,connectionRecipients,directoryLoading,onManageStaff}:{connectionRecipients?:Recipient[];directoryLoading?:boolean;connectionContracts?:EmploymentContract[];onManageStaff?:()=>void;initialRecipient?:{id:string;name:string};onDirty:(value:boolean)=>void;onBusy:(value:boolean)=>void}) {
  const compact=connectionContracts!==undefined;
@@ -58,7 +58,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
  const visible = (compact?rows:managed).filter(row =>
    (compact ? (filter === 'all' || (filter === 'checked') === draft.has(row.id)) : inScope(row)) &&
    (!initialRecipient || query !== initialRecipient.name || row.id === initialRecipient.id) &&
-   `${row.name} ${row.operationalName}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+   `${row.name} ${row.identityLabel}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
 
  if(!compact)visible.sort((a,b)=>servicePriority(a,scheduled(a))-servicePriority(b,scheduled(b))||
    (a.serviceEndDate||'9999').localeCompare(b.serviceEndDate||'9999'));
@@ -173,7 +173,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
     <option value="renewal">현재 갱신 대상</option><option value="paused">현재 일시정지</option>
   </select>
   <label><input type="checkbox" checked={includeEnded} onChange={e=>setIncludeEnded(e.target.checked)}/> 해지자 포함</label>
-  <input type="search" aria-label="수급자 검색" placeholder="이름·업무식별자 검색" value={query} onChange={event=>setQuery(event.target.value)}/>
+  <input type="search" aria-label="수급자 검색" placeholder="이름·동명이인 구분 검색" value={query} onChange={event=>setQuery(event.target.value)}/>
  </div>}
 
  {compact&&ambiguousCount>0&&<p>같은 요양보호사의 적용 계약이나 서비스 구분이 여러 개인 연결 {ambiguousCount}건은 직접 선택하세요.</p>}
@@ -187,7 +187,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
       <col className="service-assignment-identifier-column"/><col className="service-assignment-grade-column"/>
       <col/><col className="service-assignment-owner-column"/></colgroup>}
     <thead><tr>
-     {compact&&<th scope="col">대상</th>}<th scope="col">수급자</th><th scope="col">업무식별자</th>
+     {compact&&<th scope="col">대상</th>}<th scope="col">수급자</th><th scope="col">동명이인 구분</th>
      {compact ? <><th scope="col">등급</th><th scope="col">요양보호사 · 서비스 구분</th><th scope="col">담당자</th></> :
       <><th scope="col">서비스 계약 기간</th><th scope="col">라운딩 계획</th><th scope="col">라운딩 일자</th><th scope="col">담당자</th><th scope="col">서비스 상태</th></>}
     </tr></thead>
@@ -195,7 +195,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
      {compact&&<td><input type="checkbox" aria-label={`${row.name} 이 달의 수급자`} checked={draft.has(row.id)} disabled={busy}
       onChange={event=>toggle(row.id,event.target.checked)}/></td>}
      <th scope="row">{row.name}{!compact&&!!row.schedule?.length&&<small style={{display:"block"}}>예정 {row.schedule.length}회</small>}</th>
-     <td className={compact ? 'service-assignment-identifier' : undefined}>{row.operationalName || '—'}</td>
+     <td className={compact ? 'service-assignment-identifier' : undefined}>{row.identityLabel || '—'}</td>
      {compact ? <>
       <td>{row.careGrade || '—'}</td>
       <CompactServiceWorkerCell onCreated={worker=>setWorkerOptions(previous=>[worker,...previous])} name={row.name} selected={draft.has(row.id)} value={workerDraft[row.id] || []} workers={workerOptions}
