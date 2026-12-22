@@ -832,3 +832,17 @@ CREATE TABLE IF NOT EXISTS recipient_owner_events (
 );
 ALTER TABLE recipient_owner_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON recipient_owner_events FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS service_assignment_events (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  recipient_id TEXT NOT NULL REFERENCES recipients(id),
+  source TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(month,version,recipient_id)
+);
+ALTER TABLE service_assignment_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON service_assignment_events FROM PUBLIC, anon, authenticated;

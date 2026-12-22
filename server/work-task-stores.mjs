@@ -186,7 +186,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
         const inner=fn=>fn(q),months=createRecipientServiceMonthStore(inner),rounding=createServiceRoundingStore(inner,task,event);
         // Completing a visit writes execution records and has its own confirm step, so it is not batched.
         for(const item of roundings)await rounding.saveServiceRounding(month,item.recipientId,{...item,confirmComplete:false},current);
-        return body.recipientIds===undefined?months.recipientServiceMonth(month):months.saveRecipientServiceMonth(month,body,current);
+        return body.recipientIds===undefined?months.recipientServiceMonth(month):months.saveRecipientServiceMonth(month,body,current,body.rfidVersion?'RFID 초안 확인':'직접 변경');
       });
     },
     ...createServicePauseStore(transaction,event),

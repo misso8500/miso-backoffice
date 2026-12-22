@@ -271,3 +271,15 @@ CREATE TABLE IF NOT EXISTS recipient_owner_events (
   created_at TEXT NOT NULL,
   PRIMARY KEY(recipient_id,seq)
 );
+
+CREATE TABLE IF NOT EXISTS service_assignment_events (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  recipient_id TEXT NOT NULL REFERENCES recipients(id),
+  source TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(month,version,recipient_id)
+);

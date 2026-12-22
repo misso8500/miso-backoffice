@@ -23,13 +23,14 @@ test('RFID schedule handles leap months, weekdays, Saturdays, designated dates a
 for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly settings and checks persist independently with conflict protection`, async t => {
   const db = new DatabaseSync(':memory:'); t.after(() => db.close());
   db.exec("CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER); INSERT INTO recipients(id,name,operational_name,service_start_date,service_end_date,enabled) VALUES('a','A','','2000-01-01','2999-12-31',1),('b','B','','','',1);");
-  db.exec("ALTER TABLE recipients ADD COLUMN long_term_care_number TEXT DEFAULT 'L1';")
+  db.exec("ALTER TABLE recipients ADD COLUMN long_term_care_number TEXT DEFAULT 'L1'; ALTER TABLE recipients ADD COLUMN is_draft INTEGER DEFAULT 0; ALTER TABLE recipients ADD COLUMN care_grade TEXT DEFAULT ''; CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);")
   const bridge = { async connect() { return { async query(sql, params = []) {
     if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) { db.exec(sql); return { rows: [] }; }
     const values = [], converted = sql.replace(/ FOR UPDATE$/, '').replace(/\$(\d+)/g, (_, n) => { values.push(params[Number(n) - 1]); return '?'; });
     const rows = db.prepare(converted).all(...values); return { rows, rowCount: rows.length };
   }, release() {} }; } };
   if (mode === 'postgres-adapter') db.exec(readFileSync(new URL('../server/work-task-schema.sql', import.meta.url), 'utf8') + readFileSync(new URL('../server/work-journal-schema.sql', import.meta.url), 'utf8'));
+  if(mode==='postgres-adapter')db.exec('CREATE TABLE staff_directory_profiles(id TEXT PRIMARY KEY,anchor_contract_id TEXT,payload TEXT);');
   const store = mode === 'sqlite' ? createSqliteWorkStore(db, () => true) : createPostgresWorkStore(bridge, () => true);
   const current = { me: { id: 'tester' } };
   const visit={number:'L1234567890',name:'테스트',worker:'직원',kind:'자동전송',service:'방문요양',minutes:60,start:'2000-02-01 09:00:00',end:'2000-02-01 10:00:00',active:true};
@@ -115,6 +116,45 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly s
   assert.equal(saved.records['2000-02-01'].note,'기존 확인')
   assert.equal(saved.records['2000-02-01'].tags[0].kind,'시작전송')
   await assert.rejects(async()=>save({...resolve,entry:after,version:4}),{status:400})
+  // A verified one-day worker can be added. A manual removal survives subsequent imports.
+  db.prepare("UPDATE recipients SET enabled=1,long_term_care_number=? WHERE id='a'").run(visit.number);
+  const month='2000-03';
+  const condition={recipientId:'a',matchingStatus:'active',documentStatus:'confirmed',
+    serviceType:'방문요양',familyCare:false,effectiveStartDate:month+'-01',effectiveEndDate:month+'-31'};
+  for(const id of ['직원','주말','추가']){
+    db.prepare('INSERT INTO employment_contracts VALUES(?,?,?,?,1,0,?,?,?)').run(id,id,'1970-01-01','요양보호사',
+      month+'-01',month+'-31',JSON.stringify({conditions:[condition]}));
+  }
+  const record=(day,worker)=>({...visit,worker,name:'A',start:month+'-'+day+' 09:00:00',end:month+'-'+day+' 10:00:00'});
+  const upload=(version,rows)=>store.saveTransfers(month,{version,rows,confirmChanges:true},current);
+  const get=async()=> (await store.recipientServiceMonth(month)).rows.find(p=>p.id==='a');
+  const info=async()=> (await store.transferMonth(month,null,true)).matching;
+  const incoming=[record('01','직원'),record('02','직원'),record('03','주말')];
+  assert.equal((await upload(0,incoming)).addedAssignments,2);
+  assert.equal((await get()).checked,true);
+  assert.equal((await get()).workers.length,2);
+  assert.equal((await info()).decisions.filter(d=>d.classification==='대체 후보').length,1);
+  assert.equal((await upload(1,incoming)).version,1);
+  assert.equal((await info()).history.length,1);
+  const mainWorker={workerId:'직원',serviceType:'가족'};
+  await store.saveServiceMonthChanges(month,{version:1,recipientIds:['a'],workerAssignments:[{recipientId:'a',workers:[mainWorker]}]},current);
+  const expanded=[...incoming,record('04','추가')];
+  assert.equal((await upload(1,expanded)).addedAssignments,1);
+  assert.deepEqual((await get()).workers.map(w=>[w.workerId,w.serviceType]),[['직원','가족'],['추가','방문']]);
+  assert.ok((await info()).decisions.some(d=>d.reason==='직접 해제한 배정'));
+  assert.ok((await info()).decisions.some(d=>d.reason==='배정 구분 확인'));
+  await upload(2,[...incoming,{...expanded[3],active:false}]);
+  assert.equal((await get()).workers.length,2);
+  assert.deepEqual((await info()).stale,[{name:'A',worker:'추가'}]);
+  assert.deepEqual((await info()).history.map(h=>h.source),['RFID 자동 2회차','직접 변경','RFID 자동 1회차']);
+  await store.saveServiceMonthChanges(month,{version:3,recipientIds:[]},current);
+  assert.equal((await upload(3,[...expanded,record('05','직원')])).addedAssignments,0);
+  assert.equal((await get()).checked,false);
+  db.exec("CREATE TRIGGER reject_link BEFORE INSERT ON service_assignment_events BEGIN SELECT RAISE(ABORT,'rollback'); END");
+  db.prepare('UPDATE employment_contracts SET contract_end_date=?,work_conditions=?').run('2000-04-30',JSON.stringify({conditions:[{...condition,effectiveEndDate:'2000-04-30'}]}));
+  await assert.rejects(store.saveTransfers('2000-04',{version:0,rows:[{...record('01','직원'),start:'2000-04-01 09:00:00',end:'2000-04-01 10:00:00'}]},current),/rollback/);
+  assert.equal((await store.transferMonth('2000-04')).version,0);
+  assert.equal((await store.recipientServiceMonth('2000-04')).version,0);
   db.exec("CREATE TRIGGER reject_rfid BEFORE UPDATE ON work_rfid_months BEGIN SELECT RAISE(ABORT,'rollback'); END");
   await assert.rejects(async () => store.saveRfid('2000-02', { ...input, version: 4 }, current), /rollback/);
   assert.equal((await store.rfidMonth('2000-02')).rows.find(r => r.id === 'a').document.version, 4);

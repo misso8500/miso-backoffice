@@ -37,6 +37,11 @@ export function applyWorkMutation(path:string,value:any) {
   }
   // Payroll writes never change calendar or task records.
   if (base === '/api/work/payroll' || base.startsWith('/api/work/payroll/')) return;
+  if (base === '/api/work/rfid-imports' && value?.addedAssignments) {
+    const month=new URLSearchParams(path.split('?')[1]).get('month');
+    workCache.invalidate(key=>key==='/api/work/service-month?month='+month);
+    monthlyCache.invalidate(key=>key==='/api/work/rfid?month='+month);
+  }
   if (base === '/api/work/service-month') {
     monthlyCache.invalidate(key => key === '/api/work/rfid?month=' + value?.month);
   }

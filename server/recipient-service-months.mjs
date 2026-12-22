@@ -68,7 +68,7 @@ export function createRecipientServiceMonthStore(transaction, read = snapshotRea
         peopleSql, ...details
       ], [month]).then(([[row], rows, ...related]) => result(month,row,rows,related));
     },
-    saveRecipientServiceMonth(month,body,current) {
+    saveRecipientServiceMonth(month,body,current,source='직접 변경') {
       if(!validMonth(month)||!Number.isInteger(body.version)||body.version<0||!Array.isArray(body.recipientIds)||body.recipientIds.length>10000||body.recipientIds.some(id=>typeof id!=='string'||!id||id.length>100))throw workError(400,'적용할 수급자 목록과 조회 버전을 확인해 주세요.');
       return transaction(async q=>{
         await q("INSERT INTO recipient_service_months(month,recipient_ids,version,updated_by,updated_at) VALUES($1,'[]',0,$2,$3) ON CONFLICT(month) DO NOTHING RETURNING month",[month,current.me.id,new Date().toISOString()]);
@@ -76,6 +76,9 @@ export function createRecipientServiceMonthStore(transaction, read = snapshotRea
         if(Number(old.version)!==body.version)throw workError(409,'다른 사용자가 이 달의 목록을 변경했습니다. 변경 내용은 유지됩니다. 새로고침 후 다시 확인해 주세요.');
         const rows=await people(q),available=new Set(rows.map(r=>r.id)),ids=[...new Set(body.recipientIds)].sort();
         if(ids.some(id=>!available.has(id)))throw workError(400,'목록에 없는 수급자가 포함되어 있습니다. 새로고침해 주세요.');
+        const previousIds=new Set(JSON.parse(old.recipient_ids));
+        const prior=new Map((await q(details[0],[month])).rows.map(r=>[r.recipient_id,JSON.parse(r.payload)]));
+        const updates=new Map();
         // Older clients can update the roster without replacing any worker links.
         if(body.workerAssignments!==undefined){
           if(!Array.isArray(body.workerAssignments)||body.workerAssignments.length>10000)throw workError(400,'요양보호사 매칭 목록을 확인해 주세요.');
@@ -88,11 +91,24 @@ export function createRecipientServiceMonthStore(transaction, read = snapshotRea
               if(!worker||!['방문','가족'].includes(item.serviceType)||linked.has(worker.anchorContractId||worker.id))throw workError(400,'근로자 명부의 요양보호사와 방문요양·가족요양 구분을 확인해 주세요. 같은 근로자를 중복 연결할 수 없습니다.');
               linked.add(worker.anchorContractId||worker.id);payload.push({workerId:worker.id,workerName:worker.name,birthDate:worker.birthDate,serviceType:item.serviceType});
             }
+            updates.set(assignment.recipientId,payload);
             await q('INSERT INTO recipient_service_workers(month,recipient_id,payload,updated_by,updated_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(month,recipient_id) DO UPDATE SET payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at RETURNING recipient_id',[month,assignment.recipientId,JSON.stringify(payload),current.me.id,new Date().toISOString()]);
           }
         }
         const saved=(await q('UPDATE recipient_service_months SET recipient_ids=$1,version=version+1,updated_by=$2,updated_at=$3 WHERE month=$4 AND version=$5 RETURNING *',[JSON.stringify(ids),current.me.id,new Date().toISOString(),month,body.version])).rows[0];
         if(!saved)throw workError(409,'목록이 변경되었습니다. 새로고침해 주세요.');
+        const selected=new Set(ids);
+        const snapshot=({checked,workers})=>({checked,workers:workers.map(({workerId,workerName,serviceType})=>({workerId,workerName,serviceType}))});
+        const links=workers=>JSON.stringify(workers.map(w=>[w.workerId,w.serviceType]));
+        for(const person of rows) {
+          const id=person.id;
+          const before={checked:previousIds.has(id),workers:prior.get(id)??[]};
+          const after={checked:selected.has(id),workers:updates.get(id)??before.workers};
+          if(before.checked===after.checked&&links(before.workers)===links(after.workers))continue;
+          await q(`INSERT INTO service_assignment_events(month,version,recipient_id,source,payload,actor_id,actor_name,created_at)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING version`,
+            [month,saved.version,id,source,JSON.stringify({name:person.name,before:snapshot(before),after:snapshot(after)}),current.me.id,current.me.name||'',saved.updated_at]);
+        }
         return result(month,saved,rows,await readRows(q,details,[month]));
       });
     }

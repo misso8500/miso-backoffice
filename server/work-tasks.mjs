@@ -317,7 +317,7 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     if(path==='/api/work/rfid-imports') {
       const params=new URL(request.url,'http://localhost').searchParams;
       const month=params.get('month');
-      if(request.method==='GET')sendJson(response,200,await store.transferMonth(month,params.get('version')));
+      if(request.method==='GET')sendJson(response,200,await store.transferMonth(month,params.get('version'),params.get('matching')==='1'));
       else if(request.method==='PUT')sendJson(response,200,await store.saveTransfers(month,await readWorkBody(request,3_500_000),current));
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;

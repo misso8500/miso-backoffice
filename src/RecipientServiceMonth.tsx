@@ -155,7 +155,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
      const value=await requestJson<Data>(path,{method:'PUT',body:JSON.stringify({version,calendars})});
      accept(value);setQuery('');setNotice('');
    }}/>}
- {connectionContracts&&connectionRecipients&&!loading&&<RfidMatches key={month} month={month} recipients={connectionRecipients}
+ {connectionContracts&&connectionRecipients&&!loading&&<RfidMatches rosterVersion={data?.version??0} key={month} month={month} recipients={connectionRecipients}
    contracts={connectionContracts} workers={workerOptions} draft={draft} assignments={workerDraft}
    disabled={busy||!!error||workerLoading||!!workerError||!!directoryLoading}
    onFill={(matches,version)=>{
