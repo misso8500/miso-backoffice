@@ -1,3 +1,4 @@
+import {initialRecord} from '../shared/manual-record.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import {openScreen} from './ui-navigation.mjs';
@@ -11,6 +12,8 @@ try {
   browser = await chromium.launch({ executablePath: process.env.WORK_UI_CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport }), errors = [], documents = new Map();
+    let batch={version:0,rows:[]};
+    const events=[];let record;
     let failNext = false, saves = 0, reads = 0;
     await page.clock.install({ time: new Date('2026-11-02T03:00:00Z') });
     page.on('pageerror', e => errors.push(e.message));
@@ -21,11 +24,36 @@ try {
     await page.route('**/api/work/**', async route => {
       const url = new URL(route.request().url()), method = route.request().method();
       if (url.pathname.endsWith('/inbox/summary')) return route.fulfill({ json: { unreviewed: 0, failures: [], lastSuccessAt: { mail: null, notices: null, digest: null } } });
+      if(url.pathname.endsWith('/manual-record')){
+        const body=route.request().postDataJSON();
+        const [number,name,date,plan,actual,flags]=JSON.parse(body.signature);
+        if(method==='PUT')record={version:1,draft:body.draft};
+        return route.fulfill({json:record??{version:0,draft:initialRecord({number,name,date,plan,actual,flags},
+          {birth_date:'1940-12-13',care_grade:'4등급'},{provider:'테스트 방문요양센터',code:'1234567890'})}});
+      }
+      if(url.pathname.endsWith('/calendar-reviews')){
+        if(method==='PUT'){
+          const body=route.request().postDataJSON();
+          const [number,name,date,plan,actual,flags]=JSON.parse(body.signature);
+          events.push({...body,seq:events.length+1,id:1,item:{number,name,date,plan,actual,flags},at:new Date().toISOString(),actor:'테스트'});
+        }
+        return route.fulfill({json:events});
+      }
+      if (url.pathname.endsWith('/rfid-coverage')) {
+        batch.through=route.request().postDataJSON().through;
+        return route.fulfill({json:{through:batch.through}});
+      }
+      if (url.pathname.endsWith('/rfid-imports')) {
+        if(method==='PUT')batch={version:batch.version+1,rows:route.request().postDataJSON().rows};
+        return route.fulfill({json:batch});
+      }
       if (url.pathname.endsWith('/rfid')) {
         const month = url.searchParams.get('month');
         const blank = () => ({ version: 0, settings: emptyRfidSettings(), records: {} });
         if (method === 'GET') reads++;
-        if (method === 'GET') return route.fulfill({ json: { month, rows: [{ id: 'a', name: '김미소', careNumber:'L123', operationalName: '오전 방문', enabled: true, selected: true, serviceStartDate: '2026-01-01', serviceEndDate: '2026-12-31', document: documents.get(month) ?? blank() }] } });
+        if (method === 'GET') return route.fulfill({ json: { month, rows: [{ id: 'a', name: '김미소', careNumber:'L1234567890',
+          schedule:month==='2026-11'?['01','02','03'].map(day=>({date:'2026-11-'+day,start:'09:00',end:'10:00',kind:'방문',worker:'직원'})):[],
+          operationalName: '오전 방문', enabled: true, selected: true, serviceStartDate: '2026-01-01', serviceEndDate: '2026-12-31', document: documents.get(month) ?? blank() }] } });
         if (failNext) { failNext = false; return route.fulfill({ status: 409, json: { error: '다른 화면에서 내역이 변경되었습니다.' } }); }
         const body = route.request().postDataJSON(), doc = structuredClone(documents.get(month) ?? blank());
         assert.equal(body.version, doc.version); saves++;
@@ -49,6 +77,84 @@ try {
       assert.equal(await page.getByRole('navigation',{name:'아래쪽 메뉴'}).getByRole('button',{name:'이번 달',exact:true}).getAttribute('aria-current'),'true');
       assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'이번 달 방문요양 › RFID 확인');
     }
+    const Excel=(await import('exceljs')).default;
+    const workbook=new Excel.Workbook(), sheet=workbook.addWorksheet('전체');
+    sheet.addRow(['구분','수급자성명','인정번호','요양요원','급여종류','총시간','시작시간','종료시간','사용여부']);
+    sheet.addRow(['전송수정','김미소','L1234567890','직원','방문요양','60','2026-11-01 09:00:00','','사용']);
+    const upload={name:'all.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await workbook.xlsx.writeBuffer()};
+    const panel=page.locator('.transfer-import');
+    await panel.locator('input[type=file]').setInputFiles(upload);
+    await panel.getByRole('button',{name:'전송내용 등록'}).click({timeout:8000});
+    await panel.getByText(/사용 중 종료 없음 1건/).waitFor();
+    await panel.locator('input[type=file]').setInputFiles(upload);
+    await panel.getByText('새로 반영할 기록이 없습니다.').waitFor();
+    await panel.getByRole('button',{name:'닫기'}).click();
+    const comparison=panel.locator('.calendar-compare');
+    await comparison.locator(':scope > summary').click({timeout:8000});
+    await comparison.locator('article').getByText('종료미전송').waitFor();
+    await comparison.getByLabel('자료 기준 시각').fill('2026-11-02T11:00');
+    await comparison.getByRole('button',{name:'기준 시각 적용'}).click();
+    await comparison.locator('article').getByText('전송기록 없음').waitFor({timeout:5000});
+    assert.equal(await comparison.locator('article').count(),2);
+    const missing=comparison.locator('article').filter({hasText:'전송기록 없음'});
+    await missing.getByRole('button',{name:'수기 기록지 작성'}).click();
+    const manual=page.getByRole('dialog',{name:'수기 제공기록지 작성'});
+    await manual.getByLabel('실제 시작').waitFor({timeout:6000});
+    assert.equal(await manual.getByLabel('실제 시작').inputValue(),'');
+    assert.equal(await manual.getByLabel('실제 요양보호사').inputValue(),'');
+    await manual.getByLabel('실제 요양보호사').fill('테스트');
+    await manual.getByLabel('실제 시작').fill('09:00');
+    await manual.getByLabel('실제 종료').fill('10:30');
+    await manual.getByLabel('총시간(분)').fill('90');
+    await manual.getByLabel('개인위생').check();
+    await manual.getByLabel('신체활동',{exact:true}).fill('90');
+    await manual.getByLabel('식사 기능').selectOption('2');
+    await manual.getByLabel('특이사항 1').fill('출력 확인용 테스트');
+    assert(await manual.getByText('저장 후 인쇄').isDisabled());
+    await manual.getByText('초안 저장').click();
+    await manual.getByText('초안을 저장했습니다.').waitFor({timeout:5000});
+    assert(await manual.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await manual.getByText('닫기',{exact:true}).click();
+    await missing.getByRole('button',{name:'수기 기록지 작성'}).click();
+    await manual.getByText(/저장한 초안/).waitFor({timeout:5000});
+    assert.equal(await manual.getByLabel('실제 종료').inputValue(),'10:30');
+    await manual.getByLabel('출력할 내용을 확인했습니다').check();
+    await page.evaluate(()=>{
+      const getter=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow').get;
+      Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{get(){
+        const win=getter.call(this);
+        if(win&&this.title.includes('급여제공기록지'))win.print=()=>{window.printedForm=win.document.documentElement.outerHTML;};
+        return win;
+      }});
+    });
+    await manual.getByText('저장 후 인쇄').click();
+    await page.waitForFunction(()=>window.printedForm,undefined,{timeout:6000});
+    const html=await page.evaluate(()=>window.printedForm);
+    assert(html.includes('visit-record-back.png')&&html.includes('출력 확인용 테스트'));
+    if(process.env.MANUAL_RECORD_PDF&&viewport.width===1440){
+      const printPage=await browser.newPage();
+      await printPage.setContent(html.replace('<head>','<head><base href="'+server.resolvedUrls.local[0]+'">'));
+      await printPage.pdf({path:process.env.MANUAL_RECORD_PDF,preferCSSPageSize:true});
+      await printPage.close();
+    }
+    await manual.getByText('닫기',{exact:true}).click();
+    await missing.getByText('예외 사유 기록').click();
+    await missing.getByLabel('예외 사유',{exact:true}).selectOption('서비스 취소');
+    await missing.getByRole('button',{name:'예외 처리 완료'}).click();
+    await comparison.getByText(/예외 처리를 완료했습니다/).waitFor({timeout:5000});
+    assert.equal(await comparison.locator('article').count(),1);
+    await comparison.getByLabel('점검 항목').selectOption('예외 처리 완료');
+    await missing.getByText('처리 내용 수정').click();
+    await missing.getByRole('button',{name:'다시 열기'}).click();
+    await comparison.getByText(/처리 중으로 저장했습니다/).waitFor({timeout:5000});
+    await comparison.getByLabel('점검 항목').selectOption('확인 필요');
+    await missing.getByText('처리 이력 2건').click();
+    assert.equal(await missing.locator('.review-entry').count(),2);
+    await comparison.getByLabel('점검 항목').selectOption('예정');
+    assert.equal(await comparison.locator('article').count(),1);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    await comparison.locator(':scope > summary').click();
+    assert.equal(batch.version,1);
     await page.locator('.rfid-recipient-toggle').click();
     await page.clock.runFor(450);
     await page.locator('.rfid-settings-toggle').press('Enter');
@@ -127,7 +233,7 @@ try {
       const book=new Workbook(), sheet=book.addWorksheet('RFID')
       sheet.addRow(['','','','','급여계약통보','급여계약통보','서비스제공','서비스제공'])
       sheet.addRow(['수급자성명(서명)','인정관리번호','요양요원(서명)','구분','시작','종료','시작','종료'])
-      sheet.addRow(['김미소','L123','직원',corrected?'전송수정':'시작전송',date+'09:00',date+'10:00',date+'09:01',corrected?date+'10:01':'입력'])
+      sheet.addRow(['김미소','L1234567890','직원',corrected?'전송수정':'시작전송',date+'09:00',date+'10:00',date+'09:01',corrected?date+'10:01':'입력'])
       return {name:'test.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await book.xlsx.writeBuffer()}
     }
     await page.getByLabel('수급자 전송파일 (.xlsx)').setInputFiles(await file(false))

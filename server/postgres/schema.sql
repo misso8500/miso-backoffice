@@ -450,6 +450,64 @@ ALTER TABLE public.copay_months ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.copay_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.copay_months FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.copay_events FROM PUBLIC, anon, authenticated;
+CREATE TABLE IF NOT EXISTS recipient_service_calendars (
+  month TEXT NOT NULL,
+  recipient_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,recipient_id,version)
+);
+ALTER TABLE recipient_service_calendars ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON recipient_service_calendars FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS work_manual_records (
+  recipient_id TEXT NOT NULL,
+  month TEXT NOT NULL,
+  evidence_hash TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(recipient_id,month,evidence_hash)
+);
+ALTER TABLE work_manual_records ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_manual_records FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS work_calendar_reviews (
+  month TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  PRIMARY KEY(month,seq)
+);
+ALTER TABLE work_calendar_reviews ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_calendar_reviews FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS work_rfid_coverage (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  through_time TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,version)
+);
+ALTER TABLE work_rfid_coverage ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_rfid_coverage FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS work_rfid_imports (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  source_hash TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (month, version),
+  UNIQUE (month, source_hash)
+);
+ALTER TABLE work_rfid_imports ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_rfid_imports FROM PUBLIC, anon, authenticated;
+
 CREATE TABLE IF NOT EXISTS work_rfid_months (
   month TEXT NOT NULL,
   recipient_id TEXT NOT NULL REFERENCES recipients(id),
@@ -750,3 +808,14 @@ CREATE TABLE IF NOT EXISTS inbox_filters (
 INSERT INTO inbox_filters(id,field,pattern,created_at) VALUES('filter-ad','subject','(광고)','2026-12-14T00:00:00.000Z') ON CONFLICT(id) DO NOTHING;
 ALTER TABLE inbox_filters ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE inbox_filters FROM anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS work_claim_imports (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  PRIMARY KEY(month,version)
+);
+ALTER TABLE work_claim_imports ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_claim_imports FROM PUBLIC, anon, authenticated;

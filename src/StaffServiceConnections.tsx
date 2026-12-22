@@ -46,7 +46,7 @@ export default function StaffServiceConnections({ contracts, recipients, loading
       <button type="button" aria-current={tab === 'conditions' ? 'page' : undefined} disabled={busy} onClick={() => switchTab('conditions')}>수급자별 근무 조건</button>
     </nav>
     {error && <div className="error-banner" role="alert">{error}<button type="button" className="secondary-button" onClick={onReload}>다시 불러오기</button></div>}
-    {tab === 'monthly' ? <RecipientServiceMonth initialRecipient={initialRecipient} connectionContracts={contracts} onManageStaff={onManageStaff}
+    {tab === 'monthly' ? <RecipientServiceMonth connectionRecipients={recipients} directoryLoading={loading||!!error} initialRecipient={initialRecipient} connectionContracts={contracts} onManageStaff={onManageStaff}
       onDirty={trackDirty} onBusy={trackBusy} /> :
       <section className="staff-service-conditions" aria-label="수급자별 근무 조건">
         <div className="list-toolbar">

@@ -1,0 +1,25 @@
+.service-calendar-import { margin:16px 0; padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow-wrap:anywhere; }
+.service-calendar-import summary { cursor:pointer; font-weight:650; line-height:1.7; }
+.service-calendar-import details { margin-top:10px; }
+.service-calendar-import p,.service-calendar-import li { line-height:1.6; color:var(--text-neutral); }
+.service-calendar-import input[type=file] { max-width:100%; min-width:0; }
+.service-calendar-import ul,.service-calendar-import ol,.calendar-plan-list { max-height:320px; overflow:auto; }
+.calendar-plan-list { margin:12px 0; padding:4px 14px 12px; background:var(--surface-tint); border-radius:10px; }
+.calendar-plan-actions { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; }
+
+.month-overview { margin: 1rem 0; min-width: 0; }
+.month-overview h2 { font-size: 1rem; margin: 0 0 .75rem; }
+.month-overview > div { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .5rem; }
+.month-overview > div button {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .35rem;
+  text-align: left; border: 1px solid var(--line); border-radius: 12px; cursor: pointer;
+  background: var(--surface); color: inherit; padding: .85rem; font: inherit; word-break: keep-all;
+}
+.month-overview > div button:hover { background: var(--surface-tint); }
+.month-overview strong { grid-column: 1/-1; font-size: 1.05rem; }
+.month-overview span, .month-overview p { color: var(--text-neutral); font-size: .84rem; line-height: 1.5; }
+.month-overview .needs-attention strong { color: #aa490d; }
+@media(max-width: 900px) {
+  .month-overview > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .month-overview > div button { padding: .65rem; }
+}

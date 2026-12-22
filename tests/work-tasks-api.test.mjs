@@ -1,3 +1,5 @@
+import {compareCalendar} from '../shared/calendar-comparison.mjs';
+import {reviewCases,evidence} from '../shared/calendar-exceptions.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -102,7 +104,87 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.deepEqual(restored.related.map(r => r.id), [recipientId, workerId]);
   });
 
+  await t.test('calendar import selects only the verified recipient and persists the schedule',async()=>{
+    const recipientId=randomUUID(),number='L9876543210',name='달력 테스트';
+    assert.equal((await call('recipients/bulk-drafts','POST',{rows:[{id:recipientId,name}]})).status,200);
+    const fixture=new DatabaseSync(dbPath);
+    fixture.prepare('UPDATE recipients SET long_term_care_number=?,enabled=1,is_draft=0 WHERE id=?').run(number,recipientId);
+    fixture.close();
+    const directory='work/calendar-directory?month=2026-11',path='work/service-month?month=2026-11';
+    assert.equal((await call(directory,'GET',undefined,'outsider')).status,403);
+    assert.equal((await call(directory)).data.find(p=>p.id===recipientId).number,number);
+    const entries=[{date:'2026-11-01',kind:'가족',worker:'테스트',start:'08:00',end:'09:00'}];
+    const payload={version:0,calendars:[{recipientId,name,number,entries}]};
+    assert.equal((await call(path,'PUT',payload)).status,200);
+    const saved=(await call(path,'GET',undefined,'b')).data.rows.find(row=>row.id===recipientId);
+    const rfid=(await call('work/rfid?month=2026-11')).data.rows.find(row=>row.id===recipientId);
+    const source='work/rfid-imports?month=2026-11',reviews='work/calendar-reviews?month=2026-11';
+    const row={number,name,worker:'테스트',kind:'종료미전송',start:'2026-11-01 08:00:00',end:null,service:'방문요양',active:true,minutes:60};
+    const batch=(await call(source,'PUT',{version:0,rows:[row]})).data;
+    const item=compareCalendar([rfid],batch.rows,'2026-12-01T00:00','')[0];
+    const input={signature:evidence(item),version:1,previous:0,reason:'태그 미전송',note:'확인 요청',done:false,orphan:false};
+    assert.equal((await call(reviews,'GET',undefined,'outsider')).status,403);
+    assert.equal((await call(reviews,'PUT',{...input,reason:'기타',note:''})).status,400);
+    assert.equal((await call(reviews,'PUT',{...input,signature:'wrong'})).status,409);
+    assert.equal((await call(reviews,'PUT',input)).status,200);
+    assert.equal((await call(reviews,'PUT',input)).status,409);
+    const overview='work/month-overview?month=2026-11';
+    assert.equal((await call(overview,'GET',undefined,'outsider')).status,403);
+    const summary=(await call(overview)).data;
+    assert.equal(summary.open,1);
+    assert.equal(summary.unlinked,1);
+    assert.equal(summary.payroll,null);
+    assert.equal(summary.visits,undefined);
+    assert.equal(summary.missing,0);
+    assert.equal((await call(reviews,'PUT',{...input,previous:1,done:true},'b')).status,200);
+    assert.equal((await call(overview)).data.open,0);
+    const history=(await call(reviews)).data;
+    assert.equal(history.length,2);
+    assert.notEqual(history[0].actorId,history[1].actorId);
+    const manual='work/manual-record?month=2026-11',request={version:1,signature:input.signature};
+    assert.equal((await call(manual,'POST',request,'outsider')).status,403);
+    const initial=await call(manual,'POST',request);
+    assert.equal(initial.status,200);
+    const {draft}=initial.data;
+    assert.equal(draft.start,'08:00');assert.equal(draft.end,'');assert.equal(draft.total,'');
+    const save={...request,revision:0,draft:{...draft,end:'09:00',total:'60'}};
+    assert.equal((await call(manual,'PUT',save)).status,200);
+    assert.equal((await call(manual,'PUT',save)).status,409);
+    assert.equal((await call(manual,'POST',request,'b')).data.draft.total,'60');
+    assert.equal((await call(manual,'PUT',{...save,revision:1,draft:{...save.draft,end:'07:00'}})).status,400);
+    const corrected=(await call(source,'PUT',{version:1,confirmChanges:true,rows:[{...row,kind:'전송수정',end:'2026-11-01 09:00:00'}]})).data;
+    assert.equal((await call(reviews,'PUT',{...input,previous:2})).status,409);
+    assert.equal((await call(manual,'PUT',{...save,revision:1})).status,409);
+    const updated=compareCalendar([rfid],corrected.rows,'2026-12-01T00:00','');
+    const audit='work/payroll-audit?month=2026-11';
+    const claims={version:0,rows:[{number,name,worker:row.worker,date:'2026-11-01',count:1,minutes:60}]};
+    assert.equal((await call(audit,'GET',undefined,'outsider')).status,403);
+    assert.equal((await call(audit)).data.visits[0].minutes,60);
+    assert.equal((await call(audit,'PUT',claims)).status,200);
+    assert.equal((await call(audit,'PUT',claims)).status,409);
+    assert.equal((await call(audit,'PUT',{version:1,rows:[]})).status,400);
+    assert.equal((await call(audit)).data.claims.length,1);
+    assert.equal((await call('work/payroll-audit?month=2026-10')).data.claims.length,0);
+    assert.equal(reviewCases(updated,history)[0].status,'재점검 정상');
+    assert.deepEqual(rfid.schedule,entries);
+    assert.equal(saved.checked,true);assert.deepEqual(saved.schedule,entries);
+    assert.equal((await call(path,'PUT',payload)).status,409);
+  });
+
   await t.test('RFID HTTP routes share saved records across accounts and survive restart', async () => {
+    const imports = 'work/rfid-imports?month=2000-02';
+    const rows = Array.from({length:1014},(_,i)=>({
+      number:'L'+String(i).padStart(10,'0'),name:'수급자',worker:'직원',service:'방문요양',
+      kind:'종료미전송',start:'2000-02-01 10:00:00',end:null,minutes:60,active:true
+    }));
+    assert.equal((await call(imports,'GET',undefined,'outsider')).status,403);
+    assert.equal((await call(imports,'PUT',{version:0,rows})).status,200);
+    const coverage={version:1,through:'2000-02-02T12:30',previous:''};
+    assert.equal((await call('work/rfid-coverage?month=2000-02','PUT',coverage)).status,200);
+    assert.equal((await call(imports)).data.through,coverage.through);
+    assert.equal((await call(imports)).data.rows.length,1014);
+    assert.equal((await call(imports,'PUT',{version:1,rows})).data.version,1);
+    assert.equal((await call(imports,'PUT',{version:0,rows})).status,409);
     const path = 'work/rfid?month=2000-02';
     assert.equal((await call(path, 'GET', undefined, '')).status, 401);
     const initial = await call(path); assert.equal(initial.status, 200);

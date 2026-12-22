@@ -1,3 +1,4 @@
+import {calendarFile} from './fixtures/service-calendar.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {pathToFileURL} from 'node:url';
@@ -9,11 +10,18 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   const empty={status:'unplanned',date:'',assigneeId:'',version:0,taskId:null,taskVersion:null};
   const assignees=[{id:'staff-park-jungyu',name:'사회복지사 A'}];
   await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";'}));
+  await page.route('**/api/work/month-overview?*',r=>r.fulfill({json:{version:0,through:'',manual:0,open:0,provided:0,payroll:null}}));
+  await page.route('**/api/work/calendar-directory?*',route=>route.fulfill({json:['A','B'].map((id,i)=>({id,name:id,number:'L123456789'+i,previous:true}))}));
   await page.route('**/api/work/service-month?*',async route=>{
     const month=new URL(route.request().url()).searchParams.get('month');
     if(route.request().method()==='PUT'){
       // Rounding edits arrive together; the selection is untouched on this screen.
-      const body=route.request().postDataJSON(),data=months.get(month);batches.push(body);
+      const body=route.request().postDataJSON(),data=months.get(month);if(body.calendars){
+        for(const file of body.calendars)Object.assign(data.rows.find(r=>r.id===file.recipientId),{checked:true,schedule:file.entries});
+        data.version++;
+        return route.fulfill({json:data});
+      }
+      batches.push(body);
       assert.equal(body.recipientIds,undefined);
       for(const item of body.roundings){const row=data.rows.find(r=>r.id===item.recipientId);assert.equal(item.version,row.rounding.version);assert.notEqual(item.status,'visited');const {recipientId,...rounding}=item;row.rounding={...rounding,version:item.version+1};}
       return route.fulfill({json:data});
@@ -52,11 +60,36 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await page.getByRole('button',{name:'A 방문완료',exact:true}).click();await page.getByRole('dialog').waitFor();assert.equal(completed,0);await page.getByRole('dialog').getByRole('button',{name:'취소',exact:true}).click();assert.equal(completed,0);
   await page.getByRole('button',{name:'A 방문완료',exact:true}).click();await page.getByRole('button',{name:'확인 · 할일 완료'}).click();await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(completed,1);await page.waitForFunction(()=>document.querySelector('[aria-label="A 방문완료"]').getAttribute('aria-pressed')==='true');
   await page.getByRole('button',{name:'11월',exact:true}).click();
-  await page.getByText('이 달에 요양보호사가 연결된 수급자가 없습니다.',{exact:false}).waitFor();
+  await page.getByText('이달 달력을 등록하거나 서비스 매칭에서 배정을 적용하세요.',{exact:false}).waitFor();
+  const box=page.locator('.service-calendar-import');
+  const overview=page.getByRole('region',{name:'월별 업무 현황'});
+  await overview.getByRole('button',{name:/달력 미등록 후보.*2명/}).click();
+  await box.getByText('A · 전월 이용').waitFor();
+  assert.ok(await overview.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await overview.getByRole('button',{name:/RFID 최종 등록.*미등록/}).waitFor();
+  const input=box.locator('input[type=file]').first();
+  const a=await calendarFile(),b=await calendarFile({name:'B',number:'L1234567891'});
+  await input.setInputFiles([a,b,await calendarFile({name:'제외',total:4})]);
+  await box.getByText(/확인 필요 1건/).waitFor();
+  await box.getByRole('button',{name:'달력 2명 등록'}).click();
+  await box.getByText(/4건 등록 완료/).waitFor();
+  await overview.getByRole('button',{name:/달력 등록.*2명/}).click();
+  await box.getByText('등록한 달력 조회').waitFor();
+  assert.equal(await roster.getByRole('row').count(),2);
+  await input.setInputFiles([a,b]);
+  await box.getByText(/기존과 동일 2명/).waitFor();
+  await input.setInputFiles([a,await calendarFile({time:'08:15'})]);
+  await box.getByText(/일정이 서로 다릅니다/).waitFor();
+  await input.setInputFiles(await calendarFile({time:'08:15'}));
+  const replace=box.getByRole('button',{name:'달력 1명 등록'});
+  await replace.waitFor();assert(await replace.isDisabled());
+  await box.getByRole('checkbox').check();await replace.click();
+  await box.getByText(/2건 등록 완료/).waitFor();
+  assert.equal(await roster.getByRole('row').count(),2);
   await page.getByRole('button',{name:'10월',exact:true}).click();
   await roster.getByRole('rowheader',{name:'A',exact:true}).waitFor();
   await page.getByRole('button',{name:'2025년',exact:true}).click();
-  await page.getByText('이 달에 요양보호사가 연결된 수급자가 없습니다.',{exact:false}).waitFor();
+  await page.getByText('이달 달력을 등록하거나 서비스 매칭에서 배정을 적용하세요.',{exact:false}).waitFor();
   assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);await page.close();
  }console.log('PASS: matched-only management, rounding edits, year/month navigation, desktop/mobile');
 }finally{await browser?.close();await server.close();}

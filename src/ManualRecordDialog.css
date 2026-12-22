@@ -1,0 +1,28 @@
+.manual-dialog { width:min(1160px,96vw); max-width:96vw; max-height:94dvh; padding:0; margin:auto; border:1px solid var(--line); border-radius:16px; color:var(--text-strong); background:var(--surface); }
+.manual-dialog[open] { display:flex; flex-direction:column; }
+.manual-dialog::backdrop { background:rgba(26,18,32,.5); }
+.manual-dialog>header,.manual-dialog>footer { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; padding:14px 18px; }
+.manual-dialog h2 { font-size:20px; margin:0 0 6px; }
+.manual-body { display:grid; grid-template-columns:minmax(340px,2fr) minmax(0,3fr); gap:20px; overflow:auto; padding:16px; background:var(--surface-tint); }
+.manual-dialog fieldset { padding:0; border:none; margin:0; min-width:0; }
+.manual-dialog h3 { font-size:16px; margin:16px 0 6px; }
+.manual-dialog p { margin:4px 0 10px; font-size:14px; line-height:1.55; }
+.manual-dialog label { display:grid; gap:4px; min-width:0; font-size:14px; }
+.manual-dialog label.manual-check { display:flex; align-items:center; gap:6px; min-height:34px; }
+.manual-dialog input:not([type=checkbox]),.manual-dialog select { min-width:0; width:100%; min-height:38px; }
+.manual-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:10px; }
+.manual-preview { position:sticky; top:0; align-self:start; max-height:100%; background:white; overflow:auto; }
+.manual-preview p { text-align:center; color:#423948; }
+.manual-paper { position:relative; }
+.manual-paper img { width:100%; display:block; }
+.manual-paper svg { position:absolute; inset:0; width:100%; height:100%; }
+.manual-dialog>footer p { width:100%; margin:0; }
+.manual-dialog [role=alert] { color:#a53317; }
+@media(max-width:760px) {
+  .manual-body { display:block; padding:12px; }
+  .manual-preview { position:static; margin-top:12px; max-height:none; }
+  .manual-dialog>header,.manual-dialog>footer { padding:9px; gap:5px; }
+  .manual-dialog h2 { font-size:17px; }
+  .manual-dialog header strong { font-size:13px; }
+  .manual-dialog label.manual-check { min-height:28px; }
+}

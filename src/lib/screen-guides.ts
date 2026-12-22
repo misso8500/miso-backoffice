@@ -22,7 +22,8 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   recipientServices: {
     steps: [
-      '위에서 연도와 월을 고릅니다.',
+      '연월을 고르고 업무 현황에서 건수를 눌러 해당 목록을 엽니다.',
+      '월별 급여제공 달력 일괄 등록에서 개인별 파일을 선택하고 확인합니다.',
       '라운딩 계획·일자·담당자 칸을 고칩니다.',
       '다 고쳤으면 [한 번에 저장]을 누릅니다.',
     ],
@@ -31,7 +32,8 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   staffServiceConnections: {
     steps: [
       '[월별 배정]에서 서비스 월을 고릅니다.',
-      '이 달 수급자를 체크하고 요양보호사를 고릅니다.',
+      'RFID 자동 매칭에서 하루 근무자와 확인할 항목을 보고 월별 배정을 채웁니다.',
+      '필요하면 수급자를 직접 체크하고 요양보호사를 고릅니다.',
       '다 골랐으면 [선택·매칭 적용]을 누릅니다.',
     ],
   },
@@ -45,7 +47,8 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   rfid: {
     steps: [
-      '수급자 이름을 눌러 달력을 펼칩니다.',
+      '전체 RFID 전송내용에서 월 전체 파일을 선택해 변경 건을 확인하고 등록합니다.',
+      '월별 일정과 RFID 대조에서 자료 기준 시각을 적용하고 확인할 건을 살펴봅니다.',
       '확인한 날짜를 눌러 [RFID 확인 완료]에 체크합니다.',
       '다 고쳤으면 [한 번에 저장]을 누릅니다.',
     ],
@@ -61,7 +64,7 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   recipients: {
     steps: [
-      '새 수급자는 [간단 추가]로 먼저 넣습니다.',
+      '새 수급자는 수급자 간편등록 화면에서 등록합니다.',
       '이름을 눌러 주소·보호자·담당자를 확인합니다.',
       '[기간·갱신]에서 갱신할 사람을 봅니다.',
     ],
@@ -144,6 +147,12 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '해마다 [연도 설정]의 요율·간이세액표·산재 요율을 확인합니다.',
     ],
     notHere: '임금 신고는 희망이음에서 합니다.',
+  },
+  developmentTickets: {
+    steps: [
+      '번호 순서대로 개발할 기능과 현재 상태를 확인합니다.',
+      '각 제목 아래에서 업무가 어떻게 달라지는지 확인합니다.',
+    ],
   },
   evaluation: {
     steps: [

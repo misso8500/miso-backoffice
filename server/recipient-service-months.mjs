@@ -1,3 +1,4 @@
+import {currentCalendars,calendarDirectory,importCalendars} from './service-calendars.mjs';
 import {readRows, snapshotReader} from './read-snapshot.mjs';
 import {workError} from './work-tasks.mjs';
 import {recipientNotDeleted} from './recipient-deletions.mjs';
@@ -15,7 +16,7 @@ export async function loadServiceWorkers(q, lockProfiles = false) {
   });
   const profileWorkers = profiles.map(row=>{
     const profile = JSON.parse(row.payload);
-    return {id:`staff:${row.id}`,name:profile.name,birthDate:profile.birth||'',jobTitle:profile.job||'',enabled:profile.status!=='퇴사',isDraft:false,profileOnly:true,anchorContractId:row.anchor_contract_id};
+    return {id:`staff:${row.id}`,name:profile.name,birthDate:profile.birth||'',jobTitle:profile.job||'',contractStartDate:profile.start||'',contractEndDate:profile.end||'',enabled:profile.status!=='퇴사',isDraft:false,profileOnly:true,anchorContractId:row.anchor_contract_id};
   });
   return [...contractWorkers,...profileWorkers].sort((a,b)=>a.name.localeCompare(b.name,'ko')||a.birthDate.localeCompare(b.birthDate)||a.id.localeCompare(b.id));
 }
@@ -26,19 +27,29 @@ export function createRecipientServiceMonthStore(transaction, read = snapshotRea
     'SELECT recipient_id,payload FROM recipient_service_workers WHERE month=$1',
     'SELECT recipient_id,payload,version FROM recipient_service_rounding WHERE month=$1',
     'SELECT v.recipient_id,t.id,t.status,t.version,t.completed_at,t.roster_assignee_id,t.assignee_id FROM work_visit_tasks v JOIN work_tasks t ON t.id=v.task_id WHERE v.month=$1',
-    'SELECT id,name FROM work_assignees ORDER BY sort_order'
+    'SELECT id,name FROM work_assignees ORDER BY sort_order',
+    currentCalendars
   ];
-  function result(month,row,rows,[workerRows,rounding,tasks,staff]) {
+  function result(month,row,rows,[workerRows,rounding,tasks,staff,calendars]) {
+    const schedules=new Map(calendars.map(c=>[c.recipient_id,JSON.parse(c.payload)]));
     const ids = new Set(row ? JSON.parse(row.recipient_ids) : []);
     const workerMap = new Map(workerRows.map(item => [item.recipient_id, JSON.parse(item.payload)]));
     const byRecipient = new Map(rounding.map(item => [item.recipient_id,item]));
     const visitTasks = new Map(tasks.map(item => [item.recipient_id,item]));
     const assignees = staff.filter(a => visitAssigneeIds.includes(a.id));
-    return {month,assignees,version:Number(row?.version ?? 0),updatedAt:row?.updated_at ?? null,rows:rows.map(r=>({id:r.id,name:r.name,operationalName:r.operational_name||'',careGrade:r.care_grade||'',serviceStartDate:r.service_start_date||'',serviceEndDate:r.service_end_date||'',enabled:Boolean(r.enabled),isDraft:Boolean(r.is_draft),checked:ids.has(r.id),workers:workerMap.get(r.id)||[],rounding:roundingValue(byRecipient.get(r.id),visitTasks.get(r.id))}))};
+    return {month,assignees,version:Number(row?.version ?? 0),updatedAt:row?.updated_at ?? null,rows:rows.map(r=>({id:r.id,name:r.name,operationalName:r.operational_name||'',careGrade:r.care_grade||'',serviceStartDate:r.service_start_date||'',serviceEndDate:r.service_end_date||'',enabled:Boolean(r.enabled),isDraft:Boolean(r.is_draft),checked:ids.has(r.id),schedule:schedules.get(r.id)??[],workers:workerMap.get(r.id)||[],rounding:roundingValue(byRecipient.get(r.id),visitTasks.get(r.id))}))};
   }
   const serviceWorkers=loadServiceWorkers;
 
   return {
+    calendarDirectory(month) {
+      if(!validMonth(month))throw workError(400,'조회 월을 확인해 주세요.');
+      return transaction(q=>calendarDirectory(q,month));
+    },
+    importCalendars(month,body,current) {
+      if(!validMonth(month))throw workError(400,'조회 월을 확인해 주세요.');
+      return transaction(q=>importCalendars(q,createRecipientServiceMonthStore(fn=>fn(q)),month,body,current));
+    },
     serviceWorkers() {
       return transaction(async q=>({workers:(await serviceWorkers(q)).filter(worker=>!worker.anchorContractId)}));
     },
