@@ -116,6 +116,8 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     const entries=[{date:'2026-11-01',kind:'가족',worker:'테스트',start:'08:00',end:'09:00'}];
     const payload={version:0,calendars:[{recipientId,name,number,entries}]};
     assert.equal((await call(path,'PUT',payload)).status,200);
+    assert.deepEqual((await call('work/scheduled-recipients?month=2026-11')).data,[recipientId]);
+    assert.deepEqual((await call('work/scheduled-recipients?month=2026-10')).data,[]);
     const saved=(await call(path,'GET',undefined,'b')).data.rows.find(row=>row.id===recipientId);
     const rfid=(await call('work/rfid?month=2026-11')).data.rows.find(row=>row.id===recipientId);
     const source='work/rfid-imports?month=2026-11',reviews='work/calendar-reviews?month=2026-11';

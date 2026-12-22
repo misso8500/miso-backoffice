@@ -349,6 +349,11 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.calendarDirectory(month));
       return true;
     }
+    if(path==='/api/work/scheduled-recipients'&&request.method==='GET') {
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      sendJson(response,200,await store.scheduledIds(month));
+      return true;
+    }
     if(path==='/api/work/service-month') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.recipientServiceMonth(month));
