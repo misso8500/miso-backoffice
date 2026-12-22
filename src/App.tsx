@@ -1,3 +1,4 @@
+import {MonthNavigation,type MonthJump} from './lib/month-jump';
 import { directoryCache, directoryFreshnessMs } from './lib/work-cache';
 import { loadStaffProfiles, saveStaffProfile, staffDirectoryEntries, type StaffProfile } from './lib/staff-directory';
 import {getRecipientStatus} from '../shared/recipient-directory.mjs';
@@ -56,6 +57,7 @@ import {
   Calculator,
   GraduationCap,
   ListChecks,
+  ListOrdered,
   Table2,
   ClipboardCheck,
   Pencil,
@@ -106,6 +108,7 @@ const StaffDirectory = lazy(() => import('./StaffDirectory'));
 const StaffServiceConnections = lazy(() => import('./StaffServiceConnections'));
 const CarePlanImport = lazy(() => import('./CarePlanImport'));
 const StaffCounseling = lazy(() => import('./StaffCounseling'));
+const DevelopmentTickets = lazy(() => import('./DevelopmentTickets'));
 const EvaluationAnalysis = lazy(() => import('./EvaluationAnalysis'));
 const InstitutionResources = lazy(() => import('./InstitutionResources'));
 const RecipientImport = lazy(() => import('./RecipientImport'));
@@ -127,7 +130,7 @@ const viewIcons: Record<ViewId, typeof ClipboardCheck> = {
   work: ClipboardCheck, inbox: InboxIcon, recipientServices: ClipboardCheck, staffServiceConnections: Link2, visits: Car, rfid: ClipboardCheck, copay: Wallet,
   recipients: Users, quickRegister: ClipboardCheck, prospects: Users, periodicChecks: ClipboardCheck, recipientStatus: Table2,
   staffDirectory: Users, employmentContracts: Briefcase, records: ClipboardCheck, staffCounseling: ClipboardCheck, training: GraduationCap, staffYearRoster: ListChecks, payroll: Calculator,
-  institution: Briefcase, evaluation: ListChecks,
+  institution: Briefcase, evaluation: ListChecks, developmentTickets: ListOrdered,
 };
 
 function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Promise<void> }) {
@@ -151,6 +154,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [copayLinkBusy,setCopayLinkBusy]=useState(false),[copayLinkError,setCopayLinkError]=useState('');
   const [copayPendingLink,setCopayPendingLink]=useState<{row:CopayRecipientRequest;recipient:Recipient}|null>(null);
   // The screen comes from ?view= so reload and a shared address open the same screen.
+  const [monthJump,setMonthJump]=useState<MonthJump>();
   const [activeView, setActiveViewState] = useState<ViewId>(() => viewFromSearch(window.location.search, 'recipients'));
   // PC only: the menu can move from the sidebar to tabs across the top. Remembered per browser.
   const [navLayout, setNavLayout] = useState<'side' | 'top'>(() => { try { return localStorage.getItem('miso.navLayout') === 'top' ? 'top' : 'side'; } catch { return 'side'; } });
@@ -218,6 +222,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     }
     if(next==='copay')setCopayOpened(true);
     setRecipientHandoff(focus??null);
+    setMonthJump(undefined);
     setActiveViewState(next);
     return true;
   }
@@ -1495,6 +1500,10 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
 
       <main className="main-content">
         <Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}>
+        <MonthNavigation.Provider value={{jump:monthJump,go:jump=>{
+          const view=jump.target==='저장 대장 미반영'?'payroll':jump.target==='배정 미연결'?'staffServiceConnections':'rfid';
+          if(goTo(view))setMonthJump(jump);
+        }}}>
         <WorkOperationStatus/>
         {activeView !== 'work' && activeView !== 'records' && <LocationBar view={activeView}/>}
         {copayLinkBusy && <p className="copay-link-status" role="status">수급자 기초정보를 확인하고 있습니다.</p>}
@@ -1515,7 +1524,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           onDirty={setServiceDirty} onBusy={setServiceBusy} onManageStaff={() => setActiveView('staffDirectory')}
           onReload={() => {void fetchEmploymentContracts();void fetchRecipients();}} onEdit={contract => {
             setServiceConditionMode(!contract.isDraft); openEmploymentRenewalPanel(contract,true);
-          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "evaluation" ? <EvaluationAnalysis/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub onOpenInbox={openInbox} /> : activeView === "inbox" ? <Inbox key={inboxItemId || 'list'} initialItemId={inboxItemId || undefined} onOpenBoard={() => goTo('work')} onDirty={setInboxDirty} onBusy={setInboxBusy} onSummary={setInboxUnreviewed}/> : activeView === "recipients" ? (
+          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "developmentTickets" ? <DevelopmentTickets/> : activeView === "evaluation" ? <EvaluationAnalysis/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub onOpenInbox={openInbox} /> : activeView === "inbox" ? <Inbox key={inboxItemId || 'list'} initialItemId={inboxItemId || undefined} onOpenBoard={() => goTo('work')} onDirty={setInboxDirty} onBusy={setInboxBusy} onSummary={setInboxUnreviewed}/> : activeView === "recipients" ? (
           <section className="recipient-directory-workspace">
         <PageHeading guide="recipients" title={viewTitles.recipients} description="연락처·방문 주소·보호자·담당자를 확인하고 필요한 업무로 이어갑니다.">
           <div className="heading-actions">
@@ -1831,6 +1840,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
             </section>
           </section>
         )}
+        </MonthNavigation.Provider>
         </Suspense>
       </main>
       {!wideScreen && <MobileTabBar active={activeView} sheetGroup={sheetGroup} onOpenSheet={setSheetGroup} onGo={goTo} badges={inboxUnreviewed ? { inbox: `미확인 ${inboxUnreviewed}` } : undefined}

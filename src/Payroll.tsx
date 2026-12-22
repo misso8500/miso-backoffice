@@ -1,3 +1,6 @@
+import {useContext} from 'react';
+import {MonthNavigation} from './lib/month-jump';
+import PayrollAudit from './PayrollAudit';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadEmploymentContracts, loadRecipients, requestJson } from './storage';
 import {
@@ -18,8 +21,8 @@ import './Payroll.css';
 import PageHeading from './PageHeading';
 import { viewTitles } from './lib/navigation';
 
-type Step = 'hours' | 'ledger' | 'slips';
-const steps: [Step, string][] = [['hours', '1 근무시간'], ['ledger', '2 급여대장'], ['slips', '3 명세서']];
+type Step = 'hours' | 'ledger' | 'slips' | 'audit';
+const steps: [Step, string][] = [['hours', '1 근무시간'], ['ledger', '2 급여대장'], ['slips', '3 명세서'], ['audit', '4 누락 점검']];
 const statusLabels: Record<PayrollMonthV2['status'], string> = { draft: '작성 중', confirmed: '확정', imported: '지난 지급 가져옴' };
 
 /** YYYY-MM에서 delta개월 이동 */
@@ -61,8 +64,10 @@ const loadCopays = (month: string) => requestJson<{ rows?: CopayRow[] }>('/api/w
 const familyDuplicate = '가족요양 수급자 중복';
 
 export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean) => void; onBusy: (value: boolean) => void }) {
-  const [month, setMonth] = useState(() => shiftMonth(thisMonth(), -1));
-  const [step, setStep] = useState<Step>('hours');
+  const {jump}=useContext(MonthNavigation);
+  const auditMonth=jump?.target==='저장 대장 미반영'?jump.month:undefined;
+  const [month, setMonth] = useState(() => auditMonth??shiftMonth(thisMonth(), -1));
+  const [step, setStep] = useState<Step>(auditMonth?'audit':'hours');
   const [data, setData] = useState<PayrollMonthV2 | null>(null);
   const [rows, setRows] = useState<HourRow[]>([]);
   const [overrides, setOverrides] = useState<PayrollOverrides>({});
@@ -251,6 +256,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
         {steps.map(([key, name]) => <button key={key} type="button" className="secondary-button" aria-pressed={step === key}
           onClick={() => setStep(key)}>{name}</button>)}
       </nav>
+      {step === 'audit' && <PayrollAudit saved={data} key={month} month={month} rows={rows} lines={lines} contracts={contracts} people={recipients} draft={!locked} />}
       {step === 'hours' && <PayrollHours key={month} month={month} rows={rows} previous={previous} locked={locked || busy} lockMessage={lockMessage} onRekey={rekey}
         contracts={contracts} recipients={recipients} onChange={next => { setRows(next); setNotice(''); }}
         onRefresh={data.status === 'draft' ? refreshFromRoster : undefined} />}

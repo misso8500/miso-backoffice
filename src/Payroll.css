@@ -242,3 +242,11 @@
 .payroll-history-dialog tr.is-different > * { background: var(--surface-tint-strong); }
 .payroll-history-dialog tr.is-different > th { color: var(--warning-text); }
 .payroll-history-dialog td.is-number { text-align: right; }
+
+.payroll-audit { min-width: 0; }
+.payroll-audit summary { cursor: pointer; font-weight: 600; }
+.payroll-audit table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+.payroll-audit th, .payroll-audit td {
+  text-align: left; vertical-align: top; padding: .75rem; border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+.payroll-audit details p { white-space: normal; }

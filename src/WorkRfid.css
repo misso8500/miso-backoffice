@@ -109,3 +109,27 @@
 .rf-note textarea {resize:vertical;padding:8px;font:inherit;min-height:64px}
 .rf-results td:nth-last-child(2) {white-space:normal;min-width:150px}
 .rf-check summary {cursor:pointer;font-weight:600}
+
+.transfer-import { margin:16px 0; padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--surface); min-width:0; }
+.transfer-import h2 { font-size:18px; margin:0; }
+.transfer-import p { margin:10px 0; line-height:1.6; }
+.transfer-line { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:12px 0; }
+.transfer-line label,.transfer-line input { min-width:0; max-width:100%; }
+.transfer-preview { padding:14px; border-radius:10px; background:var(--surface-tint); }
+.transfer-import summary { cursor:pointer; margin:10px 0; font-weight:600; }
+.transfer-scroll { overflow:auto; max-height:360px; }
+.transfer-scroll table { width:100%; white-space:nowrap; border-collapse:collapse; }
+.transfer-scroll th,.transfer-scroll td { padding:8px; text-align:left; border-bottom:1px solid var(--line); }
+.transfer-scroll th { position:sticky; top:0; background:var(--surface-tint); }
+
+.calendar-compare { margin-top:16px; border-top:1px solid var(--line); }
+.calendar-compare .transfer-line label { display:grid; gap:6px; max-width:100%; }
+.comparison-list { display:grid; gap:8px; max-height:62vh; overflow:auto; }
+.comparison-list article { padding:14px; background:var(--surface-tint); border-radius:10px; line-height:1.7; overflow-wrap:anywhere; }
+.comparison-list header { display:flex; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; color:var(--text-accent); }
+.comparison-list small { color:var(--text-neutral); font-size:var(--text-caption); }
+
+.exception-editor,.review-entry { border-top:1px solid var(--line); margin-top:10px; padding-top:6px; }
+.exception-editor input,.exception-editor select { width:100%; min-width:0; }
+.exception-editor label:last-child { flex:1 1 230px; }
+.comparison-list .review-entry { padding:10px; border-radius:8px; background:var(--surface); }

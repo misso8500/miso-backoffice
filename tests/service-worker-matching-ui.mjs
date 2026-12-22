@@ -1,3 +1,4 @@
+import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
 import {createServer as httpServer} from 'node:http';
 import {spawn} from 'node:child_process';
@@ -148,5 +149,37 @@ try{
   assert.deepEqual(errors,[]);
   console.log(`PASS ${viewport.width}px: checkbox selection, search matching, matched-only service management, month isolation, conflicts and unlink`);
   await page.close();
+ }
+ // Use the isolated test database to give the drafts verified identities.
+ const fixture=new DatabaseSync(dbPath);
+ fixture.prepare("UPDATE recipients SET long_term_care_number=?,enabled=1,is_draft=0 WHERE id=?").run('L1234567890',ids[0]);
+ fixture.prepare("UPDATE employment_contracts SET job_title='요양보호사',is_draft=0,contract_start_date=?,contract_end_date=? WHERE id=?").run(month+'-01',month+'-28',workerId);
+ fixture.close();
+ const visit={number:'L1234567890',name:'서비스매칭 A',worker:'기존 요양보호사',service:'방문요양',minutes:60,kind:'자동전송',active:true,start:month+'-01 09:00:00',end:month+'-01 10:00:00'};
+ await call('work/rfid-imports?month='+month,'PUT',{version:0,rows:[visit,{...visit,start:month+'-01 15:00:00',end:month+'-01 16:00:00'},{...visit,worker:'미확인',end:null}]});
+ for(const width of [1400,390]){
+   const page=await browser.newPage({viewport:{width,height:900}});
+   page.setDefaultTimeout(6000);
+   await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
+   await page.goto(server.resolvedUrls.local[0]+'tests/fixtures/center-practice-ui.html');
+   await openScreen(page,'서비스 매칭');
+   const box=page.locator('.rfid-pairs');
+   await box.locator('summary').first().click();
+   await box.getByRole('button',{name:'요양보호사별'}).click();
+   await box.getByLabel('RFID 근무 필터').selectOption('하루 근무');
+   await box.getByLabel('RFID 매칭 검색').fill('기존');
+   await box.getByText('1일 · 2회 · 120분').click();
+   assert.equal(await box.locator('.rfid-pair').count(),1);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   if(width===1400){
+     await box.locator('.rfid-pair select').selectOption('가족');
+     await box.getByRole('button',{name:/RFID로 월별 배정 채우기/}).click();
+     await page.getByRole('button',{name:'선택·매칭 적용',exact:true}).click();
+     await page.getByRole('status').filter({hasText:'선택과 요양보호사 매칭을 적용'}).waitFor();
+     const result=await call('work/service-month?month='+month);
+     assert.equal(result.rows.find(row=>row.id===ids[0]).workers[0].workerId,workerId);
+   }else await box.getByText('가족 · 배정됨').waitFor();
+   await page.close();
+   console.log('RFID matching PASS',width);
  }
 }finally{await browser?.close();await server?.close();if(api.exitCode===null){api.kill();await once(api,'exit');}await new Promise(resolve=>auth.close(resolve));await rm(dir,{recursive:true,force:true});}

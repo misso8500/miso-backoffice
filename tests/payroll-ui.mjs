@@ -60,6 +60,51 @@ const seoulMonth=(delta=0)=>{const [y,m]=new Intl.DateTimeFormat('sv-SE',{timeZo
   const d=new Date(Date.UTC(y,m-1+delta,1));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;};
 
 const scenarios=[
+ async function monthOverview({page}){
+  const month='2025-03';
+  await call('work/rfid-imports?month='+month,'PUT',{version:0,rows:[{
+    number:'L1234567890',name:'가명대상',worker:'가명직원',service:'방문요양',kind:'자동전송',
+    start:month+'-02 08:00:00',end:month+'-02 09:00:00',minutes:60,active:true
+  }]});
+  await call('work/payroll?month='+month,'PUT',{version:0,overrides:{},rows:[
+    hourRow({workerKey:workerKeyOf('타직원','1970-01-01'),workerName:'타직원',birth:'1970-01-01',recipientName:'가명대상',hours:1})
+  ]});
+  await openScreen(page,'서비스 관리');
+  await page.getByRole('button',{name:'2025년',exact:true}).click();
+  await page.getByRole('button',{name:'3월',exact:true}).click();
+  const overview=page.getByRole('region',{name:'월별 업무 현황'});
+  const select=label=>overview.getByRole('button',{name:label}).click({timeout:8000});
+  await select(/월별 배정 미연결.*1건/);
+  await page.getByLabel('RFID 근무 필터').waitFor({timeout:8000});
+  assert.equal(await page.getByLabel('RFID 근무 필터').inputValue(),'배정 미연결');
+  await openScreen(page,'서비스 관리');
+  await select(/전체 확인 필요.*1건/);
+  await page.getByLabel('점검 항목').waitFor({timeout:8000});
+  assert.equal(await page.getByLabel('점검 항목').inputValue(),'확인 필요');
+  await openScreen(page,'서비스 관리');
+  await select(/저장 급여대장 미반영.*1건/);
+  await page.getByRole('button',{name:'저장 대장 미반영',pressed:true}).waitFor({timeout:8000});
+  assert.equal(await page.getByLabel('귀속월',{exact:true}).inputValue(),month);
+ },
+
+ async function auditImport({page}){
+  await openMonth(page,'2026-08');
+  const tab=page.getByRole('button',{name:'4 누락 점검'});
+  await tab.click();
+  await page.getByText('월별 청구 자료 등록').click();
+  const downloading=page.waitForEvent('download');
+  await page.getByText('청구 대조 양식 다운로드').click();
+  const book=new ExcelJS.Workbook();
+  await book.xlsx.readFile(await (await downloading).path());
+  book.worksheets[0].addRow(['L1234567890','가명수급','가명근로','2026-08-01',1,60]);
+  await page.getByLabel('청구 엑셀 선택').setInputFiles({name:'audit.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await book.xlsx.writeBuffer()});
+  await page.getByRole('button',{name:'청구 자료 등록',exact:true}).click();
+  await page.getByText(/청구 v1/).waitFor();
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
+  await tab.click();
+  await page.getByText('가명근로',{exact:true}).waitFor();
+ },
+
  // 1: 근로계약 2건(방문 1 — 수급자 2명, 월급 1)과 서비스 대상 매칭으로 행 자동 준비, 시간 입력·엔터 이동·저장·지난달 비교.
  async function hoursFirstOpen({page}){
   const [ra,rb]=['pay-r-a','pay-r-b'];

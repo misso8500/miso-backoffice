@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {compareCalendar,needsReview} from '../src/lib/calendar-comparison.ts';
+
+const plan={date:'2026-11-01',worker:'담당',start:'09:00',end:'10:00',kind:'방문'};
+const late={...plan,start:'14:00',end:'15:00'};
+const row={name:'예시',number:'L0000000001',kind:'자동전송',start:'2026-11-01 09:00:00',end:'2026-11-01 10:00:00',minutes:60,worker:'담당',active:true,service:'방문요양'};
+const noon='2026-11-01T12:00';
+const report=(plans,rows,through=noon,now=noon)=>compareCalendar([{name:row.name,careNumber:row.number,schedule:plans}],rows,now,through);
+
+test('같은 날짜의 두 방문은 파일 순서와 무관하게 한 번씩 연결한다',()=>{
+  const later={...row,start:'2026-11-01 13:59:59',end:'2026-11-01 15:01:01'};
+  const result=report([late,plan],[later,row],noon,'2026-11-01T17:00');
+  assert.deepEqual(result.map(item=>item.actual),[row,later]);
+  assert.equal(result[1].startDelta,-1);assert.equal(result[1].endDelta,61);
+  assert.ok(!result.some(needsReview));
+});
+test('시작·종료 30분 경계와 대체 제공자는 독립 판정한다',()=>{
+  const atLimit={...row,start:'2026-11-01 08:30:00',end:'2026-11-01 10:30:00'};
+  assert.deepEqual(report([plan],[atLimit])[0].flags,['정상']);
+  assert.deepEqual(report([plan],[{...atLimit,worker:'대체',end:'2026-11-01 10:30:01'}])[0].flags,['시간 차이','제공자 변경']);
+  assert.deepEqual(report([plan],[{...row,kind:'전송수정',end:null}])[0].flags,['종료미전송']);
+});
+test('미사용·미래·진행·기준 시각 이후·자료 없음은 서로 구별한다',()=>{
+  const unused=[{...row,active:false}];
+  assert.deepEqual(report([plan,late],unused).map(r=>r.flags),[['전송기록 없음','미사용 기록 있음'],['예정']]);
+  assert.deepEqual(report([plan],unused,'')[0].flags,['자료 범위 미확인']);
+  assert.deepEqual(report([plan],unused,'2026-11-01T09:59')[0].flags,['자료 범위 미확인']);
+  assert.deepEqual(report([plan],unused,noon,'2026-11-01T09:30')[0].flags,['진행 중']);
+  assert.deepEqual(report([plan],[])[0].flags,['전송자료 없음']);
+});
+test('달력 미등록과 계획 외 제공을 구별하고 이름 불일치 자료를 섞지 않는다',()=>{
+  assert.deepEqual(report([],[row])[0].flags,['달력 미등록']);
+  assert.deepEqual(report([{...plan,date:'2026-11-02'}],[row])[0].flags,['계획 외 제공']);
+  assert.ok(report([plan],[{...row,name:'다른 사람'}]).every(r=>!(r.plan&&r.actual)));
+});
+test('시간상 두 후보가 동률일 때 임의로 연결하지 않는다',()=>{
+  const result=report([plan],[row,{...row,worker:'다른 직원'}]);
+  assert.equal(result.length,3);
+  assert.ok(result.every(r=>r.flags.includes('연결 확인')));
+});
+
+import {reviewCases} from '../shared/calendar-exceptions.mjs';
+
+test('사유 기록과 예외 완료는 구분하며 정정하면 현재 자료로 다시 판정한다',()=>{
+  const original=report([plan],[{...row,end:null}]);
+  const event={id:1,seq:1,item:original[0],orphan:false,done:false};
+  assert.equal(reviewCases(original,[event])[0].status,'처리 중');
+  const closed={...event,seq:2,done:true};
+  assert.equal(reviewCases(original,[event,closed])[0].open,false);
+  const changed=report([plan],[{...row,worker:'대체'}]);
+  assert.equal(reviewCases(changed,[event,closed])[0].status,'변경 후 재확인');
+  const resolved=reviewCases(report([plan],[row]),[event])[0];
+  assert.equal(resolved.status,'재점검 정상');assert.equal(resolved.open,false);
+  assert.equal(reviewCases(original,[event,closed,{...event,seq:3}])[0].open,true);
+});
+
+test('같은 날 다른 방문으로 처리 완료를 옮기지 않고, 이전 기록과 연결되지 않으면 재확인한다',()=>{
+  const event={id:1,seq:1,item:report([plan],[{...row,end:null}])[0],orphan:false,done:true};
+  const current=report([late],[{...row,start:'2026-11-01 14:02:00',end:null}]);
+  const cases=reviewCases(current,[event]);
+  assert.deepEqual(cases.map(c=>c.status),['미처리','기록 변경 확인']);
+  assert.ok(cases.every(c=>c.open));
+  const closed={...event,seq:2,orphan:true};
+  assert.equal(reviewCases(current,[event,closed])[1].open,false);
+});
+
+test('달력이 정정돼도 동일 전송을 찾고 자료 기준이 없으면 미전송을 해결로 확정하지 않는다',()=>{
+  const before=report([late],[row])[0];
+  const event={id:1,seq:1,item:before,orphan:false,done:false};
+  assert.equal(reviewCases(report([plan],[row]),[event])[0].status,'재점검 정상');
+  const unused=[{...row,active:false}];
+  const missing={...event,item:report([plan],unused)[0]};
+  assert.equal(reviewCases(report([plan],unused,''),[missing])[0].status,'대기');
+});

@@ -1,0 +1,126 @@
+import {reviewFilter,missingPairs} from '../shared/month-overview.mjs';
+import {transferPairs,unlinked} from '../shared/transfer-pairs.mjs';
+import {createRecipientServiceMonthStore} from './recipient-service-months.mjs';
+import {claimRows} from '../shared/claim-rows.mjs';
+import {manualRecord,recordHash} from './manual-record.mjs';
+import {workError} from './work-tasks.mjs';
+import {createRfidStore} from './work-rfid.mjs';
+import {createTransferStore} from './rfid-import.mjs';
+import {snapshotReader} from './read-snapshot.mjs';
+import {compareCalendar} from '../shared/calendar-comparison.mjs';
+import {evidence,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
+
+function checkMonth(month) {
+  if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))throw workError(400,'조회 월을 확인해 주세요.');
+}
+
+async function readEvents(q,month) {
+  const {rows}=await q('SELECT payload FROM work_calendar_reviews WHERE month=$1 ORDER BY seq',[month]);
+  return rows.map(row=>JSON.parse(row.payload));
+}
+
+const changed=()=>workError(409,'일정, 전송자료 또는 처리 이력이 변경되었습니다. 새로고침 후 다시 확인해 주세요.');
+const latest=Symbol();
+async function comparison(q,month,version) {
+  const inner=fn=>fn(q);
+  const batch=await createTransferStore(inner).transferMonth(month);
+  if(version!==latest&&batch.version!==version)throw changed();
+  const people=await createRfidStore(inner,snapshotReader(inner)).rfidMonth(month);
+  const at=new Date().toISOString();
+  const now=new Date(Date.parse(at)+9*3600000).toISOString().slice(0,19);
+  const report=compareCalendar(people.rows,batch.rows,now,batch.through);
+  return {people:people.rows,report,at,batch};
+}
+
+export function createCalendarReviewStore(transaction) {
+  return {
+    payrollAudit(month,payroll) {
+      checkMonth(month);
+      return transaction(async q=>{
+        const {report,batch}=await comparison(q,month,latest);
+        const cases=reviewCases(report,await readEvents(q,month));
+        const drafts=new Map((await q('SELECT evidence_hash,payload FROM work_manual_records WHERE month=$1',[month]))
+          .rows.map(r=>[r.evidence_hash,JSON.parse(r.payload)]));
+        const visits=[];
+        let pending=0;
+        for(const {item,history,status,orphan,open} of cases) {
+          if(orphan){if(open)pending++;continue;}
+          const {name,number,date,actual}=item;
+          const manual=status==='예외 처리 완료'&&history.at(-1)?.reason==='수기 제공기록';
+          const draft=manual&&drafts.get(recordHash(item));
+          if(actual)visits.push({name,number,date,worker:actual.worker,minutes:actual.end&&actual.minutes||null,
+            flag:manual?'수기 대조':open?item.flags.join(' · '):''});
+          else if(draft?.worker&&draft.start&&draft.end&&Number(draft.total)>0)
+            visits.push({name,number,date,worker:draft.worker,minutes:Number(draft.total),flag:'수기 초안 확인'});
+          else if(manual||open)pending++;
+        }
+        if(payroll) {
+          const count=filter=>cases.filter(entry=>reviewFilter(entry,filter)).length;
+          const services=createRecipientServiceMonthStore(fn=>fn(q));
+          const {workers}=await services.serviceWorkers();
+          const directory=await services.calendarDirectory(month);
+          const roster=await services.recipientServiceMonth(month);
+          const assignments=Object.fromEntries(roster.rows.filter(r=>r.checked).map(r=>[r.id,r.workers]));
+          const people=directory.map(p=>({...p,longTermCareNumber:p.number}));
+          const pairs=transferPairs(batch.rows,people,workers);
+          return {payroll:payroll.version&&!payroll.legacy?missingPairs(visits,payroll):null,provided:visits.length,updated:batch.updatedAt,version:batch.version,through:batch.through,
+            unlinked:pairs.filter(p=>unlinked(p,assignments)).length,
+            missing:count('미해결 전송 누락'),manual:count('수기 처리 중'),open:count('확인 필요')};
+        }
+        const [record]=(await q('SELECT version,payload,updated_at FROM work_claim_imports WHERE month=$1 ORDER BY version DESC LIMIT 1',[month])).rows;
+        return {visits,pending,through:batch.through,rfidVersion:batch.version,
+          version:record?.version??0,updated:record?.updated_at,claims:record?JSON.parse(record.payload):[]};
+      });
+    },
+    saveClaims(month,body,current) {
+      checkMonth(month);
+      let rows;
+      try {rows=claimRows(month,body?.rows);}catch(error){throw workError(400,error.message);}
+      return transaction(async q=>{
+        const [prior]=(await q('SELECT version FROM work_claim_imports WHERE month=$1 ORDER BY version DESC LIMIT 1',[month])).rows;
+        const version=prior?.version??0;
+        const conflict=()=>workError(409,'청구 자료가 변경되었습니다. 다시 조회해 주세요.');
+        if(body.version!==version)throw conflict();
+        const saved=await q('INSERT INTO work_claim_imports(month,version,payload,updated_at,updated_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING version',
+          [month,version+1,JSON.stringify(rows),new Date().toISOString(),current.me.id]);
+        if(!saved.rows.length)throw conflict();
+        return {version:version+1};
+      });
+    },
+    manualRecord(month,body,current,write) {
+      checkMonth(month);
+      return transaction(async q=>{
+        const {people,report}=await comparison(q,month,body.version);
+        return manualRecord(q,month,body,current,people,report,write);
+      });
+    },
+    calendarReviews(month) {
+      checkMonth(month);
+      return transaction(q=>readEvents(q,month));
+    },
+    saveCalendarReview(month,body,current) {
+      checkMonth(month);
+      const {reason,note,done,version,previous,signature,orphan}=body;
+      if(!reasons.includes(reason)||typeof note!=='string'||note.length>500||
+        (reason==='기타'&&!note.trim())||typeof done!=='boolean'||typeof orphan!=='boolean'||
+        !Number.isInteger(previous)||typeof signature!=='string')throw workError(400,'사유와 처리 상태를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
+      return transaction(async q=>{
+        const {report,at}=await comparison(q,month,version);
+        const conflict=changed;
+        const events=await readEvents(q,month);
+        const matches=reviewCases(report,events).filter(c=>c.orphan===orphan&&evidence(c.item)===signature&&
+          (c.history.at(-1)?.seq??0)===previous);
+        if(matches.length!==1)throw conflict();
+        const [entry]=matches;
+        if(!entry.open&&entry.status!=='예외 처리 완료')throw workError(400,'점검이 필요한 항목만 기록할 수 있습니다.');
+        const seq=(events.at(-1)?.seq??0)+1;
+        const event={id:entry.history[0]?.id??seq,seq,item:entry.item,orphan,reason,note:note.trim(),done,at,
+          actor:current.me.name||current.me.id,actorId:current.me.id,version};
+        const saved=await q('INSERT INTO work_calendar_reviews(month,seq,payload) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING seq',
+          [month,seq,JSON.stringify(event)]);
+        if(!saved.rows.length)throw conflict();
+        return [...events,event];
+      });
+    }
+  };
+}

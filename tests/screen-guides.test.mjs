@@ -25,6 +25,9 @@ const sources = {
   staffYearRoster: ['src/StaffYearRoster.tsx'],
   recipientStatus: ['src/RecipientStatus.tsx', 'src/RecipientYearStatus.tsx', 'src/RecipientMonthStatus.tsx', 'src/RecipientStatusCellEditor.tsx'],
   payroll: ['src/Payroll.tsx', 'src/PayrollHours.tsx', 'src/PayrollLedger.tsx', 'src/PayrollSlips.tsx'],
+  quickRegister: ['src/QuickRegister.tsx'],
+  evaluation: ['src/EvaluationAnalysis.tsx'],
+  developmentTickets: ['src/DevelopmentTickets.tsx'],
   institution: ['src/InstitutionResources.tsx'],
 };
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');

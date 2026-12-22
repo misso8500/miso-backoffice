@@ -1,3 +1,5 @@
+import {createCalendarReviewStore} from './calendar-exceptions.mjs';
+import { createTransferStore } from './rfid-import.mjs';
 import { snapshotReader } from './read-snapshot.mjs';
 import { createQuickMemoStore } from './work-quick-memos.mjs';
 import {createCarePlanImportStore} from './care-plan-import.mjs';
@@ -145,6 +147,8 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
     ...createProspectStore(transaction),
     ...createQuickMemoStore(transaction, createTask),
     ...createInboxStore(transaction),
+    ...createTransferStore(transaction),
+    ...createCalendarReviewStore(transaction),
     ...createRfidStore(transaction, read),
     ...createCopayStore(transaction, read),
     ...createPayrollStore(transaction, read, Boolean(pool?.query)),
@@ -164,6 +168,10 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
       if(!body||!Array.isArray(roundings)||roundings.length>1000||roundings.some(item=>!item||typeof item.recipientId!=='string')||new Set(roundings.map(item=>item.recipientId)).size!==roundings.length)throw workError(400,'저장할 라운딩 변경 내용을 확인해 주세요.');
       if(body.recipientIds===undefined&&!roundings.length)throw workError(400,'저장할 변경 내용이 없습니다.');
       return transaction(async q=>{
+        if(body.rfidVersion!==undefined){
+          const latest=(await q('SELECT version FROM work_rfid_imports WHERE month=$1 ORDER BY version DESC LIMIT 1',[month])).rows[0];
+          if(!latest||latest.version!==body.rfidVersion)throw workError(409,'RFID 전송내용이 갱신됐습니다. 새로고침 후 배정을 다시 확인해 주세요.');
+        }
         const inner=fn=>fn(q),months=createRecipientServiceMonthStore(inner),rounding=createServiceRoundingStore(inner,task,event);
         // Completing a visit writes execution records and has its own confirm step, so it is not batched.
         for(const item of roundings)await rounding.saveServiceRounding(month,item.recipientId,{...item,confirmComplete:false},current);

@@ -174,6 +174,20 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }
+    if(path==='/api/work/month-overview') {
+      if(request.method!=='GET')throw workError(405,'지원하지 않는 요청입니다.');
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      const payroll=await store.payrollMonth(month);
+      sendJson(response,200,await store.payrollAudit(month,payroll));
+      return true;
+    }
+    if(path==='/api/work/payroll-audit') {
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      if(request.method==='GET')sendJson(response,200,await store.payrollAudit(month));
+      else if(request.method==='PUT')sendJson(response,200,await store.saveClaims(month,await readWorkBody(request,4000000),current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
     if(path==='/api/work/payroll') {
       const query = new URL(request.url,'http://localhost').searchParams;
       const month = query.get('month');
@@ -282,6 +296,32 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }
+    if(path==='/api/work/manual-record') {
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      if(!['POST','PUT'].includes(request.method))throw workError(405,'지원하지 않는 요청입니다.');
+      sendJson(response,200,await store.manualRecord(month,await readWorkBody(request),current,request.method==='PUT'));
+      return true;
+    }
+    if(path==='/api/work/calendar-reviews') {
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      if(request.method==='GET')sendJson(response,200,await store.calendarReviews(month));
+      else if(request.method==='PUT')sendJson(response,200,await store.saveCalendarReview(month,await readWorkBody(request),current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
+    if(path==='/api/work/rfid-coverage' && request.method==='PUT') {
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      sendJson(response,200,await store.confirmTransferCoverage(month,await readWorkBody(request),current));
+      return true;
+    }
+    if(path==='/api/work/rfid-imports') {
+      const params=new URL(request.url,'http://localhost').searchParams;
+      const month=params.get('month');
+      if(request.method==='GET')sendJson(response,200,await store.transferMonth(month,params.get('version')));
+      else if(request.method==='PUT')sendJson(response,200,await store.saveTransfers(month,await readWorkBody(request,3_500_000),current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
     if(path==='/api/work/rfid') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.rfidMonth(month));
@@ -304,10 +344,18 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       const params=new URL(request.url,'http://localhost').searchParams;
       sendJson(response,200,await store.recipientMonthHistory(decodeURIComponent(historyRoute[1]),params.get('to'),Number(params.get('count')??6)));return true;
     }
+    if(path==='/api/work/calendar-directory' && request.method==='GET'){
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      sendJson(response,200,await store.calendarDirectory(month));
+      return true;
+    }
     if(path==='/api/work/service-month') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.recipientServiceMonth(month));
-      else if(request.method==='PUT')sendJson(response,200,await store.saveServiceMonthChanges(month,await readWorkBody(request,400000),current));
+      else if(request.method==='PUT'){
+        const body=await readWorkBody(request,3500000);
+        sendJson(response,200,body.calendars===undefined?await store.saveServiceMonthChanges(month,body,current):await store.importCalendars(month,body,current));
+      }
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }

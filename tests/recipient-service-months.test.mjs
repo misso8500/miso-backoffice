@@ -59,6 +59,25 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: monthly service r
  db.exec("CREATE TRIGGER fail_rounding BEFORE UPDATE ON recipient_service_rounding BEGIN SELECT RAISE(ABORT,'rollback check'); END;");
  await assert.rejects(async()=>store.saveServiceRounding('2026-10','b',{...other.rounding,status:'visited',confirmComplete:true},current),/rollback check/);
  assert.equal(db.prepare('SELECT count(*) AS n FROM work_visit_tasks').get().n,3,'two from October, one from the November batch');assert.equal(db.prepare('SELECT count(*) AS n FROM work_executions').get().n,1);
+ db.exec("ALTER TABLE recipients ADD COLUMN long_term_care_number TEXT;UPDATE recipients SET long_term_care_number=CASE WHEN id='a' THEN 'L1234567890' ELSE 'L1234567891' END;");
+ const directory=await store.calendarDirectory('2026-12');
+ assert.equal(directory.find(person=>person.id==='a').previous,true);
+ const entry={date:'2026-12-02',start:'08:00',end:'09:00',worker:'요양',kind:'가족'};
+ const files=directory.map(p=>({...p,recipientId:p.id,entries:[entry]}));
+ const upload=(version,calendars)=>store.importCalendars('2026-12',{version,calendars},current);
+ const first=await upload(0,files);
+ assert.equal(first.version,1);
+ assert.ok(first.rows.every(r=>r.checked&&r.schedule.length===1));
+ assert.equal((await upload(1,files)).version,1);
+ const replacement={...files[0],entries:[{...entry,end:'09:30'}]};
+ await assert.rejects(upload(1,[replacement]),{status:409});
+ await assert.rejects(upload(1,[{...replacement,replace:true},{...files[1],name:'다른사람'}]),{status:400});
+ assert.equal((await store.recipientServiceMonth('2026-12')).version,1);
+ const second=await upload(1,[{...replacement,replace:true}]);
+ assert.deepEqual(second.rows.map(r=>r.schedule[0].end),['09:30','09:00']);
+ await assert.rejects(upload(1,files),{status:409});
+ assert.equal(db.prepare('SELECT count(*) n FROM recipient_service_calendars').get().n,3);
+
 });
 for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: worker matching shares the monthly transaction, validates links and preserves history`,async t=>{
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());db.exec(`CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,is_draft INTEGER,care_grade TEXT DEFAULT '');INSERT INTO recipients(id,name,operational_name,service_start_date,service_end_date,enabled,is_draft) VALUES('a','수급 A','','','',1,0),('b','수급 B','','','',1,0);CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT DEFAULT '',contract_end_date TEXT DEFAULT '');INSERT INTO employment_contracts(id,worker_name,worker_birth_date,job_title,enabled,is_draft) VALUES('worker-a','요양 A','1970-01-01','요양보호사',1,0),('worker-b','요양 B','1980-02-02','요양보호사',0,1);`);
