@@ -1,3 +1,4 @@
+import {createOwnerStore} from './recipient-owners.mjs';
 import {recipientLabels} from '../shared/recipient-labels.mjs';
 import {createCalendarReviewStore} from './calendar-exceptions.mjs';
 import { createTransferStore } from './rfid-import.mjs';
@@ -149,6 +150,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
   }
   return {
     ...createRecipientBasicInfoStore(transaction),
+    ...createOwnerStore(transaction),
     ...createRecipientImportStore(transaction),
     ...createCarePlanImportStore(transaction),
     ...createStaffCounselingStore(transaction),

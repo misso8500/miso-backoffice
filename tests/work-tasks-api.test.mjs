@@ -104,6 +104,49 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.deepEqual(restored.related.map(r => r.id), [recipientId, workerId]);
   });
 
+  await t.test('담당 추천은 미배정자만 대상으로 하고 일괄 이관과 이력은 함께 저장한다',async()=>{
+    const path='work/recipient-owners',ids=[randomUUID(),randomUUID()].sort();
+    const first='staff-park-jungyu',second='staff-hwang-youngsang';
+    assert.equal((await call(path,'GET',undefined,'outsider')).status,403);
+    const {today}= (await call(path)).data;
+    const initial={id:randomUUID(),name:'최초 배정',isDraft:true,serviceType:'방문',reductionType:'일반',enabled:true,assignedBackofficeUserId:first};
+    assert.equal((await call('recipients','POST',{...initial,assignedBackofficeUserId:'unknown'})).status,400);
+    assert.equal((await call('recipients','POST',initial)).status,201);
+    const original=(await call(path)).data.rows.find(p=>p.id===initial.id);
+    assert.equal(original.history[0].owner,first);
+    assert.equal(original.history[0].from,today);
+    const users=ids.map((id,i)=>({id,name:'담당배정 '+i}));
+    assert.equal((await call('recipients/bulk-drafts','POST',{rows:users})).status,200);
+    const db=new DatabaseSync(dbPath);
+    for(const id of ids)db.prepare('UPDATE recipients SET enabled=1,is_draft=0 WHERE id=?').run(id);
+    db.prepare('INSERT INTO recipient_service_rounding(month,recipient_id,version,payload) VALUES(?,?,1,?)')
+      .run(today.slice(0,7),ids[0],JSON.stringify({status:'visited',date:today,assigneeId:first,plannedAssigneeId:second}));
+    db.close();
+    async function list(){const {rows}=(await call(path)).data;return ids.map(id=>rows.find(p=>p.id===id));}
+    const rows=await list();
+    assert.equal(rows[0].suggestion,first);assert.equal(rows[1].suggestion,'');
+    const change=(p,owner)=>({id:p.id,previous:p.owner,updatedAt:p.updatedAt,owner});
+    const save=(changes,date=today)=>call(path,'PUT',{changes,date});
+    assert.equal((await save([change(rows[0],'unknown')])).status,400);
+    assert.equal((await save([change(rows[0],first)],'2999-01-01')).status,400);
+    assert.equal((await save([{...change(rows[0],second),recommended:true}])).status,409);
+    assert.equal((await save([change(rows[0],first),{...change(rows[1],first),updatedAt:'stale'}])).status,409);
+    assert.equal((await list())[0].history.length,0);
+    assert.equal((await save([{...change(rows[0],first),recommended:true},change(rows[1],first)],'2020-01-01')).data.count,2);
+    const assigned=await list();
+    assert.equal(assigned[0].suggestion,'');
+    assert.equal((await save([change(assigned[0],second)],'2019-01-01')).status,409);
+    assert.equal((await save(assigned.map(r=>change(r,second)))).status,200);
+    assert.equal((await save(assigned.map(r=>change(r,second)))).status,409);
+    const transferred=await list();
+    for(const row of transferred){
+      assert.equal(row.owner,second);
+      assert.deepEqual(row.history.map(e=>[e.from,e.previous,e.owner]),[['2020-01-01','',first],[today,first,second]]);
+    }
+    assert.equal(transferred[0].proof[0].id,first);
+    assert.equal((await call('recipients/'+ids[0])).data.assignedBackofficeUserId,second);
+  });
+
   await t.test('calendar import selects only the verified recipient and persists the schedule',async()=>{
     const recipientId=randomUUID(),number='L9876543210',name='달력 테스트';
     assert.equal((await call('recipients/bulk-drafts','POST',{rows:[{id:recipientId,name}]})).status,200);

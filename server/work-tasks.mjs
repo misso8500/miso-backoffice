@@ -349,6 +349,12 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.calendarDirectory(month));
       return true;
     }
+    if(path==='/api/work/recipient-owners'){
+      if(request.method==='GET')sendJson(response,200,await store.recipientOwners());
+      else if(request.method==='PUT')sendJson(response,200,await store.assignOwners(await readWorkBody(request,500000),current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
     if(path==='/api/work/scheduled-recipients'&&request.method==='GET') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       sendJson(response,200,await store.scheduledIds(month));

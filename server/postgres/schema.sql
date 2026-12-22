@@ -819,3 +819,16 @@ CREATE TABLE IF NOT EXISTS work_claim_imports (
 );
 ALTER TABLE work_claim_imports ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON work_claim_imports FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS recipient_owner_events (
+  recipient_id TEXT NOT NULL REFERENCES recipients(id),
+  seq INTEGER NOT NULL,
+  effective_date TEXT NOT NULL,
+  previous_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(recipient_id,seq)
+);
+ALTER TABLE recipient_owner_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON recipient_owner_events FROM PUBLIC, anon, authenticated;

@@ -230,6 +230,18 @@ try{
   await page.screenshot({path:`/private/tmp/miso-recipient-unified-${viewport.width}.png`,animations:'disabled'});
   if(index){const writes=basicWrites;await draftPanel.getByRole('button',{name:'저장하고 등록 완료',exact:true}).click();await draftPanel.getByText('기초정보와 계약정보를 저장하고 등록을 완료했습니다.',{exact:true}).waitFor();assert.equal(basicWrites,writes+1);const complete=await call('recipients/'+ids[2]);assert.equal(complete.isDraft,false);assert.equal(complete.operationalName??'','');assert.equal(complete.serviceEndDate,'2028-12-31');assert.equal(legacyWrites,0);await draftPanel.getByRole('button',{name:'이력·관리',exact:true}).click();await draftPanel.getByRole('button',{name:'등록·계약 변경 이력 보기',exact:true}).click();await draftPanel.getByText('기초정보 등록 완료',{exact:true}).waitFor();}else{confirm=false;await draftPanel.getByRole('button',{name:'수급자 상세 닫기',exact:true}).click();assert(await draftPanel.isVisible());confirm=true;}
   await draftPanel.getByRole('button',{name:'수급자 상세 닫기',exact:true}).click();
+  await page.getByRole('button',{name:'담당자 관리',exact:true}).click();
+  const owners=page.getByRole('dialog',{name:'사회복지사 담당 관리'});
+  await owners.getByLabel('수급자 검색').fill('김확인');
+  await owners.getByLabel('새 담당').selectOption(index?'staff-hwang-youngsang':'staff-park-jungyu');
+  await owners.getByLabel('변경 가능 2명 전체 선택').check();
+  await owners.getByRole('button',{name:'선택 2명 적용'}).click();
+  await owners.getByText('2명의 담당 변경을 저장했습니다.').waitFor({timeout:5000});
+  await owners.locator('article summary').first().click();
+  await owners.getByText(/~ 현재/).first().waitFor();
+  assert.equal((await call('recipients/'+ids[0])).assignedBackofficeUserId,index?'staff-hwang-youngsang':'staff-park-jungyu');
+  assert.ok(await owners.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+  await owners.getByRole('button',{name:'닫기',exact:true}).click();
   assert.deepEqual(errors,[]);console.log(`PASS ${viewport.width}px: live phone formatting and cursor editing, contract dates and monthly shading, sorting and saved preference, unified save in one request, explicit registration completion, conflicts without data loss, draft editing, lazy plan/documents, unsaved-change protection, contract controls, exact-recipient service/visit handoff, no overflow`);await page.close();
  }
 }finally{await browser?.close();await server?.close();if(api.exitCode===null){api.kill();await once(api,'exit');}await new Promise(resolve=>auth.close(resolve));await rm(dir,{recursive:true,force:true});}

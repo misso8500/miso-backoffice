@@ -260,3 +260,14 @@ CREATE TABLE IF NOT EXISTS work_claim_imports (
   updated_by TEXT NOT NULL,
   PRIMARY KEY(month,version)
 );
+
+CREATE TABLE IF NOT EXISTS recipient_owner_events (
+  recipient_id TEXT NOT NULL REFERENCES recipients(id),
+  seq INTEGER NOT NULL,
+  effective_date TEXT NOT NULL,
+  previous_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(recipient_id,seq)
+);

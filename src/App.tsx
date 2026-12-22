@@ -1,3 +1,4 @@
+import RecipientOwners,{socialWorkers} from './RecipientOwners';
 import {recipientLabels} from '../shared/recipient-labels.mjs';
 import {MonthNavigation,type MonthJump} from './lib/month-jump';
 import { directoryCache, directoryFreshnessMs } from './lib/work-cache';
@@ -224,6 +225,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     }
     if(next==='copay')setCopayOpened(true);
     setRecipientHandoff(focus??null);
+    setOwnerPanel(false);
     setMonthJump(undefined);
     setActiveViewState(next);
     return true;
@@ -263,7 +265,9 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [notification, setNotification] = useState<{ id: number; message: string } | null>(null);
   const [assigningRecipientIds, setAssigningRecipientIds] = useState<string[]>([]);
   const [assignmentErrors, setAssignmentErrors] = useState<Record<string, string>>({});
-  const [backofficeUsers, setBackofficeUsers] = useState<BackofficeUser[]>([]);
+  const [ownerPanel,setOwnerPanel]=useState(false);
+  const [legacyUsers,setBackofficeUsers]=useState<BackofficeUser[]>([]);
+  const backofficeUsers=useMemo(()=>[...socialWorkers,...legacyUsers.filter(u=>!socialWorkers.some(w=>w.id===u.id))],[legacyUsers]);
   const [isCreatePanelOpen, setIsCreatePanelOpen] = useState(false);
   const [editingRecipientId, setEditingRecipientId] = useState<string | null>(null);
   const [formState, setFormState] = useState<RecipientFormState>(emptyRecipientForm);
@@ -425,8 +429,8 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   }, []);
 
   useEffect(() => {
-    if ((activeView === 'recipients' || activeView === 'quickRegister') && !backofficeUsers.length) void fetchBackofficeState();
-  }, [activeView, backofficeUsers.length, fetchBackofficeState]);
+    if ((activeView === 'recipients' || activeView === 'quickRegister') && !legacyUsers.length) void fetchBackofficeState();
+  }, [activeView, legacyUsers.length, fetchBackofficeState]);
 
   useEffect(() => {
     if (['employmentContracts','staffDirectory','staffServiceConnections'].includes(activeView) && !employmentRequest.current &&
@@ -914,8 +918,9 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     setAssigningRecipientIds((current) => [...current, recipient.id]);
     setAssignmentErrors((current) => ({ ...current, [recipient.id]: "" }));
     try {
-      const updated = await updateRecipient({ ...recipient, assignedBackofficeUserId: userId || undefined });
-      updateRecipientList((current) => current.map((item) => item.id === updated.id ? updated : item));
+      await requestJson('/api/work/recipient-owners',{method:'PUT',body:JSON.stringify({date:recurrenceToday(),
+        changes:[{id:recipient.id,previous:recipient.assignedBackofficeUserId??'',owner:userId,updatedAt:recipient.updatedAt}]})});
+      await fetchRecipients();
       const user = backofficeUsers.find((item) => item.id === userId);
       showNotification(userId
         ? `${recipient.name}님의 담당 사회복지사를 ${user?.name ?? "선택한 사용자"}(으)로 배정했습니다.`
@@ -1528,7 +1533,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         {copayLinkBusy && <p className="copay-link-status" role="status">수급자 기초정보를 확인하고 있습니다.</p>}
         {(copayLinkError || copayPendingLink) && !copayRecipientPicker && <div className="error-banner" role="alert">{copayLinkError || '수급자 정보는 저장되었습니다. 종합현황 연결을 확인하고 있습니다.'}{copayPendingLink ? <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>void retryCopayRecipientLink()}>종합현황 연결 다시 시도</button> : <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>setCopayLinkError('')}>알림 닫기</button>}</div>}
         {copayOpened && <section className="copay-management-panel" hidden={activeView!=="copay"}><ScreenGuide view="copay"/><Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}><CopayManagement onDirty={setCopayDirty} onBusy={setCopayBusy} onRecipient={row=>void openCopayRecipient(row)} recipientRevision={copayRecipientRevision} active={activeView==='copay'}/></Suspense></section>}
-        {activeView === "quickRegister" ? <QuickRegister recipients={recipients} users={backofficeUsers}
+        {activeView === "quickRegister" ? <QuickRegister recipients={recipients} users={socialWorkers}
           loading={isLoading} loadError={errorMessage} reload={()=>void fetchRecipients(false)}
           onDirty={setRegisterDirty} onBusy={setRegisterBusy}
           onSaved={(saved,another)=>{
@@ -1547,6 +1552,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           <section className="recipient-directory-workspace">
         <PageHeading guide="recipients" title={viewTitles.recipients} description="연락처·방문 주소·보호자·담당자를 확인하고 필요한 업무로 이어갑니다.">
           <div className="heading-actions">
+            <button type="button" className="secondary-button" disabled={recipientDetailDirty||recipientDetailBusy||isQuickAddOpen} onClick={()=>setOwnerPanel(true)}>담당자 관리</button>
             <button type="button" className="secondary-button" onClick={()=>setIsRecipientImportOpen(true)}>엑셀로 등록·업데이트</button><button type="button" className="secondary-button" onClick={()=>setIsCarePlanImportOpen(true)}>롱텀케어 계획 가져오기</button>
             <button type="button" className="secondary-button" onClick={() => setIsRecipientGridOpen(true)}>
               <Plus size={18} /> 표로 여러 명 입력
@@ -1571,6 +1577,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
 
           </div>
         </PageHeading>
+        {ownerPanel&&<RecipientOwners users={backofficeUsers} close={()=>setOwnerPanel(false)} refresh={()=>fetchRecipients()}/>}
         <div className="recipient-directory-summary">{([{key:'all',label:'등록 명부',count:enabledRecipientCount},{key:'renewal',label:'기간 확인 필요',count:renewalCount},{key:'unassigned',label:'담당 미배정',count:recipients.filter(r=>isRecipientEnabled(r)&&!r.assignedBackofficeUserId).length},{key:'draft',label:'정보 보완 필요',count:recipients.filter(r=>r.isDraft).length}] as const).map(item=><button type="button" key={item.key} aria-pressed={recipientAttention===item.key&&(item.key!=='all'||serviceFilter==='all'&&selectedStatus==='전체'&&selectedAssignedUserId==='all'&&showEnabledOnly&&!searchQuery.trim())} onClick={()=>{setSearchQuery('');setServiceFilter('all');setRecipientAttention(item.key);setSelectedStatus('전체');setSelectedAssignedUserId('all');setShowEnabledOnly(item.key!=='draft');}}><span>{item.label}</span><strong>{item.count}<small>명</small></strong><ChevronRight size={16}/></button>)}</div>
         <nav className="app-navigation-tabs recipient-directory-tabs" aria-label="수급자 보기">{([['basic','기본·연락처'],['validity','기간·갱신'],['plan','돌봄·계획']] as const).map(([value,label])=><button type="button" key={value} aria-current={recipientView===value?'page':undefined} onClick={()=>{if(value===recipientView||!canSwitchRecipient())return; if(isQuickAddOpen)cancelIntake(); setSelectedRecipientId(null);setRecipientView(value);}}>{label}</button>)}</nav>
 
