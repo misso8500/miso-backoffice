@@ -63,7 +63,7 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       const [, id, action] = memoPath;
       if (!id && request.method === 'GET') {
         const params = new URL(request.url, 'http://localhost').searchParams;
-        const page = await store.quickMemos(params.get('closed') === '1', params.get('before'), params.get('month'), current.me.id);
+        const page = await store.quickMemos(params.get('closed') === '1', params.get('before'), params.get('month'), current.me.id, current);
         sendJson(response, 200, { ...page, categories: (await store.categories()).map(row => ({ id: row.id, name: row.name, active: Boolean(row.active) })) });
       } else if (id && !action && request.method === 'PUT') {
         sendJson(response, 200, await store.updateQuickMemoDue(id, await readWorkBody(request, 4096), current));

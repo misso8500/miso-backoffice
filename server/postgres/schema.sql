@@ -846,3 +846,15 @@ CREATE TABLE IF NOT EXISTS service_assignment_events (
 );
 ALTER TABLE service_assignment_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON service_assignment_events FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS service_change_memos (
+  recipient_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  basis TEXT NOT NULL,
+  memo_id TEXT NOT NULL UNIQUE REFERENCES work_quick_memos(id) DEFERRABLE INITIALLY DEFERRED,
+  manual INTEGER NOT NULL DEFAULT 0,
+  retired INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(recipient_id,kind,basis)
+);
+ALTER TABLE service_change_memos ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON service_change_memos FROM PUBLIC, anon, authenticated;

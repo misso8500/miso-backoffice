@@ -283,3 +283,13 @@ CREATE TABLE IF NOT EXISTS service_assignment_events (
   created_at TEXT NOT NULL,
   PRIMARY KEY(month,version,recipient_id)
 );
+
+CREATE TABLE IF NOT EXISTS service_change_memos (
+  recipient_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  basis TEXT NOT NULL,
+  memo_id TEXT NOT NULL UNIQUE REFERENCES work_quick_memos(id) DEFERRABLE INITIALLY DEFERRED,
+  manual INTEGER NOT NULL DEFAULT 0,
+  retired INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(recipient_id,kind,basis)
+);

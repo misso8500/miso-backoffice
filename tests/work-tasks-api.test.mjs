@@ -1,3 +1,4 @@
+import {seoulToday} from '../shared/inbox-deadlines.mjs';
 import {compareCalendar} from '../shared/calendar-comparison.mjs';
 import {reviewCases,evidence} from '../shared/calendar-exceptions.mjs';
 import { test } from 'node:test';
@@ -451,5 +452,43 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.equal(after.rows[0].other, '기존 메모');
     assert(after.rows.find(row => row.date === stamped.data.execution.date)[stamped.data.execution.period].includes(body.title));
     assert(after.imported.includes(`${stamped.data.execution.id}:1`));
+  });
+  await t.test('이 달의 할 일에서 서비스 변동을 중복 없이 생성하고 직접 바꾼 업무를 보호한다',async()=>{
+    const today=seoulToday(),month=today.slice(0,7),id=randomUUID(),name='서비스변동 테스트';
+    const path='work/quick-memos';
+    assert.equal((await call('recipients/bulk-drafts','POST',{rows:[{id,name}]})).status,200);
+    const db=new DatabaseSync(dbPath);
+    try {
+      db.prepare('UPDATE recipients SET enabled=1,is_draft=0,service_start_date=?,service_end_date=? WHERE id=?').run(month+'-01',today,id);
+      async function read(){
+        const res=await call(path+'?month='+month);
+        assert.equal(res.status,200,JSON.stringify(res.data));
+        return res.data.items.filter(m=>m.relatedName===name);
+      }
+      const [one,two]=await Promise.all([read(),read()]);
+      assert.deepEqual(one.map(m=>m.id),two.map(m=>m.id));
+      assert.deepEqual(one.map(m=>m.serviceChange).sort(),['renewal','start']);
+      assert(one.every(m=>!m.assigneeId));
+      const [owner,other]=a.assignees;
+      db.prepare('UPDATE recipients SET assigned_backoffice_user_id=? WHERE id=?').run(owner.id,id);
+      assert((await read()).every(m=>m.assigneeId===owner.id));
+      const renewal=one.find(m=>m.serviceChange==='renewal');
+      assert.equal((await call(path+'/'+renewal.id,'PUT',{assigneeId:other.id})).status,200);
+      assert.equal((await read()).find(m=>m.id===renewal.id).assigneeId,other.id);
+      const pause=randomUUID();
+      db.prepare("INSERT INTO recipient_service_pauses(id,recipient_id,start_date,reason,version,created_at,updated_at) VALUES(?,?,?,'테스트',1,?,?)").run(pause,id,today,today,today);
+      assert.deepEqual((await read()).map(m=>m.serviceChange).sort(),['pause','renewal']);
+      db.prepare('UPDATE recipient_service_pauses SET returned_date=? WHERE id=?').run(today,pause);
+      const resumed=await read();
+      assert.deepEqual(resumed.map(m=>m.serviceChange).sort(),['renewal','resume']);
+      const resume=resumed.find(m=>m.serviceChange==='resume');
+      assert.equal((await call(path+'/'+resume.id+'/complete','POST',{assigneeId:owner.id})).status,200);
+      assert.deepEqual((await read()).map(m=>m.id),[renewal.id]);
+      db.prepare('UPDATE recipients SET enabled=0 WHERE id=?').run(id);
+      const end=(await read()).find(m=>m.serviceChange==='end');
+      assert(end);
+      assert.equal((await call(path+'/'+end.id,'DELETE')).status,200);
+      assert.deepEqual((await read()).map(m=>m.id),[renewal.id]);
+    } finally {db.close();}
   });
 });
