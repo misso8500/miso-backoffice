@@ -15,3 +15,9 @@
   .development-tickets li { padding: 14px; gap: 8px; }
   .development-tickets li p { grid-column: 1 / -1; }
 }
+.development-tickets details { grid-column: 2 / -1; }
+.development-tickets summary { cursor: pointer; padding: 4px 0; }
+.development-tickets details p { margin-top: 8px; }
+@media (max-width: 620px) {
+  .development-tickets details { grid-column: 1 / -1; }
+}
