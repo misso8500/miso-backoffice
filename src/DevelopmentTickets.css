@@ -1,16 +1,16 @@
 .development-tickets { max-width: 960px; min-width: 0; color: var(--text-strong); word-break: keep-all; overflow-wrap: anywhere; }
 .ticket-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 24px 0 12px; }
-.ticket-summary h2 { margin: 0; font-size: 18px; }
+.ticket-summary h2 { margin: 0; font-size: var(--text-subtitle); }
 .ticket-summary span, .development-tickets p { color: var(--text-neutral); }
 .development-tickets ol { padding: 0; margin: 0; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; }
 .development-tickets li { display: grid; grid-template-columns: auto 1fr auto; gap: 5px 14px; align-items: center; padding: 16px 20px; }
 .development-tickets li + li { border-top: 1px solid var(--line-strong); }
 .ticket-order { font-weight: 700; color: var(--text-neutral); font-variant-numeric: tabular-nums; }
-.development-tickets h3 { margin: 0; font-size: 16px; line-height: 1.5; }
+.development-tickets h3 { margin: 0; font-size: var(--text-body); line-height: 1.5; }
 .development-tickets li p { grid-column: 2 / -1; margin: 0; line-height: 1.6; }
-.ticket-status { border: 1px solid var(--line-strong); padding: 3px 10px; border-radius: 20px; font-size: 13px; font-weight: 600; }
-.ticket-status[data-status="완료"] { background: #def5e9; color: #145337; }
-.ticket-status[data-status="진행 중"] { background: #e0edff; color: #18468b; }
+.ticket-status { border: 1px solid var(--line-strong); padding: 3px 10px; border-radius: 20px; font-size: var(--text-caption); font-weight: 600; }
+.ticket-status[data-status="완료"] { background: var(--success-surface); color: var(--success-text); }
+.ticket-status[data-status="진행 중"] { background: var(--info-surface); color: var(--info-text); }
 @media (max-width: 620px) {
   .development-tickets li { padding: 14px; gap: 8px; }
   .development-tickets li p { grid-column: 1 / -1; }

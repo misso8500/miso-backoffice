@@ -18,7 +18,7 @@
 .month-overview > div button:hover { background: var(--surface-tint); }
 .month-overview strong { grid-column: 1/-1; font-size: 1.05rem; }
 .month-overview span, .month-overview p { color: var(--text-neutral); font-size: .84rem; line-height: 1.5; }
-.month-overview .needs-attention strong { color: #aa490d; }
+.month-overview .needs-attention strong { color: var(--warning-strong); }
 @media(max-width: 900px) {
   .month-overview > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .month-overview > div button { padding: .65rem; }
