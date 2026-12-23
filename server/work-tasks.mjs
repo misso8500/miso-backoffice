@@ -1,3 +1,4 @@
+import {backupStatus} from './drive-backup-status.mjs';
 import {sendInstitutionFile} from './institution-resources.mjs';
 import { randomUUID } from 'node:crypto';
 import { canManageCategories } from './work-recurrence.mjs';
@@ -251,6 +252,11 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     if(monthStatusPath){
       if(request.method!=='GET')throw workError(405,'지원하지 않는 월별 수급자 현황 요청입니다.');
       sendJson(response,200,await store.recipientMonthStatus(monthStatusPath[1]));
+      return true;
+    }
+    if(path==='/api/work/drive-backup-status'&&request.method==='GET'){
+      response.setHeader('Cache-Control','private, no-store');
+      sendJson(response,200,backupStatus());
       return true;
     }
     if(path==='/api/work/recipient-document-register'&&request.method==='GET'){

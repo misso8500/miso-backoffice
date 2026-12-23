@@ -104,8 +104,8 @@
   {
     "ticketId": "19",
     "title": "파일 독립 백업과 복원 검증",
-    "status": "예정",
-    "description": "Drive 원본을 별도 보관하고 복원 가능 여부를 확인합니다."
+    "status": "완료",
+    "description": "Mac에 Drive 원본을 암호화해 보관하고 오프라인으로 복원 검증합니다. 통합 문서대장에서 같은 서버의 최근 백업 상태를 확인합니다."
   },
   {
     "ticketId": "20",

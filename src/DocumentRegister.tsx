@@ -1,3 +1,4 @@
+import DriveBackupStatus from "./DriveBackupStatus";
 import DocumentBundle from './DocumentBundle';
 import type {BundleTarget} from './lib/document-bundle';
 import {useEffect,useRef,useState} from 'react';
@@ -94,6 +95,7 @@ export default function DocumentRegister(){
       <button className="secondary-button" onClick={()=>{setReload(n=>n+1);setScan({verify:false,tick:scan.tick+1});}}>새로 확인</button>
       {group!=='직원'&&<button className="primary-button" disabled={!people} onClick={()=>setScan({verify:true,tick:scan.tick+1})}>원본 확인</button>}
     </div>
+    <DriveBackupStatus/>
     <details><summary>점검 기준과 조회 범위</summary>
       <p>수급자는 신분증과 현재 인정기간의 장기요양인정서·개인별장기요양이용계획서를 점검합니다. 복지용구확인서는 참고 항목입니다. 기간이 중복되면 먼저 기간을 확인하세요.</p>
       <p>수급자 원본 확인은 연결한 파일이 Drive 폴더에 있는지 대조합니다. 파일 내용은 서류를 열어 확인하세요. 새로 확인은 등록 정보와 직원 폴더를 다시 불러옵니다.</p>

@@ -313,6 +313,15 @@ try{
   const register=page.locator('.document-register');
   await register.getByLabel('기준일',{exact:true}).fill('2026-12-01');
   await register.getByText(/직원 폴더 확인/).waitFor();
+  await page.route('**/api/work/drive-backup-status',route=>route.fulfill({json:{
+    last:{state:'partial',at:'2026-12-01T03:00:00Z',files:3,folders:2,issues:1,removed:0},
+    success:{state:'complete',at:'2026-11-30T03:00:00Z',files:4}
+  }}));
+  await register.getByText('Drive 독립 백업과 복원 검증').click();
+  await register.getByText(/일부 미보관/).waitFor();
+  await register.getByText(/미보관 1건/).waitFor();
+  await register.getByText(/^최근 성공 /).waitFor();
+  await register.getByText('Drive 독립 백업과 복원 검증').click();
   const search=register.getByLabel('문서대장 검색');
   const combo=page.getByRole('dialog',{name:'업무별 묶음 출력'});
   const sample=await PDFDocument.create();
