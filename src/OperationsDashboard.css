@@ -4,7 +4,7 @@
 .ops-chart { padding:16px; display:grid; gap:12px; }
 .ops-chart>div { display:grid; grid-template-columns:5em 1fr 5em; gap:8px; align-items:center; }
 .ops-chart>div>div { background:var(--surface-tint); border-radius:6px; }
-.ops-chart>div>div>div { background:#218579; height:12px; border-radius:6px; }
+.ops-chart>div>div>div { background:var(--chart-bar); height:12px; border-radius:6px; }
 .ops-chart strong { text-align:right; }
 .ops-scroll { overflow:auto; max-height:65vh; padding:0; }
 .ops-scroll table { width:100%; white-space:nowrap; border-spacing:0; }

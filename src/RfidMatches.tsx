@@ -1,3 +1,4 @@
+import {matchingGuidance} from './lib/matching-guidance';
 import type {MatchingInfo} from '../shared/rfid-assignment.mjs';
 import {unlinked} from '../shared/transfer-pairs.mjs';
 import {useMonthTarget} from './lib/month-jump';
@@ -102,11 +103,14 @@ export default function RfidMatches(props:Props) {
     <div className="rfid-pair-list">
       {!visible.length&&<p>해당 기록이 없습니다.</p>}
       {visible.map(({pair:p,state,type,editable,decision})=>{
+        const reason=decision?.reason||p.issue||(p.incomplete?'제공 기록 확인':state);
+        const {action,basis}=matchingGuidance(reason,decision?.classification);
         const recipient=p.name+' · '+p.number.slice(-4);
         const worker=p.worker+(p.employee?.birthDate?' ('+p.employee.birthDate.slice(0,4)+')':'');
         return <div className="rfid-pair" key={p.key}>
           <div><strong>{reverse?worker:recipient}</strong> → {reverse?recipient:worker}
             {decision?.classification&&<div>{decision.classification}{decision.automatic?' · 자동 반영':''}</div>}
+            {decision?.detail&&<small>{decision.detail}</small>}
             {decision?.reason&&decision.reason!==state&&<small>{decision.reason}</small>}
             {!!p.incomplete&&<small>시간 확인 {p.incomplete}건</small>}</div>
           <details><summary>{p.days.length}일 · {p.visits.length}회 · {p.minutes}분</summary>
@@ -116,6 +120,13 @@ export default function RfidMatches(props:Props) {
             onChange={e=>setChoices({...choices,[p.key]:e.target.value as WorkerMatch['serviceType']})}>
             <option value="">구분 선택</option><option value="방문">방문요양</option><option value="가족">가족요양</option>
           </select>:<>{type&&type+' · '}{state}</>}</div>
+          <details className="matching-guidance">
+            <summary>{decision?.reason||p.issue||p.incomplete?'확인 이유와 처리 방법':'배정 근거와 처리 방법'}</summary>
+            {decision?.automatic&&<p>{decision.source??'RFID 자동 배정'}에 연결했습니다. 자동 배정 시에는 근무일별 확정 근무조건과 이용계약 기간, 전송 시간 정보를 확인하고 등록된 달력과 충돌하는 조합은 제외합니다.</p>}
+            {basis&&<p>{basis}</p>}
+            {action&&<p>{action}</p>}
+            {editable&&decision?.reason&&<p>확인 후 직접 반영하려면 서비스 구분을 고르고 배정 채우기 후 선택·매칭 적용을 누르세요.</p>}
+          </details>
         </div>;
       })}
     </div>

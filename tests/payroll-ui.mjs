@@ -102,6 +102,30 @@ const scenarios=[
   assert.equal(await page.getByLabel('귀속월',{exact:true}).inputValue(),month);
  },
 
+ async function guidedPayroll({page}){
+  const month='2025-03';
+  let payroll=null;
+  await page.route('**/api/work/service-month?month=2025-03',async route=>{
+    const response=await route.fetch();
+    const data=await response.json();
+    data.rows=[{id:'demo',name:'가명대상',enabled:true,checked:false,workers:[],rounding:{status:'',date:'',assigneeId:'',version:0},serviceStartDate:'',serviceEndDate:'',operationalName:''}];
+    data.rows[0].schedule=[{date:month+'-02',kind:'방문',worker:'가명직원',start:'08:00',end:'09:00'}];
+    await route.fulfill({response,json:data});
+  });
+  await page.route('**/api/work/month-overview?month=2025-03',route=>route.fulfill({json:{
+    version:1,through:month+'-31T23:59',provided:1,missing:0,open:0,manual:0,unlinked:0,payroll
+  }}));
+  for(const [action,step] of [['근무시간 확인','1 근무시간'],['청구 자료 확인','4 누락 점검']]){
+    await openScreen(page,'서비스 관리');
+    await page.getByRole('button',{name:'2025년',exact:true}).click();
+    await page.getByRole('button',{name:'3월',exact:true}).click();
+    await page.locator('.month-flow button').filter({hasText:action}).click({timeout:8000});
+    await page.getByRole('button',{name:step,exact:true}).waitFor();
+    assert.equal(await page.getByLabel('귀속월',{exact:true}).inputValue(),month);
+    await page.getByText(payroll===null?'RFID 실적 조회':'월별 청구 자료 등록',{exact:true}).first().waitFor({timeout:8000});
+    payroll=0;
+  }
+ },
  async function auditImport({page}){
   await openMonth(page,'2026-08');
   const tab=page.getByRole('button',{name:'4 누락 점검'});

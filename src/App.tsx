@@ -1535,7 +1535,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         </div>}
         <Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}>
         <MonthNavigation.Provider value={{jump:monthJump,go:jump=>{
-          const view=jump.target==='저장 대장 미반영'?'payroll':jump.target==='배정 미연결'?'staffServiceConnections':'rfid';
+          const view=['저장 대장 미반영','근무시간','청구 대조'].includes(jump.target)?'payroll':jump.target==='배정 미연결'?'staffServiceConnections':'rfid';
           if(goTo(view))setMonthJump(jump);
         }}}>
         <WorkOperationStatus/>

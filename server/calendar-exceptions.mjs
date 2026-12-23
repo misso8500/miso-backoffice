@@ -78,7 +78,11 @@ export function createCalendarReviewStore(transaction) {
           const assignments=Object.fromEntries(roster.rows.filter(r=>r.checked).map(r=>[r.id,r.workers]));
           const people=directory.map(p=>({...p,longTermCareNumber:p.number}));
           const pairs=transferPairs(batch.rows,people,workers);
-          return {payroll:payroll.version&&!payroll.legacy?missingPairs(visits,payroll):null,provided:visits.length,updated:batch.updatedAt,version:batch.version,through:batch.through,
+          const claims=await q('SELECT version FROM work_claim_imports WHERE month=$1 LIMIT 1',[month]);
+          return {hasClaims:claims.rows.length>0,
+            uncovered:report.filter(r=>r.flags.includes('자료 범위 미확인')).length,
+            upcoming:report.filter(r=>r.flags.includes('예정')||r.flags.includes('진행 중')).length,
+            payroll:payroll.version&&!payroll.legacy?missingPairs(visits,payroll):null,provided:visits.length,updated:batch.updatedAt,version:batch.version,through:batch.through,
             unlinked:pairs.filter(p=>unlinked(p,assignments)).length,
             missing:count('미해결 전송 누락'),manual:count('수기 처리 중'),open:count('확인 필요')};
         }

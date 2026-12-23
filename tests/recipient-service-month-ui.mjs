@@ -64,6 +64,9 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await page.getByText('이달 달력을 등록하거나 서비스 매칭에서 배정을 적용하세요.',{exact:false}).waitFor();
   const box=page.locator('.service-calendar-import');
   const overview=page.getByRole('region',{name:'월별 업무 현황'});
+  const flow=overview.getByRole('region',{name:'월간 업무 안내'});
+  await flow.getByRole('button',{name:'개인별 달력 등록'}).click();
+  assert.ok(await box.evaluate(el=>el.open));
   await overview.getByRole('button',{name:/달력 미등록 후보.*2명/}).click();
   await box.getByText('A · 전월 이용').waitFor();
   assert.ok(await overview.evaluate(el=>el.scrollWidth<=el.clientWidth));
@@ -74,6 +77,7 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await box.getByText(/확인 필요 1건/).waitFor();
   await box.getByRole('button',{name:'달력 2명 등록'}).click();
   await box.getByText(/4건 등록 완료/).waitFor();
+  await flow.getByRole('button',{name:'전체 전송내용 등록'}).waitFor();
   await overview.getByRole('button',{name:/달력 등록.*2명/}).click();
   await box.getByText('등록한 달력 조회').waitFor();
   assert.equal(await roster.getByRole('row').count(),2);

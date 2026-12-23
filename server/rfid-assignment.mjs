@@ -7,7 +7,7 @@ const describe=state=>!state.checked?'대상 해제':state.workers.map(w=>w.work
 
 async function assignmentLog(q,month) {
   const {rows}=await q('SELECT * FROM service_assignment_events WHERE month=$1 ORDER BY version,recipient_id',[month]);
-  const history=[],manualRemoval=new Set(),automatic=new Set();
+  const history=[],manualRemoval=new Set(),automatic=new Map();
   for(const row of rows) {
     const id=row.recipient_id;
     const {name,before,after}=JSON.parse(row.payload);
@@ -25,7 +25,7 @@ async function assignmentLog(q,month) {
       if(before.workers.some(v=>v.workerId===w.workerId&&v.serviceType===w.serviceType))continue;
       const k=key(id,w.workerId);
       manualRemoval.delete(k);
-      if(row.source.startsWith('RFID 자동'))automatic.add(k);
+      if(row.source.startsWith('RFID 자동'))automatic.set(k,row.source);
       else automatic.delete(k);
     }
   }
@@ -68,13 +68,14 @@ export async function matchMonth(q,month,batch,current) {
     const removed=log.manualRemoval.has(k)||log.manualRemoval.has(key(id,''));
     const decision=assignmentDecision(pair,person,contracts.get(worker?.id),removed);
     const classification=providerChange(pair,peers.get(id),previous.get(id)??new Set());
-    const entry={key:pair.key,classification,reason:decision.reason,automatic:log.automatic.has(k)};
+    const entry={key:pair.key,classification,reason:decision.reason,detail:decision.detail,source:log.automatic.get(k),automatic:log.automatic.has(k)};
     result.decisions.push(entry);
     if(!current||!decision.type)continue;
     const list=changes.get(id)??person.workers;
     if(list.length>=30||list.some(w=>!workerIds.has(w.workerId))){entry.reason='기존 배정 확인';continue;}
     changes.set(id,[...list,{workerId:worker.id,serviceType:decision.type}]);
     entry.automatic=true;
+    entry.source='RFID 자동 '+batch.version+'회차';
     result.added++;
   }
   for(const person of roster.rows)for(const w of person.workers) {

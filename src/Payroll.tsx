@@ -65,8 +65,8 @@ const familyDuplicate = '가족요양 수급자 중복';
 
 export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean) => void; onBusy: (value: boolean) => void }) {
   const {jump}=useContext(MonthNavigation);
-  const auditMonth=jump?.target==='저장 대장 미반영'?jump.month:undefined;
-  const [month, setMonth] = useState(() => auditMonth??shiftMonth(thisMonth(), -1));
+  const auditMonth=jump?.target==='저장 대장 미반영'||jump?.target==='청구 대조'?jump.month:undefined;
+  const [month, setMonth] = useState(() => jump?.target==='근무시간'?jump.month:auditMonth??shiftMonth(thisMonth(), -1));
   const [step, setStep] = useState<Step>(auditMonth?'audit':'hours');
   const [data, setData] = useState<PayrollMonthV2 | null>(null);
   const [rows, setRows] = useState<HourRow[]>([]);

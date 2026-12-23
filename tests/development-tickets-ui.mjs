@@ -23,20 +23,32 @@ try {
     const page=await browser.newPage({viewport:{width,height:900}});
     page.setDefaultTimeout(5000);
     await page.goto(server.resolvedUrls.local[0]+'tests/fixtures/center-practice-ui.html');
-    const qa=page.locator('.development-tickets ol').first().locator('li');
-    const dev=page.locator('.development-tickets ol').last().locator('li');
+    const qa=page.getByRole('list',{name:'사용자 QA'}).locator('li');
+    const dev=page.getByRole('list',{name:'개발 목록'}).locator('li');
     await qa.first().waitFor();
-    assert.equal(await qa.count(),21);
-    assert.deepEqual((await dev.locator('.ticket-order').allTextContents()).slice(14,21),['16','17','18','19','20','21','15']);
+    const design=page.locator('.ticket-design');
+    assert.equal(await design.evaluate(el=>el.open),false);
+    await design.locator('summary').first().click();
+    const tasks=design.locator('li');
+    assert.equal(await tasks.count(),10);
+    for(let i=0;i<10;i++){
+      const task=tasks.nth(i);
+      assert.equal(await task.locator('.ticket-order').innerText(),'D'+String(i+1).padStart(2,'0'));
+      await task.locator('summary').click();
+      await task.getByText('완료 기준',{exact:true}).waitFor();
+    }
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal(await qa.count(),23);
+    assert.deepEqual((await dev.locator('.ticket-order').allTextContents()).slice(14,23),['16','17','18','19','20','21','22','23','15']);
     assert.equal(await dev.nth(13).locator('h3').innerText(),'RFID 기반 급여 근무시간 초안');
-    for(let i=0;i<21;i++) {
+    for(let i=0;i<23;i++) {
       const item=qa.nth(i);
-      if(i<20)assert.equal(await item.locator('h3').innerText(),await dev.nth(i).locator('h3').innerText());
+      if(i<22)assert.equal(await item.locator('h3').innerText(),await dev.nth(i).locator('h3').innerText());
       await item.locator('summary').click();
       await item.getByText('통과 기준',{exact:true}).waitFor();
     }
-    assert.equal(await dev.count(),21);
-    assert.equal(await dev.locator('button').count(),19);
+    assert.equal(await dev.count(),23);
+    assert.equal(await dev.locator('button').count(),21);
     assert.equal(await qa.last().locator('button').count(),5);
     await page.locator('#QA-14 button').click();
     assert.equal(await page.title(),'payroll');

@@ -1,3 +1,4 @@
+import {useMonthTarget} from './lib/month-jump';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {HourRow} from '../shared/payroll-rules.mjs';
 import type {EmploymentContract,Recipient} from './types';
@@ -6,6 +7,7 @@ import {proposeHours,type HourEvidence} from './lib/payroll-rfid';
 
 type Props={month:string;rows:HourRow[];contracts:EmploymentContract[];recipients:Recipient[];locked:boolean;onChange:(rows:HourRow[])=>void};
 export default function PayrollRfidHours({month,rows,contracts,recipients,locked,onChange}:Props) {
+  const target=useMonthTarget(month);
   const revision=useRef(0);
   useEffect(()=>()=>{revision.current++;},[rows,locked]);
   const [source,setSource]=useState<HourEvidence>();
@@ -46,7 +48,7 @@ export default function PayrollRfidHours({month,rows,contracts,recipients,locked
     setNotice(chosen.length+'행을 초안에 반영했습니다. 내용을 확인한 뒤 저장해 주세요.');
     setSelected([]);
   }
-  return <details className="payroll-rfid">
+  return <details className="payroll-rfid" open={target==='근무시간'}>
     <summary>RFID 근무시간 초안</summary>
     <p>일정과 일치하거나 예외 확인을 마친 전송 기록을 합산합니다. 근무시간과 실제 횟수만 바뀝니다. 휴일·근로자의 날 시간은 별도로 확인하세요.</p>
     <button type="button" className="secondary-button" disabled={loading} onClick={preview}>{loading?'조회 중…':'RFID 실적 조회'}</button>

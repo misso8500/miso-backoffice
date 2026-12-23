@@ -64,6 +64,11 @@ test('달력 충돌, 중지, 불완전한 실적과 중복 근무조건은 자�
   assert.equal(decide({schedule:[{date:day,worker:'을',kind:'방문'}]}).reason,'예정 제공자·구분 확인');
   assert.equal(decide({servicePaused:true}).reason,'수급자 상태 확인');
   assert.equal(decide({},{incomplete:1}).reason,'제공 기록 확인');
+  assert.match(decide({schedule:[{date:day,worker:'을',kind:'방문'}]}).detail,/2026-01-01/);
+  condition.documentStatus='draft';
+  assert.match(decide().detail,/확정되지/);
+  condition.documentStatus='confirmed';
   conditions.push({...condition});
+  assert.match(decide().detail,/2026-01-01.*2건이 겹칩니다/);
   assert.equal(decide().reason,'확정 근무조건 확인');
 });

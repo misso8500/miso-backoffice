@@ -76,7 +76,7 @@ export default function PayrollAudit({saved,month,rows,lines,contracts,people,dr
       청구 {source.version?'v'+source.version+' · '+source.claims.length+'행':'자료 없음'} ·
       제공 여부 별도 확인 {source.pending}건</p>
     <p>{draft?'작성 중인 화면 값으로 계산합니다. ':''}급여는 대장 등재와 근무시간을 대조합니다. 실제 이체 여부는 별도 확인해 주세요.</p>
-    <details>
+    <details open={target==='청구 대조'&&!source.version}>
       <summary>월별 청구 자료 등록</summary>
       <p>한 달 전체 청구 내역을 수급자·요양보호사·제공일자별 한 행으로 합쳐 주세요. 날짜는 YYYY-MM-DD, 청구시간은 선택 입력입니다.</p>
       <button className="secondary-button" disabled={busy} onClick={()=>run(()=>template(month))}>청구 대조 양식 다운로드</button>

@@ -25,13 +25,21 @@ export async function recordOwner(q,id,previous,next,date,actor,at) {
   if(!result.rows.length)throw conflict();
 }
 
-export function recommendOwner(records) {
+export function ownerDecision(records) {
   const visits=records.filter(r=>r.kind==='방문');
   const basis=visits.length?visits:records;
   const counts=new Map();
   for(const record of basis)counts.set(record.id,(counts.get(record.id)??0)+1);
   const ranked=[...counts].sort((a,b)=>b[1]-a[1]);
-  return ranked.length&&ranked[0][1]!==ranked[1]?.[1]?ranked[0][0]:'';
+  if(!ranked.length)return {suggestion:'',explanation:'최근 3개월에 담당자가 명확한 방문·계획이 없습니다. 새 담당을 직접 선택하세요.'};
+  const [id,count]=ranked[0];
+  const source=visits.length?'방문 완료':'완료된 방문이 없어 계획';
+  if(count===ranked[1]?.[1])return {suggestion:'',explanation:source+' 기준 최다 횟수가 '+count+'회로 같습니다. 새 담당을 직접 선택하세요.'};
+  return {suggestion:id,explanation:source+' '+basis.length+'회 중 '+count+'회를 담당했습니다.'};
+}
+
+export function recommendOwner(records) {
+  return ownerDecision(records).suggestion;
 }
 
 async function evidence(q,today) {
@@ -76,7 +84,7 @@ export function createOwnerStore(transaction) {
           const owner=p.assigned_backoffice_user_id||'',proof=records.get(p.id)??[];
           return {id:p.id,name:p.name,birthDate:p.birth_date,enabled:Boolean(p.enabled),draft:Boolean(p.is_draft),
             owner,updatedAt:p.updated_at,history:histories.get(p.id)??[],proof,
-            suggestion:!owner&&p.enabled&&!p.is_draft?recommendOwner(proof):''};
+            ...(!owner&&p.enabled&&!p.is_draft?ownerDecision(proof):{suggestion:''})};
         })};
       });
     },

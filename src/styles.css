@@ -36,6 +36,13 @@
   --surface-tint: #faf7fd;
   --surface-tint-strong: #f3edf9;
   --surface-selected: #eee5f5;
+  --success-surface: #def5e9;
+  --info-surface: #e0edff;
+  --info-text: #18468b;
+  --danger-surface: #fff0eb;
+  --warning-surface: #fff6da;
+  --warning-strong: #714b06;
+  --chart-bar: #218579;
   --success-text: #39734d;
   --danger-text: #8a2d2d;
   --warning-text: #9a6700;
