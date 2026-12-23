@@ -1,3 +1,5 @@
+import DocumentBundle from './DocumentBundle';
+import type {BundleTarget} from './lib/document-bundle';
 import {useEffect,useRef,useState} from 'react';
 import {requestJson} from './storage';
 import PageHeading from './PageHeading';
@@ -38,6 +40,7 @@ export default function DocumentRegister(){
   const [reload,setReload]=useState(0),[scan,setScan]=useState({verify:false,tick:0});
   const [people,setPeople]=useState<RecipientFiles[]>(),[staff,setStaff]=useState<RosterData>(),[docs,setDocs]=useState<YearDocuments>();
   const [personError,setPersonError]=useState(''),[staffError,setStaffError]=useState('');
+  const [bundle,setBundle]=useState<BundleTarget>();
   const [person,setPerson]=useState<RecipientFiles>(),[opened,setOpened]=useState<Opened>();
   useEffect(()=>{
     const ctrl=new AbortController();
@@ -104,6 +107,9 @@ export default function DocumentRegister(){
     {visible.map(r=><article key={r.key}>
       <header><h3>{r.name} {r.label}</h3><small>{r.info}</small>
         {r.recipient&&<button className="secondary-button" onClick={()=>setPerson(r.recipient)}>서류 확인·연결</button>}
+        {(r.recipient||r.worker?.profileId)&&<button className="secondary-button" onClick={()=>setBundle({
+          type:r.recipient?'recipient':'staff',id:r.recipient?.id??r.worker!.profileId!,name:[r.name,r.label].filter(Boolean).join(' '),date
+        })}>업무별 묶음 출력</button>}
         {!!r.worker?.documentLinks?.length&&<details><summary>개별 링크 {r.worker.documentLinks.length}건</summary>
           {r.worker.documentLinks.map((link,i)=><p key={link.id}><a href={link.url} target="_blank" rel="noreferrer">
             {i+1}. {docColumns.find(c=>c.id===link.type)?.label} {link.pages?link.pages+'쪽':''}</a></p>)}
@@ -116,6 +122,7 @@ export default function DocumentRegister(){
           <div data-state={c.status} key={c.title}>{body}</div>;
       })}</div>
     </article>)}
+    {bundle&&<DocumentBundle target={bundle} close={()=>setBundle(undefined)}/>}
     {person&&<RecipientDialog row={person} close={()=>{setPerson(undefined);setScan({...scan,tick:scan.tick+1});}}/>}
     {opened&&activeDocs&&<RosterDocumentDialog person={opened.row} year={year} docs={activeDocs} column={opened.column} onClose={()=>setOpened(undefined)}/>}
   </section>;

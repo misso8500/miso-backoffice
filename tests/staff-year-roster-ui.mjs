@@ -2,6 +2,7 @@
 // (tests/fixtures/staff-year-roster-api.mjs); no real Drive is reached. All names are pseudonyms.
 // Scenarios run in order on one page; add new ones to `scenarios` below.
 import assert from 'node:assert/strict';
+import {PDFDocument} from 'pdf-lib';
 import {createServer as httpServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
@@ -313,6 +314,11 @@ try{
   await register.getByLabel('기준일',{exact:true}).fill('2026-12-01');
   await register.getByText(/직원 폴더 확인/).waitFor();
   const search=register.getByLabel('문서대장 검색');
+  const combo=page.getByRole('dialog',{name:'업무별 묶음 출력'});
+  const sample=await PDFDocument.create();
+  sample.addPage([400,500]);sample.addPage([410,510]);
+  const bytes=Buffer.from(await sample.save());
+  await page.route('**/api/work/staff-directory/p-1/documents/k-2',r=>r.fulfill({contentType:'application/pdf',body:bytes}));
   for(const width of [1400,390]){
     await page.setViewportSize({width,height:900});
     await search.fill('대장검증');
@@ -324,10 +330,36 @@ try{
     const recipient=page.getByRole('dialog',{name:'수급자 서류 확인'});
     await recipient.getByText('수급자 서류',{exact:true}).waitFor();
     await recipient.getByRole('button',{name:'닫기',exact:true}).click();
+    await register.getByRole('button',{name:'업무별 묶음 출력',exact:true}).click();
+    await combo.getByText('이용계약 준비',{exact:true}).waitFor({state:'attached'});
+    assert.equal(await combo.getByLabel('인정기간').inputValue(),'a');
+    assert(await combo.getByText('PDF 만들기').isDisabled());
+    await combo.getByText('닫기').click();
     await search.fill('가명이');
     await register.getByRole('button',{name:/근로계약서.*1\/3/}).click();
     await page.getByRole('dialog',{name:'가명이 2026년 근로계약서'}).getByRole('button',{name:'닫기',exact:true}).click();
+    await register.getByRole('button',{name:'업무별 묶음 출력',exact:true}).click();
+    await combo.getByText('PDF 만들기').waitFor();
+    assert(await combo.getByText('PDF 만들기').isDisabled());
+    await combo.getByLabel(/점검 항목을 확인/).check();
+    assert(await combo.getByText('PDF 만들기').isEnabled());
+    await combo.getByText('닫기').click();
     await register.getByRole('button',{name:/^전체/}).click();
+    await search.fill('가명일');
+    await register.getByRole('button',{name:'업무별 묶음 출력',exact:true}).click();
+    await combo.getByText('출력 순서 · 8개 파일').waitFor();
+    await combo.getByRole('button',{name:'근로계약서_2.png 위로'}).click();
+    await combo.getByText('PDF 만들기').click();
+    await combo.getByText('총 9쪽').waitFor({timeout:12000});
+    assert(await combo.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    const [bundle]=await Promise.all([page.waitForEvent('download'),combo.getByText('PDF 내려받기').click()]);
+    const pdf=await PDFDocument.load(await readFile(await bundle.path()));
+    assert.equal(pdf.getPageCount(),9);
+    assert.deepEqual(pdf.getPages().slice(5,7).map(p=>p.getWidth()),[400,410]);
+    await combo.getByRole('combobox',{name:'업무',exact:true}).selectOption('2');
+    assert.equal(await combo.getByText('PDF 내려받기').count(),0);
+    await combo.getByText('출력 순서 · 3개 파일').waitFor();
+    await combo.getByText('닫기').click();
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
   console.log('PASS document register desktop/mobile');
