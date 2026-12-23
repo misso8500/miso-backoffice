@@ -3,7 +3,7 @@ import {ChevronRight} from 'lucide-react';
 import {MonthNavigation,type MonthTarget} from './lib/month-jump';
 import {requestJson} from './storage';
 
-type Overview={version:number;updated:string|null;through:string;unlinked:number;missing:number;manual:number;open:number;payroll:number|null;provided:number};
+import {nextAction,type Overview} from './lib/month-workflow';
 type Props={month:string;version:number;saved:number;missing:number|null;showCalendar:(missing:boolean)=>void};
 export default function MonthOverview({month,version,saved,missing,showCalendar}:Props) {
   const {go}=useContext(MonthNavigation);
@@ -22,6 +22,13 @@ export default function MonthOverview({month,version,saved,missing,showCalendar}
   const count=(n?:number)=>n===undefined?pending:n+'건';
   const rfid=data&&!data.version?'미등록':undefined;
   const tagStatus=!data?pending:!saved?'달력 미등록':rfid??(!data.through?'기준 시각 설정':count(data.missing));
+  const action=data&&nextAction(data,saved);
+  function proceed(){
+    if(!action)return;
+    const {target}=action;
+    if(target==='달력')showCalendar(false);
+    else go?.({month,target});
+  }
   function card(title:string,label:string,action:MonthTarget|(()=>void),attention=false) {
     return <button type="button" className={attention?'needs-attention':''}
       onClick={()=>typeof action==='function'?action():go?.({month,target:action})}>
@@ -30,6 +37,16 @@ export default function MonthOverview({month,version,saved,missing,showCalendar}
   }
   return <section className="month-overview" aria-label="월별 업무 현황">
     <h2>{Number(month.slice(5))}월 업무 현황</h2>
+    {action&&data&&<section className="month-flow" aria-label="월간 업무 안내">
+      <ol>{['달력 준비','RFID 등록','실적 대조','마감 점검'].map((label,i)=>
+        <li key={label} aria-current={i===action.stage?'step':undefined}>{i+1} {label}</li>)}</ol>
+      <article>
+        <div><strong>다음 업무 · {action.label}</strong><p>{action.reason}</p></div>
+        <button type="button" className="primary-button" onClick={proceed}>{action.label}</button>
+      </article>
+      {!!saved&&missing!==0&&<p>{missing===null?'달력 후보 목록을 확인하세요.':'달력 미등록 후보 '+missing+'명 중 일정이 있는 분만 추가하세요.'}</p>}
+      {action.stage===3&&<p>등록된 자료 기준입니다. 달력과 전송 파일이 월 전체를 포함하는지 확인하세요.</p>}
+    </section>}
     <div>
       {card('달력 등록',saved+'명',()=>showCalendar(false))}
       {card('달력 미등록 후보',missing===null?'목록 확인':missing+'명',()=>showCalendar(true),!!missing)}

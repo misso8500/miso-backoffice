@@ -178,6 +178,9 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.equal((await call(overview,'GET',undefined,'outsider')).status,403);
     const summary=(await call(overview)).data;
     assert.equal(summary.open,1);
+    assert.equal(summary.hasClaims,false);
+    assert.equal(summary.upcoming,0);
+    assert.equal(summary.uncovered,0);
     assert.equal(summary.unlinked,1);
     assert.equal(summary.payroll,null);
     assert.equal(summary.visits,undefined);
@@ -229,6 +232,7 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.equal((await call(audit,'PUT',claims)).status,409);
     assert.equal((await call(audit,'PUT',{version:1,rows:[]})).status,400);
     assert.equal((await call(audit)).data.claims.length,1);
+    assert.equal((await call(overview)).data.hasClaims,true);
     const dashboard='work/operations-dashboard?month=';
     assert.equal((await call(dashboard+'2026-13')).status,400);
     assert.equal((await call(dashboard+'2026-11','GET',undefined,'outsider')).status,403);

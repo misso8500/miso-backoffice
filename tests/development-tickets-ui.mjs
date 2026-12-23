@@ -26,17 +26,17 @@ try {
     const qa=page.locator('.development-tickets ol').first().locator('li');
     const dev=page.locator('.development-tickets ol').last().locator('li');
     await qa.first().waitFor();
-    assert.equal(await qa.count(),21);
-    assert.deepEqual((await dev.locator('.ticket-order').allTextContents()).slice(14,21),['16','17','18','19','20','21','15']);
+    assert.equal(await qa.count(),22);
+    assert.deepEqual((await dev.locator('.ticket-order').allTextContents()).slice(14,22),['16','17','18','19','20','21','22','15']);
     assert.equal(await dev.nth(13).locator('h3').innerText(),'RFID 기반 급여 근무시간 초안');
-    for(let i=0;i<21;i++) {
+    for(let i=0;i<22;i++) {
       const item=qa.nth(i);
-      if(i<20)assert.equal(await item.locator('h3').innerText(),await dev.nth(i).locator('h3').innerText());
+      if(i<21)assert.equal(await item.locator('h3').innerText(),await dev.nth(i).locator('h3').innerText());
       await item.locator('summary').click();
       await item.getByText('통과 기준',{exact:true}).waitFor();
     }
-    assert.equal(await dev.count(),21);
-    assert.equal(await dev.locator('button').count(),19);
+    assert.equal(await dev.count(),22);
+    assert.equal(await dev.locator('button').count(),20);
     assert.equal(await qa.last().locator('button').count(),5);
     await page.locator('#QA-14 button').click();
     assert.equal(await page.title(),'payroll');
