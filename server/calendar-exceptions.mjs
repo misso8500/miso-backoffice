@@ -1,3 +1,4 @@
+import {dashboardMonths,summarizeMonth} from './operations-dashboard.mjs';
 import {reviewFilter,missingPairs} from '../shared/month-overview.mjs';
 import {transferPairs,unlinked} from '../shared/transfer-pairs.mjs';
 import {createRecipientServiceMonthStore} from './recipient-service-months.mjs';
@@ -34,6 +35,19 @@ async function comparison(q,month,version) {
 
 export function createCalendarReviewStore(transaction) {
   return {
+    operationsDashboard(end) {
+      checkMonth(end);
+      return transaction(async q=>{
+        const result=[];
+        for(const month of dashboardMonths(end)) {
+          const {report,batch}=await comparison(q,month,latest);
+          const cases=reviewCases(report,await readEvents(q,month));
+          const [record]=(await q('SELECT payload FROM work_claim_imports WHERE month=$1 ORDER BY version DESC LIMIT 1',[month])).rows;
+          result.push(summarizeMonth(month,batch,cases,record?JSON.parse(record.payload):null));
+        }
+        return result;
+      });
+    },
     payrollAudit(month,payroll,hoursOnly=false) {
       checkMonth(month);
       return transaction(async q=>{

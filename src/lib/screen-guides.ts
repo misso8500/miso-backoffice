@@ -149,6 +149,13 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
     ],
     notHere: '임금 신고는 희망이음에서 합니다.',
   },
+  operationsDashboard: {
+    steps: [
+      '기준월을 선택해 최근 여섯 달의 수치를 비교합니다.',
+      '추이 항목을 바꿔 수급자 수와 근무 인원, 청구 횟수를 살펴봅니다.',
+      '전송 누락은 달력 등록 여부와 RFID 조회 범위를 함께 확인합니다.',
+    ],
+  },
   documentRegister: {
     steps: [
       '기준일을 고르고 누락이나 만료 항목을 확인합니다.',

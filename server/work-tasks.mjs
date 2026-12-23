@@ -254,6 +254,12 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.recipientMonthStatus(monthStatusPath[1]));
       return true;
     }
+    if(path==='/api/work/operations-dashboard'&&request.method==='GET'){
+      response.setHeader('Cache-Control','private, no-store');
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      sendJson(response,200,await store.operationsDashboard(month));
+      return true;
+    }
     if(path==='/api/work/drive-backup-status'&&request.method==='GET'){
       response.setHeader('Cache-Control','private, no-store');
       sendJson(response,200,backupStatus());

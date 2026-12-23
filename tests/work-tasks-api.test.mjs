@@ -229,6 +229,15 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.equal((await call(audit,'PUT',claims)).status,409);
     assert.equal((await call(audit,'PUT',{version:1,rows:[]})).status,400);
     assert.equal((await call(audit)).data.claims.length,1);
+    const dashboard='work/operations-dashboard?month=';
+    assert.equal((await call(dashboard+'2026-13')).status,400);
+    assert.equal((await call(dashboard+'2026-11','GET',undefined,'outsider')).status,403);
+    const stats=(await call(dashboard+'2026-11')).data;
+    assert.equal(stats.length,6);
+    assert.equal(stats.at(-2).claims,null);
+    assert.equal(stats.at(-1).claims,1);
+    assert.equal(stats.at(-1).minutes,60);
+    assert.ok(!JSON.stringify(stats).includes(number));
     assert.equal((await call('work/payroll-audit?month=2026-10')).data.claims.length,0);
     assert.equal(reviewCases(updated,history)[0].status,'재점검 정상');
     assert.deepEqual(rfid.schedule,entries);
