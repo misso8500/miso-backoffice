@@ -20,7 +20,7 @@ const risk=(checks:Check[])=>Math.min(...checks.map(c=>c.status==='참고'?5:fil
 type Entry={key:string;name:string;label:string;info:string;checks:Check[];recipient?:RecipientFiles;worker?:RosterRow};
 type Opened={row:RosterRow;column:DocColumn};
 
-function RecipientDialog({row,close}:{row:RecipientFiles;close:()=>void}){
+function RecipientDialog({row,check,date,close}:{row:RecipientFiles;check?:Check;date:string;close:()=>void}){
   const ref=useRef<HTMLDialogElement>(null);
   const [busy,setBusy]=useState(false),[dirty,setDirty]=useState(false);
   useEffect(()=>{const el=ref.current!;el.showModal();return ()=>el.close();},[]);
@@ -29,7 +29,9 @@ function RecipientDialog({row,close}:{row:RecipientFiles;close:()=>void}){
   }
   return <dialog className="register-dialog" ref={ref} aria-label="수급자 서류 확인" onCancel={e=>{e.preventDefault();dismiss();}}>
     <header><strong>{row.name} {row.label}</strong><button className="secondary-button" disabled={busy} onClick={dismiss}>닫기</button></header>
-    <RecipientDocuments recipientId={row.id} recipientName={row.name} onDirty={setDirty} onBusy={setBusy}/>
+    {check&&<p>{date} 기준 · {check.title} · {check.status} · {check.detail}</p>}
+    {check?.periodId===null&&<p>대장에 일치하는 서류 기간이 없습니다. 인정기간과 연결 정보를 확인하세요.</p>}
+    <RecipientDocuments targetPeriod={check?.periodId} recipientId={row.id} recipientName={row.name} onDirty={setDirty} onBusy={setBusy}/>
   </dialog>;
 }
 
@@ -42,13 +44,14 @@ export default function DocumentRegister(){
   const [people,setPeople]=useState<RecipientFiles[]>(),[staff,setStaff]=useState<RosterData>(),[docs,setDocs]=useState<YearDocuments>();
   const [personError,setPersonError]=useState(''),[staffError,setStaffError]=useState('');
   const [bundle,setBundle]=useState<BundleTarget>();
-  const [person,setPerson]=useState<RecipientFiles>(),[opened,setOpened]=useState<Opened>();
+  const [person,setPerson]=useState<{row:RecipientFiles;check?:Check}>(),[opened,setOpened]=useState<Opened>();
   useEffect(()=>{
     const ctrl=new AbortController();
-    setPeople(undefined);setPersonError('');
+    if(scan.verify)setPeople(undefined);
+    setPersonError('');
     requestJson<RecipientFiles[]>('/api/work/recipient-document-register'+(scan.verify?'?verify=1':''),{signal:ctrl.signal,cache:'no-store'},true)
       .then(value=>{if(!ctrl.signal.aborted)setPeople(value);})
-      .catch(e=>{if(!ctrl.signal.aborted)setPersonError(e.message);});
+      .catch(e=>{if(!ctrl.signal.aborted){setPeople(undefined);setPersonError(e.message);}});
     return ()=>ctrl.abort();
   },[scan]);
   useEffect(()=>{
@@ -108,7 +111,7 @@ export default function DocumentRegister(){
     {!visible.length&&(group==='직원'||people)&&(group==='수급자'||staff)&&<p>조회한 자료 중 조건에 해당하는 사람이 없습니다.</p>}
     {visible.map(r=><article key={r.key}>
       <header><h3>{r.name} {r.label}</h3><small>{r.info}</small>
-        {r.recipient&&<button className="secondary-button" onClick={()=>setPerson(r.recipient)}>서류 확인·연결</button>}
+        {r.recipient&&<button className="secondary-button" onClick={()=>setPerson({row:r.recipient!})}>서류 확인·연결</button>}
         {(r.recipient||r.worker?.profileId)&&<button className="secondary-button" onClick={()=>setBundle({
           type:r.recipient?'recipient':'staff',id:r.recipient?.id??r.worker!.profileId!,name:[r.name,r.label].filter(Boolean).join(' '),date
         })}>업무별 묶음 출력</button>}
@@ -119,13 +122,15 @@ export default function DocumentRegister(){
       </header>
       <div className="register-checks">{r.checks.map(c=>{
         const body=<><strong>{c.title}</strong><span>{c.status} · {c.detail}</span></>;
+        if(r.recipient)return <button key={c.title} data-state={c.status}
+          onClick={()=>setPerson({row:r.recipient!,check:c})}>{body}<small>서류 열기</small></button>;
         return c.column&&r.worker&&docs?.people[r.worker.key]?
           <button data-state={c.status} key={c.title} onClick={()=>setOpened({row:r.worker!,column:c.column!})}>{body}</button>:
           <div data-state={c.status} key={c.title}>{body}</div>;
       })}</div>
     </article>)}
     {bundle&&<DocumentBundle target={bundle} close={()=>setBundle(undefined)}/>}
-    {person&&<RecipientDialog row={person} close={()=>{setPerson(undefined);setScan({...scan,tick:scan.tick+1});}}/>}
+    {person&&<RecipientDialog {...person} date={date} close={()=>{setPerson(undefined);setScan({...scan,tick:scan.tick+1});}}/>}
     {opened&&activeDocs&&<RosterDocumentDialog person={opened.row} year={year} docs={activeDocs} column={opened.column} onClose={()=>setOpened(undefined)}/>}
   </section>;
 }

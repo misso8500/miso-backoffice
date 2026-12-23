@@ -1,3 +1,4 @@
+import ClaimPaymentComparison from './ClaimPaymentComparison';
 import {missingPayroll} from '../shared/month-overview.mjs';
 import {useMonthTarget} from './lib/month-jump';
 import type {PayrollMonthV2} from './lib/payroll';
@@ -86,6 +87,7 @@ export default function PayrollAudit({saved,month,rows,lines,contracts,people,dr
       }}/></label>
     </details>
     {error&&<p role="alert">{error}</p>}
+    <ClaimPaymentComparison month={month} key={month}/>
     {preview&&<div role="status"><strong>미리보기 · {preview.length}행 · 청구 {preview.reduce((n,c)=>n+c.count,0)}회 </strong>
       <button className="secondary-button" disabled={busy} onClick={()=>run(async()=>{
         await requestJson(url,{method:'PUT',body:JSON.stringify({version:source.version,rows:preview})});
@@ -101,7 +103,7 @@ export default function PayrollAudit({saved,month,rows,lines,contracts,people,dr
     {!visible.length?<p>표시할 제공·청구 내역이 없습니다.</p>:<div style={{overflowX:'auto'}}>
       <table aria-label="청구 급여 대조"><thead><tr><th>요양보호사</th><th>수급자</th><th>제공 근거</th><th>청구</th><th>급여대장</th></tr></thead>
       <tbody>{visible.map(p=><tr key={JSON.stringify([p.number,p.name,p.worker])}>
-        <td>{p.worker}</td><td>{p.name}<br/>{p.number}</td>
+        <td>{p.worker}</td><td>{p.name}<br/>{p.number&&'•••• '+p.number.slice(-4)}</td>
         <td><details><summary>{p.days}일 · {p.count}회 · {p.minutes===null?'시간 확인':p.minutes+'분'} {p.details.some(d=>d.flags.length)&&'· 기록 확인'}</summary>
           {p.details.map(d=><p key={d.date}>{d.date.slice(5)} 제공 {d.count}회 {d.minutes??'?'}분 / 청구 {d.claim?d.claim.count+'회 '+(d.claim.minutes??'?')+'분':'—'} · {d.status} {d.flags.join(' · ')}</p>)}
         </details></td><td>{p.claim}</td><td>{p.payroll}{p.hours>0&&' · '+p.hours+'시간'}</td>

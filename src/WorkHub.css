@@ -71,9 +71,6 @@
   .work-reference { max-width: 100%; }
 }
 
-.work-hub { padding-top: 70px; }
-.work-day-navigation { position: fixed; top: 0; left: 244px; right: 0; z-index: 9; background: #c9b4e4; border-bottom: 1px solid #ad91cc; box-shadow: 0 4px 18px #5d397c1b; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 28px; }
-.sidebar-preview .work-day-navigation { left: 220px; }
 .work-day-navigation > div, .work-date-step { display: flex; align-items: center; gap: 8px; }
 .work-date-step strong { min-width: 190px; text-align: center; color: #49345f; font-size: var(--text-subtitle); }
 .work-date-step strong small { display: block; font-size: var(--text-caption, 12px); font-weight: 500; margin-top: 4px; color: #6f5789; }
@@ -131,13 +128,7 @@
 @media(max-width:1200px) {
   .work-day-columns { grid-template-columns: minmax(0,1fr); }
 }
-@media(max-width:820px) {
-  .work-hub { padding-top: 115px; }
-  .work-day-navigation { padding: 10px 18px; }
-}
 @media(max-width:620px) {
-  .work-hub { padding-top: 0; }
-  .work-day-navigation, .sidebar-preview .work-day-navigation { position: sticky; top: 0; left: auto; margin: -24px -14px 22px; padding: 12px; }
   .work-day-navigation > div { width: 100%; justify-content: space-between; }
   .work-day-cell { padding: 6px; }
   .work-plan, .work-execution { padding: 8px; }
@@ -146,9 +137,7 @@
 }
 
 /* Shared day/week/month navigation and calendar. */
-.work-hub { padding-top: 126px; }
 .work-capture[hidden] { display: none; }
-.work-day-navigation { display: block; }
 .work-day-navigation .work-view-tabs { display: flex; gap: 5px; margin-bottom: 10px; }
 .work-view-tabs button { padding: 6px 17px; background: transparent; border-color: transparent; }
 .work-view-tabs button[aria-current] { background: var(--accent-deep); border-color: #76549b; color: white; box-shadow: 0 2px 6px #5c38732b; }
@@ -338,11 +327,7 @@
   .work-capture .work-meta label { flex-wrap: wrap; }
   .work-capture-line > select { flex: 1; min-width: 0; }
 }
-@media(max-width:1000px) {
-  .work-hub { padding-top: 172px; }
-}
 @media(max-width:620px) {
-  .work-hub { padding-top: 0; }
   .work-day-navigation .work-period-controls { width: 100%; }
   .work-date-step { width: 100%; justify-content: space-between; }
   .work-date-step strong { min-width: 0; font-size: var(--text-body, 14px); }

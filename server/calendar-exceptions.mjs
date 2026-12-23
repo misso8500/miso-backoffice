@@ -35,15 +35,18 @@ async function comparison(q,month,version) {
 
 export function createCalendarReviewStore(transaction) {
   return {
-    operationsDashboard(end) {
+    operationsDashboard(end,metric=null) {
       checkMonth(end);
       return transaction(async q=>{
         const result=[];
-        for(const month of dashboardMonths(end)) {
+        for(const month of metric===null?dashboardMonths(end):[end]) {
           const {report,batch}=await comparison(q,month,latest);
           const cases=reviewCases(report,await readEvents(q,month));
           const [record]=(await q('SELECT payload FROM work_claim_imports WHERE month=$1 ORDER BY version DESC LIMIT 1',[month])).rows;
-          result.push(summarizeMonth(month,batch,cases,record?JSON.parse(record.payload):null));
+          const data=summarizeMonth(month,batch,cases,record?JSON.parse(record.payload):null,metric);
+          if(!data)throw workError(400,'통계 항목을 확인해 주세요.');
+          if(metric!==null)return data;
+          result.push(data);
         }
         return result;
       });
@@ -80,7 +83,7 @@ export function createCalendarReviewStore(transaction) {
           const pairs=transferPairs(batch.rows,people,workers);
           const claims=await q('SELECT version FROM work_claim_imports WHERE month=$1 LIMIT 1',[month]);
           return {hasClaims:claims.rows.length>0,
-            uncovered:report.filter(r=>r.flags.includes('자료 범위 미확인')).length,
+            uncovered:count('자료 범위 미확인'),
             upcoming:report.filter(r=>r.flags.includes('예정')||r.flags.includes('진행 중')).length,
             payroll:payroll.version&&!payroll.legacy?missingPairs(visits,payroll):null,provided:visits.length,updated:batch.updatedAt,version:batch.version,through:batch.through,
             unlinked:pairs.filter(p=>unlinked(p,assignments)).length,

@@ -14,3 +14,12 @@
 .ops-scroll thead th:first-child { z-index:2; }
 .ops-scroll .ops-selected :is(th:first-child,td) { background:var(--surface-tint); font-weight:700; }
 .operations-dashboard p { line-height:1.6; color:var(--text-neutral); }
+.ops-scroll td { padding:2px 6px; }
+.ops-value { padding:.55rem; min-width:3rem; background:transparent; color:var(--text-accent); font:inherit; text-align:right; text-decoration:underline; text-underline-offset:.2em; }
+.ops-value:hover { background:var(--surface-tint-strong); }
+.ops-evidence { width:min(46rem,94vw); max-height:82dvh; padding:0 1rem 1rem; border:1px solid var(--line); border-radius:1rem; background:var(--surface); color:inherit; overflow-wrap:anywhere; }
+.ops-evidence::backdrop { background:var(--backdrop); }
+.ops-evidence header { position:sticky; top:0; display:flex; align-items:center; justify-content:space-between; gap:.5rem; background:var(--surface); padding-block:.8rem; }
+.ops-evidence header button { flex-shrink:0; }
+.ops-evidence ol { padding-inline-start:2rem; }
+.ops-evidence li { padding:.65rem 0; line-height:1.6; border-top:1px solid var(--line); }

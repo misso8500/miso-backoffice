@@ -144,7 +144,12 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly s
   assert.deepEqual((await get()).workers.map(w=>[w.workerId,w.serviceType]),[['직원','가족'],['추가','방문']]);
   assert.ok((await info()).decisions.some(d=>d.reason==='직접 해제한 배정'));
   assert.ok((await info()).decisions.some(d=>d.reason==='배정 구분 확인'));
-  await upload(2,[...incoming,{...expanded[3],active:false}]);
+  const corrected=[...incoming,{...expanded[3],active:false}];
+  await upload(2,corrected);
+  assert.equal((await upload(3,corrected)).version,3);
+  const manual=(await info()).history[1];
+  assert.equal(manual.recipientId,'a');
+  assert.deepEqual(manual.changes.find(c=>c.workerId==='주말'),{workerId:'주말',before:'방문',after:'미배정'});
   assert.equal((await get()).workers.length,2);
   assert.deepEqual((await info()).stale,[{name:'A',worker:'추가'}]);
   assert.deepEqual((await info()).history.map(h=>h.source),['RFID 자동 2회차','직접 변경','RFID 자동 1회차']);

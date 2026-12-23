@@ -1,3 +1,4 @@
+import {useDirectoryDialog} from './lib/use-directory-dialog';
 import {formatCareNumber} from '../shared/recipient-directory.mjs';
 import RecipientRegistrationHistory from './RecipientRegistrationHistory';
 import RecipientServiceSignal from './RecipientServiceSignal';
@@ -12,10 +13,9 @@ type Section='basic'|'months'|'documents'|'plan'|'admin';
 type EditorRenderer=(onDirty:(value:boolean)=>void,onBusy:(value:boolean)=>void)=>ReactNode;
 export default function RecipientOverviewPanel({identityLabel,embedded=false,recipient,users,status,initialSection='basic',onClose,onNavigate,onSectionChange,renderPlan,renderDocuments,renderProfile,managementActions,busy:externalBusy=false,onDirty,onBusy}:{identityLabel?:string;embedded?:boolean;recipient:Recipient;users:BackofficeUser[];status:string;initialSection?:Section;onClose:()=>void;onNavigate:(view:MonthView)=>void;onSectionChange:()=>void;renderPlan:EditorRenderer;renderDocuments:EditorRenderer;renderProfile:(onDirty:(value:boolean)=>void,onBusy:(value:boolean)=>void,footerTarget:HTMLElement|null)=>ReactNode;managementActions:{label:string;className?:string;disabled?:boolean;onClick:()=>void}[];busy?:boolean;onDirty?:(dirty:boolean)=>void;onBusy?:(busy:boolean)=>void}){
  const [section,setSection]=useState<Section>(initialSection),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false);
- const dialog=useRef<HTMLDialogElement>(null),scroll=useRef<HTMLDivElement>(null);
+ const dialog=useDirectoryDialog(embedded),scroll=useRef<HTMLDivElement>(null);
  const [footerTarget,setFooterTarget]=useState<HTMLDivElement|null>(null);
  const modified=dirty,locked=busy||externalBusy;
- useEffect(()=>{if(embedded)dialog.current?.scrollIntoView({block:"nearest"});else if(!dialog.current?.open)dialog.current?.showModal();},[embedded]);
  // App guards screen moves it does not start (browser back) with these.
  useEffect(()=>{onDirty?.(dirty);return()=>onDirty?.(false);},[dirty,onDirty]);
  useEffect(()=>{onBusy?.(busy);return()=>onBusy?.(false);},[busy,onBusy]);
@@ -26,7 +26,7 @@ export default function RecipientOverviewPanel({identityLabel,embedded=false,rec
  function navigate(view:MonthView){if(canLeave()){onNavigate(view);}}
  const r=recipient,assigned=users.find(user=>user.id===r.assignedBackofficeUserId),plan=r.planSummary?.executionCurrent;
  const facts=(items:[string,ReactNode][]) => <dl className="recipient-overview-facts">{items.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'미등록'}</dd></div>)}</dl>;
- return <dialog open={embedded||undefined} ref={dialog} className="recipient-overview-dialog" aria-label={`${r.name} 상세 정보`} onCancel={event=>{event.preventDefault();close();}} onClick={event=>{if(event.target===event.currentTarget){const rect=dialog.current!.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)close();}}}><header className="recipient-overview-header"><div><small>수급자 기초정보 · {r.careGrade||'등급 미등록'}</small><h2>{r.name}{identityLabel&&' ('+identityLabel+')'}</h2><span className="recipient-overview-care-number">{formatCareNumber(r.longTermCareNumber)}</span></div><button type="button" className="icon-button" aria-label="수급자 상세 닫기" disabled={locked} onClick={close}><X size={20}/></button></header>
+ return <dialog ref={dialog} className="recipient-overview-dialog" aria-label={`${r.name} 상세 정보`} onCancel={event=>{event.preventDefault();close();}} onClick={event=>{if(event.target===event.currentTarget){const rect=dialog.current!.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)close();}}}><header className="recipient-overview-header"><div><small>수급자 기초정보 · {r.careGrade||'등급 미등록'}</small><h2>{r.name}{identityLabel&&' ('+identityLabel+')'}</h2><span className="recipient-overview-care-number">{formatCareNumber(r.longTermCareNumber)}</span></div><button type="button" className="icon-button" aria-label="수급자 상세 닫기" disabled={locked} onClick={close}><X size={20}/></button></header>
  <div className="recipient-overview-meta"><span><UserRound size={13}/>{assigned?.name||(r.assignedBackofficeUserId?'담당자 확인 필요':'담당 미배정')}</span><RecipientServiceSignal recipient={r} status={status}/></div>
  <nav className="app-navigation-tabs recipient-detail-tabs" aria-label="수급자 상세 보기">{([['basic','연락·요약'],['months','월별 현황'],['documents','관련 서류'],['plan','돌봄·계획'],['admin','이력·관리']] as const).map(([key,label])=><button type="button" key={key} aria-current={section===key?'page':undefined} disabled={locked} onClick={()=>change(key)}>{label}</button>)}</nav>
  <div ref={scroll} className="recipient-overview-body">

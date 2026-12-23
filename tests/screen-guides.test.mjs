@@ -125,16 +125,24 @@ test('fold state is remembered per screen', () => {
     assert.equal(store.get('miso.guide.training'), 'folded');
     assert.equal(guideFolded('training'), true);
     assert.equal(guideFolded('periodicChecks'), false);
+    assert.equal(guideFolded('recipients'), true);
+    setGuideFolded('recipients', false);
+    assert.equal(store.get('miso.guide.recipients'), 'open');
+    assert.equal(guideFolded('recipients'), false);
+    assert.equal(guideFolded('staffDirectory'), true);
+    setGuideFolded('recipients', true);
+    assert.equal(guideFolded('recipients'), true);
     setGuideFolded('training', false);
     assert.equal(guideFolded('training'), false);
   } finally { delete globalThis.localStorage; }
 });
 
-test('fold state falls back to open when storage throws', () => {
+test('fold state uses the screen default when storage throws', () => {
   const boom = () => { throw new Error('blocked'); };
   globalThis.localStorage = { getItem: boom, setItem: boom, removeItem: boom };
   try {
     assert.equal(guideFolded('training'), false);
+    assert.equal(guideFolded('recipientServices'), true);
     assert.doesNotThrow(() => setGuideFolded('training', true));
     assert.doesNotThrow(() => setGuideFolded('training', false));
   } finally { delete globalThis.localStorage; }

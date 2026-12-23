@@ -1,11 +1,8 @@
 /* "이 화면에서 하는 일" box under each screen title (inside PageHeading's header, which spaces it). Colors come from :root only. */
 .screen-guide {
   margin: 0;
-  padding: 12px 16px 14px 18px;
-  border: 1.5px solid var(--accent);
-  border-left-width: 6px;
-  border-radius: 8px;
-  background: var(--surface);
+  padding: var(--space-item) 0;
+  border-top: 1px solid var(--line);
   color: var(--text-strong);
   font-size: var(--text-body);
   line-height: 1.6;
@@ -18,7 +15,7 @@
   min-height: 44px;
   padding: 8px 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--surface);
   color: var(--accent-strong);
   font: inherit;
@@ -31,12 +28,12 @@
 .screen-guide li + li { margin-top: 2px; }
 .screen-guide .screen-guide-not-here { margin: 8px 0 0; color: var(--text-secondary); font-size: var(--text-small); }
 .screen-guide.is-folded { padding: 0; border: 0; background: transparent; }
-.screen-guide.is-folded .screen-guide-open { border-color: var(--accent); }
+.screen-guide.is-folded .screen-guide-open { border-color: transparent; background:transparent; padding-inline:var(--space-item); }
 @media (max-width: 620px) {
-  .screen-guide { padding: 8px 10px 10px 12px; line-height: 1.5; }
+  .screen-guide { padding: var(--space-item) 0; line-height: 1.45; font-size: var(--text-small); }
   .screen-guide :is(.screen-guide-fold, .screen-guide-open) { min-height: 48px; }
   .screen-guide ol { margin-top: 0; padding-left: 1.3em; }
   .screen-guide li + li { margin-top: 0; }
   .screen-guide .screen-guide-not-here { margin-top: 6px; }
-  .screen-guide.is-folded .screen-guide-open { width: 100%; }
+  .screen-guide.is-folded .screen-guide-open { min-height:44px; }
 }

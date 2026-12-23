@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import DirectorySearch from './DirectorySearch';
 import { useServiceMonth } from './lib/service-month';
 import { useCallback, useState } from 'react';
 import PageHeading from './PageHeading';
@@ -40,7 +40,7 @@ export default function StaffServiceConnections({ contracts, recipients, loading
     return names.some(name => name.toLowerCase().includes(query.trim().toLowerCase()));
   });
   return <section className="recipient-directory-workspace">
-    <PageHeading guide="staffServiceConnections" title="서비스 매칭" description="이 달에 서비스를 제공할 수급자를 선택하고 요양보호사를 연결합니다." />
+    <PageHeading guide="staffServiceConnections" title="서비스 매칭" />
     <nav className="app-navigation-tabs recipient-directory-tabs" aria-label="서비스 매칭 보기">
       <button type="button" aria-current={tab === 'monthly' ? 'page' : undefined} disabled={busy} onClick={() => switchTab('monthly')}>월별 배정</button>
       <button type="button" aria-current={tab === 'conditions' ? 'page' : undefined} disabled={busy} onClick={() => switchTab('conditions')}>수급자별 근무 조건</button>
@@ -50,20 +50,19 @@ export default function StaffServiceConnections({ contracts, recipients, loading
       onDirty={trackDirty} onBusy={trackBusy} /> :
       <section className="staff-service-conditions" aria-label="수급자별 근무 조건">
         <div className="list-toolbar">
-          <div><h2>수급자별 근무 조건</h2><span>근로자와 수급자별 적용 약정</span></div>
+          <h2>근로자별 적용 약정</h2>
           <div className="toolbar-controls">
             <label className="directory-period-filter">계약 적용월<input className="filter-select" type="month" value={month}
               onChange={event => { if (event.target.value) setMonth(event.target.value); }} /></label>
             <label className="valid-toggle"><input type="checkbox" checked={onlyApplicable} onChange={event => setOnlyApplicable(event.target.checked)} /> 이 달 적용 조건만</label>
             <button type="button" className="secondary-button" onClick={onManageStaff}>직원 기초정보</button>
-            <label className="search-box"><Search size={18} /><input type="search" aria-label="수급자·근로자 검색" placeholder="수급자·근로자 검색"
-              value={query} onChange={event => setQuery(event.target.value)} /></label>
+            <DirectorySearch label="수급자·근로자 검색" placeholder="수급자·근로자 검색" value={query} onChange={setQuery} clearFilters={() => setOnlyApplicable(false)}/>
           </div>
         </div>
         {loading && <p role="status">계약 정보를 불러오는 중입니다.</p>}
-        <div className="recipient-directory-list directory-table"><table>
+        <div className="recipient-directory-list directory-table wide-table-scroll ledger-scroll" role="region" aria-label="근무 조건 표" tabIndex={0}><table>
           <thead><tr><th scope="col">근로자 · 계약 기간</th><th scope="col">수급자 · 적용 상태</th>
-            <th scope="col">임금 · 지원비</th><th scope="col">약정 관리</th></tr></thead>
+            <th scope="col" className="ledger-number">임금 · 지원비 (원)</th><th scope="col">약정 관리</th></tr></thead>
           <tbody>{visible.flatMap(contract => {
             const all = contract.workConditions?.conditions ?? [];
             const conditions = onlyApplicable ? all.filter(condition => conditionOverlapsMonth(contract, condition, month)) : all;
@@ -73,7 +72,7 @@ export default function StaffServiceConnections({ contracts, recipients, loading
               <th scope="row">{contract.workerName}<small>{period}</small></th>
               <td>{contract.recipientAssignments.map(item => item.recipientName || recipientName(item.recipientId)).join(', ') || '수급자 미지정'}
                 <small>수급자별 약정 확인 필요</small></td>
-              <td>{contract.wageType || '임금'} {money(contract.wageAmount)}</td>
+              <td className="ledger-number">{contract.wageType || '임금'} {money(contract.wageAmount)}</td>
               <td>{edit}</td>
             </tr>;
             return conditions.map(condition => {
@@ -84,7 +83,7 @@ export default function StaffServiceConnections({ contracts, recipients, loading
                   <small>{condition.familyCare ? '가족요양' : condition.serviceType} · {matchingStatusLabels[condition.matchingStatus]}</small>
                   <small>{condition.effectiveStartDate} ~ {condition.effectiveEndDate}</small>
                   {condition.changeReason && <small>{condition.changeReason}</small>}</td>
-                <td>{term ? `${term.wageType} ${money(term.wageAmount)}` : '임금 미입력'}
+                <td className="ledger-number">{term ? `${term.wageType} ${money(term.wageAmount)}` : '임금 미입력'}
                   <small>운전동행 {money(condition.vehicleSupportPerVisit)}/회{term?.otherNonTaxablePay ? ` · 기타 ${money(term.otherNonTaxablePay)}` : ''}</small>
                   <small>근로자 월 교통비 {money(contract.workConditions?.monthlyTravelAllowance ?? 0)}</small></td>
                 <td>{edit}</td>

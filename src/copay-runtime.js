@@ -73,6 +73,16 @@ updateLedgerFooter=function(){copayBaseFooter();copayDirty();};
 
 render=function(){
   copayBaseRender();
+  const ledgerTable=$('.ledger-input-table');
+  if(ledgerTable){
+    const context=document.createElement('div');
+    context.className='copay-ledger-context';
+    const saved=available().reduce((sum,row)=>sum+received(row.id),0);
+    context.textContent='귀속월 '+period+' · 월 전체 저장 수납액 '+money(saved)+'원 · 입력 중 금액 제외';
+    ledgerTable.parentElement.before(context);
+    ledgerTable.tHead.rows[0].cells[4].append(' · 청구 자료');
+    ledgerTable.tHead.rows[0].cells[6].append(' · 직접 입력');
+  }
   const years=new Set([Number(period.slice(0,4)),new Date().getFullYear()]);
   for(const item of copayState?.months||[])years.add(Number(item.month.slice(0,4)));
   const low=Math.min(...years)-1,high=Math.max(...years)+1;

@@ -256,8 +256,8 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     }
     if(path==='/api/work/operations-dashboard'&&request.method==='GET'){
       response.setHeader('Cache-Control','private, no-store');
-      const month=new URL(request.url,'http://localhost').searchParams.get('month');
-      sendJson(response,200,await store.operationsDashboard(month));
+      const params=new URL(request.url,'http://localhost').searchParams;
+      sendJson(response,200,await store.operationsDashboard(params.get('month'),params.get('metric')));
       return true;
     }
     if(path==='/api/work/drive-backup-status'&&request.method==='GET'){

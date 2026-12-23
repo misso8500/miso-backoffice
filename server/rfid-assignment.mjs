@@ -11,7 +11,13 @@ async function assignmentLog(q,month) {
   for(const row of rows) {
     const id=row.recipient_id;
     const {name,before,after}=JSON.parse(row.payload);
-    history.push({name,version:row.version,source:row.source,at:row.created_at,actor:row.actor_name,
+    const workerIds=new Set([...before.workers,...after.workers].map(w=>w.workerId));
+    const status=(state,workerId)=>!state.checked?'대상 해제':
+      state.workers.find(w=>w.workerId===workerId)?.serviceType??'미배정';
+    const changes=Array.from(workerIds,workerId=>({
+      workerId,before:status(before,workerId),after:status(after,workerId)
+    })).filter(change=>change.before!==change.after);
+    history.push({recipientId:id,changes,name,version:row.version,source:row.source,at:row.created_at,actor:row.actor_name,
       before:describe(before),after:describe(after)});
     if(!after.checked)manualRemoval.add(key(id,''));
     else manualRemoval.delete(key(id,''));
@@ -68,7 +74,7 @@ export async function matchMonth(q,month,batch,current) {
     const removed=log.manualRemoval.has(k)||log.manualRemoval.has(key(id,''));
     const decision=assignmentDecision(pair,person,contracts.get(worker?.id),removed);
     const classification=providerChange(pair,peers.get(id),previous.get(id)??new Set());
-    const entry={key:pair.key,classification,reason:decision.reason,detail:decision.detail,source:log.automatic.get(k),automatic:log.automatic.has(k)};
+    const entry={key:pair.key,classification,reason:decision.reason,detail:decision.detail,source:log.automatic.get(k),automatic:!removed&&log.automatic.has(k)};
     result.decisions.push(entry);
     if(!current||!decision.type)continue;
     const list=changes.get(id)??person.workers;

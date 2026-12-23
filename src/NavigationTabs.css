@@ -13,7 +13,7 @@ nav.app-navigation-tabs > button {
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
-  color: #644c80;
+  color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-body, 14px);
   line-height: 1.5;
@@ -27,10 +27,11 @@ nav.app-navigation-tabs > button[aria-current="page"]:hover:not(:disabled),
 nav.app-navigation-tabs > button[aria-pressed="true"]:hover:not(:disabled),
 nav.app-navigation-tabs > button[aria-current="page"],
 nav.app-navigation-tabs > button[aria-pressed="true"] {
-  background: var(--accent-deep);
-  border-color: #76549b;
-  color: white;
-  box-shadow: 0 2px 6px #5c38732b;
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
+  font-weight: 700;
+  box-shadow: none;
 }
 nav.app-navigation-tabs > button:focus-visible {
   outline: 3px solid var(--line-accent);
@@ -56,21 +57,21 @@ nav.app-navigation-tabs > button:disabled {
   align-items: center;
   justify-content: flex-start;
   flex-direction: row;
-  gap: 12px 22px;
+  gap: 12px var(--space-section);
   min-height: 60px;
-  margin: -48px 0 28px;
-  padding: 12px 20px;
-  background: #c9b4e4;
+  margin: 0 0 var(--gutter);
+  padding: 12px var(--space-group);
+  background: var(--surface);
   border: 0;
-  border-bottom: 1px solid #ad91cc;
-  border-radius: 0 0 10px 10px;
-  box-shadow: 0 4px 18px #5d397c1b;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
 }
 .main-content .app-navigation-bar .location-label {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-emphasis, 15px);
-  flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 .main-content .app-navigation-bar .location-label strong {
   color: var(--text-strong);
@@ -83,10 +84,19 @@ nav.app-navigation-tabs > button:disabled {
 .main-content .app-navigation-bar .work-period-controls {
   flex-basis: 100%;
 }
-.main-content .staff-records { padding-top: 0; }
+.main-content :is(.staff-records, .work-hub) { padding-top: 0; }
+@media screen {
+  html:has(.app-navigation-bar) {
+    scroll-padding-top: calc(var(--location-height, 0px) + var(--space-item));
+  }
+}
+@media screen and (max-width: 620px) {
+  html:has(.mobile-tab-bar) {
+    scroll-padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-item));
+  }
+}
 @media (max-width: 760px) {
   .main-content .app-navigation-bar {
-    margin-top: -26px;
     gap: 10px;
     padding: 12px;
   }

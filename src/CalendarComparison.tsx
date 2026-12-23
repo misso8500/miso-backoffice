@@ -5,7 +5,7 @@ import type {Comparison} from '../shared/calendar-comparison.mjs';
 import CalendarException,{type Decision} from './CalendarException';
 import {requestJson} from './storage';
 import {reviewCases,evidence,type ReviewCase,type ReviewEvent} from '../shared/calendar-exceptions.mjs';
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import type {RfidRecipient} from '../shared/work-rfid.mjs';
 import type {Transfer} from '../shared/rfid-import.mjs';
 import {compareCalendar,pendingFlags} from './lib/calendar-comparison';
@@ -42,8 +42,19 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
   const [now,setNow]=useState(seoulNow);
   const [date,setDate]=useState(''),[query,setQuery]=useState('');
   const target=useMonthTarget(month);
-  const expand=target==='확인 필요'||target==='미해결 전송 누락'||target==='수기 처리 중';
+  const expand=target==='자료 범위 미확인'||target==='확인 필요'||target==='미해결 전송 누락'||target==='수기 처리 중';
   const [filter,setFilter]=useState<string>(expand?target:'확인 필요');
+  const filterControl=useRef<HTMLSelectElement>(null);
+  const timeControl=useRef<HTMLInputElement>(null);
+  const arrived=useRef(false);
+  useEffect(()=>{
+    if(!expand||arrived.current||!filterControl.current)return;
+    const control=(!through&&timeControl.current)||filterControl.current;
+    if(control.disabled)return;
+    arrived.current=true;
+    control.focus({preventScroll:true});
+    control.scrollIntoView({block:'center'});
+  },[expand,events,through,disabled]);
   const [limit,setLimit]=useState(60);
   const [input,setInput]=useState(through);
   useEffect(()=>{
@@ -59,7 +70,9 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
   const done=cases.filter(c=>c.status==='예외 처리 완료').length;
   const resolved=cases.filter(c=>c.status==='재점검 정상').length;
   const visible=cases.filter(entry=>reviewFilter(entry,filter)).filter(({item})=>
-    (!date||item.date===date)&&[item.name,item.number.slice(-4),item.actual?.worker,item.plan?.worker].some(v=>v?.includes(query.trim())));
+    (!date||item.date===date)&&[item.name,item.number.slice(-4),item.actual?.worker,item.plan?.worker].some(v=>v?.includes(query.trim())))
+    .sort((a,b)=>Number(b.open)-Number(a.open)||
+      Number(reviewFilter(b,'미해결 전송 누락'))-Number(reviewFilter(a,'미해결 전송 누락')));
   const last=new Date(Date.parse(month+'-01T00:00Z'));
   last.setUTCMonth(last.getUTCMonth()+1,0);
   const monthEnd=last.toISOString().slice(0,10)+'T23:59';
@@ -67,7 +80,7 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
   if(!events)return error?<p role="alert" className="work-day-error">{error}</p>:null;
   if(!cases.length)return null;
   return <details open={expand} className="calendar-compare">
-    <summary>월별 일정과 RFID 대조 · 확인 필요 {review}건 · 대기 {pending}건</summary>
+    <summary>월별 일정과 RFID 대조 · {month} · 확인 필요 {review}건 · 대기 {pending}건</summary>
     <p>예정 {planCount}건 · 사용 전송 {rows.filter(r=>r.active).length}건 · 정상 {report.filter(r=>r.flags.includes('정상')).length}건</p>
     <p>청구 전 재점검 · 예외 처리 완료 {done}건 · 재점검 정상 {resolved}건</p>
     {!!pending&&<p>대기 중인 일정은 확인 필요 건수에 포함되지 않습니다.</p>}
@@ -78,7 +91,7 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
       <p>시작이나 종료가 계획보다 30분을 초과해 차이 나면 표시합니다. 전송 행이 없으면 공단 자료가 포함하는 마지막 시각까지 점검합니다.</p>
       <div className="transfer-line">
         <label>자료 기준 시각 (한국 시간)
-          <input type="datetime-local" min={month+'-01T00:00'} max={max} value={input} disabled={disabled} onChange={e=>setInput(e.target.value)}/>
+          <input ref={timeControl} type="datetime-local" min={month+'-01T00:00'} max={max} value={input} disabled={disabled} onChange={e=>setInput(e.target.value)}/>
         </label>
         {monthEnd<=now&&<button type="button" className="secondary-button" disabled={disabled} onClick={()=>setInput(monthEnd)}>월말까지</button>}
         <button type="button" className="secondary-button" disabled={disabled||input===through||input<month+'-01T00:00'||input>max} onClick={()=>onConfirm(input)}>기준 시각 적용</button>
@@ -86,7 +99,7 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
       <p>{through?'적용 중인 기준 시각 '+through.replace('T',' '):'기준 시각을 적용하기 전에는 전송 기록이 없는 지난 일정을 ‘자료 범위 미확인’으로 둡니다.'}</p>
     </>}
     <div className="transfer-line">
-      <label>점검 항목<select value={filter} onChange={e=>{setFilter(e.target.value);setLimit(60);}}>
+      <label>점검 항목<select ref={filterControl} value={filter} onChange={e=>{setFilter(e.target.value);setLimit(60);}}>
         {[...new Set(['확인 필요','전체','미해결 전송 누락','수기 처리 중','수기 제공기록','처리 중','예외 처리 완료','재점검 정상',...cases.map(c=>c.status),...flags,filter])].map(f=><option key={f}>{f}</option>)}
       </select></label>
       <label>제공일<input type="date" value={date} min={month+'-01'} max={monthEnd.slice(0,10)} onChange={e=>setDate(e.target.value)}/></label>

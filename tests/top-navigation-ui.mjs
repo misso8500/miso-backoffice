@@ -47,6 +47,9 @@ try{
   for(const name of ['법정의무교육','라운딩','급여대장'])assert(await menu.getByRole('button',{name,exact:true}).isVisible(),`${name} is visible without opening a group`);
   const sideTraining=menu.getByRole('button',{name:'법정의무교육',exact:true});
   await sideTraining.click();
+  await sideTraining.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  const currentColor=await sideTraining.evaluate(el=>getComputedStyle(el).backgroundColor);
+  assert.equal(currentColor,'rgb(112, 86, 165)');
   await page.getByRole('region',{name:'현재 화면'}).locator('.location-label',{hasText:'법정의무교육'}).waitFor();
   assert.equal(await sideTraining.getAttribute('aria-current'),'page');
   assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'직원 › 법정의무교육');
@@ -60,6 +63,11 @@ try{
   const header=await page.locator('.app-header').boundingBox();
   assert(header.width>=viewport.width-2&&header.height<140,`menu is a bar across the top (${header.width}x${header.height})`);
   const main=await page.locator('.main-content').boundingBox();assert(main.y>=header.y+header.height-1,'content starts below the bar');
+  const currentTab=menu.locator('.sidebar-group-toggle[aria-current="true"]');
+  await currentTab.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  assert.equal(await currentTab.evaluate(el=>getComputedStyle(el).backgroundColor),currentColor);
+  const locationBox=await page.locator('.app-navigation-bar').boundingBox();
+  assert(locationBox.y>=header.y+header.height-1,'location bar clears the header');
   // Group tabs open one dropdown at a time; choosing a screen closes it.
   const training=menu.getByRole('button',{name:'법정의무교육',exact:true});
   assert.equal(await training.isVisible(),false);

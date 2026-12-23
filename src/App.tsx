@@ -1,3 +1,5 @@
+import {useDirectoryReturn} from './lib/use-directory-dialog';
+import DirectorySearch from './DirectorySearch';
 import RecipientOwners,{socialWorkers} from './RecipientOwners';
 import {recipientLabels} from '../shared/recipient-labels.mjs';
 import {MonthNavigation,type MonthJump} from './lib/month-jump';
@@ -197,10 +199,12 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [visitsBusy,setVisitsBusy]=useState(false),[visitsDirty,setVisitsDirty]=useState(false),[rfidBusy,setRfidBusy]=useState(false);
   const [recipientHandoff,setRecipientHandoff]=useState<{id:string;name:string}|null>(null);
   // Unsaved input / save in progress inside the open recipient detail dialog (it reports them up).
+  const staffCanLeave = useRef<(() => boolean) | null>(null);
   const [recipientDetailDirty,setRecipientDetailDirty]=useState(false),[recipientDetailBusy,setRecipientDetailBusy]=useState(false);
   /** Moves to `next` unless the current screen keeps it (busy or unsaved input declined). true = moved or already there. */
   function setActiveView(next: typeof activeView, focus?:{id:string;name:string}): boolean {
     if(next===activeView&&!focus)return true;
+    if(activeView==='staffDirectory' && staffCanLeave.current && !staffCanLeave.current())return false;
     if(isEmploymentCreatePanelOpen && activeView==='employmentContracts'){
       if(isEmploymentSaving||!window.confirm('작성 중인 계약을 저장하지 않고 이동할까요?'))return false;
       closeEmploymentCreatePanel();
@@ -489,6 +493,9 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     return ()=>{active=false;};
   },[activeView,currentMonth,scheduleRetry]);
   const labels=useMemo(()=>recipientLabels(recipients),[recipients]);
+  const recipientReturn = useDirectoryReturn(searchQuery, JSON.stringify([
+    activeView,fullDirectory,recipientView,selectedStatus,selectedAssignedUserId,showEnabledOnly,recipientAttention,serviceFilter
+  ]));
   const filteredRecipients = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
 
@@ -511,7 +518,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           return false;
         }
 
-        if (!query) {
+        if (!query || recipientReturn.editedId===recipient.id) {
           return true;
         }
 
@@ -538,7 +545,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
       })
       .sort((a,b)=>(prioritize?servicePriority(a,!!scheduled?.has(a.id))-servicePriority(b,!!scheduled?.has(b.id)):0)
         ||compareRecipients(a,b,recipientSort));
-  }, [recipients, searchQuery, selectedStatus, selectedAssignedUserId, showEnabledOnly,recipientAttention,recipientSort,scheduled,prioritize,serviceFilter,labels]);
+  }, [recipients, searchQuery, selectedStatus, selectedAssignedUserId, showEnabledOnly,recipientAttention,recipientSort,scheduled,prioritize,serviceFilter,labels,recipientReturn.editedId]);
 
   const selectedRecipient =
     recipients.find((recipient) => recipient.id === selectedRecipientId) ?? null;
@@ -1358,10 +1365,16 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     closeCreatePanel();
   }
   const recipientPanel = selectedRecipient && <RecipientOverviewPanel identityLabel={labels.get(selectedRecipient.id)} embedded={splitDirectory} key={selectedRecipient.id} recipient={selectedRecipient} users={backofficeUsers} status={getRecipientStatus(selectedRecipient)} initialSection={recipientView==='plan'||planEditingRequested?'plan':'basic'}
-        onClose={()=>setSelectedRecipientId(null)} onSectionChange={()=>setPlanEditingRequested(false)}
+        onClose={()=>{
+          setSelectedRecipientId(null);
+          if(splitDirectory)recipientReturn.returnToRow(selectedRecipient.id);
+        }} onSectionChange={()=>setPlanEditingRequested(false)}
         onNavigate={view=>{setActiveView(view,{id:selectedRecipient.id,name:selectedRecipient.name});setSelectedRecipientId(null);}}
         busy={isSaving||assigningRecipientIds.includes(selectedRecipient.id)} onDirty={setRecipientDetailDirty} onBusy={setRecipientDetailBusy}
-        renderProfile={(onDirty,onBusy,footerTarget)=><RecipientBasicInfoEditor compact={splitDirectory} recipient={selectedRecipient} users={backofficeUsers} footerTarget={footerTarget} onDirty={onDirty} onBusy={onBusy} onSaved={saved=>updateRecipientList(current=>current.map(person=>person.id===saved.id?saved:person))}/>}
+        renderProfile={(onDirty,onBusy,footerTarget)=><RecipientBasicInfoEditor compact={splitDirectory} recipient={selectedRecipient} users={backofficeUsers} footerTarget={footerTarget} onDirty={onDirty} onBusy={onBusy} onSaved={saved=>{
+          if(splitDirectory)recipientReturn.retainContact(saved.id,selectedRecipient.phone,saved.phone);
+          updateRecipientList(current=>current.map(person=>person.id===saved.id?saved:person));
+        }}/>}
         renderPlan={(onDirty,onBusy)=><RecipientPlanPanel key={`plan-${selectedRecipient.id}`} recipientId={selectedRecipient.id} initiallyEditing={planEditingRequested} onDirty={onDirty} onBusy={onBusy} onSaved={state=>{updateRecipientList(current=>current.map(r=>r.id===selectedRecipient.id?{...r,...(state.current?.notes??state.legacyNotes),planSummary:summarizePlan(state)}:r));showNotification('수급자 계획을 저장했습니다.');}}/>}
         renderDocuments={(onDirty,onBusy)=><RecipientDocuments key={selectedRecipient.id} recipientId={selectedRecipient.id} recipientName={selectedRecipient.name} onDirty={onDirty} onBusy={onBusy}/>}
         managementActions={[...(isRecipientEnabled(selectedRecipient)?[{label:'계약해지',className:'warning-button',disabled:Boolean(selectedRecipient.isDraft),onClick:()=>{setSelectedRecipientId(null);openTerminateDialog(selectedRecipient);}},{label:'수급자 삭제',className:'danger-button',onClick:()=>{setRecipientToDeactivate(selectedRecipient);setDeactivateErrorMessage(null);setSelectedRecipientId(null);}}]:[{label:'계약복구',className:'restore-button',onClick:()=>{setSelectedRecipientId(null);openRestoreDialog(selectedRecipient);}}])]}/>;
@@ -1550,7 +1563,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
             updateRecipientList(list=>[...list.filter(item=>item.id!==saved.id),saved]);
             showNotification(saved.name+(saved.isDraft?' 님을 임시저장했습니다.':' 님을 등록했습니다.'));
             if(!another){setSelectedStatus('전체');setIsQuickAddOpen(false);goTo('recipients');}
-          }}/> : activeView === "staffDirectory" ? <StaffDirectory key={staffDirectoryRefresh} contracts={employmentContracts}
+          }}/> : activeView === "staffDirectory" ? <StaffDirectory leaveGuard={staffCanLeave} key={staffDirectoryRefresh} contracts={employmentContracts}
           loading={isEmploymentLoading} error={employmentErrorMessage} onReload={() => void fetchEmploymentContracts()}
           onOpenContract={contract => setSelectedEmploymentContractId(contract.id)} onCreateContract={openStaffContract} /> :
         activeView === "staffServiceConnections" ? <StaffServiceConnections key={recipientHandoff?.id ?? 'all'} initialRecipient={recipientHandoff ?? undefined} contracts={employmentContracts} recipients={recipients}
@@ -1562,7 +1575,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
             if(goTo(view))setTicketOrigin(id);
           }}/> : activeView === "evaluation" ? <EvaluationAnalysis/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub onOpenInbox={openInbox} /> : activeView === "inbox" ? <Inbox key={inboxItemId || 'list'} initialItemId={inboxItemId || undefined} onOpenBoard={() => goTo('work')} onDirty={setInboxDirty} onBusy={setInboxBusy} onSummary={setInboxUnreviewed}/> : activeView === "recipients" ? (
           <section className="recipient-directory-workspace">
-        <PageHeading guide="recipients" title={viewTitles.recipients} description="연락처·방문 주소·보호자·담당자를 확인하고 필요한 업무로 이어갑니다.">
+        <PageHeading guide="recipients" title={viewTitles.recipients}>
           <div className="heading-actions">
             <button type="button" className="secondary-button" disabled={recipientDetailDirty||recipientDetailBusy||isQuickAddOpen} onClick={()=>setOwnerPanel(true)}>담당자 관리</button>
             <button type="button" className="secondary-button" onClick={()=>setIsRecipientImportOpen(true)}>엑셀로 등록·업데이트</button><button type="button" className="secondary-button" onClick={()=>setIsCarePlanImportOpen(true)}>롱텀케어 계획 가져오기</button>
@@ -1590,7 +1603,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           </div>
         </PageHeading>
         {ownerPanel&&<RecipientOwners users={backofficeUsers} close={()=>setOwnerPanel(false)} refresh={()=>fetchRecipients()}/>}
-        <div className="recipient-directory-summary">{([{key:'all',label:'등록 명부',count:enabledRecipientCount},{key:'renewal',label:'기간 확인 필요',count:renewalCount},{key:'unassigned',label:'담당 미배정',count:recipients.filter(r=>isRecipientEnabled(r)&&!r.assignedBackofficeUserId).length},{key:'draft',label:'정보 보완 필요',count:recipients.filter(r=>r.isDraft).length}] as const).map(item=><button type="button" key={item.key} aria-pressed={recipientAttention===item.key&&(item.key!=='all'||serviceFilter==='all'&&selectedStatus==='전체'&&selectedAssignedUserId==='all'&&showEnabledOnly&&!searchQuery.trim())} onClick={()=>{setSearchQuery('');setServiceFilter('all');setRecipientAttention(item.key);setSelectedStatus('전체');setSelectedAssignedUserId('all');setShowEnabledOnly(item.key!=='draft');}}><span>{item.label}</span><strong>{item.count}<small>명</small></strong><ChevronRight size={16}/></button>)}</div>
+        <div className="recipient-directory-summary">{([{key:'all',label:'등록 명부',count:enabledRecipientCount},{key:'renewal',label:'기간 확인 필요',count:renewalCount},{key:'unassigned',label:'담당 미배정',count:recipients.filter(r=>isRecipientEnabled(r)&&!r.assignedBackofficeUserId).length},{key:'draft',label:'정보 보완 필요',count:recipients.filter(r=>r.isDraft).length}] as const).map(item=><button type="button" key={item.key} aria-pressed={recipientAttention===item.key&&(item.key!=='all'||serviceFilter==='all'&&selectedStatus==='전체'&&selectedAssignedUserId==='all'&&showEnabledOnly&&!searchQuery.trim())} onClick={()=>{setSearchQuery('');setServiceFilter('all');setRecipientAttention(item.key);setSelectedStatus('전체');setSelectedAssignedUserId('all');setShowEnabledOnly(item.key!=='draft');}}><span>{item.label}</span><strong>{item.count}<small>명</small></strong></button>)}</div>
         <nav className="app-navigation-tabs recipient-directory-tabs" aria-label="수급자 보기">{([['basic','기본·연락처'],['validity','기간·갱신'],['plan','돌봄·계획']] as const).map(([value,label])=><button type="button" key={value} aria-current={recipientView===value?'page':undefined} onClick={()=>{if(value===recipientView||!canSwitchRecipient())return; if(isQuickAddOpen)cancelIntake(); setSelectedRecipientId(null);setRecipientView(value);}}>{label}</button>)}</nav>
 
         {errorMessage && (
@@ -1617,7 +1630,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
                 setSelectedRecipientId(null);
                 setFullDirectory(!fullDirectory);
               }}>{fullDirectory?'분할 보기':'명단 전체 보기'}</button>}
-              <span>{recipientView==='plan'?'현재 계획 기간과 다음 작성 일정을 확인합니다. 내용을 보려면 수급자를 선택하세요.':'연락과 방문에 필요한 정보를 먼저 보여줍니다. 수급자를 선택하면 상세 정보가 열립니다.'}</span>
+              {recipientView==='plan'&&<span>수급자를 선택하면 현재 제공계획과 다음 작성 일정을 확인할 수 있습니다.</span>}
             </div>
             <div className="toolbar-controls">
               <select className="filter-select" aria-label="담당 사회복지사 필터" value={selectedAssignedUserId} onChange={(event) => {setSelectedAssignedUserId(event.target.value);setRecipientAttention('all');}}>
@@ -1636,42 +1649,47 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
                 />
                 <span>활성 명부만</span>
               </label>
-              <label className="search-box">
-                <Search size={18} />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  aria-label="수급자 검색" placeholder="이름·연락처·주소·보호자 검색"
-                />
-              </label>
-            </div>
-            <div className="recipient-directory-sort" role="group" aria-label="수급자 목록 정렬">
-              <label><input type="checkbox" checked={prioritize} onChange={e=>setPrioritize(e.target.checked)}/>이달 일정 우선</label>
               <select className="filter-select" aria-label="서비스 일정 필터" value={serviceFilter} onChange={e=>setServiceFilter(e.target.value)}>
                 <option value="all">서비스 전체</option>
                 <option value="planned" disabled={!scheduled}>{Number(currentMonth.slice(5))}월 일정 등록</option>
                 <option value="paused">일시정지</option>
               </select>
-              {scheduleError&&<button type="button" onClick={()=>setScheduleRetry(n=>n+1)}>일정 조회 실패 · 다시 조회</button>}
-              <label>정렬 기준<select className="filter-select" aria-label="수급자 정렬 기준"  value={recipientSort.field} onChange={event=>setRecipientSort(current=>({...current,field:event.target.value as RecipientSortField}))}>
-                {recipientSortFields.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
-              </select></label>
-              <div className="recipient-directory-sort-direction" role="group" aria-label="정렬 방향">
-                <button type="button" aria-pressed={recipientSort.direction==='asc'} onClick={()=>setRecipientSort(current=>({...current,direction:'asc'}))}>↑ 오름차순</button>
-                <button type="button" aria-pressed={recipientSort.direction==='desc'} onClick={()=>setRecipientSort(current=>({...current,direction:'desc'}))}>↓ 내림차순</button>
-              </div>
-              <span>미입력 항목은 마지막에 표시합니다.</span>
+              <DirectorySearch label="수급자 검색" placeholder="이름·연락처·주소·보호자 검색"
+                value={searchQuery} onChange={setSearchQuery} clearFilters={() => {
+                  setSelectedAssignedUserId('all');
+                  setSelectedStatus('전체');
+                  setShowEnabledOnly(false);
+                  setServiceFilter('all');
+                  setRecipientAttention('all');
+                }}/>
             </div>
+            {scheduleError&&<button type="button" onClick={()=>setScheduleRetry(n=>n+1)}>일정 조회 실패 · 다시 조회</button>}
+            <details className="recipient-sort-settings">
+              <summary>목록 정렬 · {prioritize&&'이달 일정 우선 · '}
+                {recipientSortFields.find(option=>option.value===recipientSort.field)?.label}
+                {recipientSort.direction==='asc'?' 오름차순':' 내림차순'}
+              </summary>
+              <div className="recipient-directory-sort" role="group" aria-label="수급자 목록 정렬">
+                <label><input type="checkbox" checked={prioritize} onChange={e=>setPrioritize(e.target.checked)}/>이달 일정 우선</label>
+                <label>정렬 기준<select className="filter-select" aria-label="수급자 정렬 기준"  value={recipientSort.field} onChange={event=>setRecipientSort(current=>({...current,field:event.target.value as RecipientSortField}))}>
+                  {recipientSortFields.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
+                </select></label>
+                <div className="recipient-directory-sort-direction" role="group" aria-label="정렬 방향">
+                  <button type="button" aria-pressed={recipientSort.direction==='asc'} onClick={()=>setRecipientSort(current=>({...current,direction:'asc'}))}>↑ 오름차순</button>
+                  <button type="button" aria-pressed={recipientSort.direction==='desc'} onClick={()=>setRecipientSort(current=>({...current,direction:'desc'}))}>↓ 내림차순</button>
+                </div>
+                <span>미입력 항목은 마지막에 표시합니다.</span>
+              </div>
+            </details>
           </div>
 
           {splitDirectory ? (
-            <div className="recipient-split">
-              <aside aria-label="수급자 선택">
+            <div className="recipient-split directory-master-detail">
+              <aside ref={recipientReturn.list} aria-label="수급자 선택">
                 <strong>수급자 {filteredRecipients.length}명</strong>
                 {filteredRecipients.length===0 && <p>{isLoading?'불러오는 중입니다.':'표시할 수급자가 없습니다.'}</p>}
                 {filteredRecipients.map(person=>(
-                  <button key={person.id} type="button" aria-pressed={selectedRecipientId===person.id}
+                  <button key={person.id} data-directory-id={person.id} type="button" aria-pressed={selectedRecipientId===person.id}
                     disabled={recipientDetailBusy||isSaving}
                     onClick={()=>{
                       if(selectedRecipientId===person.id||!canSwitchRecipient())return;
@@ -1685,6 +1703,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
                     {renewalLabel(getRecipientStatus(person))&&<small>{renewalLabel(getRecipientStatus(person))}</small>}
                     <small>{[person.birthDate,labels.get(person.id)].filter(Boolean).join(' · ')}</small>
                     <small>{person.phone||person.representativePhone||'연락처 미등록'}</small>
+                    {person.id===recipientReturn.editedId && <small>연락처 수정됨 · 이전 번호로 검색</small>}
                     {person.isDraft && <span>정보 보완 필요</span>}
                     {!isRecipientEnabled(person)&&<span>비활성</span>}
                   </button>

@@ -22,17 +22,16 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   recipientServices: {
     steps: [
-      '연월을 고르고 다음 업무 안내나 현황의 건수를 눌러 해당 화면을 엽니다.',
-      '달력은 선택한 월 기준이며 갱신·일시정지는 현재 기준입니다. 개인별 달력을 일괄 등록합니다.',
-      '라운딩 계획·일자·담당자 칸을 고칩니다.',
-      '다 고쳤으면 [한 번에 저장]을 누릅니다.',
+      '연월을 고르고 현황의 건수를 누릅니다.',
+      '선택한 달의 개인별 달력을 등록합니다.',
+      '라운딩 계획·일자·담당자를 고치고 [한 번에 저장]을 누릅니다.',
     ],
     notHere: '수급자 일정 변경은 롱텀케어에서 합니다.',
   },
   staffServiceConnections: {
     steps: [
       '[월별 배정]에서 서비스 월을 고릅니다.',
-      'RFID 자동 매칭에서 하루 근무자와 확인할 항목을 보고 월별 배정을 채웁니다.',
+      'RFID 자동 매칭에서 하루 근무자도 확인합니다.',
       '필요하면 수급자를 직접 체크하고 요양보호사를 고릅니다.',
       '다 골랐으면 [선택·매칭 적용]을 누릅니다.',
     ],
@@ -47,10 +46,9 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   rfid: {
     steps: [
-      '전체 RFID 전송내용에서 월 전체 파일을 선택해 변경 건을 확인하고 등록합니다.',
-      '월별 일정과 RFID 대조에서 자료 기준 시각을 적용하고 확인할 건을 살펴봅니다.',
-      '확인한 날짜를 눌러 [RFID 확인 완료]에 체크합니다.',
-      '다 고쳤으면 [한 번에 저장]을 누릅니다.',
+      '월 전체 RFID 파일의 변경 건을 보고 등록합니다.',
+      '자료 기준 시각을 적용하고 일정을 대조합니다.',
+      '날짜별로 [RFID 확인 완료]를 체크한 뒤 [한 번에 저장]을 누릅니다.',
     ],
     notHere: '태그 수정은 롱텀케어에서 합니다.',
   },
@@ -64,10 +62,10 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   recipients: {
     steps: [
-      '새 수급자는 수급자 간편등록 화면에서 등록합니다.',
-      '이름을 눌러 주소·보호자·담당자를 확인합니다.',
-      '[담당자 관리]에서 라운딩 추천과 담당 이력을 보고 여러 명을 이관합니다.',
-      '[기간·갱신]에서 갱신할 사람을 봅니다.',
+      '신규 등록은 수급자 간편등록에서 합니다.',
+      '이름을 눌러 연락처와 주소를 확인합니다.',
+      '[담당자 관리]에서 담당자를 이관합니다.',
+      '[기간·갱신]에서 갱신 대상을 봅니다.',
     ],
     notHere: '공단 수급자 등록은 롱텀케어에서 합니다.',
   },
@@ -134,18 +132,18 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   staffYearRoster: {
     steps: [
-      '연도를 고르고 명단 표에서 직원별 서류 칸을 봅니다.',
-      '칸을 누르면 드라이브 폴더와 서류를 볼 수 있고, 정리 후 [새로 확인]을 누릅니다.',
-      '용지 방향(가로·세로)을 고르고 [명단 인쇄]나 [엑셀 내려받기]로 서류 확인 표를 뽑습니다.',
-      '기관 평가용 공문은 [공문 미리보기] 탭에서 뽑습니다.',
+      '연도를 고르고 직원별 서류 칸을 눌러 파일을 봅니다.',
+      '서류를 정리한 뒤 [새로 확인]을 누릅니다.',
+      '용지 방향을 고르고 [명단 인쇄]나 [엑셀 내려받기]를 누릅니다.',
+      '평가용 공문은 [공문 미리보기]에서 뽑습니다.',
     ],
   },
   payroll: {
     steps: [
-      '[1 근무시간]에서 RFID 실적을 조회하고 선택한 행을 반영한 뒤 [저장]합니다.',
-      '[4 누락 점검]에서 청구와 근무시간을 대조한 뒤 [2 급여대장]에서 금액을 보고 [확정]합니다.',
-      '[3 명세서]에서 명세서를 내려받고, 지난 기록은 [지난 급여 가져오기]로 올립니다.',
-      '해마다 [연도 설정]의 요율·간이세액표·산재 요율을 확인합니다.',
+      '[1 근무시간]에서 RFID 실적을 반영하고 [저장]합니다.',
+      '[4 누락 점검] 후 [2 급여대장]에서 금액을 보고 [확정]합니다.',
+      '[3 명세서]에서 명세서를 내려받습니다.',
+      '[연도 설정]에서 요율·세액표를 확인합니다.',
     ],
     notHere: '임금 신고는 희망이음에서 합니다.',
   },
@@ -158,16 +156,16 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   documentRegister: {
     steps: [
-      '기준일을 고르고 누락이나 만료 항목을 확인합니다.',
-      '수급자 서류는 [원본 확인]을 눌러 연결한 파일이 남아 있는지 확인합니다.',
-      '이름을 검색하고 서류를 눌러 해당 파일과 등록 상태를 확인합니다.',
-      '[업무별 묶음 출력]에서 업무와 출력할 파일을 고르고 순서를 확인합니다.',
+      '기준일을 고르고 누락·만료 항목을 봅니다.',
+      '수급자 서류는 [원본 확인]으로 파일 유무를 확인합니다.',
+      '이름을 검색해 서류와 등록 상태를 봅니다.',
+      '[업무별 묶음 출력]에서 파일과 순서를 확인합니다.',
     ],
   },
   developmentTickets: {
     steps: [
-      '번호 순서대로 개발할 기능과 현재 상태를 확인합니다.',
-      '각 제목 아래에서 업무가 어떻게 달라지는지 확인합니다.',
+      '디자인 개선에서 작업 범위와 완료 기준을 확인합니다.',
+      '업무 화면을 확인한 뒤 검증 결과를 기록합니다.',
     ],
   },
   evaluation: {
@@ -188,14 +186,21 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
 
 const key = (view: ViewId) => `miso.guide.${view}`;
 
-/** True when this person folded the box on this screen. Blocked storage counts as open. */
+const initiallyFolded = new Set<ViewId>([
+  'recipients', 'staffDirectory', 'recipientServices', 'staffServiceConnections', 'developmentTickets',
+]);
+
 export function guideFolded(view: ViewId): boolean {
-  try { return globalThis.localStorage?.getItem(key(view)) === 'folded'; } catch { return false; }
+  try {
+    const saved = globalThis.localStorage?.getItem(key(view));
+    if (saved === 'open' || saved === 'folded') return saved === 'folded';
+  } catch { /* Use the screen default when storage is unavailable. */ }
+  return initiallyFolded.has(view);
 }
 
 export function setGuideFolded(view: ViewId, folded: boolean): void {
   try {
-    if (folded) globalThis.localStorage?.setItem(key(view), 'folded');
-    else globalThis.localStorage?.removeItem(key(view));
-  } catch { /* The box still folds for this visit. */ }
+    if (folded === initiallyFolded.has(view)) globalThis.localStorage?.removeItem(key(view));
+    else globalThis.localStorage?.setItem(key(view), folded ? 'folded' : 'open');
+  } catch { /* The guide can still be toggled for this visit. */ }
 }

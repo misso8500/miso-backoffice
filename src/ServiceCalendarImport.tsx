@@ -91,7 +91,7 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
     finally{onBusy(false);}
   }
   return <>
-  <MonthOverview month={month} version={version} saved={saved.length} missing={loaded?missing.length:null} showCalendar={showCalendar}/>
+  <MonthOverview key={month+":"+version} month={month} version={version} saved={saved.length} missing={loaded?missing.length:null} showCalendar={showCalendar}/>
   <details ref={panel} className="service-calendar-import"  onToggle={e=>{
     if(e.currentTarget.open&&!loaded)void directory().catch(()=>setError('미등록 후보를 불러오지 못했습니다. 파일 선택 시 다시 확인합니다.'));
   }}>

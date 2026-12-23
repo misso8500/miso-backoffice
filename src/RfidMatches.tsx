@@ -27,7 +27,7 @@ export default function RfidMatches(props:Props) {
   const [filter,setFilter]=useState(expand?'배정 미연결':'전체');
   const [choices,setChoices]=useState<Record<string,WorkerMatch['serviceType']>>({});
   useEffect(()=>{
-    let active=true;setError('');setChoices({});
+    let active=true;setBatch(undefined);setError('');setChoices({});
     requestJson<Batch>('/api/work/rfid-imports?month='+month+'&matching=1',{cache:'no-store'})
       .then(result=>{if(active)setBatch(result);})
       .catch(e=>{if(active)setError(e instanceof Error?e.message:'전송내용을 불러오지 못했습니다.');});
@@ -39,6 +39,13 @@ export default function RfidMatches(props:Props) {
   const decisions=new Map(batch.matching?.decisions.map(entry=>[entry.key,entry]));
   const history=batch.matching?.history??[];
 
+  const rowHistory=new Map<string,{source:string;actor:string;at:string;before:string;after:string}[]>();
+  for(const event of history)for(const change of event.changes) {
+    const key=JSON.stringify([event.recipientId,change.workerId]);
+    const rows=rowHistory.get(key)??[];
+    rows.push({...change,source:event.source,actor:event.actor,at:event.at});
+    rowHistory.set(key,rows);
+  }
   const links=new Map<string,WorkerMatch[]>();
   const people=new Map(recipients.map(p=>[p.id,p]));
   const entries=pairs.map(pair=>{
@@ -64,23 +71,25 @@ export default function RfidMatches(props:Props) {
       }
     }
     const review=!!decision?.reason||pair.incomplete>0||!['배정됨','배정 가능'].includes(state);
-    return {pair,state,type,review,decision,editable:!existing&&(!serviceType||requiresChoice)&&['구분 선택','배정 가능'].includes(state)};
+    const missing=!id||!draft.has(id)||unlinked(pair,assignments);
+    const difference=pair.incomplete>0||pair.visits.some(v=>v.kind==='전송수정')||
+      state==='배정 구분 확인'||['예정 제공자·구분 확인','배정 구분 확인','급여종류 확인'].includes(decision?.reason??'');
+    const flags:Record<string,boolean>={
+      '배정 미연결':missing,'전송 차이':difference,'직접 해제':decision?.reason==='직접 해제한 배정',
+      '대체 후보':decision?.classification==='대체 후보','하루 근무':pair.days.length===1,
+      '확인 필요':review,'자동 반영':!!decision?.automatic,
+      '변경 후보':['대체 후보','교체 후보','복수 제공'].includes(decision?.classification??'')
+    };
+    const priority=missing?0:difference?1:review?2:3;
+    return {pair,state,type,flags,priority,decision,editable:!existing&&(!serviceType||requiresChoice)&&['구분 선택','배정 가능'].includes(state)};
   });
-  const visible=entries.filter(({pair,review,decision})=>{
-    if(![pair.name,pair.worker,pair.number.slice(-4)].some(label=>label.includes(query.trim())))return false;
-    switch(filter) {
-      case '전체':return true;
-      case '자동 반영':return decision?.automatic;
-      case '변경 후보':return ['대체 후보','교체 후보','복수 제공'].includes(decision?.classification??'');
-      case '하루 근무':return pair.days.length===1;
-      case '배정 미연결':return !pair.recipientId||!draft.has(pair.recipientId)||unlinked(pair,assignments);
-      default:return review;
-    }
-  });
+  const quick=['배정 미연결','전송 차이','직접 해제','대체 후보','하루 근무'];
+  const searched=entries.filter(({pair})=>[pair.name,pair.worker,pair.number.slice(-4)].some(label=>label.includes(query.trim())));
+  const visible=searched.filter(({flags})=>filter==='전체'||flags[filter]);
   const title=(pair:Pair)=>reverse?pair.worker:pair.name;
-  visible.sort((a,b)=>title(a.pair).localeCompare(title(b.pair),'ko'));
+  visible.sort((a,b)=>a.priority-b.priority||title(a.pair).localeCompare(title(b.pair),'ko'));
   return <details open={expand} className="rfid-pairs">
-    <summary>RFID 자동 매칭 · {pairs.length}개 조합 · 하루 근무 {pairs.filter(p=>p.days.length===1).length}건 · 확인 필요 {entries.filter(e=>e.review).length+(batch.matching?.stale.length??0)}건</summary>
+    <summary>RFID 자동 매칭 · {pairs.length}개 조합 · 미연결 {entries.filter(e=>e.flags['배정 미연결']).length}건 · 전송 차이 {entries.filter(e=>e.flags['전송 차이']).length}건 · 확인 필요 {entries.filter(e=>e.flags['확인 필요']).length+(batch.matching?.stale.length??0)}건</summary>
     {batch.version>0?<p>{month} 전송내용 {batch.version}회차의 사용 기록입니다. 종료 시각이나 총시간이 없는 건은 시간 합계에서 제외했습니다.</p>:<p>{month} 전송내용이 없습니다.</p>}
     {!!batch.matching?.stale.length&&<div className="service-notice">
       <strong>정정 후 배정 확인 {batch.matching.stale.length}건</strong>
@@ -97,18 +106,24 @@ export default function RfidMatches(props:Props) {
       <button type="button" aria-pressed={reverse} onClick={()=>setReverse(true)}>요양보호사별</button>
       <input type="search" aria-label="RFID 매칭 검색" placeholder="수급자·요양보호사 검색" value={query} onChange={e=>setQuery(e.target.value)}/>
       <select aria-label="RFID 근무 필터" value={filter} onChange={e=>setFilter(e.target.value)}>
-        {['전체','하루 근무','확인 필요','배정 미연결','자동 반영','변경 후보'].map(option=><option key={option}>{option}</option>)}
+        {['전체',...quick,'확인 필요','자동 반영','변경 후보'].map(option=><option key={option}>{option}</option>)}
       </select>
     </div>
-    <div className="rfid-pair-list">
+    <div className="rfid-pair-tools" role="group" aria-label="검색 결과 빠른 필터">
+      {quick.map(label=><button key={label} type="button" aria-pressed={filter===label}
+        onClick={()=>setFilter(filter===label?'전체':label)}>{label} {searched.filter(e=>e.flags[label]).length}건</button>)}
+    </div>
+    <div className="rfid-pair-list" key={JSON.stringify([filter,query,reverse])}>
       {!visible.length&&<p>해당 기록이 없습니다.</p>}
-      {visible.map(({pair:p,state,type,editable,decision})=>{
+      {visible.map(({pair:p,state,type,editable,decision,flags})=>{
+        const events=rowHistory.get(JSON.stringify([p.recipientId,p.employee?.id]));
         const reason=decision?.reason||p.issue||(p.incomplete?'제공 기록 확인':state);
         const {action,basis}=matchingGuidance(reason,decision?.classification);
         const recipient=p.name+' · '+p.number.slice(-4);
         const worker=p.worker+(p.employee?.birthDate?' ('+p.employee.birthDate.slice(0,4)+')':'');
         return <div className="rfid-pair" key={p.key}>
           <div><strong>{reverse?worker:recipient}</strong> → {reverse?recipient:worker}
+            <small>{['배정 미연결','전송 차이','하루 근무'].filter(label=>flags[label]).join(' · ')}</small>
             {decision?.classification&&<div>{decision.classification}{decision.automatic?' · 자동 반영':''}</div>}
             {decision?.detail&&<small>{decision.detail}</small>}
             {decision?.reason&&decision.reason!==state&&<small>{decision.reason}</small>}
@@ -127,6 +142,11 @@ export default function RfidMatches(props:Props) {
             {action&&<p>{action}</p>}
             {editable&&decision?.reason&&<p>확인 후 직접 반영하려면 서비스 구분을 고르고 배정 채우기 후 선택·매칭 적용을 누르세요.</p>}
           </details>
+          {!!events?.length&&<details className="matching-guidance pair-history">
+            <summary>이 배정의 변경 이력 {events.length}건</summary>
+            {events.map((event,i)=><p key={i}><strong>{event.source}</strong> {event.before} → {event.after}
+              <br/>{new Date(event.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} · {event.actor}</p>)}
+          </details>}
         </div>;
       })}
     </div>

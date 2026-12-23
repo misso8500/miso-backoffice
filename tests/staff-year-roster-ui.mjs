@@ -335,10 +335,14 @@ try{
     await register.getByRole('button',{name:'누락 1명'}).click();
     assert.equal(await register.locator('article').count(),1);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-    await register.getByText('서류 확인·연결').click();
+    await register.getByRole('button',{name:/장기요양인정서.*누락/}).click();
     const recipient=page.getByRole('dialog',{name:'수급자 서류 확인'});
     await recipient.getByText('수급자 서류',{exact:true}).waitFor();
+    await recipient.locator('details[open] summary').filter({hasText:'20261231'}).waitFor();
     await recipient.getByRole('button',{name:'닫기',exact:true}).click();
+    assert.equal(await search.inputValue(),'대장검증');
+    assert.equal(await register.getByLabel('기준일',{exact:true}).inputValue(),'2026-12-01');
+    assert.equal(await register.getByRole('button',{name:'누락 1명'}).getAttribute('aria-pressed'),'true');
     await register.getByRole('button',{name:'업무별 묶음 출력',exact:true}).click();
     await combo.getByText('이용계약 준비',{exact:true}).waitFor({state:'attached'});
     assert.equal(await combo.getByLabel('인정기간').inputValue(),'a');

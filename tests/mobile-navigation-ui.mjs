@@ -1,3 +1,5 @@
+import {DatabaseSync} from 'node:sqlite';
+import {openScreen} from './ui-navigation.mjs';
 import assert from 'node:assert/strict';
 import {createServer as httpServer} from 'node:http';
 import {spawn} from 'node:child_process';
@@ -49,6 +51,17 @@ try{
  browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  const S=process.env.MOBILE_NAV_SHOTS;
 
+ async function clearWithKeyboard(page,label){
+  const search=page.getByRole('searchbox',{name:label,exact:true});
+  await search.fill('검색결과없음');
+  await search.press('Tab');
+  const clear=page.getByRole('button',{name:'검색·필터 해제',exact:true});
+  assert(await clear.evaluate(el=>el===document.activeElement),'Tab reaches filter reset');
+  await page.keyboard.press('Enter');
+  assert.equal(await search.inputValue(),'');
+  assert(await search.evaluate(el=>el===document.activeElement),'reset returns focus to search');
+ }
+
  // Phone: a bottom tab bar replaces the stacked header; groups open a sheet of screens.
  {
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=await open(page);
@@ -61,6 +74,18 @@ try{
   assert(box.y+box.height<=844-64,`the first screen title is visible without scrolling (${box.y}+${box.height})`);
   assert.equal(await tabs.getByRole('button',{name:'수급자',exact:true}).getAttribute('aria-current'),'true','the current group tab is marked');
   if(S)await shot(page,{path:`${S}/phone-first.png`,animations:'disabled'});
+
+  await page.getByLabel('계약 상태 필터').selectOption('계약종료');
+  await page.getByLabel('서비스 일정 필터').selectOption('paused');
+  const sortSummary=page.locator('.recipient-sort-settings summary');
+  await sortSummary.press('Enter');
+  await page.getByLabel('수급자 정렬 기준').selectOption('name');
+  await sortSummary.press('Enter');
+  await clearWithKeyboard(page,'수급자 검색');
+  assert.equal(await page.getByLabel('계약 상태 필터').inputValue(),'전체');
+  assert.equal(await page.getByLabel('서비스 일정 필터').inputValue(),'all');
+  assert.match(await sortSummary.innerText(),/이름 오름차순/);
+  assert.equal(await page.getByLabel('활성 명부만').isChecked(),false);
 
   // 직원 → sheet → 법정의무교육.
   await tabs.getByRole('button',{name:'직원',exact:true}).click();
@@ -127,6 +152,7 @@ try{
   const midBar=await bar.boundingBox();
   assert(midBar.y+midBar.height<=tabTop+0.5&&midBar.y+midBar.height>tabTop-40,`sticky save bar rests just above the tab bar mid-scroll (${midBar.y+midBar.height} vs ${tabTop})`);
   await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));await page.waitForTimeout(150);
+  await page.getByRole('region',{name:'월별 서비스 표'}).evaluate(el=>{el.scrollTop=el.scrollHeight;});
   const barBox=await bar.boundingBox();
   assert(barBox.y+barBox.height<=tabTop+0.5,`save bar is above the tab bar at the bottom (${barBox.y+barBox.height} > ${tabTop})`);
   const lastRow=await roster.getByRole('row').last().boundingBox();
@@ -138,10 +164,44 @@ try{
   await monthSheet.getByRole('button',{name:'서비스 매칭',exact:true}).click();await monthSheet.waitFor({state:'hidden'});
   const matching=page.locator('.staff-compact-month .directory-table tbody');
   await matching.getByRole('row').filter({hasText:'스크롤 확인 18'}).waitFor();
+  const grid=page.getByRole('region',{name:'월별 배정 표'});
+  await grid.evaluate(el=>{el.scrollLeft=el.scrollWidth;el.scrollTop=el.scrollHeight;});
+  await grid.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const bounds=await grid.boundingBox();
+  const nameBox=await matching.locator('tr').last().locator('th').boundingBox();
+  const headerBox=await grid.locator('thead').boundingBox();
+  assert(await grid.evaluate(el=>el.scrollLeft>0&&el.scrollTop>0),'long table scrolls both ways');
+  assert(nameBox.x>=bounds.x&&nameBox.x+nameBox.width<=bounds.x+bounds.width,'recipient remains visible');
+  assert(nameBox.y+nameBox.height<=tabTop+1&&nameBox.y>=headerBox.y+headerBox.height,'last row sits between both bars');
+  assert(Math.abs(headerBox.y-bounds.y)<3,'header stays at the top');
   await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));await page.waitForTimeout(150);
-  const end=await page.evaluate(()=>{return Math.max(...[...document.querySelectorAll('.main-content *')].filter(e=>e.offsetParent!==null&&getComputedStyle(e).position!=='fixed').map(e=>e.getBoundingClientRect().bottom));});
+  const end=await page.evaluate(()=>{return Math.max(...[...document.querySelectorAll('.main-content *')].filter(e=>e.offsetParent!==null&&e.checkVisibility()&&!e.closest('details:not([open]) > :not(summary)')&&getComputedStyle(e).position!=='fixed').map(e=>e.getBoundingClientRect().bottom));});
   assert(end<=tabTop+0.5,`page content ends above the tab bar (${end} > ${tabTop})`);
+  // Closed details may still report layout boxes for nested entries in Chromium.
+  const pairs=page.locator('.rfid-pairs');
+  if(!await pairs.evaluate(el=>el.open))await pairs.locator(':scope > summary').click();
+  const history=pairs.locator('.assignment-history');
+  await history.locator('summary').click();
+  const entry=history.locator('p').last();
+  await entry.evaluate(el=>el.scrollIntoView({block:'end'}));
+  const entryBox=await entry.boundingBox();
+  const historyBox=await history.boundingBox();
+  const locationBox=await page.locator('.app-navigation-bar').boundingBox();
+  assert(entryBox.y>=Math.max(locationBox.y+locationBox.height,historyBox.y)-1,'last history entry clears the sticky header');
+  assert(entryBox.y+entryBox.height<=Math.min(tabTop,historyBox.y+historyBox.height)+1,'last history entry clears the bottom menu');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'no horizontal overflow');
+  await page.getByRole('button',{name:'수급자별 근무 조건',exact:true}).click();
+  const period=page.getByLabel('계약 적용월',{exact:true});
+  const month=await period.inputValue();
+  await clearWithKeyboard(page,'수급자·근로자 검색');
+  assert.equal(await period.inputValue(),month);
+  assert.equal(await page.getByLabel('이 달 적용 조건만').isChecked(),false);
+  const conditions=page.getByRole('region',{name:'근무 조건 표'});
+  await conditions.getByRole('columnheader',{name:'임금 · 지원비 (원)'}).waitFor();
+  const amount=conditions.locator('tbody .ledger-number').first();
+  assert.deepEqual(await amount.evaluate(el=>[getComputedStyle(el).textAlign,getComputedStyle(el).fontVariantNumeric]),['right','tabular-nums']);
+  assert.match(await amount.innerText(),/원/);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'conditions fit phone width');
   assert.deepEqual(errors,[]);
   await page.close();
  }
@@ -224,6 +284,11 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=await open(page);
   const menu=page.getByRole('navigation',{name:'관리 메뉴'});await menu.waitFor();
   assert.equal(await page.getByRole('navigation',{name:'아래쪽 메뉴'}).count(),0,'no bottom tabs on PC');
+  await menu.getByRole('button',{name:'직원 기초정보',exact:true}).click();
+  await page.getByLabel('직원 목록 정렬').selectOption('name');
+  await clearWithKeyboard(page,'직원 검색');
+  assert.equal(await page.getByRole('navigation',{name:'재직 상태 필터'}).getByRole('button',{name:'전체',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.getByLabel('직원 목록 정렬').inputValue(),'name');
   const training=menu.getByRole('button',{name:'법정의무교육',exact:true});
   await training.click();await page.getByRole('region',{name:'현재 화면'}).locator('.location-label',{hasText:'법정의무교육'}).waitFor();
   await stageTraining(page);
@@ -262,9 +327,10 @@ try{
   assert.equal(await menu.getByRole('button',{name:'법정의무교육',exact:true}).getAttribute('aria-current'),'page');
   // Unsaved input in the recipient detail dialog: back asks; declining keeps the dialog and the edit; accepting goes back.
   await menu.getByRole('button',{name:'수급자 기초정보',exact:true}).click();await at(page,'수급자 › 수급자 기초정보');
-  await page.getByRole('button',{name:'김미소 수급자 상세',exact:true}).first().click();
+  await page.getByRole('complementary',{name:'수급자 선택'}).getByRole('button',{name:/^김미소/}).click();
   const panel=page.getByRole('dialog',{name:'김미소 상세 정보',exact:true});await panel.waitFor();
-  const phone=panel.getByLabel('수급자 연락처',{exact:true});await phone.fill('010-7777-7777');
+  await panel.getByRole('button',{name:'연락·방문 정보 수정'}).click();
+  const phone=panel.locator('input[name=phone]');await phone.fill('010-7777-7777');
   await page.waitForTimeout(150); // the dialog reports unsaved input to App one render after the edit
   let asked='';page.once('dialog',d=>{asked=d.message();void d.dismiss();});
   await page.goBack();await page.waitForTimeout(200);
@@ -279,6 +345,49 @@ try{
   assert.equal(await page.getByRole('dialog',{name:'김미소 상세 정보'}).count(),0,'the detail closes when leaving');
   assert.deepEqual(errors,[]);
   await page.close();
+ }
+ // Three past visits: one matched, one missing in the import window, one not covered.
+ {
+  const month=(Number(year)-1)+'-03',recipientId=randomUUID(),name='월간확인',number='L9988776655',worker='대조직원';
+  await call('recipients/bulk-drafts','POST',{rows:[{id:recipientId,name}]});
+  const db=new DatabaseSync(join(dir,'test.sqlite'));
+  try{db.prepare('UPDATE recipients SET long_term_care_number=?,enabled=1,is_draft=0 WHERE id=?').run(number,recipientId);}
+  finally{db.close();}
+  const entries=['01','02','03'].map(day=>({date:month+'-'+day,kind:'방문',worker,start:'08:00',end:'09:00'}));
+  await call('work/service-month?month='+month,'PUT',{version:0,calendars:[{recipientId,name,number,entries}]});
+  await call('work/rfid-imports?month='+month,'PUT',{version:0,rows:[{
+    number,name,worker,service:'방문요양',kind:'자동전송',start:month+'-01 08:00:00',end:month+'-01 09:00:00',minutes:60,active:true
+  }]});
+  await call('work/rfid-coverage?month='+month,'PUT',{version:1,through:month+'-02T23:59',previous:''});
+  const result=await call('work/month-overview?month='+month);
+  assert.deepEqual([result.missing,result.uncovered],[1,1]);
+  for(const width of [390,1440]){
+   const page=await browser.newPage({viewport:{width,height:844}});
+   const errors=await open(page,'?view=recipientServices');
+   await page.getByRole('button',{name:month.slice(0,4)+'년',exact:true}).click();
+   await page.getByRole('button',{name:'3월',exact:true}).click();
+   const overview=page.getByRole('region',{name:'월별 업무 현황'});
+   for(const [label,filter,day] of [
+    [/태그 미전송 의심.*조회분 1건/,'미해결 전송 누락','02'],
+    [/조회 범위 밖 일정 1건 보기/,'자료 범위 미확인','03']
+   ]){
+    await overview.getByText('RFID 조회 범위 '+month+'-02 23:59까지',{exact:true}).waitFor({timeout:8000});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    await overview.getByRole('button',{name:label}).click();
+    const select=page.locator('.calendar-compare select').first();
+    await select.waitFor({timeout:8000});
+    assert.equal(await select.inputValue(),filter);
+    assert.equal(await page.locator('.rfid-month-picker input').inputValue(),month);
+    const list=page.locator('.comparison-list > article');
+    assert.equal(await list.count(),1);
+    assert.match(await list.innerText(),new RegExp('03-'+day+' · '+name));
+    await page.waitForFunction(()=>document.activeElement?.matches('.calendar-compare select'),null,{timeout:3000});
+    await openScreen(page,'서비스 관리');
+   }
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
+  console.log('PASS: monthly overview links preserve month and separate missing and uncovered schedules');
  }
  console.log('PASS: back button returns to the previous screen (phone and PC), closes an open sheet first, asks on unsaved input (screen and recipient detail) and keeps the address when declined; ?view= opens and reload keeps the screen; modal sheet traps focus; mobile bottom tabs (header hidden, first screen visible, group sheets with current tick and sign-out, Escape/backdrop close, single-screen tab, blocked move keeps screen and sheet, save bar and last row above tabs); PC sidebar blocked move keeps current item');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}

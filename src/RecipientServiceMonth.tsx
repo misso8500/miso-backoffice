@@ -1,7 +1,7 @@
+import DirectorySearch from './DirectorySearch';
 import {getRecipientStatus,renewalLabel,servicePriority} from '../shared/recipient-directory.mjs';
 import ServiceCalendarImport from './ServiceCalendarImport';
 import type {ScheduleEntry} from '../shared/service-calendar.mjs';
-import { Search } from 'lucide-react';
 import { useServiceMonth } from './lib/service-month';
 import {CompactServiceWorkerCell,matchKey,type WorkerMatch,type ServiceWorker} from './ServiceWorkerMatching';
 import './NavigationTabs.css';
@@ -23,7 +23,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
  const compact=connectionContracts!==undefined;
  const [month,setMonth]=useServiceMonth(),[data,setData]=useState<Data|null>(null),[draft,setDraft]=useState<Set<string>>(new Set());
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[query,setQuery]=useState(initialRecipient?.name||''),[filter,setFilter]=useState('all');
- const [yearBase,setYearBase]=useState(Number(workToday().slice(0,4))-2);
+ const [yearBase,setYearBase]=useState(()=>Math.min(9995,Math.max(1000,Number(month.slice(0,4))-2)));
  const [workerOptions,setWorkerOptions]=useState<ServiceWorker[]>([]),[workerLoading,setWorkerLoading]=useState(true),[workerError,setWorkerError]=useState(''),[workerDraft,setWorkerDraft]=useState<Record<string,WorkerMatch[]>>({});
  const sourceVersion=useRef<number|undefined>(undefined);
  const generation=useRef(0),lock=useRef(false);
@@ -123,10 +123,10 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
   setError('');setNotice('');setRoundingDraft(({[row.id]:_,...rest})=>same?rest:{...rest,[row.id]:value});return true;
  }
  async function saveRounding(row:Row,rounding:Rounding,confirmComplete=false){if(lock.current)return false;lock.current=true;setBusy(true);setError('');setNotice('');try{const saved=await requestJson<{rounding:Rounding}>(`/api/work/service-rounding?month=${month}`,{method:'PUT',body:JSON.stringify({...rounding,recipientId:row.id,confirmComplete})});setData(previous=>previous?{...previous,rows:previous.rows.map(r=>r.id===row.id?{...r,rounding:saved.rounding}:r)}:previous);setNotice(confirmComplete?`${row.name} 방문완료를 센터업무 할일과 수행 기록에 반영했습니다.`:`${row.name} 라운딩 정보를 저장했습니다.`);return true;}catch(e){setError(e instanceof Error?e.message:'라운딩 정보를 저장하지 못했습니다.');return false;}finally{lock.current=false;setBusy(false);}}
- return <section className={`recipient-service-month${compact?' staff-compact-month':''}`} aria-label={compact?"월별 서비스 배정":"방문요양 서비스 관리"}>{!compact&&<PageHeading guide="recipientServices" title={viewTitles.recipientServices} description="월별 급여제공 달력을 등록하고 서비스 현황과 라운딩을 관리합니다."><button type="button" className="secondary-button" disabled={busy||loading} onClick={()=>{if(!dirty||window.confirm('수정 중인 내용을 닫고 최신 목록을 불러올까요?'))void load(true);}}>새로고침</button></PageHeading>}
+ return <section className={`recipient-service-month${compact?' staff-compact-month':''}`} aria-label={compact?"월별 서비스 배정":"방문요양 서비스 관리"}>{!compact&&<PageHeading guide="recipientServices" title={viewTitles.recipientServices}><button type="button" className="secondary-button" disabled={busy||loading} onClick={()=>{if(!dirty||window.confirm('수정 중인 내용을 닫고 최신 목록을 불러올까요?'))void load(true);}}>새로고침</button></PageHeading>}
  {compact?<div className="list-toolbar service-assignment-toolbar">
   <div className="service-assignment-title">
-   <div><h2>월별 배정</h2><span>선택 {draft.size} / 전체 {rows.length}명 · 미매칭 {rows.filter(r => draft.has(r.id) && !workerDraft[r.id]?.some(item => item.workerId)).length}명</span></div>
+   <div><span>선택 {draft.size} / 전체 {rows.length}명 · 미매칭 {rows.filter(r => draft.has(r.id) && !workerDraft[r.id]?.some(item => item.workerId)).length}명</span></div>
    <div className="service-assignment-utilities">
     <button type="button" className="secondary-button" disabled={busy||loading} onClick={()=>{if(!dirty||window.confirm('적용하지 않은 변경을 버리고 최신 목록을 불러올까요?')){void load(true);void loadWorkers();}}}>새로고침</button>
     <button type="button" className="secondary-button" onClick={onManageStaff}>직원 기초정보</button>
@@ -138,8 +138,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
     <select className="filter-select" aria-label="수급자 체크 필터" value={filter} onChange={event => setFilter(event.target.value)}>
       <option value="all">전체 수급자</option><option value="checked">이 달 서비스 대상</option><option value="unchecked">미체크 수급자</option>
     </select>
-    <label className="search-box"><Search size={18} /><input type="search" aria-label="수급자 검색" placeholder="이름·운영상 표기 검색"
-      value={query} onChange={event=>setQuery(event.target.value)} /></label>
+    <DirectorySearch label="수급자 검색" placeholder="이름·운영상 표기 검색" value={query} onChange={setQuery} clearFilters={() => setFilter('all')}/>
   </div>
   <div className="toolbar-controls service-assignment-group" role="group" aria-labelledby="service-assignment-bulk-label">
     <span className="service-assignment-group-label" id="service-assignment-bulk-label">한꺼번에 체크</span>
@@ -147,8 +146,8 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
     <button type="button" className="secondary-button" disabled={busy||loading||!visible.some(row=>!draft.has(row.id))}
       onClick={()=>{setDraft(previous=>new Set([...previous,...visible.map(row=>row.id)]));setNotice('');}}>현재 목록 미체크 선택</button>
   </div>
- </div>:<><nav className="service-years app-navigation-tabs" aria-label="서비스 연도"><button disabled={busy||yearBase<=1000} onClick={()=>setYearBase(y=>Math.max(1000,y-5))} aria-label="이전 연도 목록">←</button>{Array.from({length:5},(_,i)=>yearBase+i).filter(y=>y<=9999).map(year=><button key={year} disabled={busy} aria-current={month.startsWith(String(year))?'page':undefined} onClick={()=>move(`${year}-${month.slice(5)}`)}>{year}년</button>)}<button disabled={busy||yearBase>=9995} onClick={()=>setYearBase(y=>Math.min(9995,y+5))} aria-label="다음 연도 목록">→</button></nav>
- <nav className="service-months app-navigation-tabs" aria-label="서비스 월">{Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map(m=><button key={m} disabled={busy} aria-current={month.slice(5)===m?'page':undefined} onClick={()=>move(`${month.slice(0,4)}-${m}`)}>{Number(m)}월</button>)}</nav></>}
+ </div>:<div className="service-period"><nav className="service-years app-navigation-tabs" aria-label="서비스 연도"><button disabled={busy||yearBase<=1000} onClick={()=>setYearBase(y=>Math.max(1000,y-5))} aria-label="이전 연도 목록">←</button>{Array.from({length:5},(_,i)=>yearBase+i).filter(y=>y<=9999).map(year=><button key={year} aria-label={year+"년"} disabled={busy} aria-current={month.startsWith(String(year))?'page':undefined} onClick={()=>move(`${year}-${month.slice(5)}`)}>{year}<span className="year-unit">년</span></button>)}<button disabled={busy||yearBase>=9995} onClick={()=>setYearBase(y=>Math.min(9995,y+5))} aria-label="다음 연도 목록">→</button></nav>
+ <nav className="service-months app-navigation-tabs" aria-label="서비스 월">{Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map(m=><button key={m} disabled={busy} aria-current={month.slice(5)===m?'page':undefined} onClick={()=>move(`${month.slice(0,4)}-${m}`)}>{Number(m)}월</button>)}</nav></div>}
  {!compact&&data?.month===month&&!loading&&<ServiceCalendarImport version={data.version} key={month} month={month} rows={rows}
    disabled={busy||dirty||!!error} onBusy={setBusy} onSave={async (items,version)=>{
      const calendars=items.map(({recipientId,entries,name,number,before})=>({recipientId,entries,name,number,replace:!!before.length}));
@@ -167,13 +166,14 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
    }}/>}
  {initialRecipient&&query===initialRecipient.name&&<p className="recipient-handoff-note">{initialRecipient.name}님의 서비스 명단을 보고 있습니다. <button type="button" disabled={busy} onClick={()=>setQuery('')}>전체 대상 보기</button></p>}
  {!compact&&<div className="service-month-toolbar">
-  <h2>{month.replace('-','년 ')}월 <small>매칭 완료 {managed.filter(matched).length}명</small></h2>
+  <h2>{month.replace('-','년 ')}월 <small>매칭 완료 {managed.filter(matched).length}명 · 갱신과 일시정지는 현재 기준</small></h2>
   <select aria-label="월별 서비스 상태" value={scope} onChange={e=>setScope(e.target.value)}>
     <option value="all">서비스 전체</option><option value="scheduled">일정 등록</option>
     <option value="renewal">현재 갱신 대상</option><option value="paused">현재 일시정지</option>
   </select>
   <label><input type="checkbox" checked={includeEnded} onChange={e=>setIncludeEnded(e.target.checked)}/> 해지자 포함</label>
-  <input type="search" aria-label="수급자 검색" placeholder="이름·동명이인 구분 검색" value={query} onChange={event=>setQuery(event.target.value)}/>
+  <DirectorySearch label="수급자 검색" placeholder="이름·동명이인 구분 검색" value={query} onChange={setQuery}
+    clearFilters={() => { setScope('all'); setIncludeEnded(true); }}/>
  </div>}
 
  {compact&&ambiguousCount>0&&<p>같은 요양보호사의 적용 계약이나 서비스 구분이 여러 개인 연결 {ambiguousCount}건은 직접 선택하세요.</p>}
@@ -181,7 +181,8 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
  {workerError&&<div className="error-banner" role="alert">{workerError} <button type="button" disabled={busy||workerLoading} onClick={()=>void loadWorkers()}>근로자 명부 다시 불러오기</button></div>}{invalidMatches&&<p className="service-notice">추가한 매칭의 근로자를 선택하거나 빈 매칭을 해제해 주세요.</p>}
  {error&&<div className="error-banner" role="alert">{error}</div>}{notice&&<p className="service-notice" role="status">{notice}</p>}
  {loading ? <p role="status">목록을 불러오는 중입니다.</p> :
-  <div className={compact ? 'recipient-directory-list directory-table' : 'service-month-table wide-table-scroll'}>
+  <div className={compact ? 'recipient-directory-list directory-table wide-table-scroll ledger-scroll' : 'service-month-table wide-table-scroll ledger-scroll'}
+    role="region" aria-label={compact ? '월별 배정 표' : '월별 서비스 표'} tabIndex={0}>
    <table>
     {compact&&<colgroup><col className="service-assignment-check-column"/><col className="service-assignment-name-column"/>
       <col className="service-assignment-identifier-column"/><col className="service-assignment-grade-column"/>

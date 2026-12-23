@@ -79,10 +79,20 @@ try{
   await f.locator('[data-tab="ledger"]').click();
   assert.equal(await f.locator('.ledger-date').first().getAttribute('type'),'date');
   await f.getByLabel(`${personName} 수납일`,{exact:true}).fill('2026-10-23');await f.getByLabel(`${personName} 수납액`,{exact:true}).fill('75960');await f.getByLabel(`${personName} 납부자`,{exact:true}).fill('보호자');
+  await f.locator('.ledger-input-table .dirty').waitFor();
+  assert(!(await f.locator('.copay-ledger-context').innerText()).includes('75,960'));
   // Sidebar navigation retains unsaved inputs without issuing a new monthly read.
   await openScreen(page,'수급자 기초정보');await openScreen(page,'본인부담금');assert.equal(await f.getByLabel(`${personName} 납부자`,{exact:true}).inputValue(),'보호자');
   await f.locator('#ledger-save').click();await f.locator('#ledger-count').filter({hasText:'저장할 변경이 없습니다.'}).waitFor();
   assert.equal((await call(`work/copay?month=${month}`)).rows[0].payment.amount,75960);
+  await f.locator('.copay-ledger-context').filter({hasText:'75,960'}).waitFor();
+  assert(await f.locator('.ledger-scroll').evaluate(el=>{
+    el.scrollLeft=650;
+    window.print=()=>{};
+    return Math.abs(el.querySelector('tbody th').getBoundingClientRect().left-el.getBoundingClientRect().left)<3;
+  }));
+  await f.getByRole('button',{name:'수납대장 인쇄'}).click();
+  await f.locator('#print-root .ledger-form').filter({hasText:'75,960'}).waitFor({state:'attached'});
   await f.locator('[data-tab="receipt"]').click();await f.getByRole('button',{name:'영수증 확인',exact:true}).click();await f.getByRole('button',{name:'확인 완료',exact:true}).waitFor();
   assert.equal(await f.locator('.receipt-provider .company-seal').first().evaluate(e=>e.complete&&e.naturalWidth>0),true);
   await page.reload();await openScreen(page,'본인부담금');

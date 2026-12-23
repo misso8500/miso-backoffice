@@ -4,5 +4,5 @@ export type MatchingInfo={
   added:number;
   decisions:{key:string;reason?:string;detail?:string;source?:string;classification:string;automatic:boolean}[];
   stale:{name:string;worker:string}[];
-  history:{version:number;source:string;at:string;actor:string;name:string;before:string;after:string}[];
+  history:{recipientId:string;changes:{workerId:string;before:string;after:string}[];version:number;source:string;at:string;actor:string;name:string;before:string;after:string}[];
 };

@@ -142,6 +142,37 @@ const scenarios=[
   await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
   await tab.click();
   await page.getByText('가명근로',{exact:true}).waitFor();
+  const comparison=page.locator('.payment-comparison');
+  await comparison.locator('summary').click();
+  let original;
+  for(const label of ['청구자료','지급자료']){
+    const file=new ExcelJS.Workbook();
+    const sheet=file.addWorksheet('자료');
+    sheet.addRow(['번호','제공월','금액']);
+    sheet.addRow(['private-key-1','202608',label==='청구자료'?1000000000:999999900]);
+    sheet.addRow([label,'202608',0]);
+    const upload={name:label+'.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await file.xlsx.writeBuffer()};
+    if(!original)original=upload;
+    await comparison.getByLabel(label+' 원본 엑셀').setInputFiles(upload);
+    for(const [i,field] of ['대조 번호','귀속월','금액'].entries())
+      await comparison.getByLabel(label+' '+field+' 열').selectOption(String(i+1));
+  }
+  await comparison.getByRole('button',{name:'금액 비교'}).click();
+  await comparison.getByText('-100원',{exact:true}).waitFor({timeout:5000});
+  assert.equal(await comparison.locator('tbody tr').count(),3);
+  assert(!(await comparison.innerText()).includes('private-key'));
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await comparison.getByLabel('지급자료 금액 열').selectOption('2');
+  assert.equal(await comparison.locator('table').count(),0);
+  await comparison.getByRole('button',{name:'금액 비교'}).click();
+  await comparison.getByRole('alert').filter({hasText:'다르게'}).waitFor();
+  await comparison.getByLabel('지급자료 원본 엑셀').setInputFiles(original);
+  await comparison.getByRole('button',{name:'금액 비교'}).click();
+  await comparison.getByRole('alert').filter({hasText:'같은 파일'}).waitFor();
+  await comparison.getByText('파일과 결과 지우기').click();
+  assert(await comparison.getByRole('button',{name:'금액 비교'}).isDisabled());
+  assert.equal((await call('work/payroll-audit?month=2026-08')).version,1);
  },
 
  // 1: 근로계약 2건(방문 1 — 수급자 2명, 월급 1)과 서비스 대상 매칭으로 행 자동 준비, 시간 입력·엔터 이동·저장·지난달 비교.
@@ -350,6 +381,15 @@ const scenarios=[
   const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'엑셀 내려받기',exact:true}).click()]);
   assert.equal(download.suggestedFilename(),'급여대장-2026-05.xlsx');
 
+  const exported=new ExcelJS.Workbook();
+  await exported.xlsx.readFile(await download.path());
+  const sheet=exported.worksheets[0];
+  const footer=await table.locator('tfoot tr > *').allTextContents();
+  sheet.lastRow.eachCell((cell,col)=>assert.equal(footer[col-1].replaceAll(',',''),String(cell.value)));
+  await page.setViewportSize({width:390,height:844});
+  await table.evaluate(t=>{t.parentElement.scrollLeft=800;});
+  assert(await table.evaluate(t=>Math.abs(t.tBodies[0].rows[0].cells[1].getBoundingClientRect().left-t.parentElement.getBoundingClientRect().left-t.tHead.rows[0].cells[0].offsetWidth)<3));
+  await page.setViewportSize({width:1440,height:1000});
   // 1단계에서 계약을 연결하면 확정할 수 있다.
   await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
   await page.getByLabel('확인 필요만',{exact:true}).check();
@@ -364,6 +404,7 @@ const scenarios=[
   await page.getByText('상태 확정').waitFor();
   const saved=await call('work/payroll?month=2026-05');
   assert.equal(saved.status,'confirmed');
+  await page.locator('.ledger-context').filter({hasText:'귀속월 2026-05 · 확정'}).waitFor();
   const line=saved.snapshot.lines.find(item=>item.workerKey===key);
   assert.equal(line.deductions.pension,121790);assert.equal(line.deductions.employment,0);
   await page.getByRole('button',{name:'1 근무시간',exact:true}).click();

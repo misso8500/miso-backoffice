@@ -181,8 +181,8 @@
 /* 2 급여대장: 넓은 표는 상자 안에서 가로로 움직이고 번호·성명은 붙어 있다. */
 .payroll-ledger { max-height: 70vh; }
 .payroll-ledger > table > thead th { position: sticky; top: 0; z-index: 2; }
-.payroll-ledger > table > * > tr > :nth-child(1) { position: sticky; left: 0; z-index: 1; min-width: 4.5rem; background: var(--surface); }
-.payroll-ledger > table > * > tr > :nth-child(2) { position: sticky; left: 4.5rem; z-index: 1; background: var(--surface); }
+.payroll-ledger > table > * > tr > :nth-child(1):not([colspan]) { position:sticky; left:0; z-index:1; box-sizing:border-box; width:5rem; min-width:5rem; max-width:5rem; padding-inline:.2rem; background:var(--surface); }
+.payroll-ledger > table > * > tr > :nth-child(2) { position: sticky; left: 5rem; z-index: 1; background: var(--surface); }
 .payroll-ledger > table > thead > tr > :nth-child(-n+2) { z-index: 3; background: var(--surface-tint-strong); }
 .payroll-ledger td.is-number { text-align: right; }
 .payroll-ledger tr.has-issue > th .payroll-name { color: var(--warning-text); }
@@ -257,3 +257,23 @@
 .rfid-hour-option { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line-strong); }
 .rfid-hour-option label { font-weight: 600; }
 .rfid-hour-option input { margin-right: 8px; }
+
+@media screen {
+  .ledger-context { display:flex; flex-wrap:wrap; gap:.4rem 1rem; font-size:var(--text-small); }
+  .payroll-ledger { scroll-padding:3rem 0 3rem 13rem; }
+  .payroll-ledger > table > tfoot { position:sticky; bottom:0; z-index:2; }
+  .payroll-ledger > table > tfoot > tr > :is(td,th) {
+    background:var(--surface-tint-strong); font-weight:700; box-shadow:inset 0 1px var(--line);
+  }
+  .payroll-ledger td:has(.payroll-override) { background:var(--surface-tint); }
+}
+
+.payment-comparison { margin-block:1rem; padding:.85rem; border:1px solid var(--line); border-radius:.6rem; }
+.payment-files { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:.8rem; margin-bottom:.8rem; }
+.payment-files fieldset { min-width:0; display:grid; gap:.6rem; border:1px solid var(--line); border-radius:.5rem; }
+.payment-files label { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.3rem; }
+.payment-files :is(select,input) { min-width:0; max-width:100%; min-height:2.5rem; }
+.payment-files input[type=number] { width:6rem; }
+.payment-rows { overflow:auto; max-height:50vh; font-variant-numeric:tabular-nums; }
+.payment-rows thead { position:sticky; top:0; background:var(--surface-tint-strong); }
+.payment-rows td { text-align:right; }
