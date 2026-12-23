@@ -10,7 +10,8 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   const empty={status:'unplanned',date:'',assigneeId:'',version:0,taskId:null,taskVersion:null};
   const assignees=[{id:'staff-park-jungyu',name:'사회복지사 A'}];
   await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";'}));
-  await page.route('**/api/work/month-overview?*',r=>r.fulfill({json:{version:0,through:'',manual:0,open:0,provided:0,payroll:null}}));
+  let failOverview=true;
+  await page.route('**/api/work/month-overview?*',r=>failOverview?r.fulfill({status:503,json:{error:'조회 실패'}}):r.fulfill({json:{version:0,through:'',manual:0,open:0,provided:0,payroll:null}}));
   await page.route('**/api/work/calendar-directory?*',route=>route.fulfill({json:['A','B'].map((id,i)=>({id,name:id,number:'L123456789'+i,previous:true}))}));
   await page.route('**/api/work/service-month?*',async route=>{
     const month=new URL(route.request().url()).searchParams.get('month');
@@ -38,11 +39,25 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await page.goto(server.resolvedUrls.local[0]+'tests/fixtures/recipient-service-month.html');
   const roster=page.locator('.service-month-table tbody');
   await roster.getByRole('rowheader',{name:'A',exact:true}).waitFor();
+  const help=page.getByRole('region',{name:'이 화면에서 하는 일'});
+  const show=help.getByRole('button',{name:'이 화면에서 하는 일 보기'});
+  await show.waitFor();
+  const failure=page.locator('.month-overview [role=alert]');
+  await failure.waitFor();
+  failOverview=false;
+  await failure.getByRole('button',{name:'다시 조회'}).click();
+  await failure.waitFor({state:'hidden'});
+  await page.locator('.month-overview').getByText('미등록',{exact:true}).first().waitFor();
   assert.equal(await roster.getByRole('row').count(),1);
   assert.equal(await roster.getByRole('checkbox').count(),0);
   await page.getByRole('button',{name:'A 일정조율',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[aria-label="A 일정조율"]').getAttribute('aria-pressed')==='true');
-  // On a phone the save bar sticks above the bottom tab bar, and the guide box pushes the one row down to it.
+  const impact=page.getByText(/방문완료는 확인 즉시 반영됩니다/);
+  await impact.waitFor();
+  await show.click();
+  await help.getByRole('button',{name:'접기',exact:true}).click();
+  assert(await impact.isVisible());
+  assert(await page.getByText('1명 변경됨',{exact:true}).isVisible());
   // The app leaves room under the screen for the tab bar (styles.css); give this bare fixture the same room and scroll down as a person would.
   await page.addStyleTag({content:'@media(max-width:620px){#root{padding-bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom))}}'});
   await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
@@ -93,6 +108,8 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await input.setInputFiles(await calendarFile({time:'08:15'}));
   const replace=box.getByRole('button',{name:'달력 1명 등록'});
   await replace.waitFor();assert(await replace.isDisabled());
+  assert(await show.isVisible());
+  assert(await box.getByText(/이달 일정 전체를 새 파일로 교체합니다/).isVisible());
   await box.getByRole('checkbox').check();await replace.click();
   await box.getByText(/2건 등록 완료/).waitFor();
   assert.equal(await roster.getByRole('row').count(),2);

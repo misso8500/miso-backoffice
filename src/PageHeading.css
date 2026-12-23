@@ -66,3 +66,28 @@
 
 /* A title with a small control beside it (e.g. the 고시 확인 sources help button). */
 .page-heading-title-row { display: flex; align-items: center; gap: 8px; }
+
+@media screen {
+  .page-heading.workspace-page-heading {
+    --page-title-color: var(--text-strong, #25262b);
+    --page-description-color: var(--text-secondary, #60636b);
+    --page-heading-border: var(--line, #e5e7eb);
+    gap: var(--space-group, 16px) var(--space-section, 24px);
+    margin-bottom: var(--space-section, 24px);
+    padding-bottom: var(--space-group, 16px);
+  }
+  .page-heading.workspace-page-heading h1 {
+    font-size: var(--text-page-title, 24px);
+    font-weight: 650;
+  }
+  .page-heading.workspace-page-heading p:not(.screen-guide *) {
+    margin-top: var(--space-item, 8px);
+    font-size: var(--text-body, 16px);
+  }
+  .page-heading.workspace-page-heading :is(button, .primary-button, .secondary-button):not(.screen-guide *) {
+    gap: var(--space-item, 8px);
+    border-radius: var(--radius-button, 6px);
+    font-size: var(--text-small, 15px);
+    font-weight: 500;
+  }
+}

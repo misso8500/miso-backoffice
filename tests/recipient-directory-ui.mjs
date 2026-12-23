@@ -31,6 +31,80 @@ try{
  const month=recurrenceToday().slice(0,7);await call('work/service-month?month='+month,'PUT',{version:0,recipientIds:ids.slice(0,2)});
  server=await createServer({server:{host:'127.0.0.1',port:0,proxy:{'/api':`http://127.0.0.1:${port}`}},logLevel:'error'});await server.listen();
  browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+ const staffIds=[randomUUID(),randomUUID()];
+ for(const [i,id] of staffIds.entries()){
+  await call('work/staff-directory','PUT',{id,version:0,anchorContractId:'',name:'동명직원',birth:'1970-01-0'+(i+1),
+   phone:'010-5555-100'+i,job:'요양보호사',start:'2025-01-0'+(i+1),end:'',status:'재직',personnel:'',reporting:'',
+   reportingDate:'',documents:[],memo:'남겨둘 메모'});
+ }
+ for(const width of [1400,390]){
+  const page=await browser.newPage({viewport:{width,height:844}});
+  page.setDefaultTimeout(8000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
+  await page.goto(server.resolvedUrls.local[0]+'tests/fixtures/center-practice-ui.html?view=staffDirectory');
+  const search=page.getByLabel('직원 검색',{exact:true}),sort=page.getByLabel('직원 목록 정렬');
+  await search.fill('동명직원');
+  await sort.selectOption('start');
+  const choices=page.locator('aside[aria-label="직원 선택"] button');
+  await choices.nth(1).waitFor();
+  const labels=await choices.evaluateAll(buttons=>buttons.map(b=>b.ariaLabel));
+  assert.equal(new Set(labels).size,2);
+  assert(labels.every(label=>label.includes('1970 · 구분')));
+  const row=choices.nth(1);
+  await row.click();
+  const panel=page.getByRole('dialog',{name:'동명직원 직원 상세'});
+  assert.equal(await panel.evaluate(el=>el.matches(':modal')),width===390);
+  assert.equal(await panel.getByRole('heading',{level:2}).innerText(),labels[1].replace('동명직원 ','동명직원 (')+')');
+  await panel.getByRole('button',{name:'연락처 수정'}).click();
+  assert.equal(await panel.locator('input').count(),1);
+  const phone=panel.getByLabel('연락처',{exact:true});
+  const edited=width===390?'010-6666-9999':'010-7777-9999';
+  await phone.fill(edited);
+  page.once('dialog',dialog=>void dialog.dismiss());
+  if(width===390)await page.keyboard.press('Escape');
+  else await choices.first().click();
+  assert.equal(await phone.inputValue(),edited);
+  await panel.getByRole('button',{name:'직원 정보 저장'}).click();
+  await panel.getByText('저장했습니다.',{exact:true}).waitFor();
+  assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await panel.getByRole('button',{name:'닫기',exact:true}).click();
+  await page.waitForFunction(id=>document.activeElement?.dataset.directoryId===id,staffIds[1]);
+  assert.equal(await search.inputValue(),'동명직원');
+  assert.equal(await sort.inputValue(),'start');
+  assert.equal(await row.getAttribute('aria-label'),labels[1]);
+  assert.match(await row.innerText(),new RegExp(edited));
+  const {profiles}=await call('work/staff-directory');
+  assert.equal(profiles.find(p=>p.id===staffIds[0]).phone,'010-5555-1000');
+  const saved=profiles.find(p=>p.id===staffIds[1]);
+  assert.equal(saved.phone,edited);
+  assert.equal(saved.memo,'남겨둘 메모');
+  await search.fill(edited);
+  await choices.first().click();
+  await panel.getByRole('button',{name:'연락처 수정'}).click();
+  await phone.fill('010-4444-2002');
+  if(width===390){
+    await page.setViewportSize({width:1100,height:844});
+    await page.locator('dialog.staff-overview-dialog[open]:not(:modal)').waitFor();
+    await page.setViewportSize({width,height:844});
+    await page.locator('dialog.staff-overview-dialog:modal').waitFor();
+    assert.equal(await phone.inputValue(),'010-4444-2002');
+  }
+  await panel.getByRole('button',{name:'직원 정보 저장'}).click();
+  await panel.getByText('저장했습니다.',{exact:true}).waitFor();
+  await panel.getByRole('button',{name:'닫기',exact:true}).click();
+  await page.waitForFunction(id=>document.activeElement?.dataset.directoryId===id,staffIds[1]);
+  assert.equal(await search.inputValue(),edited);
+  assert.match(await choices.first().innerText(),/이전 번호로 검색/);
+  await search.fill('동명직원');
+  assert.equal(await choices.count(),2);
+  assert.equal(await page.getByText(/이전 번호로 검색/).count(),0);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('PASS staff split and contact edit',width);
+ }
  for(const [index,viewport]of[{width:1400,height:900},{width:390,height:844}].entries()){
   const pause=await call('work/recipient-services/'+ids[1]+'/pause','POST',{startDate:recurrenceToday(),reason:'기초정보 신호등 확인'});
   assert.equal((await call('recipients')).find(person=>person.id===ids[1]).servicePaused,true);assert.equal((await call('recipients/'+ids[1])).servicePaused,true);
@@ -46,9 +120,15 @@ try{
   await choices.first().click();
   const inline=page.locator('.recipient-split dialog[open]');
   await inline.waitFor();
-  assert.equal(await inline.evaluate(el=>el.matches(':modal')),false);
+  const closeInline=inline.getByRole('button',{name:'수급자 상세 닫기'});
+  assert.equal(await inline.evaluate(el=>el.matches(':modal')),!!index);
+  if(index)await closeInline.click();
   await choices.nth(1).click();
   assert.equal(await choices.nth(1).getAttribute('aria-pressed'),'true');
+  await closeInline.click();
+  const splitSearch=page.getByLabel('수급자 검색',{exact:true});
+  await splitSearch.fill('김확인');
+  assert.equal(await choices.count(),2);
   const contact=choices.filter({hasText:(await call('recipients/'+ids[0])).phone}).first();
   await contact.click();
   const editContact=inline.getByRole('button',{name:'연락·방문 정보 수정'});
@@ -58,7 +138,8 @@ try{
   const original=await address.inputValue();
   await address.fill('변경 확인용 주소');
   confirm=false;
-  await choices.filter({hasText:'010-2222-2222'}).first().click();
+  if(index)await closeInline.click();
+  else await choices.filter({hasText:'010-2222-2222'}).first().click();
   assert.equal(await address.inputValue(),'변경 확인용 주소');
   confirm=true;
   await inline.getByRole('button',{name:'취소',exact:true}).click();
@@ -72,6 +153,25 @@ try{
   await address.fill(original);
   await inline.getByRole('button',{name:'변경사항 저장'}).click();
   await editContact.waitFor({timeout:5000});
+  await closeInline.click();
+  await page.waitForFunction(id=>document.activeElement?.dataset.directoryId===id,ids[0]);
+  assert.equal(await splitSearch.inputValue(),'김확인');
+  const previousPhone=(await call('recipients/'+ids[0])).phone;
+  await splitSearch.fill(previousPhone);
+  const retained=page.locator('[data-directory-id="'+ids[0]+'"]');
+  for(const number of ['010-7777-1221',previousPhone]){
+    await retained.click();
+    await editContact.click();
+    await inline.getByLabel('수급자 연락처',{exact:true}).fill(number);
+    await inline.getByRole('button',{name:'변경사항 저장'}).click();
+    await editContact.waitFor({timeout:5000});
+    await closeInline.click();
+    await page.waitForFunction(id=>document.activeElement?.dataset.directoryId===id,ids[0]);
+    assert.equal(await splitSearch.inputValue(),previousPhone);
+    assert.equal((await call('recipients/'+ids[0])).phone,number);
+    assert.equal((await call('recipients/'+ids[1])).phone,'010-2222-2222');
+  }
+  await splitSearch.fill('');
   basicWrites=0;confirms=0;
   await page.getByRole('button',{name:'명단 전체 보기',exact:true}).click();
   await page.locator('.recipient-directory-row').first().waitFor();assert.equal(await page.locator('.recipient-directory-row').count(),baseline+3);
@@ -138,6 +238,8 @@ try{
   await page.getByRole('button', { name: '다시 시도', exact: true }).click();
   await page.getByText('최신 정보를 불러오지 못했습니다.', { exact: true }).waitFor({ state: 'hidden' });
   await recipientSearch.fill('');
+  const sortSummary=page.locator('.recipient-sort-settings summary');
+  await sortSummary.click();
   const sort=page.getByRole('combobox',{name:'수급자 정렬 기준',exact:true}),asc=page.getByRole('button',{name:'↑ 오름차순',exact:true}),desc=page.getByRole('button',{name:'↓ 내림차순',exact:true});
   const names=()=>page.locator('.recipient-directory-identity>strong').evaluateAll(nodes=>nodes.map(node=>node.firstChild.textContent));
   const codes=await page.locator('.neutral-label').allTextContents();
@@ -153,7 +255,7 @@ try{
   await sort.selectOption('careGrade');await asc.click();assert.equal(await page.locator('.recipient-directory-identity em').first().innerText(),'2등급');assert.equal((await names()).at(-1),'정보 보완 대상');await desc.click();assert.equal(await page.locator('.recipient-directory-identity em').first().innerText(),'4등급');assert.equal((await names()).at(-1),'정보 보완 대상');
   for(const field of ['serviceStartDate','serviceEndDate']){await sort.selectOption(field);await desc.click();assert(await page.locator('.recipient-directory-row').first().innerText().then(text=>text.includes('010-2222-2222')));assert.equal((await names()).at(-1),'정보 보완 대상');}
   await sort.selectOption('serviceEndDate');await asc.click();assert.equal((await names())[0],'정바른');
-  await sort.selectOption('name');await desc.click();await page.reload();await page.getByRole('button',{name:'명단 전체 보기',exact:true}).click();await page.locator('.recipient-directory-row').first().waitFor();await priority.uncheck();assert.equal(await sort.inputValue(),'name');assert.equal(await desc.getAttribute('aria-pressed'),'true');assert.equal((await names())[0],'정보 보완 대상');
+  await sort.selectOption('name');await desc.click();await page.reload();await page.getByRole('button',{name:'명단 전체 보기',exact:true}).click();await page.locator('.recipient-directory-row').first().waitFor();assert.match(await sortSummary.innerText(),/이름 내림차순/);await sortSummary.click();await priority.uncheck();assert.equal(await sort.inputValue(),'name');assert.equal(await desc.getAttribute('aria-pressed'),'true');assert.equal((await names())[0],'정보 보완 대상');
   await sort.selectOption('serviceEndDate');await asc.click();
   const starting=page.locator('.recipient-directory-row').filter({hasText:'010-2222-2222'}),ending=page.locator('.recipient-directory-row').filter({hasText:'010-4444-5555'});
   assert.match(await starting.getAttribute('class'),/is-contract-start-month/);assert.equal(await starting.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(237, 245, 255)');

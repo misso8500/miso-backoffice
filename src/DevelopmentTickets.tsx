@@ -46,18 +46,19 @@ export default function DevelopmentTickets({userId,origin,navigate}:Props) {
   }
   const visible=qa.filter(t=>filter==='전체'||result(t.qaId!)===filter);
   return <section className="development-tickets">
-    <PageHeading title="개발 티켓" description="테스트용 자료를 준비하세요. 업무 화면에서 저장하거나 파일을 등록하면 실제 자료가 변경됩니다." />
+    <PageHeading guide="developmentTickets" title="개발 티켓" description="테스트용 자료를 준비하세요. 업무 화면에서 저장하거나 파일을 등록하면 실제 자료가 변경됩니다." />
     <details className="ticket-design">
       <summary>디자인 개선 · {design.length}건 중 {design.filter(t=>t.status==='완료').length}건 완료</summary>
       <p>입력·탐색·기억·판단 부담을 줄입니다. 각 항목을 펼쳐 작업 범위와 완료 기준을 확인하세요.</p>
       <ol aria-label="디자인 개선">
-        {design.map(({ticketId,title,status,description,acceptance})=>
+        {design.map(({ticketId,title,status,description,acceptance,verification})=>
           <li key={ticketId}>
             <span className="ticket-order">{ticketId}</span>
             <details>
               <summary>{title}</summary>
               <p>{description}</p>
               <p><strong>완료 기준</strong> {acceptance}</p>
+              {verification&&<p><strong>검증 기록</strong> {verification}</p>}
             </details>
             <span className="ticket-status" data-status={status}>{status}</span>
           </li>)}

@@ -25,11 +25,7 @@
 .development-tickets li>.ticket-tools { grid-column:2/-1; margin:0; }
 .development-tickets select { min-height:38px; padding:6px; background:var(--surface); color:inherit; border:1px solid var(--line-strong); border-radius:8px; }
 .development-tickets li:focus { outline:2px solid currentColor; outline-offset:-2px; }
-/* Leave room for the location bar's negative top margin. */
-.main-content > .ticket-return { margin:0; padding-bottom:60px; }
-@media (max-width:760px) {
-  .main-content > .ticket-return { padding-bottom:38px; }
-}
+.main-content > .ticket-return { margin:0; padding:var(--space-group) 0; }
 
 .ticket-design { margin-top:1rem; }
 .ticket-design > summary { font-size:var(--text-subtitle); font-weight:600; }

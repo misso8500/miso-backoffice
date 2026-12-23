@@ -45,6 +45,12 @@ try{
   for(const [index,title] of titles.entries()){
    await openScreen(page,title);
    const box=await visibleGuide(page,title);
+   if(['수급자 기초정보','직원 기초정보','서비스 관리','서비스 매칭','개발 티켓'].includes(title)){
+    const show=box.getByRole('button',{name:NAME+' 보기',exact:true});
+    await show.waitFor({timeout:5000});
+    assert.equal(await box.locator('ol').count(),0);
+    await show.press('Enter');
+   }
    await box.getByRole('button',{name:'접기',exact:true}).waitFor();
    assert.equal(await box.getByRole('button',{name:'접기',exact:true}).getAttribute('aria-expanded'),'true',`${title}: 접기 says it is open`);
    assert(await box.locator('ol > li').count()>=2,`${title}: numbered steps`);
@@ -114,6 +120,10 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=await open(page);
   await openScreen(page,'수급자 기초정보');
   let box=await visibleGuide(page,'수급자 기초정보');
+  await box.getByRole('button',{name:NAME+' 보기',exact:true}).click();
+  await page.reload();
+  await page.locator('.page-heading h1',{hasText:'수급자 기초정보'}).waitFor();
+  box=await visibleGuide(page,'수급자 기초정보');
   await box.getByRole('button',{name:'접기',exact:true}).click();
   await box.getByRole('button',{name:`${NAME} 보기`,exact:true}).waitFor();
   await openScreen(page,'근로계약서');

@@ -23,7 +23,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-neutral);
+  color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-caption);
   line-height: 1.2;
@@ -41,7 +41,7 @@
 }
 .mobile-tab-bar > button:focus-visible,
 .mobile-sheet button:focus-visible {
-  outline: 3px solid var(--line-accent);
+  outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
 }
 
@@ -57,8 +57,8 @@
   z-index: 9;
   max-height: calc(100dvh - var(--tabbar-height) - env(safe-area-inset-bottom) - 24px);
   overflow-y: auto;
-  padding: 18px 16px 16px;
-  border-radius: 16px 16px 0 0;
+  padding: var(--space-group);
+  border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
   background: var(--surface);
   box-shadow: var(--shadow);
   animation: mobile-sheet-in 160ms ease-out;

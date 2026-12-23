@@ -26,6 +26,18 @@ export const ledgerFileName = (month: string) => `급여대장-${month}.xlsx`;
 /** 합계 줄에서 더하지 않는 칸 */
 const notSummed = new Set(['no', 'wage', 'birth', 'care', 'recipients', 'workerName']);
 
+export function ledgerTotals(lines: LedgerLine[]) {
+  return ledgerColumns.map(({ key }) => {
+    if (key === 'workerName') return '합계';
+    if (notSummed.has(key)) return '';
+    const sum = lines.reduce((total, line) => {
+      const value = ledgerValue(line, key);
+      return total + (typeof value === 'number' ? value : 0);
+    }, 0);
+    return Math.round(sum * 1000) / 1000;
+  });
+}
+
 /** 센터 급여대장과 같은 칸 순서의 엑셀(값만, 수식 없음). 1행 머리글, 사람당 한 줄, 맨 아래 합계. */
 export async function exportLedgerWorkbook(month: string, lines: LedgerLine[], wages: Record<string, string> = {}): Promise<Blob> {
   const { default: { Workbook } } = await import('exceljs');
@@ -35,18 +47,14 @@ export async function exportLedgerWorkbook(month: string, lines: LedgerLine[], w
   sheet.columns = ledgerColumns.map(column => ({ width: Math.max(8, Math.min(18, column.label.length * 2 + 2)) }));
   const head = sheet.addRow(ledgerColumns.map(column => column.label));
   head.font = { bold: true };
-  const totals = new Map<string, number>();
   lines.forEach((line, index) => {
     sheet.addRow(ledgerColumns.map(({ key }) => {
       if (key === 'no') return index + 1;
       if (key === 'wage') return wageText(line, wages);
-      const value = ledgerValue(line, key);
-      if (typeof value === 'number' && !notSummed.has(key)) totals.set(key, (totals.get(key) ?? 0) + value);
-      return value ?? '';
+      return ledgerValue(line, key) ?? '';
     }));
   });
-  sheet.addRow(ledgerColumns.map(({ key }) => key === 'workerName' ? '합계'
-    : notSummed.has(key) ? '' : Math.round((totals.get(key) ?? 0) * 1000) / 1000)).font = { bold: true };
+  sheet.addRow(ledgerTotals(lines)).font = { bold: true };
   ledgerColumns.forEach(({ key }, index) => {
     if (!notSummed.has(key) && key !== 'hours' && key !== 'items.weeklyHolidayHours') sheet.getColumn(index + 1).numFmt = '#,##0';
   });

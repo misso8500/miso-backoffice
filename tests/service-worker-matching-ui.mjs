@@ -124,6 +124,12 @@ try{
   await openScreen(page,'서비스 매칭');
   const quickName='간편등록'+viewport.width;
   await row.getByRole('checkbox').check();
+  const selection=page.getByLabel('수급자 체크 필터');
+  await selection.selectOption('unchecked');
+  assert.equal(await row.count(),0);
+  await page.getByRole('button',{name:'검색·필터 해제'}).press('Enter');
+  assert.equal(await selection.inputValue(),'all');
+  assert(await row.getByRole('checkbox').isChecked(),'filter reset preserves the unsaved selection');
   await row.locator('.service-assignment-edit').click();
   await search.fill(quickName);
   await dialog.getByText('요양보호사 간편 등록').click();
@@ -161,7 +167,8 @@ try{
  fixture.prepare("UPDATE employment_contracts SET enabled=1,is_draft=0,contract_start_date=?,contract_end_date=?,work_conditions=? WHERE id=?").run(month+'-01',month+'-28',JSON.stringify({conditions}),secondId);
  fixture.close();
  const visit={number:'L1234567890',name:'서비스매칭 A',worker:'기존 요양보호사',service:'방문요양',minutes:60,kind:'자동전송',active:true,start:month+'-01 09:00:00',end:month+'-01 10:00:00'};
- const imported=await call('work/rfid-imports?month='+month,'PUT',{version:0,rows:[visit,{...visit,start:month+'-01 15:00:00',end:month+'-01 16:00:00'},{...visit,worker:'미확인',end:null},{...visit,number:'L1234567891',name:'자동배정 테스트',worker:'추가 요양보호사'}]});
+ const imported=await call('work/rfid-imports?month='+month,'PUT',{version:0,rows:[visit,{...visit,start:month+'-01 15:00:00',end:month+'-01 16:00:00'},{...visit,worker:'미확인',end:null},{...visit,number:'L1234567891',name:'자동배정 테스트',worker:'추가 요양보호사'},
+   ...['02','03'].map(day=>({...visit,number:'L1234567891',name:'자동배정 테스트',start:month+'-'+day+' 09:00:00',end:month+'-'+day+' 10:00:00'}))]});
  assert.equal(imported.addedAssignments,1);
  for(const width of [1400,390]){
    const page=await browser.newPage({viewport:{width,height:900}});
@@ -171,6 +178,11 @@ try{
    await openScreen(page,'서비스 매칭');
    const box=page.locator('.rfid-pairs');
    await box.locator('summary').first().click();
+   await box.getByRole('button',{name:'전송 차이 1건'}).click();
+   await box.locator('.rfid-pair').getByText(/시간 확인 1건/).waitFor();
+   await box.getByRole('button',{name:'대체 후보 1건'}).click();
+   await box.locator('.rfid-pair .pair-history summary').click();
+   await box.locator('.pair-history p').filter({hasText:'RFID 자동 1회차'}).waitFor();
    await box.getByLabel('RFID 근무 필터').selectOption('자동 반영');
    await box.locator('.rfid-pair').filter({hasText:'자동배정 테스트'}).waitFor();
    const automatic=box.locator('.rfid-pair').filter({hasText:'자동배정 테스트'});
@@ -196,6 +208,19 @@ try{
      const result=await call('work/service-month?month='+month);
      assert.equal(result.rows.find(row=>row.id===ids[0]).workers[0].workerId,workerId);
    }else await box.getByText('가족 · 배정됨').waitFor();
+   if(width===390){
+     const roster=await call('work/service-month?month='+month);
+     await call('work/service-month?month='+month,'PUT',{version:roster.version,
+       recipientIds:roster.rows.filter(r=>r.checked).map(r=>r.id),workerAssignments:[{recipientId:third,workers:[]}]});
+     await page.reload();
+     await openScreen(page,'서비스 매칭');
+     await box.locator('summary').first().click();
+     await box.getByRole('button',{name:'직접 해제 1건'}).click();
+     await box.getByText('직접 해제한 배정',{exact:true}).waitFor();
+     await box.locator('.pair-history summary').click();
+     assert.equal(await box.locator('.pair-history p').count(),2);
+     await box.locator('.pair-history p').filter({hasText:'방문 → 미배정'}).waitFor();
+   }
    await page.close();
    console.log('RFID matching PASS',width);
  }

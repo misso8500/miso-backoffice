@@ -60,3 +60,11 @@ test('직원 서류는 개별 계약 링크의 연도를 구별하며 퇴사일�
   assert.equal(staffChecks(row,{status:'error'},date,columns)[1].detail,'조회 실패');
   assert.equal(staffChecks({...row,contractPeriods:[]},{status:'no-folder'},date,columns)[0].detail,'기간 미등록');
 });
+
+test('원본을 열 때 기준일에 유효한 기간과 가장 최근 만료 기간을 선택한다',()=>{
+  const next={id:'next',startDate:'2027-01-01',endDate:'2028-01-01'};
+  const row={...recipient,periods:[next,archived,period]};
+  assert.equal(recipientChecks(row,date).find(c=>c.title==='개인별장기요양이용계획서').periodId,'now');
+  assert.equal(recipientChecks(row,'2026-05-01')[0].periodId,'now');
+  assert.equal(recipientChecks({...row,periods:[period,period]},date)[0].periodId,null);
+});

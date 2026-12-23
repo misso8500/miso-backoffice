@@ -27,3 +27,10 @@ test('같은 달에 추가로 근무한 대체 인원도 배정 확인에 남는
   assert.equal(unlinked(pair,assignments),false);
   assert.equal(unlinked({...pair,employee:{id:'w2'}},assignments),true);
 });
+
+test('조회 범위 밖 목록은 현재 일정만 포함하고 이전 처리 이력은 제외한다',()=>{
+  const entry={open:false,item:{flags:['자료 범위 미확인']}};
+  assert.ok(reviewFilter(entry,'자료 범위 미확인'));
+  assert.equal(reviewFilter({...entry,orphan:true},'자료 범위 미확인'),false);
+  assert.equal(reviewFilter(entry,'미해결 전송 누락'),false);
+});

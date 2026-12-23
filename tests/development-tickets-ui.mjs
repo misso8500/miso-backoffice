@@ -26,6 +26,12 @@ try {
     const qa=page.getByRole('list',{name:'사용자 QA'}).locator('li');
     const dev=page.getByRole('list',{name:'개발 목록'}).locator('li');
     await qa.first().waitFor();
+    const heading=page.locator('.workspace-page-heading');
+    assert.deepEqual(await heading.locator('h1').evaluate(el=>{
+      const style=getComputedStyle(el);
+      return [style.fontSize,style.fontWeight,style.color];
+    }),['24px','650','rgb(37, 38, 43)']);
+    assert.equal(await heading.locator('p').first().evaluate(el=>getComputedStyle(el).fontSize),'16px');
     const design=page.locator('.ticket-design');
     assert.equal(await design.evaluate(el=>el.open),false);
     await design.locator('summary').first().click();
@@ -36,6 +42,7 @@ try {
       assert.equal(await task.locator('.ticket-order').innerText(),'D'+String(i+1).padStart(2,'0'));
       await task.locator('summary').click();
       await task.getByText('완료 기준',{exact:true}).waitFor();
+      await task.getByText('검증 기록',{exact:true}).waitFor();
     }
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.equal(await qa.count(),23);
@@ -48,7 +55,8 @@ try {
       await item.getByText('통과 기준',{exact:true}).waitFor();
     }
     assert.equal(await dev.count(),23);
-    assert.equal(await dev.locator('button').count(),21);
+    assert.equal(await dev.locator('button').count(),22);
+    await dev.last().getByRole('button',{name:'급여대장 열기'}).waitFor();
     assert.equal(await qa.last().locator('button').count(),5);
     await page.locator('#QA-14 button').click();
     assert.equal(await page.title(),'payroll');

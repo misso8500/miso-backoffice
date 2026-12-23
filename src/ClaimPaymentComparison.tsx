@@ -1,0 +1,113 @@
+import {useState,useEffect,useRef} from 'react';
+import type {Worksheet} from 'exceljs';
+import {comparePayments,readRecords,type Columns} from './lib/claim-payment';
+
+type Source={bytes:Uint8Array;sheet:Worksheet;header:number;columns:Columns};
+const empty={key:0,month:0,amount:0};
+const fields=[['key','대조 번호'],['month','귀속월'],['amount','금액']] as const;
+const won=(n?:number|null)=>n==null?'—':n.toLocaleString('ko-KR')+'원';
+
+function FileColumns({label,source,change}:{label:string;source?:Source;change:(next?:Source)=>void}){
+  const [sheets,setSheets]=useState<Worksheet[]>([]);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const active=useRef(true);
+  useEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
+  const choose=(sheet:Worksheet,bytes:Uint8Array)=>change({sheet,bytes,header:1,columns:empty});
+  async function load(file:File){
+    change();setSheets([]);setError('');setBusy(true);
+    try{
+      if(file.size>5000000){setError('5MB 이하의 파일을 선택하세요.');return;}
+      const {Workbook}=await import('exceljs');
+      const book=new Workbook();
+      const buffer=await file.arrayBuffer();
+      await book.xlsx.load(buffer);
+      if(!active.current)return;
+      const visible=book.worksheets.filter(sheet=>sheet.state==='visible');
+      if(!visible.length){setError('표시된 시트가 없습니다.');return;}
+      setSheets(visible);
+      choose(visible[0],new Uint8Array(buffer));
+    }catch{setError('엑셀 파일을 읽지 못했습니다. 암호가 없는 .xlsx 파일을 확인하세요.');}
+    finally{setBusy(false);}
+  }
+  return <fieldset>
+    <legend>{label}</legend>
+    <label>원본 엑셀 <input type="file" accept=".xlsx" aria-label={label+' 원본 엑셀'} disabled={busy}
+      onChange={e=>{const file=e.target.files?.[0];if(file)void load(file);}}/></label>
+    {busy&&<p role="status">시트를 읽는 중입니다.</p>}
+    {error&&<p role="alert">{error}</p>}
+    {source&&<>
+      <label>시트 <select value={sheets.indexOf(source.sheet)} onChange={e=>choose(sheets[Number(e.target.value)],source.bytes)}>
+        {sheets.map((s,i)=><option key={i} value={i}>{s.name}</option>)}
+      </select></label>
+      <label>열 제목 행 <input type="number" min="1" max={source.sheet.rowCount} value={source.header||''}
+        onChange={e=>change({...source,header:Number(e.target.value),columns:empty})}/></label>
+      {fields.map(([key,title])=><label key={key}>{title} 열
+        <select aria-label={label+' '+title+' 열'} value={source.columns[key]}
+          onChange={e=>change({...source,columns:{...source.columns,[key]:Number(e.target.value)}})}>
+          <option value={0}>선택</option>
+          {source.sheet.columns.map((col,i)=><option value={i+1} key={i}>{col.letter}열</option>)}
+        </select>
+      </label>)}
+    </>}
+  </fieldset>;
+}
+
+export default function ClaimPaymentComparison({month}:{month:string}){
+  const [claim,setClaim]=useState<Source>();
+  const [payment,setPayment]=useState<Source>();
+  const [result,setResult]=useState<ReturnType<typeof comparePayments>>();
+  const [error,setError]=useState('');
+  const [all,setAll]=useState(false);
+  const [limit,setLimit]=useState(50);
+  const [revision,setRevision]=useState(0);
+  function clear(){setError('');setResult(undefined);setLimit(50);setAll(false);}
+  function compare(){
+    if(!claim||!payment)return;
+    clear();
+    if(claim.sheet.name===payment.sheet.name&&claim.bytes.length===payment.bytes.length&&
+      claim.bytes.every((byte,i)=>payment.bytes[i]===byte)){
+      setError('두 자료가 같은 파일의 같은 시트입니다. 파일과 시트를 다시 선택하세요.');
+      return;
+    }
+    let label='청구자료';
+    try{
+      const first=readRecords(claim.sheet,claim.header,claim.columns,month);
+      label='지급자료';
+      const second=readRecords(payment.sheet,payment.header,payment.columns,month);
+      label='금액 비교';
+      setResult(comparePayments(first,second));
+    }catch(e){setError(label+' · '+(e instanceof Error?e.message:'자료를 확인하세요.'));}
+  }
+  const differences=result?.rows.filter(row=>row.difference!==0)??[];
+  const rows=all&&result?result.rows:differences;
+  return <details className="payment-comparison">
+    <summary>청구·지급 원본 금액 비교 · 수동</summary>
+    <p>{month} 한 달의 두 파일을 이 브라우저에서만 비교합니다. 월별 청구 자료와 급여대장에 저장하지 않습니다.</p>
+    <p>두 파일에서 같은 건을 가리키는 고유 번호와 같은 기준의 금액(원)을 선택하세요. 귀속월은 제공월 또는 제공일 열입니다. 지급일을 사용하지 마세요.</p>
+    <p>열 제목 다음 행부터 숨긴 행까지 읽습니다. 합계 행과 다른 달은 제외하고, 앞에 0이 붙는 번호는 텍스트로 준비하세요.</p>
+    <div className="payment-files" key={revision}>
+      <FileColumns label="청구자료" source={claim} change={s=>{clear();setClaim(s);}}/>
+      <FileColumns label="지급자료" source={payment} change={s=>{clear();setPayment(s);}}/>
+    </div>
+    <div className="payroll-list-tools">
+      <button type="button" className="primary-button" disabled={!claim||!payment} onClick={compare}>금액 비교</button>
+      <button type="button" className="secondary-button" onClick={()=>{clear();setClaim(undefined);setPayment(undefined);setRevision(n=>n+1);}}>파일과 결과 지우기</button>
+    </div>
+    {error&&<p role="alert" className="error-banner">{error}</p>}
+    {result&&<>
+      <p role="status">청구 합계 {won(result.claimed)} · 지급 합계 {won(result.paid)} · 일치 {result.rows.length-differences.length}건 · 확인 필요 {differences.length}건</p>
+      <p>한쪽에만 있는 행은 차액을 계산하지 않습니다. 실제 지급 여부와 차이 사유는 원본에서 확인하세요.</p>
+      <label><input type="checkbox" checked={all} onChange={e=>{setAll(e.target.checked);setLimit(50);}}/> 금액 일치 포함</label>
+      {!!rows.length&&<div className="payment-rows" tabIndex={0}>
+        <table aria-label="청구 지급 금액 비교"><thead><tr>{['결과','청구 행','지급 행','청구액','지급액','지급액 − 청구액'].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
+          <tbody>{rows.slice(0,limit).map(r=><tr key={r.claim?'c'+r.claim.row:'p'+r.payment?.row}>
+            <th scope="row">{r.status}</th><td>{r.claim?.row??'—'}</td><td>{r.payment?.row??'—'}</td>
+            <td>{won(r.claim?.amount)}</td><td>{won(r.payment?.amount)}</td><td>{won(r.difference)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
+      {rows.length>limit&&<button type="button" className="secondary-button" onClick={()=>setLimit(n=>n+50)}>더 보기</button>}
+    </>}
+  </details>;
+}

@@ -10,7 +10,7 @@ export type RecipientFiles={
   pages:{kind:string;periodId:string;missing:boolean}[];
 };
 export type Status='누락'|'만료'|'만료 임박'|'확인 필요'|'정상'|'참고';
-export type Check={title:string;status:Status;detail:string;column?:DocColumn};
+export type Check={title:string;status:Status;detail:string;periodId?:string|null;column?:DocColumn};
 
 function periodCheck(title:string,dates:{start:string;end:string}[],today:string,recognition=false):Check {
   const current=dates.filter(d=>d.start<=today&&today<=d.end);
@@ -32,6 +32,9 @@ export function recipientChecks(row:RecipientFiles,today:string):Check[] {
   const periods=row.periods.filter(p=>validBasicDate(p.startDate)&&validBasicDate(p.endDate)&&p.startDate<=p.endDate);
   const active=periods.filter(p=>p.startDate<=today&&today<=p.endDate);
   const checks:Check[]=[periodCheck('인정기간',periods.map(p=>({start:p.startDate,end:p.endDate})),today,true)];
+  const latest=periods.filter(p=>p.endDate<today).sort((a,b)=>b.endDate.localeCompare(a.endDate))[0];
+  const next=periods.filter(p=>p.startDate>today).sort((a,b)=>a.startDate.localeCompare(b.startDate))[0];
+  checks[0].periodId=active.length>1?null:(active[0]??latest??next)?.id??null;
   if(row.state==='폴더 미연결'||row.state==='조회 실패'){
     checks.push({title:'수급자 서류',status:'확인 필요',detail:row.state});
     return checks;
@@ -41,13 +44,14 @@ export function recipientChecks(row:RecipientFiles,today:string):Check[] {
     const pages=row.pages.filter(p=>p.kind===kind&&(kind==='identity'||p.periodId===active[0].id));
     const missing=pages.filter(p=>p.missing).length;
     const status=missing?'누락':pages.length?'정상':kind==='equipment'?'참고':'누락';
-    checks.push({title,status,detail:missing?'원본 '+missing+'장 없음':pages.length?pages.length+'장':'미등록'});
+    checks.push({title,status,periodId:kind==='identity'?undefined:active[0].id,detail:missing?'원본 '+missing+'장 없음':pages.length?pages.length+'장':'미등록'});
   }
   return checks;
 }
 export function staffChecks(row:RosterRow,docs:PersonDocs|undefined,today:string,columns:{id:DocColumn;label:string}[]):Check[]{
   const periods=(row.contractPeriods??[]).filter(p=>validBasicDate(p.start)&&validBasicDate(p.end)&&p.start<=p.end);
   const checks:Check[]=[periodCheck('근로계약 기간',periods,today)];
+  checks[0].column='contract';
   if(row.contractPeriods?.some(p=>validBasicDate(p.start)&&p.start<=today&&!validBasicDate(p.end)))
     checks[0]={title:'근로계약 기간',status:'확인 필요',detail:'종료일 미확인'};
   if(!docs||docs.status!=='ok'){
