@@ -149,6 +149,13 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
     ],
     notHere: '임금 신고는 희망이음에서 합니다.',
   },
+  documentRegister: {
+    steps: [
+      '기준일을 고르고 누락이나 만료 항목을 확인합니다.',
+      '수급자 서류는 [원본 확인]을 눌러 연결한 파일이 남아 있는지 확인합니다.',
+      '이름을 검색하고 서류를 눌러 해당 파일과 등록 상태를 확인합니다.',
+    ],
+  },
   developmentTickets: {
     steps: [
       '번호 순서대로 개발할 기능과 현재 상태를 확인합니다.',

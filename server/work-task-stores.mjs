@@ -1,3 +1,4 @@
+import {recipientRegister} from './document-register.mjs';
 import {createOwnerStore} from './recipient-owners.mjs';
 import {recipientLabels} from '../shared/recipient-labels.mjs';
 import {createCalendarReviewStore} from './calendar-exceptions.mjs';
@@ -166,6 +167,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
     ...staffDirectory(),
     ...createPeriodicCheckStore(transaction),
     ...createStaffTrainingStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
+    recipientRegister:verify=>recipientRegister(transaction,verify),
     ...createStaffYearRosterStore(transaction),
     ...createStaffYearDocumentsStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
     ...createRecipientYearStatusStore(transaction),

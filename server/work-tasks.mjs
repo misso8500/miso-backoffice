@@ -253,6 +253,12 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.recipientMonthStatus(monthStatusPath[1]));
       return true;
     }
+    if(path==='/api/work/recipient-document-register'&&request.method==='GET'){
+      const verify=new URL(request.url,'http://localhost').searchParams.get('verify')==='1';
+      response.setHeader('Cache-Control','private, no-store');
+      sendJson(response,200,await store.recipientRegister(verify));
+      return true;
+    }
     const rosterDocumentsPath=/^\/api\/work\/staff-year-roster\/(\d{4})\/documents$/.exec(path);
     if(rosterDocumentsPath){
       if(request.method!=='GET')throw workError(405,'지원하지 않는 근무자 명단 서류 요청입니다.');
@@ -263,7 +269,8 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     const rosterPath=/^\/api\/work\/staff-year-roster\/(\d{4})$/.exec(path);
     if(rosterPath){
       if(request.method!=='GET')throw workError(405,'지원하지 않는 근무자 명단 요청입니다.');
-      sendJson(response,200,await store.staffYearRoster(rosterPath[1]));
+      const register=new URL(request.url,'http://localhost').searchParams.get('register')==='1';
+      sendJson(response,200,await store.staffYearRoster(rosterPath[1],register));
       return true;
     }
     const trainingPath=/^\/api\/work\/training\/(\d{4})(?:\/(items|records|certificates|sessions)(?:\/([A-Za-z0-9-]+))?)?$/.exec(path);

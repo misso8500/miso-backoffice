@@ -27,6 +27,7 @@ const sources = {
   payroll: ['src/Payroll.tsx', 'src/PayrollHours.tsx', 'src/PayrollLedger.tsx', 'src/PayrollSlips.tsx'],
   quickRegister: ['src/QuickRegister.tsx'],
   evaluation: ['src/EvaluationAnalysis.tsx'],
+  documentRegister: ['src/DocumentRegister.tsx'],
   developmentTickets: ['src/DevelopmentTickets.tsx'],
   institution: ['src/InstitutionResources.tsx'],
 };

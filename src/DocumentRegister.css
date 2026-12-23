@@ -1,0 +1,25 @@
+.document-register { min-width:0; color:var(--text-strong); overflow-wrap:anywhere; }
+.register-tools,.register-filters,.register-dialog>header { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:16px 0; }
+.register-tools label { display:flex; align-items:center; gap:6px; }
+.register-tools :is(input:not([type=checkbox]),select) { min-height:38px; max-width:100%; border:1px solid var(--line-strong); border-radius:8px; padding:6px; background:var(--surface); color:inherit; }
+.document-register summary { cursor:pointer; margin-bottom:10px; }
+.register-filters button { border-radius:10px; padding:10px 14px; border:1px solid var(--line-strong); background:var(--surface); color:inherit; }
+.register-filters button[aria-pressed=true] { color:white; background:#24565b; }
+.document-register article { display:grid; grid-template-columns:170px 1fr; gap:12px; padding:16px 0; border-top:1px solid var(--line-strong); }
+.document-register h3 { font-size:16px; margin:0; }
+.document-register small { display:block; margin:6px 0; color:var(--text-neutral); }
+.register-checks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)); gap:6px; }
+.register-checks>* { padding:10px; background:var(--surface); text-align:left; border:1px solid var(--line-soft); border-radius:8px; font-size:14px; color:inherit; line-height:1.5; }
+.register-checks button { border-color:var(--line-strong); cursor:pointer; }
+.register-checks button:hover { border-color:currentColor; }
+.register-checks span { display:block; margin-top:5px; font-size:13px; }
+.register-checks [data-state="누락"],.register-checks [data-state="만료"] { background:#fff0eb; color:#8f341a; }
+.register-checks [data-state="확인 필요"],.register-checks [data-state="만료 임박"] { background:#fff6da; color:#714b06; }
+.register-dialog { width:min(960px,94vw); max-height:90dvh; border:1px solid var(--line-strong); border-radius:14px; background:var(--surface); color:var(--text-strong); }
+.register-dialog>header { justify-content:space-between; margin-top:0; }
+.register-dialog::backdrop { background:var(--backdrop); }
+@media(max-width:760px) {
+  .document-register article { grid-template-columns:minmax(0,1fr); }
+  .register-checks { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .register-tools input[type=search] { width:100%; }
+}

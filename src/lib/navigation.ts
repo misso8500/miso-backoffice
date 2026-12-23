@@ -1,4 +1,4 @@
-export type ViewId = 'work'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'developmentTickets';
+export type ViewId = 'work'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'documentRegister'|'developmentTickets';
 export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'; views: ViewId[] };
 
 export const navGroups: NavGroup[] = [
@@ -6,7 +6,7 @@ export const navGroups: NavGroup[] = [
   { id: 'month', title: '이번 달 방문요양', tabLabel: '이번 달', icon: 'CalendarDays', views: ['recipientServices', 'staffServiceConnections', 'visits', 'rfid', 'copay'] },
   { id: 'recipient', title: '수급자', tabLabel: '수급자', icon: 'UserRound', views: ['recipients', 'quickRegister', 'prospects', 'periodicChecks', 'recipientStatus'] },
   { id: 'staff', title: '직원', tabLabel: '직원', icon: 'Users', views: ['staffDirectory', 'employmentContracts', 'records', 'staffCounseling', 'training', 'staffYearRoster', 'payroll'] },
-  { id: 'docs', title: '기관 운영', tabLabel: '기관운영', icon: 'FolderOpen', views: ['institution', 'evaluation', 'developmentTickets'] },
+  { id: 'docs', title: '기관 운영', tabLabel: '기관운영', icon: 'FolderOpen', views: ['institution', 'evaluation', 'documentRegister', 'developmentTickets'] },
 ];
 
 export const viewTitles: Record<ViewId, string> = {
@@ -30,6 +30,7 @@ export const viewTitles: Record<ViewId, string> = {
   staffYearRoster: '연도별 근무자 명단',
   payroll: '급여대장',
   evaluation: '평가지표 분석',
+  documentRegister: '통합 문서대장',
   developmentTickets: '개발 티켓',
   institution: '기관 연락처·공문 서식',
 };
