@@ -46,7 +46,7 @@ export default function ManualRecordDialog({item,version,onClose}:Props) {
     try{
       const value=await requestJson<Saved>(path,{method:'PUT',body:JSON.stringify({version,signature,revision:saved.version,draft})});
       setSaved(value);setDraft(value.draft);setStatus('초안을 저장했습니다.');
-      if(print&&paper.current)await printRecord(paper.current.querySelector('.manual-paper')!,back);
+      if(print&&paper.current)await printRecord(paper.current.querySelector<HTMLDivElement>('.manual-paper')!,back);
     }catch(e){setError(e instanceof Error?e.message:'초안 저장에 실패했습니다.');}
     finally{setBusy(false);}
   }

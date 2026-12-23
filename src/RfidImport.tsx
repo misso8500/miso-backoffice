@@ -1,3 +1,4 @@
+import ManualRecordLibrary from './ManualRecordLibrary';
 import CalendarComparison from './CalendarComparison';
 import type {RfidRecipient} from '../shared/work-rfid.mjs';
 import { useEffect, useMemo, useState } from 'react';
@@ -113,6 +114,7 @@ export default function RfidImport({people,month,locked,onSaving}:Props) {
         </>}
       </details>
     </>)}
+    {!history&&!file&&<ManualRecordLibrary key={month} month={month} disabled={pending||locked}/>}
     {batch&&people&&!history&&!file&&<CalendarComparison key={batch.version} version={batch.version} onSaving={onSaving} month={month} rows={batch.rows} people={people}
       through={batch.through??''} disabled={pending||locked} onConfirm={through=>void run(async()=>{
         const saved=await requestJson<{through:string}>('/api/work/rfid-coverage?month='+month,{

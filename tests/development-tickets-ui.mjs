@@ -27,6 +27,7 @@ try {
     const dev=page.locator('.development-tickets ol').last().locator('li');
     await qa.first().waitFor();
     assert.equal(await qa.count(),14);
+    assert.deepEqual((await dev.locator('.ticket-order').allTextContents()).slice(14,20),['16','17','18','19','20','15']);
     assert.equal(await dev.nth(13).locator('h3').innerText(),'RFID 기반 급여 근무시간 초안');
     for(let i=0;i<14;i++) {
       const item=qa.nth(i);

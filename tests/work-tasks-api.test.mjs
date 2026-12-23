@@ -198,7 +198,22 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.equal((await call(manual,'PUT',save)).status,409);
     assert.equal((await call(manual,'POST',request,'b')).data.draft.total,'60');
     assert.equal((await call(manual,'PUT',{...save,revision:1,draft:{...save.draft,end:'07:00'}})).status,400);
+    assert.equal((await call(manual,'GET',undefined,'outsider')).status,403);
+    assert.deepEqual((await call('work/manual-record?month=2026-10')).data,[]);
+    // Simulate a draft from before version history was introduced.
+    const legacy=new DatabaseSync(dbPath);
+    legacy.prepare('DELETE FROM work_manual_revisions WHERE recipient_id=?').run(recipientId);
+    legacy.close();
+    assert.equal((await call(manual)).data[0].versions[0].draft.total,'60');
+    assert.equal((await call(manual,'PUT',{...save,revision:1,draft:{...save.draft,notes:['변경 후','']}},'b')).status,200);
+    const [latest]=(await call(manual)).data;
+    assert.equal(latest.blocked,'');
+    assert.equal(latest.visit.date,item.date);
+    assert.deepEqual(latest.versions.map(v=>[v.version,v.draft.notes[0]]),[[2,'변경 후'],[1,'']]);
     const corrected=(await call(source,'PUT',{version:1,confirmChanges:true,rows:[{...row,kind:'전송수정',end:'2026-11-01 09:00:00'}]})).data;
+    const [archived]=(await call(manual)).data;
+    assert.equal(archived.blocked,'원본 변경·연결 확인');
+    assert.deepEqual(archived.versions,latest.versions);
     assert.equal((await call(reviews,'PUT',{...input,previous:2})).status,409);
     assert.equal((await call(manual,'PUT',{...save,revision:1})).status,409);
     const updated=compareCalendar([rfid],corrected.rows,'2026-12-01T00:00','');

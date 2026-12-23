@@ -299,6 +299,10 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     }
     if(path==='/api/work/manual-record') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      if(request.method==='GET'){
+        sendJson(response,200,await store.manualLibrary(month));
+        return true;
+      }
       if(!['POST','PUT'].includes(request.method))throw workError(405,'지원하지 않는 요청입니다.');
       sendJson(response,200,await store.manualRecord(month,await readWorkBody(request),current,request.method==='PUT'));
       return true;

@@ -858,3 +858,17 @@ CREATE TABLE IF NOT EXISTS service_change_memos (
 );
 ALTER TABLE service_change_memos ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON service_change_memos FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS work_manual_revisions (
+  month TEXT NOT NULL,
+  recipient_id TEXT NOT NULL,
+  evidence_hash TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  visit TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,recipient_id,evidence_hash,version)
+);
+ALTER TABLE work_manual_revisions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_manual_revisions FROM PUBLIC, anon, authenticated;

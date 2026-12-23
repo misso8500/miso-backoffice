@@ -293,3 +293,15 @@ CREATE TABLE IF NOT EXISTS service_change_memos (
   retired INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(recipient_id,kind,basis)
 );
+
+CREATE TABLE IF NOT EXISTS work_manual_revisions (
+  month TEXT NOT NULL,
+  recipient_id TEXT NOT NULL,
+  evidence_hash TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  visit TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,recipient_id,evidence_hash,version)
+);

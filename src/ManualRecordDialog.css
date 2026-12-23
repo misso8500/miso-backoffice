@@ -26,3 +26,8 @@
   .manual-dialog header strong { font-size:13px; }
   .manual-dialog label.manual-check { min-height:28px; }
 }
+.manual-library .library-actions { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
+.manual-library .library-entry { border-top:1px solid var(--line-strong); padding:10px 0; overflow-wrap:anywhere; }
+.manual-library .library-entry [aria-pressed=true] { border-color:currentColor; }
+.manual-library .manual-preview label { background:var(--surface); padding:8px; }
+.manual-library .manual-preview select { max-width:100%; }

@@ -13,9 +13,9 @@ function TicketList({ title, items }: { title: string; items: typeof tickets }) 
       <span>전체 {items.length}건 중 {completed}건 완료</span>
     </div>
     <ol aria-label={title}>
-      {items.map(({ qaId, title, description, status, expected }, index) =>
-        <li key={qaId ?? title}>
-          <span className="ticket-order">{qaId ?? String(index + 1).padStart(2, '0')}</span>
+      {items.map(({ qaId, ticketId, title, description, status, expected }) =>
+        <li key={qaId ?? ticketId}>
+          <span className="ticket-order">{qaId ?? ticketId}</span>
           <h3>{title}</h3>
           <span className="ticket-status" data-status={status}>{status}</span>
           {expected ? <details>

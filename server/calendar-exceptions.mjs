@@ -2,7 +2,7 @@ import {reviewFilter,missingPairs} from '../shared/month-overview.mjs';
 import {transferPairs,unlinked} from '../shared/transfer-pairs.mjs';
 import {createRecipientServiceMonthStore} from './recipient-service-months.mjs';
 import {claimRows} from '../shared/claim-rows.mjs';
-import {manualRecord,recordHash} from './manual-record.mjs';
+import {manualRecord,manualLibrary,recordHash} from './manual-record.mjs';
 import {workError} from './work-tasks.mjs';
 import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
@@ -86,6 +86,13 @@ export function createCalendarReviewStore(transaction) {
           [month,version+1,JSON.stringify(rows),new Date().toISOString(),current.me.id]);
         if(!saved.rows.length)throw conflict();
         return {version:version+1};
+      });
+    },
+    manualLibrary(month) {
+      checkMonth(month);
+      return transaction(async q=>{
+        const {people,report}=await comparison(q,month,latest);
+        return manualLibrary(q,month,people,reviewCases(report,await readEvents(q,month)));
       });
     },
     manualRecord(month,body,current,write) {
