@@ -136,6 +136,7 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly s
   assert.equal((await info()).decisions.filter(d=>d.classification==='대체 후보').length,1);
   assert.equal((await upload(1,incoming)).version,1);
   assert.equal((await info()).history.length,1);
+  assert.ok((await info()).decisions.every(d=>d.source==='RFID 자동 1회차'));
   const mainWorker={workerId:'직원',serviceType:'가족'};
   await store.saveServiceMonthChanges(month,{version:1,recipientIds:['a'],workerAssignments:[{recipientId:'a',workers:[mainWorker]}]},current);
   const expanded=[...incoming,record('04','추가')];

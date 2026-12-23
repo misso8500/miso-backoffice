@@ -233,6 +233,7 @@ try{
   await page.getByRole('button',{name:'담당자 관리',exact:true}).click();
   const owners=page.getByRole('dialog',{name:'사회복지사 담당 관리'});
   await owners.getByLabel('수급자 검색').fill('김확인');
+  if(!index)await owners.getByText(/최근 3개월에 담당자가 명확한/).first().waitFor({timeout:5000});
   await owners.getByLabel('새 담당').selectOption(index?'staff-hwang-youngsang':'staff-park-jungyu');
   await owners.getByLabel('변경 가능 2명 전체 선택').check();
   await owners.getByRole('button',{name:'선택 2명 적용'}).click();

@@ -10,7 +10,7 @@ export const socialWorkers=fixedWorkAssignees.filter(w=>visitAssigneeIds.include
   .map(({id,name})=>({id,name,birthDate:'',createdAt:''}));
 type Change={from:string;previous:string;owner:string;at:string};
 type Person={id:string;name:string;birthDate:string;enabled:boolean;draft:boolean;updatedAt:string;
-  owner:string;suggestion:string;history:Change[];proof:{id:string;date:string;kind:string;tagged:boolean}[]};
+  owner:string;suggestion:string;explanation?:string;history:Change[];proof:{id:string;date:string;kind:string;tagged:boolean}[]};
 type Data={today:string;rows:Person[]};
 const path='/api/work/recipient-owners';
 function previousDay(date:string) {
@@ -100,6 +100,7 @@ export default function RecipientOwners({users,close,refresh}:Props) {
           <span>{!r.enabled?'해지 · ':r.draft?'임시등록 · ':''}{owner(r.owner)}
             {eligibleIds.has(r.id)&&<strong> → {owner(next(r))}</strong>}</span>
           <div>{!r.owner&&r.enabled&&!r.draft&&<b>{r.suggestion?'추천 '+owner(r.suggestion):'직접 확인'}</b>}
+            {r.explanation&&<small>{r.explanation}</small>}
             {r.proof.map(v=><small key={v.date}>{v.date} {v.tagged?'RFID 방문':v.kind} · {owner(v.id)}</small>)}
           </div>
           <details><summary>담당 이력</summary>

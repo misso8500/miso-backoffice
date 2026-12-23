@@ -173,11 +173,17 @@ try{
    await box.locator('summary').first().click();
    await box.getByLabel('RFID 근무 필터').selectOption('자동 반영');
    await box.locator('.rfid-pair').filter({hasText:'자동배정 테스트'}).waitFor();
+   const automatic=box.locator('.rfid-pair').filter({hasText:'자동배정 테스트'});
+   await automatic.getByText('배정 근거와 처리 방법').click();
+   await automatic.getByText(/RFID 자동 1회차에 연결/).waitFor();
    await box.locator('.assignment-history summary').click();
    await box.locator('.assignment-history p').filter({hasText:'RFID 자동 1회차'}).waitFor();
    await box.locator('.assignment-history summary').click();
    await box.getByRole('button',{name:'요양보호사별'}).click();
    await box.getByLabel('RFID 근무 필터').selectOption('하루 근무');
+   await box.getByLabel('RFID 매칭 검색').fill('미확인');
+   await box.getByText('확인 이유와 처리 방법').click();
+   await box.getByText(/직원 이름과 계약 시작/).waitFor();
    await box.getByLabel('RFID 매칭 검색').fill('기존');
    await box.getByText('1일 · 2회 · 120분').click();
    assert.equal(await box.locator('.rfid-pair').count(),1);
