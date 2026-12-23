@@ -60,6 +60,21 @@ const seoulMonth=(delta=0)=>{const [y,m]=new Intl.DateTimeFormat('sv-SE',{timeZo
   const d=new Date(Date.UTC(y,m-1+delta,1));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;};
 
 const scenarios=[
+ async function ticketRoundTrip({page}){
+  for(const width of [1440,390]){
+  await page.setViewportSize({width,height:900});
+  await openScreen(page,'개발 티켓');
+  const ticket=page.locator('#QA-14');
+  await ticket.locator('summary').click();
+  await ticket.getByText('급여대장 열기').click();
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).waitFor();
+  await page.getByText('← QA-14 돌아가기').click();
+  await ticket.locator('details[open]').waitFor();
+  await openScreen(page,'급여대장');
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).waitFor();
+  assert.equal(await page.locator('.ticket-return').count(),0);
+  }
+ },
  async function monthOverview({page}){
   const month='2025-03';
   await call('work/rfid-imports?month='+month,'PUT',{version:0,rows:[{

@@ -21,3 +21,12 @@
 @media (max-width: 620px) {
   .development-tickets details { grid-column: 1 / -1; }
 }
+.ticket-tools,.ticket-return { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+.development-tickets li>.ticket-tools { grid-column:2/-1; margin:0; }
+.development-tickets select { min-height:38px; padding:6px; background:var(--surface); color:inherit; border:1px solid var(--line-strong); border-radius:8px; }
+.development-tickets li:focus { outline:2px solid currentColor; outline-offset:-2px; }
+/* Leave room for the location bar's negative top margin. */
+.main-content > .ticket-return { margin:0; padding-bottom:60px; }
+@media (max-width:760px) {
+  .main-content > .ticket-return { padding-bottom:38px; }
+}
