@@ -182,8 +182,9 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       return true;
     }
     if(path==='/api/work/payroll-audit') {
-      const month=new URL(request.url,'http://localhost').searchParams.get('month');
-      if(request.method==='GET')sendJson(response,200,await store.payrollAudit(month));
+      const query=new URL(request.url,'http://localhost').searchParams;
+      const month=query.get('month');
+      if(request.method==='GET')sendJson(response,200,await store.payrollAudit(month,undefined,query.get('hours')==='1'));
       else if(request.method==='PUT')sendJson(response,200,await store.saveClaims(month,await readWorkBody(request,4000000),current));
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;

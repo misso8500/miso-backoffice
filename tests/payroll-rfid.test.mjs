@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {proposeHours} from '../src/lib/payroll-rfid.ts';
+import {workerKeyOf} from '../src/lib/payroll.ts';
+import {hourEvidence} from '../server/calendar-exceptions.mjs';
+
+const month='2026-10',date=month+'-05',number='L1234567890';
+const visit={number,name:'가명',worker:'근무자',date,minutes:90,care:'방문',service:'방문요양',flag:''};
+const person={id:'p',longTermCareNumber:number,name:visit.name,enabled:false};
+const contract={id:'c',workerName:visit.worker,workerBirthDate:'1970-01-01',contractStartDate:date,contractEndDate:date,enabled:false};
+const row={id:'r',recipientId:'p',contractId:'c',workerKey:workerKeyOf(visit.worker,contract.workerBirthDate),terms:{},care:'방문',hours:null,visits:null};
+function preview(records=[visit],rows=[row],contracts=[contract]) {
+  return proposeHours(month,{rfidVersion:1,through:'',records},rows,contracts,[person])[0];
+}
+test('종료 수급자와 퇴사자도 계약 내 하루 복수 방문을 합산하고 기존 입력과 비교한다',()=>{
+  const p=preview([visit,{...visit,minutes:60}]);
+  assert.deepEqual([p.days.length,p.hours,p.visits,p.status],[1,2.5,2,'빈칸']);
+  assert.equal(preview([visit],[{...row,hours:0}]).status,'기존 값 차이');
+  assert.equal(preview([visit],[{...row,hours:1.5,visits:2}]).status,'기존 값 차이');
+  assert.equal(preview([visit],[{...row,hours:1.5,visits:1}]).status,'일치');
+});
+test('동명이인과 불완전한 근거는 일부 시간만 채우거나 반올림하지 않는다',()=>{
+  for(const result of [
+    preview([visit],[row],[contract,{...contract,id:'d'}]),
+    preview([visit,{...visit,minutes:null,flag:'전송기록 없음'}]),
+    preview([{...visit,minutes:89}]),preview([{...visit,care:'가족'}]),
+    preview([{...visit,date:month+'-06'}]),preview([visit],[{...row,fixed:true}]),
+    preview([visit],[row,{...row,id:'r2'}]),preview([{...visit,name:'다른 이름'}])
+  ])assert.equal(result.status,'확인 필요');
+});
+test('정상과 확인된 대체 근무는 사용하고 미전송, 수기 및 취소 실적은 보류한다',()=>{
+  const actual={...visit,end:date+' 11:00:00'};
+  const item={number,name:visit.name,date,plan:{worker:visit.worker,kind:'방문'},actual,flags:['정상']};
+  const entry={item,history:[],status:'정상',open:false,orphan:false};
+  const resolved=reason=>({...entry,status:'예외 처리 완료',history:[{reason}]});
+  assert.equal(preview(hourEvidence([entry,resolved('대체 근무')])).hours,3);
+  for(const problem of [resolved('수기 제공기록'),resolved('서비스 취소'),
+    {...entry,open:true,item:{...item,actual:null,flags:['전송기록 없음']}},
+    {...entry,item:{...item,actual:{...actual,end:null}}}])
+    assert.equal(preview(hourEvidence([entry,problem])).status,'확인 필요');
+  assert.equal(hourEvidence([{...resolved('서비스 취소'),item:{...item,actual:null}}]).length,0);
+});

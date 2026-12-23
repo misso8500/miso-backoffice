@@ -206,6 +206,10 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     const claims={version:0,rows:[{number,name,worker:row.worker,date:'2026-11-01',count:1,minutes:60}]};
     assert.equal((await call(audit,'GET',undefined,'outsider')).status,403);
     assert.equal((await call(audit)).data.visits[0].minutes,60);
+    const hours=(await call(audit+'&hours=1')).data;
+    assert.equal(hours.rfidVersion,corrected.version);
+    assert.equal(hours.records[0].minutes,60);
+    assert.ok(hours.records[0].flag);
     assert.equal((await call(audit,'PUT',claims)).status,200);
     assert.equal((await call(audit,'PUT',claims)).status,409);
     assert.equal((await call(audit,'PUT',{version:1,rows:[]})).status,400);
