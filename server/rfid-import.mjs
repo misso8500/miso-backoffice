@@ -1,3 +1,4 @@
+import {matchMonth} from './rfid-assignment.mjs';
 import { createHash } from 'node:crypto';
 import { compareTransfers, normalizeTransfers } from '../shared/rfid-import.mjs';
 import { workError } from './work-tasks.mjs';
@@ -19,10 +20,14 @@ async function load(q,month,version) {
 
 export function createTransferStore(transaction) {
   return {
-    transferMonth(month,version) {
+    transferMonth(month,version,matching=false) {
       checkMonth(month);
       if (version !== null && version !== undefined && !/^[1-9]\d{0,8}$/.test(version)) throw workError(400,'등록 회차를 확인해 주세요.');
-      return transaction(q => load(q,month,version));
+      return transaction(async q=>{
+        const batch=await load(q,month,version);
+        if(matching&&!version)batch.matching=await matchMonth(q,month,batch);
+        return batch;
+      });
     },
     confirmTransferCoverage(month,body,current) {
       checkMonth(month);
@@ -63,7 +68,9 @@ export function createTransferStore(transaction) {
           VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING version`,
           [month,version,JSON.stringify(diff.merged),hash,current.me.id,updatedAt]);
         if (!result.rows.length) throw workError(409,'이미 반영했던 자료이거나 다른 사용자가 등록했습니다. 최신 자료를 확인해 주세요.');
-        return {version,updatedAt,rows:diff.merged};
+        const batch={version,updatedAt,rows:diff.merged};
+        const matching=await matchMonth(q,month,batch,current);
+        return {...batch,addedAssignments:matching.added,staleAssignments:matching.stale.length};
       });
     }
   };

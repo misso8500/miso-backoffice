@@ -1,3 +1,4 @@
+import {firstOwnerSql,firstOwnerValues} from './recipient-owners.mjs';
 import {prepareRecipientCareNumber,duplicateCareNumberMessage} from './recipient-care-number.mjs';
 import {prepareRecipientContact} from './recipient-contact.mjs';
 import { handleWorkTasks } from "./work-tasks.mjs";
@@ -1041,7 +1042,7 @@ const assertBoolean = (value, field) => {
 const applyRecipientUpdate = (recipient) => {
   db.prepare(`
     UPDATE recipients SET
-      name = ?, operational_name = ?, assigned_backoffice_user_id = ?, birth_date = ?, long_term_care_number = ?, care_grade = ?,
+      name = ?, operational_name = ?, birth_date = ?, long_term_care_number = ?, care_grade = ?,
       phone = ?, address = ?, representative_name = ?, representative_relation = ?,
       representative_phone = ?, service_start_date = ?, service_end_date = ?,
       service_type = ?, caregiver_requirements = ?, reduction_type = ?, related_people = ?,
@@ -1050,7 +1051,6 @@ const applyRecipientUpdate = (recipient) => {
   `).run(
     recipient.name,
     recipient.operationalName,
-    recipient.assignedBackofficeUserId,
     recipient.birthDate,
     recipient.longTermCareNumber,
     recipient.careGrade,
@@ -1199,7 +1199,7 @@ const server = createServer(async (request, response) => {
     const parts = parsePath(request.url ?? "/");
     if(parts[0]==='api'&&parts[1]==='recipients'&&parts[2]&&parts[3]==='basic-info'&&!parts[4]){
       if(request.method!=='PUT'){sendJson(response,405,{error:'지원하지 않는 기초정보 저장 요청입니다.'});return;}
-      await workStore.saveRecipientBasicInfo(parts[2],await readBody(request));
+      await workStore.saveRecipientBasicInfo(parts[2],await readBody(request),authentication.user.id);
       sendJson(response,200,readRecipient(parts[2]));return;
     }
 
@@ -1457,33 +1457,39 @@ const server = createServer(async (request, response) => {
 
     if (!parts[2] && request.method === "POST") {
       const recipient = normalizeRecipient(await readBody(request));
-      insertRecipient.run(
-        recipient.id,
-        recipient.name,
-        recipient.operationalName,
-        recipient.assignedBackofficeUserId,
-        recipient.birthDate,
-        recipient.longTermCareNumber,
-        recipient.careGrade,
-        recipient.phone,
-        recipient.address,
-        recipient.representativeName,
-        recipient.representativeRelation,
-        recipient.representativePhone,
-        recipient.serviceType,
-        recipient.caregiverRequirements,
-        recipient.reductionType,
-        recipient.relatedPeople,
-        recipient.serviceStartDate,
-        recipient.serviceEndDate,
-        recipient.contractRegisteredDate,
-        recipient.contractExpiredDate,
-        recipient.enabled ? 1 : 0,
-        recipient.createdAt,
-        recipient.updatedAt,
-        recipient.isDraft ? 1 : 0,
-        recipient.medicalHistory ?? ""
-      );
+      const assignment=firstOwnerValues(recipient,authentication.user.id);
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        insertRecipient.run(
+          recipient.id,
+          recipient.name,
+          recipient.operationalName,
+          recipient.assignedBackofficeUserId,
+          recipient.birthDate,
+          recipient.longTermCareNumber,
+          recipient.careGrade,
+          recipient.phone,
+          recipient.address,
+          recipient.representativeName,
+          recipient.representativeRelation,
+          recipient.representativePhone,
+          recipient.serviceType,
+          recipient.caregiverRequirements,
+          recipient.reductionType,
+          recipient.relatedPeople,
+          recipient.serviceStartDate,
+          recipient.serviceEndDate,
+          recipient.contractRegisteredDate,
+          recipient.contractExpiredDate,
+          recipient.enabled ? 1 : 0,
+          recipient.createdAt,
+          recipient.updatedAt,
+          recipient.isDraft ? 1 : 0,
+          recipient.medicalHistory ?? ""
+        );
+        if(assignment)db.prepare(firstOwnerSql.replace(/\$\d+/g,'?')).run(...assignment);
+        db.exec('COMMIT');
+      }catch(error){db.exec('ROLLBACK');throw error;}
       sendJson(response, 201, { ...recipient, longTermCareNumber: visibleCareNumber(recipient.longTermCareNumber) });
       return;
     }
@@ -1497,6 +1503,9 @@ const server = createServer(async (request, response) => {
       }
 
       const recipient = normalizeRecipient({ ...(await readBody(request)), id: parts[2] }, existing);
+      if(recipient.assignedBackofficeUserId && recipient.assignedBackofficeUserId!==existing.assignedBackofficeUserId){
+        sendJson(response,409,{error:'담당 변경은 담당자 관리에서 적용해 주세요.'});return;
+      }
 
       applyRecipientUpdate(recipient);
 

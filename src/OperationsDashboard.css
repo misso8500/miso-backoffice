@@ -1,0 +1,16 @@
+.operations-dashboard { min-width:0; color:var(--text-strong); font-variant-numeric:tabular-nums; }
+.ops-controls { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:18px 0; }
+.ops-controls :is(input,select), .ops-chart,.ops-scroll { border:1px solid var(--line-strong); background:var(--surface); border-radius:10px; padding:9px; color:inherit; }
+.ops-chart { padding:16px; display:grid; gap:12px; }
+.ops-chart>div { display:grid; grid-template-columns:5em 1fr 5em; gap:8px; align-items:center; }
+.ops-chart>div>div { background:var(--surface-tint); border-radius:6px; }
+.ops-chart>div>div>div { background:#218579; height:12px; border-radius:6px; }
+.ops-chart strong { text-align:right; }
+.ops-scroll { overflow:auto; max-height:65vh; padding:0; }
+.ops-scroll table { width:100%; white-space:nowrap; border-spacing:0; }
+.ops-scroll :is(th,td) { text-align:right; padding:10px 14px; border-bottom:1px solid var(--line-strong); }
+.ops-scroll th:first-child { position:sticky; left:0; text-align:left; background:var(--surface); }
+.ops-scroll thead th { position:sticky; top:0; background:var(--surface); z-index:1; }
+.ops-scroll thead th:first-child { z-index:2; }
+.ops-scroll .ops-selected :is(th:first-child,td) { background:var(--surface-tint); font-weight:700; }
+.operations-dashboard p { line-height:1.6; color:var(--text-neutral); }

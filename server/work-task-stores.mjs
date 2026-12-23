@@ -1,3 +1,6 @@
+import {recipientRegister} from './document-register.mjs';
+import {createOwnerStore} from './recipient-owners.mjs';
+import {recipientLabels} from '../shared/recipient-labels.mjs';
 import {createCalendarReviewStore} from './calendar-exceptions.mjs';
 import { createTransferStore } from './rfid-import.mjs';
 import { snapshotReader } from './read-snapshot.mjs';
@@ -44,10 +47,18 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
   const read = snapshotReader(transaction, pool);
   const staffDirectory = () => createStaffDirectoryStore(transaction, options);
   const refs = async q => {
-    const recipients = (await q(`SELECT id,name,operational_name,is_draft FROM recipients WHERE enabled = TRUE AND ${recipientNotDeleted()} ORDER BY name`, [])).rows;
+    const recipients = (await q(`SELECT id,name,enabled,is_draft FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name`, [])).rows;
+    // Only look up years for people who need disambiguation.
+    const duplicates=recipientLabels(recipients);
+    if(duplicates.size) {
+      const years=(await q(`SELECT id,substr(birth_date,1,4) AS year FROM recipients WHERE ${recipientNotDeleted()}`,[])).rows;
+      const byId=new Map(years.map(r=>[r.id,r.year]));
+      for(const person of recipients)if(duplicates.has(person.id))person.birth_date=byId.get(person.id);
+    }
+    const labels=recipientLabels(recipients);
     const workers = (await q('SELECT id,worker_name,contract_start_date,contract_end_date,is_draft FROM employment_contracts WHERE enabled = TRUE ORDER BY worker_name,contract_start_date DESC', [])).rows;
     return [
-      ...recipients.map(r => ({ id: r.id, type: 'recipient', name: r.name, info: r.operational_name || '', isDraft: Boolean(r.is_draft) })),
+      ...recipients.filter(r=>r.enabled).map(r => ({ id: r.id, type: 'recipient', name: r.name, info: labels.get(r.id) || '', isDraft: Boolean(r.is_draft) })),
       ...workers.map(r => ({ id: r.id, type: 'worker', name: r.worker_name, info: `${r.contract_start_date || '기간 미입력'} ~ ${r.contract_end_date || '종료일 미입력'}`, isDraft: Boolean(r.is_draft) }))
     ];
   };
@@ -140,6 +151,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
   }
   return {
     ...createRecipientBasicInfoStore(transaction),
+    ...createOwnerStore(transaction),
     ...createRecipientImportStore(transaction),
     ...createCarePlanImportStore(transaction),
     ...createStaffCounselingStore(transaction),
@@ -155,6 +167,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
     ...staffDirectory(),
     ...createPeriodicCheckStore(transaction),
     ...createStaffTrainingStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
+    recipientRegister:verify=>recipientRegister(transaction,verify),
     ...createStaffYearRosterStore(transaction),
     ...createStaffYearDocumentsStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
     ...createRecipientYearStatusStore(transaction),
@@ -175,7 +188,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
         const inner=fn=>fn(q),months=createRecipientServiceMonthStore(inner),rounding=createServiceRoundingStore(inner,task,event);
         // Completing a visit writes execution records and has its own confirm step, so it is not batched.
         for(const item of roundings)await rounding.saveServiceRounding(month,item.recipientId,{...item,confirmComplete:false},current);
-        return body.recipientIds===undefined?months.recipientServiceMonth(month):months.saveRecipientServiceMonth(month,body,current);
+        return body.recipientIds===undefined?months.recipientServiceMonth(month):months.saveRecipientServiceMonth(month,body,current,body.rfidVersion?'RFID 초안 확인':'직접 변경');
       });
     },
     ...createServicePauseStore(transaction,event),

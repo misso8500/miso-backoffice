@@ -123,7 +123,7 @@ export default function QuickRegister({recipients,users,loading,loadError,reload
         <section><h2>01　수급자 기본정보</h2>
           {control('name','이름')}{control('birthDate','생년월일')}
           {control('longTermCareNumber','장기요양인정번호')}{control('careGrade','장기요양등급',['','1등급','2등급','3등급','4등급','5등급','인지지원등급'])}
-          {control('phone','수급자 연락처')}{control('operationalName','업무식별명')}
+          {control('phone','수급자 연락처')}
           {control('address','주소 및 상세주소')}
         </section>
         <section><h2>02　대표 연락자</h2>

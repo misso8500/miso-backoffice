@@ -29,6 +29,7 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
     assert.equal(route.request().method(),'GET');
     const data=months.get(month)||{month,assignees,version:0,updatedAt:null,rows:['A','B','C'].map(id=>({
       id,name:id,operationalName:'',serviceStartDate:'',serviceEndDate:'',enabled:true,isDraft:false,
+      servicePaused:month==='2026-11'&&id==='A',
       checked:month==='2026-10'&&id!=='C',workers:id==='B'?[]:[{workerId:'worker',serviceType:'방문'}],rounding:{...empty}
     }))};
     months.set(month,data);return route.fulfill({json:data});
@@ -76,6 +77,11 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await overview.getByRole('button',{name:/달력 등록.*2명/}).click();
   await box.getByText('등록한 달력 조회').waitFor();
   assert.equal(await roster.getByRole('row').count(),2);
+  assert.equal(await roster.getByRole('rowheader').first().innerText(),'B\n예정 2회');
+  const stateFilter=page.getByLabel('월별 서비스 상태');
+  await stateFilter.selectOption('paused');
+  assert.equal(await roster.getByRole('rowheader').innerText(),'A\n예정 2회');
+  await stateFilter.selectOption('all');
   await input.setInputFiles([a,b]);
   await box.getByText(/기존과 동일 2명/).waitFor();
   await input.setInputFiles([a,await calendarFile({time:'08:15'})]);

@@ -1,3 +1,4 @@
+import ManualRecordLibrary from './ManualRecordLibrary';
 import CalendarComparison from './CalendarComparison';
 import type {RfidRecipient} from '../shared/work-rfid.mjs';
 import { useEffect, useMemo, useState } from 'react';
@@ -5,7 +6,7 @@ import { compareTransfers, type Transfer } from '../shared/rfid-import.mjs';
 import { parseTransfers } from './lib/rfid-import';
 import { requestJson } from './storage';
 
-type Batch = {through?:string;version:number; updatedAt:string|null; rows:Transfer[]};
+type Batch = {addedAssignments?:number;staleAssignments?:number;through?:string;version:number; updatedAt:string|null; rows:Transfer[]};
 type Props = {people?:RfidRecipient[];month:string; locked:boolean; onSaving:(busy:boolean)=>void};
 const message = (error:unknown) => error instanceof Error ? error.message : '전송내용을 확인해 주세요.';
 
@@ -51,12 +52,14 @@ export default function RfidImport({people,month,locked,onSaving}:Props) {
     if(!batch || !file) return;
     void run(async()=>{
       const saved=await requestJson<Batch>(url,{method:'PUT',body:JSON.stringify({version:batch.version,rows:file.rows,confirmChanges:confirmed})});
-      setBatch(saved); setFile(undefined); setNotice(month+' 전체 전송내용을 등록했습니다.');
+      setBatch(saved); setFile(undefined); setNotice(month+' 전체 전송내용을 등록했습니다. 월별 배정 '+(saved.addedAssignments??0)+'건 자동 추가'+
+        (saved.staleAssignments?' · 정정 후 기존 배정 확인 '+saved.staleAssignments+'건':'')+' · 서비스 매칭에서 확인하세요.');
       setQuery(''); setFilter('전체');
     });
   }
   return <section className="transfer-import" aria-label="전체 RFID 전송내용">
     <h2>전체 RFID 전송내용</h2>
+    <p>등록 시 제공일의 계약과 확정 근무조건이 일치하는 요양보호사를 월별 배정에 자동 추가합니다. 기존 배정과 직접 해제한 연결은 유지합니다.</p>
     <p>공단의 월별 실시간전송내용 엑셀을 선택하세요. 서비스 관리에서 등록한 달력과 저장된 최신 전송내용을 대조합니다.</p>
     <div className="transfer-line">
       <label>월 전체 파일 <input type="file" accept=".xlsx" disabled={!batch||!!history||pending||locked}
@@ -111,6 +114,7 @@ export default function RfidImport({people,month,locked,onSaving}:Props) {
         </>}
       </details>
     </>)}
+    {!history&&!file&&<ManualRecordLibrary key={month} month={month} disabled={pending||locked}/>}
     {batch&&people&&!history&&!file&&<CalendarComparison key={batch.version} version={batch.version} onSaving={onSaving} month={month} rows={batch.rows} people={people}
       through={batch.through??''} disabled={pending||locked} onConfirm={through=>void run(async()=>{
         const saved=await requestJson<{through:string}>('/api/work/rfid-coverage?month='+month,{

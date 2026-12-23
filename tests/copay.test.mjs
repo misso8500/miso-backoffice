@@ -18,8 +18,8 @@ async function fixture(month='2026년 09월'){
 }
 function setup(){
   const db=new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,long_term_care_number TEXT,operational_name TEXT);');
-  db.prepare('INSERT INTO recipients VALUES(?,?,?,?)').run('r1','연결 수급자','LTC-001','연결 수급자/4/함평');
+  db.exec('CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,long_term_care_number TEXT,operational_name TEXT,birth_date TEXT);');
+  db.prepare('INSERT INTO recipients(id,name,long_term_care_number,operational_name) VALUES(?,?,?,?)').run('r1','연결 수급자','LTC-001','연결 수급자/4/함평');
   return {db,store:createSqliteWorkStore(db,()=>true),current:{me:{id:'actor'}}};
 }
 test('merged and unmerged sheets preserve amount columns',async()=>{
@@ -66,19 +66,19 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: copay identity li
     const store=mode==='sqlite'?createSqliteWorkStore(db,()=>true):createPostgresWorkStore(bridge,()=>true);
     const upload={file:(await fixture()).toString('base64'),filename:'test.xlsx'};
     let data=await store.importCopay({...upload,apply:true,acknowledged:true,version:0},current);
-    assert.equal(data.rows[0].recipientLink.operationalName,'연결 수급자/4/함평');
+    assert.equal(data.rows[0].recipientLink.identityLabel,'');
     assert.equal(data.rows[1].recipientLink.status,'unregistered');
     db.prepare('UPDATE recipients SET operational_name=? WHERE id=?').run('새 업무식별명','r1');
-    assert.equal((await store.copayMonth('2026-09')).rows[0].recipientLink.operationalName,'새 업무식별명');
+    assert.equal((await store.copayMonth('2026-09')).rows[0].recipientLink.identityLabel,'');
     const change={id:2,payment:{date:'2026-09-30',amount:75960,payer:'보호자',bank:true,item:''},familyCare:false,deductionNote:''};
     data=await store.saveCopay('2026-09',{version:1,changes:[change]},current);
     await assert.rejects(store.saveCopay('2026-09',{version:2,link:{id:2,recipientId:'r1'}},current),{status:400});
-    db.prepare('INSERT INTO recipients VALUES(?,?,?,?)').run('new','외부 수급자','LTC-NEW','');
+    db.prepare('INSERT INTO recipients(id,name,long_term_care_number,operational_name) VALUES(?,?,?,?)').run('new','외부 수급자','LTC-NEW','');
     assert.equal((await store.copayMonth('2026-09')).rows[1].recipientLink.status,'unlinked');
     await assert.rejects(store.saveCopay('2026-09',{version:1,link:{id:2,recipientId:'new'}},current),{status:409});
     data=await store.saveCopay('2026-09',{version:2,link:{id:2,recipientId:'new'}},current);
     assert.equal(data.rows[1].recipientId,'new');assert.equal(data.rows[1].recipientLink.status,'linked');
-    assert.equal(data.rows[1].recipientLink.operationalName,'');assert.deepEqual(data.rows[1].payment,change.payment);
+    assert.equal(data.rows[1].recipientLink.identityLabel,'');assert.deepEqual(data.rows[1].payment,change.payment);
     assert.equal(data.rows[1].copay,75960);assert.equal(data.rows[1].grade,'4');assert.equal(data.rows[1].code,'LTC-NEW');
     assert.equal(db.prepare("SELECT kind FROM copay_events WHERE version=3").get().kind,'recipient_linked');
     await assert.rejects(store.saveCopay('2026-09',{version:3,link:{id:2,recipientId:'r1'}},current),{status:409});
@@ -88,7 +88,7 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: copay identity li
     data=await store.importCopay({...upload,apply:true,acknowledged:true,version:3},current);
     assert.equal(data.rows[1].recipientId,'new');assert.deepEqual(data.rows[1].payment,change.payment);
     db.prepare('UPDATE recipients SET operational_name=? WHERE id=?').run('외부 수급자/4/오전','new');
-    assert.equal((await store.copayMonth('2026-09')).rows[1].recipientLink.operationalName,'외부 수급자/4/오전');
+    assert.equal((await store.copayMonth('2026-09')).rows[1].recipientLink.identityLabel,'');
     db.prepare('INSERT INTO recipient_deletions(recipient_id,deleted_at) VALUES(?,?)').run('new',new Date().toISOString());
     const archived=(await store.copayMonth('2026-09')).rows[1];
     assert.equal(archived.recipientLink.status,'deleted');assert.deepEqual(archived.payment,change.payment);

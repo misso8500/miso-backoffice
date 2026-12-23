@@ -1,8 +1,9 @@
+import {dashboardMonths,summarizeMonth} from './operations-dashboard.mjs';
 import {reviewFilter,missingPairs} from '../shared/month-overview.mjs';
 import {transferPairs,unlinked} from '../shared/transfer-pairs.mjs';
 import {createRecipientServiceMonthStore} from './recipient-service-months.mjs';
 import {claimRows} from '../shared/claim-rows.mjs';
-import {manualRecord,recordHash} from './manual-record.mjs';
+import {manualRecord,manualLibrary,recordHash} from './manual-record.mjs';
 import {workError} from './work-tasks.mjs';
 import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
@@ -34,11 +35,25 @@ async function comparison(q,month,version) {
 
 export function createCalendarReviewStore(transaction) {
   return {
-    payrollAudit(month,payroll) {
+    operationsDashboard(end) {
+      checkMonth(end);
+      return transaction(async q=>{
+        const result=[];
+        for(const month of dashboardMonths(end)) {
+          const {report,batch}=await comparison(q,month,latest);
+          const cases=reviewCases(report,await readEvents(q,month));
+          const [record]=(await q('SELECT payload FROM work_claim_imports WHERE month=$1 ORDER BY version DESC LIMIT 1',[month])).rows;
+          result.push(summarizeMonth(month,batch,cases,record?JSON.parse(record.payload):null));
+        }
+        return result;
+      });
+    },
+    payrollAudit(month,payroll,hoursOnly=false) {
       checkMonth(month);
       return transaction(async q=>{
         const {report,batch}=await comparison(q,month,latest);
         const cases=reviewCases(report,await readEvents(q,month));
+        if(hoursOnly)return {rfidVersion:batch.version,through:batch.through,records:hourEvidence(cases)};
         const drafts=new Map((await q('SELECT evidence_hash,payload FROM work_manual_records WHERE month=$1',[month]))
           .rows.map(r=>[r.evidence_hash,JSON.parse(r.payload)]));
         const visits=[];
@@ -87,6 +102,13 @@ export function createCalendarReviewStore(transaction) {
         return {version:version+1};
       });
     },
+    manualLibrary(month) {
+      checkMonth(month);
+      return transaction(async q=>{
+        const {people,report}=await comparison(q,month,latest);
+        return manualLibrary(q,month,people,reviewCases(report,await readEvents(q,month)));
+      });
+    },
     manualRecord(month,body,current,write) {
       checkMonth(month);
       return transaction(async q=>{
@@ -123,4 +145,21 @@ export function createCalendarReviewStore(transaction) {
       });
     }
   };
+}
+
+
+// Keep unresolved evidence alongside actuals so a partial total cannot fill a whole row.
+export function hourEvidence(cases) {
+  return cases.flatMap(({item,history,status,orphan,open})=>{
+    const {name,number,date,actual,plan}=item;
+    const reason=history.at(-1)?.reason;
+    if(orphan&&!open)return [];
+    if(!actual&&!open&&status!=='대기'&&reason!=='수기 제공기록'&&reason!=='태그 미전송')return [];
+    const flag=orphan?'기록 변경 확인':open||status==='대기'?item.flags.join(' · ')||status:
+      !actual||reason==='수기 제공기록'?'수기·미전송 확인':
+      ['서비스 취소','입원·일시중지','태그 미전송'].includes(reason)?reason:
+      !actual.end||!actual.minutes?'제공시간 확인':'';
+    return [{number,name,date,worker:actual?.worker||plan?.worker||'',service:actual?.service||'',
+      care:plan?.kind||'',minutes:actual?.minutes??null,flag}];
+  });
 }

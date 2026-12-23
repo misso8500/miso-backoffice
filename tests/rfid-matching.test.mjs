@@ -39,3 +39,31 @@ test('유효한 근무조건으로만 가족·방문 구분을 결정',()=>{
   assert.equal(run([visit,otherDay],[condition]),undefined);
   assert.equal(run([visit],[condition,{...condition,familyCare:false}]),undefined);
 });
+
+import {providerChange,assignmentDecision} from '../shared/rfid-assignment.mjs';
+
+test('복수 근무와 하루 대체, 계약 종료 후 교체를 구분한다',()=>{
+  const other={employee:{id:'a'},days:['2026-01-01','2026-01-02']};
+  const pair={employee:{id:'b'},days:['2026-01-03']};
+  const classify=()=>providerChange(pair,[other,pair],new Set());
+  assert.equal(classify(),'대체 후보');
+  pair.days.push('2026-01-04');
+  assert.equal(classify(),'복수 제공');
+  other.employee.contractEndDate='2026-01-02';
+  assert.equal(classify(),'교체 후보');
+});
+
+test('달력 충돌, 중지, 불완전한 실적과 중복 근무조건은 자동 반영하지 않는다',()=>{
+  const day='2026-01-01';
+  const pair={employee:{id:'a',enabled:true,contractStartDate:day,contractEndDate:day},worker:'갑',days:[day],visits:[{service:'방문요양'}]};
+  const person={id:'b',enabled:true,serviceStartDate:day,serviceEndDate:day,workers:[],schedule:[]};
+  const condition={recipientId:'b',matchingStatus:'active',documentStatus:'confirmed',effectiveStartDate:day,effectiveEndDate:day,serviceType:'방문'};
+  const conditions=[condition];
+  const decide=(p={},v={})=>assignmentDecision({...pair,...v},{...person,...p},{workConditions:{conditions}},false);
+  assert.equal(decide().type,'방문');
+  assert.equal(decide({schedule:[{date:day,worker:'을',kind:'방문'}]}).reason,'예정 제공자·구분 확인');
+  assert.equal(decide({servicePaused:true}).reason,'수급자 상태 확인');
+  assert.equal(decide({},{incomplete:1}).reason,'제공 기록 확인');
+  conditions.push({...condition});
+  assert.equal(decide().reason,'확정 근무조건 확인');
+});

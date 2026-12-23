@@ -4,7 +4,7 @@ import type {ReactNode} from 'react';
 
 // The source form is 595 x 841 pt. Coordinates below use a width of 800.
 // Keep the other six days and both handwritten signature spaces empty.
-export function ManualRecordPaper({item,draft}:{item:Comparison;draft:ManualRecord}) {
+export function ManualRecordPaper({item,draft}:{item:Pick<Comparison,'name'|'date'|'number'>;draft:ManualRecord}) {
   const marks:ReactNode[]=[];
   function write(x:number,y:number,value:string,width:number,size=12) {
     if(!value)return;
@@ -47,7 +47,7 @@ export function ManualRecordPaper({item,draft}:{item:Comparison;draft:ManualReco
   </div>;
 }
 
-export async function printRecord(paper:HTMLDivElement,back:boolean) {
+export async function printRecord(paper:HTMLDivElement|HTMLDivElement[],back:boolean) {
   const frame=document.createElement('iframe');
   frame.title='방문요양 급여제공기록지 인쇄';
   frame.style.cssText='position:fixed;width:1px;height:1px;left:-9999px;border:0';
@@ -55,12 +55,14 @@ export async function printRecord(paper:HTMLDivElement,back:boolean) {
   const doc=frame.contentDocument!,win=frame.contentWindow!;
   doc.title='방문요양 급여제공기록지';
   const style=doc.createElement('style');
-  style.textContent='@page{size:A4 portrait;margin:0}body{margin:0}.manual-paper{position:relative}img,.manual-paper{display:block;width:210mm;height:296.8mm}svg{position:absolute;inset:0;width:100%;height:100%}body>img{break-before:page}';
+  style.textContent='@page{size:A4 portrait;margin:0}body{margin:0}.manual-paper{position:relative}img,.manual-paper{display:block;width:210mm;height:296.8mm}svg{position:absolute;inset:0;width:100%;height:100%}body>*+*{break-before:page}';
   doc.head.append(style);
-  doc.body.append(paper.cloneNode(true));
-  if(back){
-    const image=doc.createElement('img');
-    image.src='/templates/visit-record-back.png';doc.body.append(image);
+  for(const front of Array.isArray(paper)?paper:[paper]){
+    doc.body.append(front.cloneNode(true));
+    if(back){
+      const image=doc.createElement('img');
+      image.src='/templates/visit-record-back.png';doc.body.append(image);
+    }
   }
   const cleanup=()=>frame.remove();
   try{

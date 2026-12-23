@@ -40,7 +40,7 @@ export async function importCalendars(q,store,month,body,current) {
   }
   if(!changes.length)return existing;
   // The roster version serializes imports with manual selections. Preserve worker links and other calendars.
-  const saved=await store.saveRecipientServiceMonth(month,{version:body.version,recipientIds:[...ids]},current);
+  const saved=await store.saveRecipientServiceMonth(month,{version:body.version,recipientIds:[...ids]},current,'달력 등록');
   for(const change of changes) {
     await q(`INSERT INTO recipient_service_calendars(month,recipient_id,version,payload,updated_by,updated_at)
       VALUES($1,$2,$3,$4,$5,$6) RETURNING recipient_id`,

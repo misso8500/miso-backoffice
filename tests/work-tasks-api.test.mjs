@@ -1,3 +1,4 @@
+import {seoulToday} from '../shared/inbox-deadlines.mjs';
 import {compareCalendar} from '../shared/calendar-comparison.mjs';
 import {reviewCases,evidence} from '../shared/calendar-exceptions.mjs';
 import { test } from 'node:test';
@@ -104,6 +105,49 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.deepEqual(restored.related.map(r => r.id), [recipientId, workerId]);
   });
 
+  await t.test('담당 추천은 미배정자만 대상으로 하고 일괄 이관과 이력은 함께 저장한다',async()=>{
+    const path='work/recipient-owners',ids=[randomUUID(),randomUUID()].sort();
+    const first='staff-park-jungyu',second='staff-hwang-youngsang';
+    assert.equal((await call(path,'GET',undefined,'outsider')).status,403);
+    const {today}= (await call(path)).data;
+    const initial={id:randomUUID(),name:'최초 배정',isDraft:true,serviceType:'방문',reductionType:'일반',enabled:true,assignedBackofficeUserId:first};
+    assert.equal((await call('recipients','POST',{...initial,assignedBackofficeUserId:'unknown'})).status,400);
+    assert.equal((await call('recipients','POST',initial)).status,201);
+    const original=(await call(path)).data.rows.find(p=>p.id===initial.id);
+    assert.equal(original.history[0].owner,first);
+    assert.equal(original.history[0].from,today);
+    const users=ids.map((id,i)=>({id,name:'담당배정 '+i}));
+    assert.equal((await call('recipients/bulk-drafts','POST',{rows:users})).status,200);
+    const db=new DatabaseSync(dbPath);
+    for(const id of ids)db.prepare('UPDATE recipients SET enabled=1,is_draft=0 WHERE id=?').run(id);
+    db.prepare('INSERT INTO recipient_service_rounding(month,recipient_id,version,payload) VALUES(?,?,1,?)')
+      .run(today.slice(0,7),ids[0],JSON.stringify({status:'visited',date:today,assigneeId:first,plannedAssigneeId:second}));
+    db.close();
+    async function list(){const {rows}=(await call(path)).data;return ids.map(id=>rows.find(p=>p.id===id));}
+    const rows=await list();
+    assert.equal(rows[0].suggestion,first);assert.equal(rows[1].suggestion,'');
+    const change=(p,owner)=>({id:p.id,previous:p.owner,updatedAt:p.updatedAt,owner});
+    const save=(changes,date=today)=>call(path,'PUT',{changes,date});
+    assert.equal((await save([change(rows[0],'unknown')])).status,400);
+    assert.equal((await save([change(rows[0],first)],'2999-01-01')).status,400);
+    assert.equal((await save([{...change(rows[0],second),recommended:true}])).status,409);
+    assert.equal((await save([change(rows[0],first),{...change(rows[1],first),updatedAt:'stale'}])).status,409);
+    assert.equal((await list())[0].history.length,0);
+    assert.equal((await save([{...change(rows[0],first),recommended:true},change(rows[1],first)],'2020-01-01')).data.count,2);
+    const assigned=await list();
+    assert.equal(assigned[0].suggestion,'');
+    assert.equal((await save([change(assigned[0],second)],'2019-01-01')).status,409);
+    assert.equal((await save(assigned.map(r=>change(r,second)))).status,200);
+    assert.equal((await save(assigned.map(r=>change(r,second)))).status,409);
+    const transferred=await list();
+    for(const row of transferred){
+      assert.equal(row.owner,second);
+      assert.deepEqual(row.history.map(e=>[e.from,e.previous,e.owner]),[['2020-01-01','',first],[today,first,second]]);
+    }
+    assert.equal(transferred[0].proof[0].id,first);
+    assert.equal((await call('recipients/'+ids[0])).data.assignedBackofficeUserId,second);
+  });
+
   await t.test('calendar import selects only the verified recipient and persists the schedule',async()=>{
     const recipientId=randomUUID(),number='L9876543210',name='달력 테스트';
     assert.equal((await call('recipients/bulk-drafts','POST',{rows:[{id:recipientId,name}]})).status,200);
@@ -116,6 +160,8 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     const entries=[{date:'2026-11-01',kind:'가족',worker:'테스트',start:'08:00',end:'09:00'}];
     const payload={version:0,calendars:[{recipientId,name,number,entries}]};
     assert.equal((await call(path,'PUT',payload)).status,200);
+    assert.deepEqual((await call('work/scheduled-recipients?month=2026-11')).data,[recipientId]);
+    assert.deepEqual((await call('work/scheduled-recipients?month=2026-10')).data,[]);
     const saved=(await call(path,'GET',undefined,'b')).data.rows.find(row=>row.id===recipientId);
     const rfid=(await call('work/rfid?month=2026-11')).data.rows.find(row=>row.id===recipientId);
     const source='work/rfid-imports?month=2026-11',reviews='work/calendar-reviews?month=2026-11';
@@ -152,7 +198,22 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.equal((await call(manual,'PUT',save)).status,409);
     assert.equal((await call(manual,'POST',request,'b')).data.draft.total,'60');
     assert.equal((await call(manual,'PUT',{...save,revision:1,draft:{...save.draft,end:'07:00'}})).status,400);
+    assert.equal((await call(manual,'GET',undefined,'outsider')).status,403);
+    assert.deepEqual((await call('work/manual-record?month=2026-10')).data,[]);
+    // Simulate a draft from before version history was introduced.
+    const legacy=new DatabaseSync(dbPath);
+    legacy.prepare('DELETE FROM work_manual_revisions WHERE recipient_id=?').run(recipientId);
+    legacy.close();
+    assert.equal((await call(manual)).data[0].versions[0].draft.total,'60');
+    assert.equal((await call(manual,'PUT',{...save,revision:1,draft:{...save.draft,notes:['변경 후','']}},'b')).status,200);
+    const [latest]=(await call(manual)).data;
+    assert.equal(latest.blocked,'');
+    assert.equal(latest.visit.date,item.date);
+    assert.deepEqual(latest.versions.map(v=>[v.version,v.draft.notes[0]]),[[2,'변경 후'],[1,'']]);
     const corrected=(await call(source,'PUT',{version:1,confirmChanges:true,rows:[{...row,kind:'전송수정',end:'2026-11-01 09:00:00'}]})).data;
+    const [archived]=(await call(manual)).data;
+    assert.equal(archived.blocked,'원본 변경·연결 확인');
+    assert.deepEqual(archived.versions,latest.versions);
     assert.equal((await call(reviews,'PUT',{...input,previous:2})).status,409);
     assert.equal((await call(manual,'PUT',{...save,revision:1})).status,409);
     const updated=compareCalendar([rfid],corrected.rows,'2026-12-01T00:00','');
@@ -160,10 +221,23 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     const claims={version:0,rows:[{number,name,worker:row.worker,date:'2026-11-01',count:1,minutes:60}]};
     assert.equal((await call(audit,'GET',undefined,'outsider')).status,403);
     assert.equal((await call(audit)).data.visits[0].minutes,60);
+    const hours=(await call(audit+'&hours=1')).data;
+    assert.equal(hours.rfidVersion,corrected.version);
+    assert.equal(hours.records[0].minutes,60);
+    assert.ok(hours.records[0].flag);
     assert.equal((await call(audit,'PUT',claims)).status,200);
     assert.equal((await call(audit,'PUT',claims)).status,409);
     assert.equal((await call(audit,'PUT',{version:1,rows:[]})).status,400);
     assert.equal((await call(audit)).data.claims.length,1);
+    const dashboard='work/operations-dashboard?month=';
+    assert.equal((await call(dashboard+'2026-13')).status,400);
+    assert.equal((await call(dashboard+'2026-11','GET',undefined,'outsider')).status,403);
+    const stats=(await call(dashboard+'2026-11')).data;
+    assert.equal(stats.length,6);
+    assert.equal(stats.at(-2).claims,null);
+    assert.equal(stats.at(-1).claims,1);
+    assert.equal(stats.at(-1).minutes,60);
+    assert.ok(!JSON.stringify(stats).includes(number));
     assert.equal((await call('work/payroll-audit?month=2026-10')).data.claims.length,0);
     assert.equal(reviewCases(updated,history)[0].status,'재점검 정상');
     assert.deepEqual(rfid.schedule,entries);
@@ -406,5 +480,43 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     assert.equal(after.rows[0].other, '기존 메모');
     assert(after.rows.find(row => row.date === stamped.data.execution.date)[stamped.data.execution.period].includes(body.title));
     assert(after.imported.includes(`${stamped.data.execution.id}:1`));
+  });
+  await t.test('이 달의 할 일에서 서비스 변동을 중복 없이 생성하고 직접 바꾼 업무를 보호한다',async()=>{
+    const today=seoulToday(),month=today.slice(0,7),id=randomUUID(),name='서비스변동 테스트';
+    const path='work/quick-memos';
+    assert.equal((await call('recipients/bulk-drafts','POST',{rows:[{id,name}]})).status,200);
+    const db=new DatabaseSync(dbPath);
+    try {
+      db.prepare('UPDATE recipients SET enabled=1,is_draft=0,service_start_date=?,service_end_date=? WHERE id=?').run(month+'-01',today,id);
+      async function read(){
+        const res=await call(path+'?month='+month);
+        assert.equal(res.status,200,JSON.stringify(res.data));
+        return res.data.items.filter(m=>m.relatedName===name);
+      }
+      const [one,two]=await Promise.all([read(),read()]);
+      assert.deepEqual(one.map(m=>m.id),two.map(m=>m.id));
+      assert.deepEqual(one.map(m=>m.serviceChange).sort(),['renewal','start']);
+      assert(one.every(m=>!m.assigneeId));
+      const [owner,other]=a.assignees;
+      db.prepare('UPDATE recipients SET assigned_backoffice_user_id=? WHERE id=?').run(owner.id,id);
+      assert((await read()).every(m=>m.assigneeId===owner.id));
+      const renewal=one.find(m=>m.serviceChange==='renewal');
+      assert.equal((await call(path+'/'+renewal.id,'PUT',{assigneeId:other.id})).status,200);
+      assert.equal((await read()).find(m=>m.id===renewal.id).assigneeId,other.id);
+      const pause=randomUUID();
+      db.prepare("INSERT INTO recipient_service_pauses(id,recipient_id,start_date,reason,version,created_at,updated_at) VALUES(?,?,?,'테스트',1,?,?)").run(pause,id,today,today,today);
+      assert.deepEqual((await read()).map(m=>m.serviceChange).sort(),['pause','renewal']);
+      db.prepare('UPDATE recipient_service_pauses SET returned_date=? WHERE id=?').run(today,pause);
+      const resumed=await read();
+      assert.deepEqual(resumed.map(m=>m.serviceChange).sort(),['renewal','resume']);
+      const resume=resumed.find(m=>m.serviceChange==='resume');
+      assert.equal((await call(path+'/'+resume.id+'/complete','POST',{assigneeId:owner.id})).status,200);
+      assert.deepEqual((await read()).map(m=>m.id),[renewal.id]);
+      db.prepare('UPDATE recipients SET enabled=0 WHERE id=?').run(id);
+      const end=(await read()).find(m=>m.serviceChange==='end');
+      assert(end);
+      assert.equal((await call(path+'/'+end.id,'DELETE')).status,200);
+      assert.deepEqual((await read()).map(m=>m.id),[renewal.id]);
+    } finally {db.close();}
   });
 });

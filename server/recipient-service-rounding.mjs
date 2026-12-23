@@ -44,7 +44,7 @@ export function createServiceRoundingStore(transaction,taskFromRow,event) {
    if(scheduled) {
     if((await q('SELECT id FROM recipient_service_pauses WHERE recipient_id=$1 AND returned_date IS NULL',[id])).rows.length)throw workError(409,'서비스 일시정지 중에는 방문완료로 처리할 수 없습니다.');
     if(!task){
-     const taskId=newWorkId(),related=JSON.stringify([{id,type:'recipient',name:person.name,info:person.operational_name||''}]);
+     const taskId=newWorkId(),related=JSON.stringify([{id,type:'recipient',name:person.name,info:''}]);
      task=(await q("INSERT INTO work_tasks(id,requester_id,roster_assignee_id,title,description,category,due_date,related,status,version,created_at,updated_at,updated_by) VALUES($1,$2,$3,$4,$5,'service',$6,$7,'open',1,$8,$8,$2) RETURNING *",[taskId,current.me.id,assignee,`${person.name} 라운딩`,'사회복지사 방문 업무 · 라운딩에서 연결한 업무',date,related,now])).rows[0];
      await q('INSERT INTO work_visit_tasks(month,recipient_id,task_id) VALUES($1,$2,$3) RETURNING task_id',[month,id,taskId]);await event(q,task,'created',current.me.id);
     }

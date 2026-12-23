@@ -1,3 +1,4 @@
+import {visitAssigneeIds} from '../shared/work-visits.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Pencil } from 'lucide-react';
 import type { BackofficeUser, Recipient } from './types';
@@ -24,7 +25,7 @@ export default function RecipientStaffAssignment({ recipient, users, saving, err
       <div className="recipient-staff-select"><select autoFocus aria-label={`${recipient.name} 담당 사회복지사 선택`} value={recipient.assignedBackofficeUserId || ''} disabled={saving} onChange={event => { onAssign(event.target.value); close(); }}>
         <option value="">미배정</option>
         {recipient.assignedBackofficeUserId && !current && <option value={recipient.assignedBackofficeUserId}>기존 담당자 · 확인 필요</option>}
-        {users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
+        {users.filter(u=>visitAssigneeIds.includes(u.id)||u.id===recipient.assignedBackofficeUserId).map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
       </select><ChevronDown size={16} aria-hidden="true" /></div>
       <button type="button" className="recipient-staff-cancel" onClick={close}>취소</button>
     </div> : <button ref={button} type="button" className="recipient-staff-button" disabled={saving || !users.length} aria-label={`${recipient.name} 담당 사회복지사 ${name}, 변경`} aria-expanded={editing} onClick={() => setEditing(true)}>

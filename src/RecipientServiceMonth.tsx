@@ -1,3 +1,4 @@
+import {getRecipientStatus,renewalLabel,servicePriority} from '../shared/recipient-directory.mjs';
 import ServiceCalendarImport from './ServiceCalendarImport';
 import type {ScheduleEntry} from '../shared/service-calendar.mjs';
 import { Search } from 'lucide-react';
@@ -16,7 +17,7 @@ import {workToday} from './lib/work-tasks';
 import {useWorkCacheUpdates} from './lib/use-work-cache';
 import './RecipientServiceMonth.css';
 import RecipientRoundingCells,{emptyRounding,type Rounding} from './RecipientRoundingCells';
-type Row={schedule?:ScheduleEntry[];id:string;name:string;operationalName:string;careGrade?:string;serviceStartDate:string;serviceEndDate:string;enabled:boolean;isDraft:boolean;checked:boolean;workers?:WorkerMatch[];rounding?:Rounding};
+type Row={servicePaused?:boolean;schedule?:ScheduleEntry[];id:string;name:string;identityLabel:string;careGrade?:string;serviceStartDate:string;serviceEndDate:string;enabled:boolean;isDraft:boolean;checked:boolean;workers?:WorkerMatch[];rounding?:Rounding};
 type Data={month:string;version:number;updatedAt:string|null;rows:Row[];assignees?:{id:string;name:string}[]};
 export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,connectionContracts,connectionRecipients,directoryLoading,onManageStaff}:{connectionRecipients?:Recipient[];directoryLoading?:boolean;connectionContracts?:EmploymentContract[];onManageStaff?:()=>void;initialRecipient?:{id:string;name:string};onDirty:(value:boolean)=>void;onBusy:(value:boolean)=>void}) {
  const compact=connectionContracts!==undefined;
@@ -48,11 +49,19 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
  useEffect(()=>{void load();return()=>{generation.current++;};},[month]);
  function move(next:string){if(next===month||busy)return;if(dirty&&!window.confirm('적용하지 않은 수급자 선택·매칭·라운딩 변경을 버리고 이동할까요?'))return;setMonth(next);setNotice('');setQuery(initialRecipient?.name||'');}
  const matched = (row: Row) => row.checked && row.workers?.some(worker => worker.workerId);
- const visible = rows.filter(row =>
-   (compact ? (filter === 'all' || (filter === 'checked') === draft.has(row.id)) : matched(row)||Boolean(row.checked&&row.schedule?.length)) &&
+ const [includeEnded,setIncludeEnded]=useState(false);
+ const [scope,setScope]=useState('all');
+ const scheduled=(row:Row)=>!!row.schedule?.length;
+ const inScope=(row:Row)=>scope==='all'||(scope==='renewal'?!!renewalLabel(getRecipientStatus(row)):
+   scope==='paused'?row.servicePaused:scheduled(row));
+ const managed=rows.filter(row=>(includeEnded||row.enabled)&&(matched(row)||scheduled(row)));
+ const visible = (compact?rows:managed).filter(row =>
+   (compact ? (filter === 'all' || (filter === 'checked') === draft.has(row.id)) : inScope(row)) &&
    (!initialRecipient || query !== initialRecipient.name || row.id === initialRecipient.id) &&
-   `${row.name} ${row.operationalName}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+   `${row.name} ${row.identityLabel}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
 
+ if(!compact)visible.sort((a,b)=>servicePriority(a,scheduled(a))-servicePriority(b,scheduled(b))||
+   (a.serviceEndDate||'9999').localeCompare(b.serviceEndDate||'9999'));
  const proposals = new Map<string, WorkerMatch[]>();
  const eligible = new Map(rows.filter(r => !r.isDraft && (r.enabled || month < workToday().slice(0,7))).map(r => [r.id, r]));
  for (const contract of connectionContracts ?? []) {
@@ -146,7 +155,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
      const value=await requestJson<Data>(path,{method:'PUT',body:JSON.stringify({version,calendars})});
      accept(value);setQuery('');setNotice('');
    }}/>}
- {connectionContracts&&connectionRecipients&&!loading&&<RfidMatches key={month} month={month} recipients={connectionRecipients}
+ {connectionContracts&&connectionRecipients&&!loading&&<RfidMatches rosterVersion={data?.version??0} key={month} month={month} recipients={connectionRecipients}
    contracts={connectionContracts} workers={workerOptions} draft={draft} assignments={workerDraft}
    disabled={busy||!!error||workerLoading||!!workerError||!!directoryLoading}
    onFill={(matches,version)=>{
@@ -158,8 +167,13 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
    }}/>}
  {initialRecipient&&query===initialRecipient.name&&<p className="recipient-handoff-note">{initialRecipient.name}님의 서비스 명단을 보고 있습니다. <button type="button" disabled={busy} onClick={()=>setQuery('')}>전체 대상 보기</button></p>}
  {!compact&&<div className="service-month-toolbar">
-  <h2>{month.replace('-','년 ')}월 <small>매칭 완료 {rows.filter(matched).length}명</small></h2>
-  <input type="search" aria-label="수급자 검색" placeholder="이름·업무식별자 검색" value={query} onChange={event=>setQuery(event.target.value)}/>
+  <h2>{month.replace('-','년 ')}월 <small>매칭 완료 {managed.filter(matched).length}명</small></h2>
+  <select aria-label="월별 서비스 상태" value={scope} onChange={e=>setScope(e.target.value)}>
+    <option value="all">서비스 전체</option><option value="scheduled">일정 등록</option>
+    <option value="renewal">현재 갱신 대상</option><option value="paused">현재 일시정지</option>
+  </select>
+  <label><input type="checkbox" checked={includeEnded} onChange={e=>setIncludeEnded(e.target.checked)}/> 해지자 포함</label>
+  <input type="search" aria-label="수급자 검색" placeholder="이름·동명이인 구분 검색" value={query} onChange={event=>setQuery(event.target.value)}/>
  </div>}
 
  {compact&&ambiguousCount>0&&<p>같은 요양보호사의 적용 계약이나 서비스 구분이 여러 개인 연결 {ambiguousCount}건은 직접 선택하세요.</p>}
@@ -173,15 +187,15 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
       <col className="service-assignment-identifier-column"/><col className="service-assignment-grade-column"/>
       <col/><col className="service-assignment-owner-column"/></colgroup>}
     <thead><tr>
-     {compact&&<th scope="col">대상</th>}<th scope="col">수급자</th><th scope="col">업무식별자</th>
+     {compact&&<th scope="col">대상</th>}<th scope="col">수급자</th><th scope="col">동명이인 구분</th>
      {compact ? <><th scope="col">등급</th><th scope="col">요양보호사 · 서비스 구분</th><th scope="col">담당자</th></> :
-      <><th scope="col">서비스 계약 기간</th><th scope="col">라운딩 계획</th><th scope="col">라운딩 일자</th><th scope="col">담당자</th><th scope="col">기초정보 상태</th></>}
+      <><th scope="col">서비스 계약 기간</th><th scope="col">라운딩 계획</th><th scope="col">라운딩 일자</th><th scope="col">담당자</th><th scope="col">서비스 상태</th></>}
     </tr></thead>
-    <tbody>{visible.map(row => <tr key={row.id} className={draft.has(row.id) ? 'is-checked' : undefined}>
+    <tbody>{visible.map(row => <tr key={row.id} className={[(draft.has(row.id)?'is-checked':''),(!compact&&row.servicePaused?'is-paused':'')].join(' ')}>
      {compact&&<td><input type="checkbox" aria-label={`${row.name} 이 달의 수급자`} checked={draft.has(row.id)} disabled={busy}
       onChange={event=>toggle(row.id,event.target.checked)}/></td>}
      <th scope="row">{row.name}{!compact&&!!row.schedule?.length&&<small style={{display:"block"}}>예정 {row.schedule.length}회</small>}</th>
-     <td className={compact ? 'service-assignment-identifier' : undefined}>{row.operationalName || '—'}</td>
+     <td className={compact ? 'service-assignment-identifier' : undefined}>{row.identityLabel || '—'}</td>
      {compact ? <>
       <td>{row.careGrade || '—'}</td>
       <CompactServiceWorkerCell onCreated={worker=>setWorkerOptions(previous=>[worker,...previous])} name={row.name} selected={draft.has(row.id)} value={workerDraft[row.id] || []} workers={workerOptions}
@@ -190,12 +204,15 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
      </> : <td>{row.serviceStartDate || '미입력'} ~ {row.serviceEndDate || '미입력'}</td>}
      <RecipientRoundingCells key={`${month}:${row.id}`} name={row.name} value={roundingDraft[row.id] ?? row.rounding ?? emptyRounding} pending={Boolean(roundingDraft[row.id])} assignees={data?.assignees ?? []}
       ownerOnly={compact} busy={busy} serverError={error} onEditing={onEditing} onSave={(value,confirmed)=>confirmed?saveRounding(row,value,true).then(ok=>{if(ok)setRoundingDraft(({[row.id]:_,...rest})=>rest);return ok;}):Promise.resolve(stageRounding(row,value))}/>
-     {!compact&&<td>{row.isDraft?'정보 입력 중':row.enabled?'활성':'비활성'}</td>}
+     {!compact&&<td>{!row.enabled?'계약 해지':row.isDraft?'정보 입력 중':row.servicePaused?'현재 일시정지':scheduled(row)?'일정 등록':'배정만 등록'}
+      {row.enabled&&row.servicePaused&&scheduled(row)&&<small>일정 등록</small>}
+      {renewalLabel(getRecipientStatus(row))&&<strong className="renewal-label">{renewalLabel(getRecipientStatus(row))}</strong>}
+      {row.enabled&&getRecipientStatus(row)==='계약종료'&&<small>기간 만료</small>}</td>}
     </tr>)}</tbody>
    </table>
    {!visible.length&&<p className="service-empty">{compact
     ? (rows.length ? '조건에 맞는 수급자가 없습니다.' : '등록된 수급자가 없습니다.')
-    : (query ? '검색 조건에 맞는 수급자가 없습니다.' : '이달 달력을 등록하거나 서비스 매칭에서 배정을 적용하세요.')}</p>}
+    : (query||scope!=='all' ? '검색 조건에 맞는 수급자가 없습니다.' : '이달 달력을 등록하거나 서비스 매칭에서 배정을 적용하세요.')}</p>}
   </div>}
  {(compact||roundingChanges>0)&&<footer className="service-apply" role="region" aria-label="적용하지 않은 변경">
   <div><strong>{changes ? `${changes}명 변경됨` : '적용할 변경이 없습니다.'}</strong><small>{compact?'검색으로 숨겨진 수급자의 선택도 유지됩니다. 매칭은 이 달에만 저장됩니다.':'라운딩 상태·일자·담당자 변경을 모아 한 번에 저장합니다. 방문완료는 확인 즉시 반영됩니다.'}</small></div>

@@ -8,3 +8,7 @@
 .service-apply>button{min-height:44px}@media(max-width:620px){.service-apply>button{min-height:48px}}
 /* Phones: stay above the bottom tab bar (MobileTabBar). */
 @media(max-width:620px){.service-apply{bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom))}}
+
+.service-month-table tr.is-paused { color: var(--text-neutral); background: var(--surface-tint); }
+.service-month-table td:last-child small, .service-month-table .renewal-label { display:block; margin-top:.25rem; }
+.service-month-table .renewal-label { color: #9b460b; font-size:.8rem; }

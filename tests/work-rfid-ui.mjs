@@ -13,7 +13,7 @@ try {
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport }), errors = [], documents = new Map();
     let batch={version:0,rows:[]};
-    const events=[];let record;
+    const events=[];let record,revision=2;
     let failNext = false, saves = 0, reads = 0;
     await page.clock.install({ time: new Date('2026-11-02T03:00:00Z') });
     page.on('pageerror', e => errors.push(e.message));
@@ -25,6 +25,11 @@ try {
       const url = new URL(route.request().url()), method = route.request().method();
       if (url.pathname.endsWith('/inbox/summary')) return route.fulfill({ json: { unreviewed: 0, failures: [], lastSuccessAt: { mail: null, notices: null, digest: null } } });
       if(url.pathname.endsWith('/manual-record')){
+        if(method==='GET'){
+          const version=(n,note)=>({version:n,at:'2026-11-02T00:00:00Z',actor:'작성자',draft:{...record.draft,notes:[note,'']}});
+          return route.fulfill({json:['01','02','03'].map(day=>({key:day,visit:{date:'2026-11-'+day,name:'김미소',number:'L1234567890'},
+            blocked:day==='03'?'원본 변경·연결 확인':'',versions:[version(revision,'최신'+day),version(1,'정정 전')]}))});
+        }
         const body=route.request().postDataJSON();
         const [number,name,date,plan,actual,flags]=JSON.parse(body.signature);
         if(method==='PUT')record={version:1,draft:body.draft};
@@ -53,7 +58,7 @@ try {
         if (method === 'GET') reads++;
         if (method === 'GET') return route.fulfill({ json: { month, rows: [{ id: 'a', name: '김미소', careNumber:'L1234567890',
           schedule:month==='2026-11'?['01','02','03'].map(day=>({date:'2026-11-'+day,start:'09:00',end:'10:00',kind:'방문',worker:'직원'})):[],
-          operationalName: '오전 방문', enabled: true, selected: true, serviceStartDate: '2026-01-01', serviceEndDate: '2026-12-31', document: documents.get(month) ?? blank() }] } });
+          identityLabel: '', enabled: true, selected: true, serviceStartDate: '2026-01-01', serviceEndDate: '2026-12-31', document: documents.get(month) ?? blank() }] } });
         if (failNext) { failNext = false; return route.fulfill({ status: 409, json: { error: '다른 화면에서 내역이 변경되었습니다.' } }); }
         const body = route.request().postDataJSON(), doc = structuredClone(documents.get(month) ?? blank());
         assert.equal(body.version, doc.version); saves++;
@@ -68,6 +73,7 @@ try {
       if (url.pathname.endsWith('/tasks')) return route.fulfill({ json: [] });
       if (url.pathname.endsWith('/task-maps')) return route.fulfill({ json: { templates: [], runs: [], nodes: [], today: '2026-11-02' } });
       if (url.pathname.endsWith('/day')) return route.fulfill({ json: { date: url.searchParams.get('date'), assignee: 'all', plans: [], executions: [] } });
+      if (url.pathname==='/api/work/scheduled-recipients')return route.fulfill({json:[]});
       throw new Error(`Unexpected ${url.pathname}`);
     });
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
@@ -138,6 +144,47 @@ try {
       await printPage.close();
     }
     await manual.getByText('닫기',{exact:true}).click();
+    await panel.getByText('수기 기록지 묶음 출력과 이력').click();
+    const library=page.getByRole('dialog',{name:'수기 기록지 묶음 출력과 이력'});
+    await library.getByLabel('저장 이력').selectOption('1',{timeout:5000});
+    await library.locator('.manual-preview').getByText('정정 전').waitFor();
+    assert(await library.locator('.library-entry input').last().isDisabled());
+    assert(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await library.getByLabel('기록지 검색').fill('11-01');
+    await library.getByText('검색 결과 선택').click();
+    assert(await library.getByText('선택 인쇄 1건 · 2쪽').isDisabled());
+    await library.getByLabel('기록지 검색').fill('');
+    await library.getByText('검색 결과 선택').click();
+    await library.getByLabel('선택한 최신본을 확인했습니다').check();
+    revision++;
+    await library.getByText('선택 인쇄 2건 · 4쪽').click();
+    await library.getByText(/원본이 바뀌었습니다/).waitFor({timeout:5000});
+    await library.getByText('검색 결과 선택').click();
+    await library.getByLabel('선택한 최신본을 확인했습니다').check();
+    await page.evaluate(()=>{window.printedForm='';});
+    await library.getByText('선택 인쇄 2건 · 4쪽').click();
+    await page.waitForFunction(()=>window.printedForm,undefined,{timeout:6000});
+    const bundle=await page.evaluate(()=>window.printedForm);
+    assert.deepEqual(bundle.match(/visit-record-(front|back)/g),['visit-record-front','visit-record-back','visit-record-front','visit-record-back']);
+    assert(bundle.includes('최신01')&&bundle.indexOf('최신01')<bundle.indexOf('최신02')&&!bundle.includes('정정 전')&&!bundle.includes('최신03'));
+    async function checkPages(markup,expected){
+      if(viewport.width!==1440)return;
+      const tab=await browser.newPage();
+      try{
+        await tab.setContent(markup.replace('<head>','<head><base href="'+server.resolvedUrls.local[0]+'">'));
+        await tab.evaluate(()=>Promise.all([...document.images].map(image=>image.decode())));
+        const pdf=await tab.pdf({preferCSSPageSize:true});
+        assert.equal(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length,expected);
+      }finally{await tab.close();}
+    }
+    await checkPages(bundle,4);
+    await library.getByLabel('뒤쪽 안내 포함').uncheck();
+    await page.evaluate(()=>{window.printedForm='';});
+    await library.getByText('선택 인쇄 2건 · 2쪽').click();
+    await page.waitForFunction(()=>window.printedForm,undefined,{timeout:6000});
+    assert.deepEqual((await page.evaluate(()=>window.printedForm)).match(/visit-record-(front|back)/g),['visit-record-front','visit-record-front']);
+    await checkPages(await page.evaluate(()=>window.printedForm),2);
+    await library.getByText('닫기',{exact:true}).click();
     await missing.getByText('예외 사유 기록').click();
     await missing.getByLabel('예외 사유',{exact:true}).selectOption('서비스 취소');
     await missing.getByRole('button',{name:'예외 처리 완료'}).click();

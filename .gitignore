@@ -30,3 +30,6 @@ miso-backoffice.local.json
 *.miso
 *.miso.partial
 backup.key
+
+# Encrypted Drive backup key
+drive-backup.key

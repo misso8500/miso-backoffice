@@ -2,6 +2,7 @@
 // (tests/fixtures/staff-year-roster-api.mjs); no real Drive is reached. All names are pseudonyms.
 // Scenarios run in order on one page; add new ones to `scenarios` below.
 import assert from 'node:assert/strict';
+import {PDFDocument} from 'pdf-lib';
 import {createServer as httpServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
@@ -50,9 +51,16 @@ async function seed(){
       body:JSON.stringify({id:person.id,version:0,anchorContractId:'',name:person.name,birth:'1970-01-01',phone:'',job:person.job,start:person.start,end:'',status:'재직',personnel:'',reporting:'',reportingDate:'',documents:[],memo:''})});
     assert(response.ok,await response.text());
   }
+  const recipientId=crypto.randomUUID();
+  const created=await fetch(`http://127.0.0.1:${port}/api/recipients/bulk-drafts`,{method:'POST',headers:{Authorization:'Bearer a','Content-Type':'application/json'},
+    body:JSON.stringify({rows:[{id:recipientId,name:'대장검증'}]})});
+  assert(created.ok,await created.text());
   const db=new DatabaseSync(dbPath),now='2026-01-01T00:00:00.000Z';
   db.prepare(`INSERT INTO employment_contracts(id,worker_name,worker_birth_date,worker_address,job_title,employment_type,workplace,contract_start_date,work_days,work_start_time,work_end_time,wage_type,wage_amount,payment_date,insurance_status,created_at,updated_at)
     VALUES(?,?,'1970-01-01','',?,'part-time','',?,'[]','09:00','18:00','hourly',0,'10','',?,?)`).run(contractOnly.id,contractOnly.name,contractOnly.job,contractOnly.start,now,now);
+  const payload={folderId:'folder-test-docs',version:'test',pages:[],periods:[{id:'a',startDate:'2025-01-01',endDate:'2026-12-31'}]};
+  db.prepare('UPDATE recipients SET is_draft=0,enabled=1 WHERE id=?').run(recipientId);
+  db.prepare('INSERT INTO recipient_documents(recipient_id,folder_id,version,payload) VALUES(?,?,?,?)').run(recipientId,payload.folderId,payload.version,JSON.stringify(payload));
   db.close();
 }
 
@@ -299,6 +307,71 @@ try{
     await page.getByRole('dialog',{name:'가명이 2026년 근로계약서',exact:true}).getByRole('img').waitFor();
     await page.screenshot({path:process.env.ROSTER_UI_SCREENSHOT});
   }
+  if(process.env.ROSTER_UI_SCREENSHOT)await page.keyboard.press('Escape');
+  await openScreen(page,'통합 문서대장');
+  page.setDefaultTimeout(7000);
+  const register=page.locator('.document-register');
+  await register.getByLabel('기준일',{exact:true}).fill('2026-12-01');
+  await register.getByText(/직원 폴더 확인/).waitFor();
+  await page.route('**/api/work/drive-backup-status',route=>route.fulfill({json:{
+    last:{state:'partial',at:'2026-12-01T03:00:00Z',files:3,folders:2,issues:1,removed:0},
+    success:{state:'complete',at:'2026-11-30T03:00:00Z',files:4}
+  }}));
+  await register.getByText('Drive 독립 백업과 복원 검증').click();
+  await register.getByText(/일부 미보관/).waitFor();
+  await register.getByText(/미보관 1건/).waitFor();
+  await register.getByText(/^최근 성공 /).waitFor();
+  await register.getByText('Drive 독립 백업과 복원 검증').click();
+  const search=register.getByLabel('문서대장 검색');
+  const combo=page.getByRole('dialog',{name:'업무별 묶음 출력'});
+  const sample=await PDFDocument.create();
+  sample.addPage([400,500]);sample.addPage([410,510]);
+  const bytes=Buffer.from(await sample.save());
+  await page.route('**/api/work/staff-directory/p-1/documents/k-2',r=>r.fulfill({contentType:'application/pdf',body:bytes}));
+  for(const width of [1400,390]){
+    await page.setViewportSize({width,height:900});
+    await search.fill('대장검증');
+    await register.getByText('만료 임박 · 2026-12-31').waitFor();
+    await register.getByRole('button',{name:'누락 1명'}).click();
+    assert.equal(await register.locator('article').count(),1);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await register.getByText('서류 확인·연결').click();
+    const recipient=page.getByRole('dialog',{name:'수급자 서류 확인'});
+    await recipient.getByText('수급자 서류',{exact:true}).waitFor();
+    await recipient.getByRole('button',{name:'닫기',exact:true}).click();
+    await register.getByRole('button',{name:'업무별 묶음 출력',exact:true}).click();
+    await combo.getByText('이용계약 준비',{exact:true}).waitFor({state:'attached'});
+    assert.equal(await combo.getByLabel('인정기간').inputValue(),'a');
+    assert(await combo.getByText('PDF 만들기').isDisabled());
+    await combo.getByText('닫기').click();
+    await search.fill('가명이');
+    await register.getByRole('button',{name:/근로계약서.*1\/3/}).click();
+    await page.getByRole('dialog',{name:'가명이 2026년 근로계약서'}).getByRole('button',{name:'닫기',exact:true}).click();
+    await register.getByRole('button',{name:'업무별 묶음 출력',exact:true}).click();
+    await combo.getByText('PDF 만들기').waitFor();
+    assert(await combo.getByText('PDF 만들기').isDisabled());
+    await combo.getByLabel(/점검 항목을 확인/).check();
+    assert(await combo.getByText('PDF 만들기').isEnabled());
+    await combo.getByText('닫기').click();
+    await register.getByRole('button',{name:/^전체/}).click();
+    await search.fill('가명일');
+    await register.getByRole('button',{name:'업무별 묶음 출력',exact:true}).click();
+    await combo.getByText('출력 순서 · 8개 파일').waitFor();
+    await combo.getByRole('button',{name:'근로계약서_2.png 위로'}).click();
+    await combo.getByText('PDF 만들기').click();
+    await combo.getByText('총 9쪽').waitFor({timeout:12000});
+    assert(await combo.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    const [bundle]=await Promise.all([page.waitForEvent('download'),combo.getByText('PDF 내려받기').click()]);
+    const pdf=await PDFDocument.load(await readFile(await bundle.path()));
+    assert.equal(pdf.getPageCount(),9);
+    assert.deepEqual(pdf.getPages().slice(5,7).map(p=>p.getWidth()),[400,410]);
+    await combo.getByRole('combobox',{name:'업무',exact:true}).selectOption('2');
+    assert.equal(await combo.getByText('PDF 내려받기').count(),0);
+    await combo.getByText('출력 순서 · 3개 파일').waitFor();
+    await combo.getByText('닫기').click();
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  console.log('PASS document register desktop/mobile');
   assert.deepEqual(errors,[]);
   console.log(`PASS staff-year-roster-ui: ${scenarios.length} scenarios`);
 }finally{await browser?.close();await server?.close();if(api.exitCode===null){api.kill();await once(api,'exit');}await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}

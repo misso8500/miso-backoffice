@@ -1,3 +1,4 @@
+import {backupStatus} from './drive-backup-status.mjs';
 import {sendInstitutionFile} from './institution-resources.mjs';
 import { randomUUID } from 'node:crypto';
 import { canManageCategories } from './work-recurrence.mjs';
@@ -63,7 +64,7 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       const [, id, action] = memoPath;
       if (!id && request.method === 'GET') {
         const params = new URL(request.url, 'http://localhost').searchParams;
-        const page = await store.quickMemos(params.get('closed') === '1', params.get('before'), params.get('month'), current.me.id);
+        const page = await store.quickMemos(params.get('closed') === '1', params.get('before'), params.get('month'), current.me.id, current);
         sendJson(response, 200, { ...page, categories: (await store.categories()).map(row => ({ id: row.id, name: row.name, active: Boolean(row.active) })) });
       } else if (id && !action && request.method === 'PUT') {
         sendJson(response, 200, await store.updateQuickMemoDue(id, await readWorkBody(request, 4096), current));
@@ -182,8 +183,9 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       return true;
     }
     if(path==='/api/work/payroll-audit') {
-      const month=new URL(request.url,'http://localhost').searchParams.get('month');
-      if(request.method==='GET')sendJson(response,200,await store.payrollAudit(month));
+      const query=new URL(request.url,'http://localhost').searchParams;
+      const month=query.get('month');
+      if(request.method==='GET')sendJson(response,200,await store.payrollAudit(month,undefined,query.get('hours')==='1'));
       else if(request.method==='PUT')sendJson(response,200,await store.saveClaims(month,await readWorkBody(request,4000000),current));
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
@@ -252,6 +254,23 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.recipientMonthStatus(monthStatusPath[1]));
       return true;
     }
+    if(path==='/api/work/operations-dashboard'&&request.method==='GET'){
+      response.setHeader('Cache-Control','private, no-store');
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      sendJson(response,200,await store.operationsDashboard(month));
+      return true;
+    }
+    if(path==='/api/work/drive-backup-status'&&request.method==='GET'){
+      response.setHeader('Cache-Control','private, no-store');
+      sendJson(response,200,backupStatus());
+      return true;
+    }
+    if(path==='/api/work/recipient-document-register'&&request.method==='GET'){
+      const verify=new URL(request.url,'http://localhost').searchParams.get('verify')==='1';
+      response.setHeader('Cache-Control','private, no-store');
+      sendJson(response,200,await store.recipientRegister(verify));
+      return true;
+    }
     const rosterDocumentsPath=/^\/api\/work\/staff-year-roster\/(\d{4})\/documents$/.exec(path);
     if(rosterDocumentsPath){
       if(request.method!=='GET')throw workError(405,'지원하지 않는 근무자 명단 서류 요청입니다.');
@@ -262,7 +281,8 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     const rosterPath=/^\/api\/work\/staff-year-roster\/(\d{4})$/.exec(path);
     if(rosterPath){
       if(request.method!=='GET')throw workError(405,'지원하지 않는 근무자 명단 요청입니다.');
-      sendJson(response,200,await store.staffYearRoster(rosterPath[1]));
+      const register=new URL(request.url,'http://localhost').searchParams.get('register')==='1';
+      sendJson(response,200,await store.staffYearRoster(rosterPath[1],register));
       return true;
     }
     const trainingPath=/^\/api\/work\/training\/(\d{4})(?:\/(items|records|certificates|sessions)(?:\/([A-Za-z0-9-]+))?)?$/.exec(path);
@@ -298,6 +318,10 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     }
     if(path==='/api/work/manual-record') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      if(request.method==='GET'){
+        sendJson(response,200,await store.manualLibrary(month));
+        return true;
+      }
       if(!['POST','PUT'].includes(request.method))throw workError(405,'지원하지 않는 요청입니다.');
       sendJson(response,200,await store.manualRecord(month,await readWorkBody(request),current,request.method==='PUT'));
       return true;
@@ -317,7 +341,7 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     if(path==='/api/work/rfid-imports') {
       const params=new URL(request.url,'http://localhost').searchParams;
       const month=params.get('month');
-      if(request.method==='GET')sendJson(response,200,await store.transferMonth(month,params.get('version')));
+      if(request.method==='GET')sendJson(response,200,await store.transferMonth(month,params.get('version'),params.get('matching')==='1'));
       else if(request.method==='PUT')sendJson(response,200,await store.saveTransfers(month,await readWorkBody(request,3_500_000),current));
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
@@ -347,6 +371,17 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     if(path==='/api/work/calendar-directory' && request.method==='GET'){
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       sendJson(response,200,await store.calendarDirectory(month));
+      return true;
+    }
+    if(path==='/api/work/recipient-owners'){
+      if(request.method==='GET')sendJson(response,200,await store.recipientOwners());
+      else if(request.method==='PUT')sendJson(response,200,await store.assignOwners(await readWorkBody(request,500000),current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
+    if(path==='/api/work/scheduled-recipients'&&request.method==='GET') {
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      sendJson(response,200,await store.scheduledIds(month));
       return true;
     }
     if(path==='/api/work/service-month') {

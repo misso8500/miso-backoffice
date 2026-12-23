@@ -60,6 +60,21 @@ const seoulMonth=(delta=0)=>{const [y,m]=new Intl.DateTimeFormat('sv-SE',{timeZo
   const d=new Date(Date.UTC(y,m-1+delta,1));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;};
 
 const scenarios=[
+ async function ticketRoundTrip({page}){
+  for(const width of [1440,390]){
+  await page.setViewportSize({width,height:900});
+  await openScreen(page,'개발 티켓');
+  const ticket=page.locator('#QA-14');
+  await ticket.locator('summary').click();
+  await ticket.getByText('급여대장 열기').click();
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).waitFor();
+  await page.getByText('← QA-14 돌아가기').click();
+  await ticket.locator('details[open]').waitFor();
+  await openScreen(page,'급여대장');
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).waitFor();
+  assert.equal(await page.locator('.ticket-return').count(),0);
+  }
+ },
  async function monthOverview({page}){
   const month='2025-03';
   await call('work/rfid-imports?month='+month,'PUT',{version:0,rows:[{
@@ -119,6 +134,11 @@ const scenarios=[
     hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:ra,recipientName:'가명수급 가',hours:40}),
     hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:rb,recipientName:'가명수급 나',hours:30})]});
 
+  const fixture=new DatabaseSync(join(dir,'test.sqlite'));
+  fixture.prepare("UPDATE recipients SET long_term_care_number=?,is_draft=0 WHERE id=?").run('L1234567891',ra);
+  fixture.close();
+  const source={rfidVersion:1,through:'',records:[{name:'가명수급 가',number:'L1234567891',worker:'가명보호',date:'2026-11-01',care:'방문',service:'방문요양',minutes:90,flag:''}]};
+  await page.route('**/api/work/payroll-audit?month=2026-11&hours=1',route=>route.fulfill({json:source}));
   await openMonth(page,'2026-11');
   const table=page.getByRole('table',{name:'2026-11 근무시간'});
   // 서버 기본 자료(예시 계약)도 행이 될 수 있어 이 시나리오의 근로자만 센다.
@@ -136,7 +156,25 @@ const scenarios=[
   const first=table.getByLabel('가명보호 가명수급 가 근무시간',{exact:true});
   const second=table.getByLabel('가명보호 가명수급 나 근무시간',{exact:true});
   assert.equal(await first.getAttribute('step'),'0.5');
-  await first.fill('54');await first.press('Enter');
+  const panel=page.locator('.payroll-rfid');
+  await panel.locator('summary').first().click();
+  await panel.getByText('RFID 실적 조회').click();
+  await panel.getByText('빈칸만 선택').click({timeout:5000});
+  source.rfidVersion=2;
+  await panel.getByText('초안에 반영 (1행)').click();
+  await panel.getByText(/실적이 바뀌어/).waitFor({timeout:5000});
+  assert.equal(await first.inputValue(),'');
+  await panel.getByText('빈칸만 선택').click();
+  await panel.getByText('초안에 반영 (1행)').click();
+  await panel.getByText(/초안에 반영했습니다/).waitFor();
+  assert.equal(await first.inputValue(),'1.5');
+  assert.equal((await call('work/payroll?month=2026-11')).version,0);
+  await first.fill('54');
+  await panel.getByLabel('RFID 초안 필터').selectOption('기존 값 차이');
+  await panel.locator('.rfid-hour-option').waitFor();
+  assert.equal(await panel.getByRole('checkbox').isChecked(),false);
+  await panel.locator('summary').first().click();
+  await first.press('Enter');
   assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'가명보호 가명수급 나 근무시간','엔터로 다음 행 근무시간 칸');
   await second.fill('30');
   await page.getByText('지난달과 차이 큰 행 1',{exact:true}).waitFor();
@@ -146,6 +184,7 @@ const scenarios=[
   const saved=await call('work/payroll?month=2026-11');
   assert.equal(saved.rows.filter(r=>['가명보호','나명상근'].includes(r.workerName)).length,3);
   assert.equal(saved.rows.find(r=>r.recipientId===ra).hours,54);
+  assert.equal(saved.rows.find(r=>r.recipientId===ra).visits,1);
   assert.equal(saved.rows.find(r=>r.recipientId===ra).terms.wage,13000);
   assert.equal(saved.rows.find(r=>r.workerName==='나명상근').terms.wage,2156880);
   await page.reload();
