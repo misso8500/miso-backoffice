@@ -15,11 +15,11 @@
   .development-tickets li { padding: 14px; gap: 8px; }
   .development-tickets li p { grid-column: 1 / -1; }
 }
-.development-tickets details { grid-column: 2 / -1; }
+.development-tickets .ticket-qa details { grid-column: 2 / -1; }
 .development-tickets summary { cursor: pointer; padding: 4px 0; }
 .development-tickets details p { margin-top: 8px; }
 @media (max-width: 620px) {
-  .development-tickets details { grid-column: 1 / -1; }
+  .development-tickets .ticket-qa details { grid-column: 1 / -1; }
 }
 .ticket-tools,.ticket-return { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
 .development-tickets li>.ticket-tools { grid-column:2/-1; margin:0; }
@@ -30,3 +30,9 @@
 @media (max-width:760px) {
   .main-content > .ticket-return { padding-bottom:38px; }
 }
+
+.ticket-design { margin-top:1rem; }
+.ticket-design > summary { font-size:var(--text-subtitle); font-weight:600; }
+.ticket-design li summary { font-weight:600; }
+.ticket-design li details { min-width:0; }
+.ticket-design .ticket-status { align-self:start; }
