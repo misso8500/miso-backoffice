@@ -83,3 +83,23 @@ test('결과별 건수와 행 검색은 파일별로 구분하며 중복 순번�
   assert.equal(filterPayments(result,'전체','양쪽','0').invalid,true);
   assert.deepEqual([result.claimed,result.paid],[6,10]);
 });
+
+test('검색 결과 엑셀은 전체 검색 범위를 담고 금액 0과 빈칸을 구분하며 원본 번호를 제외한다',async()=>{
+  const {paymentWorkbook}=await import('../src/lib/claim-payment-export.ts');
+  const data=Array.from({length:55},(_,i)=>['private-'+i,202608,i]);
+  const result=comparePayments(read(data),read([['private-0',202608,0],['private-1',202608,-10]]));
+  const visible=filterPayments(result,'전체','양쪽','');
+  const report={month:'2026-08',filter:'전체',side:'양쪽',query:'',visible};
+  const book=new ExcelJS.Workbook();
+  await book.xlsx.load(await paymentWorkbook(report));
+  const sheet=book.getWorksheet('금액 비교');
+  assert.equal(sheet.rowCount,56);
+  assert.equal(sheet.getCell('F2').value,0);
+  assert.equal(sheet.getCell('F3').value,-11);
+  assert.equal(sheet.getCell('E4').value,null);
+  assert.equal(sheet.getCell('F4').value,null);
+  assert.equal(sheet.getCell('B56').value,56);
+  assert.equal(book.getWorksheet('검토 범위').getCell('B6').value,55);
+  assert(!JSON.stringify(book.worksheets.map(s=>s.getSheetValues())).includes('private-'));
+  await assert.rejects(paymentWorkbook({...report,visible:filterPayments(result,'전체','양쪽','999')}),/내려받을/);
+});

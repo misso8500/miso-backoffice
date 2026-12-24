@@ -184,6 +184,8 @@ const scenarios=[
   assert.equal(await comparison.locator('tbody tr').count(),1);
   await rowSearch.fill('4');
   await comparison.getByText(/선택한 조건에 맞는 결과가 없습니다/).waitFor();
+  const exportResults=comparison.getByRole('button',{name:/검색 결과 엑셀 다운로드/});
+  assert(await exportResults.isDisabled());
   await resultFilter.selectOption('확인 필요');
   assert.equal(await comparison.locator('tbody tr').count(),2);
   await comparison.getByLabel('원본 파일',{exact:true}).selectOption('지급');
@@ -192,6 +194,14 @@ const scenarios=[
   await rowSearch.fill('6');
   await comparison.getByText('6행 · 300원').waitFor();
   await comparison.getByText(/중복 번호 제외 · 청구 합계 1,000,000,000원/).waitFor();
+  const [review]=await Promise.all([page.waitForEvent('download'),exportResults.click()]);
+  assert.equal(review.suggestedFilename(),'2026-08-청구지급-검토.xlsx');
+  const reviewBook=new ExcelJS.Workbook();
+  await reviewBook.xlsx.readFile(await review.path());
+  assert.deepEqual(reviewBook.worksheets.map(s=>s.name),['검토 범위','중복 번호']);
+  assert.equal(reviewBook.worksheets[1].rowCount,4);
+  assert.equal(reviewBook.worksheets[1].getCell('D4').value,300);
+  assert(!JSON.stringify(reviewBook.worksheets.map(s=>s.getSheetValues())).includes('private-'));
   await comparison.getByText('검색·필터 초기화').click();
   assert.equal(await comparison.locator('tbody tr').count(),3);
   const paymentSheet=comparison.getByLabel('지급자료 시트',{exact:true});
