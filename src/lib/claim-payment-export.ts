@@ -54,3 +54,16 @@ export async function paymentWorkbook({month,filter,side,query,visible}:PaymentR
 }
 
 export type FileProblem={label:'청구자료'|'지급자료';issues:CellIssue[];error?:string};
+
+export async function paymentIssueWorkbook(month:string,problems:FileProblem[]){
+  if(!problems.some(p=>p.issues.length))throw Error('내려받을 셀 오류가 없습니다.');
+  const {default:{Workbook}}=await import('exceljs');
+  const book=new Workbook();
+  const sheet=book.addWorksheet('셀 오류',{views:[{state:'frozen',ySplit:1}]});
+  prepare(sheet,['귀속월','원본 구분','셀 주소','점검 항목','수정 방법'],[14,16,14,16,80],[]);
+  for(const {label,issues} of problems){
+    for(const {address,field,message} of issues)sheet.addRow([month,label,address,field,message]);
+  }
+  sheet.autoFilter='A1:E'+sheet.rowCount;
+  return book.xlsx.writeBuffer();
+}
