@@ -62,3 +62,41 @@ export function comparePayments(claims:Records,payments:Records){
   };
   return {rows,claimed:sum(claims),paid:sum(payments)};
 }
+
+type Side='청구자료'|'지급자료';
+const identifiers=['대조번호','청구번호','청구건번호','청구명세서번호'];
+const periods=['귀속월','귀속연월','제공월','제공연월','제공일','제공일자','급여제공월','급여제공일자'];
+const amounts={청구자료:['청구액','청구금액'],지급자료:['지급액','지급금액','실지급액','실지급금액']};
+const known=new Set([...identifiers,...periods,...amounts.청구자료,...amounts.지급자료,'번호','금액','지급일','지급일자','지급월','청구일','연번','수급자명']);
+
+export function suggestColumns(sheet:Worksheet,side:Side,header:number){
+  const labels=new Map<number,string>();
+  const choices:Record<keyof Columns,number[]>={key:[],month:[],amount:[]};
+  if(Number.isInteger(header)&&header>0&&header<=sheet.rowCount){
+    sheet.findRow(header)?.eachCell((cell,index)=>{
+      if(typeof cell.value!=='string'||cell.isMerged)return;
+      const label=cell.value.normalize('NFC').replace(/\s/g,'');
+      const amount=label.replace(/\(원\)$/,'');
+      if(identifiers.includes(label))choices.key.push(index);
+      else if(periods.includes(label))choices.month.push(index);
+      else if(amounts[side].includes(amount))choices.amount.push(index);
+      // A user can select a data row. Never echo arbitrary spreadsheet values.
+      if(known.has(label)||known.has(amount))labels.set(index,label);
+    });
+  }
+  const unique=(indices:number[])=>indices.length===1?indices[0]:0;
+  const columns={key:unique(choices.key),month:unique(choices.month),amount:unique(choices.amount)};
+  return {labels,columns,choices};
+}
+
+export function suggestHeader(sheet:Worksheet,side:Side){
+  let found=0;
+  for(let i=1;i<=Math.min(20,sheet.rowCount-1);i++){
+    const {choices}=suggestColumns(sheet,side,i);
+    if(Object.values(choices).every(list=>list.length)){
+      if(found)return 0;
+      found=i;
+    }
+  }
+  return found||1;
+}

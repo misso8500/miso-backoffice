@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ExcelJS from 'exceljs';
-import {readRecords,comparePayments} from '../src/lib/claim-payment.ts';
+import {readRecords,comparePayments,suggestColumns,suggestHeader} from '../src/lib/claim-payment.ts';
 
 const columns={key:1,month:2,amount:3};
 function read(rows,cols=columns){
@@ -28,4 +28,25 @@ test('중복 번호, 다른 달, 잘못된 날짜, 빈칸과 계산할 수 없�
   for(const amount of [null,0.1,'1,2','1e3',{formula:'1+1',result:2},Number.MAX_SAFE_INTEGER+1])
     assert.throws(()=>read([['A','2026-08',amount]]),/금액/);
   assert.throws(()=>read([['','2026-08',10]]),/대조 번호/);
+});
+
+test('제목 행과 자료별 금액 열을 찾고 지급일과 개인정보는 추천에서 제외한다',()=>{
+  const sheet=new ExcelJS.Workbook().addWorksheet('자료');
+  sheet.addRow(['개인정보']);
+  sheet.addRow(['지급일','청구 금액 (원)','제공월','청구 번호','지급액','가상 이름']);
+  sheet.addRow(['2026-09-01',100,'202608','private',90,'가상 이름']);
+  assert.equal(suggestHeader(sheet,'청구자료'),2);
+  assert.deepEqual(suggestColumns(sheet,'청구자료',2).columns,{key:4,month:3,amount:2});
+  assert.deepEqual(suggestColumns(sheet,'지급자료',2).columns,{key:4,month:3,amount:5});
+  assert.equal(suggestColumns(sheet,'지급자료',2).labels.has(6),false);
+  assert.equal(suggestColumns(sheet,'지급자료',3).labels.size,0);
+});
+test('중복 후보, 반복 제목, 일반 번호와 금액에는 임의로 열을 지정하지 않는다',()=>{
+  const sheet=new ExcelJS.Workbook().addWorksheet('자료');
+  sheet.addRow(['번호','금액','지급월']);
+  const titles=['청구번호','제공월','지급액','실지급액'];
+  sheet.addRow(titles);sheet.addRow(titles);sheet.addRow(['A','202608',1,2]);
+  assert.equal(suggestHeader(sheet,'지급자료'),0);
+  assert.equal(suggestColumns(sheet,'지급자료',2).columns.amount,0);
+  assert.deepEqual(suggestColumns(sheet,'지급자료',1).columns,{key:0,month:0,amount:0});
 });
