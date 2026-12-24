@@ -1,19 +1,23 @@
-import {useState,useEffect,useRef} from 'react';
+import {useState,useEffect,useRef,useMemo} from 'react';
 import type {Worksheet} from 'exceljs';
-import {comparePayments,readRecords,type Columns} from './lib/claim-payment';
+import {comparePayments,readRecords,suggestColumns,suggestHeader,type Columns} from './lib/claim-payment';
 
 type Source={bytes:Uint8Array;sheet:Worksheet;header:number;columns:Columns};
-const empty={key:0,month:0,amount:0};
+
 const fields=[['key','대조 번호'],['month','귀속월'],['amount','금액']] as const;
 const won=(n?:number|null)=>n==null?'—':n.toLocaleString('ko-KR')+'원';
 
-function FileColumns({label,source,change}:{label:string;source?:Source;change:(next?:Source)=>void}){
+function FileColumns({label,source,change}:{label:'청구자료'|'지급자료';source?:Source;change:(next?:Source)=>void}){
   const [sheets,setSheets]=useState<Worksheet[]>([]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const active=useRef(true);
   useEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
-  const choose=(sheet:Worksheet,bytes:Uint8Array)=>change({sheet,bytes,header:1,columns:empty});
+  const sheet=source?.sheet,header=source?.header;
+  const suggested=useMemo(()=>sheet?suggestColumns(sheet,label,header??0):undefined,[sheet,label,header]);
+  function choose(sheet:Worksheet,bytes:Uint8Array,header=suggestHeader(sheet,label)){
+    change({sheet,bytes,header,columns:suggestColumns(sheet,label,header).columns});
+  }
   async function load(file:File){
     change();setSheets([]);setError('');setBusy(true);
     try{
@@ -36,17 +40,21 @@ function FileColumns({label,source,change}:{label:string;source?:Source;change:(
       onChange={e=>{const file=e.target.files?.[0];if(file)void load(file);}}/></label>
     {busy&&<p role="status">시트를 읽는 중입니다.</p>}
     {error&&<p role="alert">{error}</p>}
-    {source&&<>
-      <label>시트 <select value={sheets.indexOf(source.sheet)} onChange={e=>choose(sheets[Number(e.target.value)],source.bytes)}>
+    {source&&suggested&&<>
+      <label>시트 <select aria-label={label+' 시트'} value={sheets.indexOf(source.sheet)} onChange={e=>choose(sheets[Number(e.target.value)],source.bytes)}>
         {sheets.map((s,i)=><option key={i} value={i}>{s.name}</option>)}
       </select></label>
+      {!source.sheet.columnCount&&<p role="alert">빈 시트입니다. 다른 시트나 파일을 선택하세요.</p>}
+      {!source.header&&<p>열 제목 행 번호를 직접 입력하세요.</p>}
       <label>열 제목 행 <input type="number" min="1" max={source.sheet.rowCount} value={source.header||''}
-        onChange={e=>change({...source,header:Number(e.target.value),columns:empty})}/></label>
+        onChange={e=>choose(source.sheet,source.bytes,Number(e.target.value))}/></label>
       {fields.map(([key,title])=><label key={key}>{title} 열
         <select aria-label={label+' '+title+' 열'} value={source.columns[key]}
           onChange={e=>change({...source,columns:{...source.columns,[key]:Number(e.target.value)}})}>
-          <option value={0}>선택</option>
-          {source.sheet.columns.map((col,i)=><option value={i+1} key={i}>{col.letter}열</option>)}
+          <option value={0}>{suggested.choices[key].length>1?'후보 여러 개 · 직접 선택':'직접 선택'}</option>
+          {source.sheet.columns?.map((col,i)=><option value={i+1} key={i}>
+            {col.letter}열{suggested.labels.has(i+1)?' · '+suggested.labels.get(i+1):''}{suggested.columns[key]===i+1?' (추천)':''}
+          </option>)}
         </select>
       </label>)}
     </>}
@@ -64,7 +72,6 @@ export default function ClaimPaymentComparison({month}:{month:string}){
   function clear(){setError('');setResult(undefined);setLimit(50);setAll(false);}
   function compare(){
     if(!claim||!payment)return;
-    clear();
     if(claim.sheet.name===payment.sheet.name&&claim.bytes.length===payment.bytes.length&&
       claim.bytes.every((byte,i)=>payment.bytes[i]===byte)){
       setError('두 자료가 같은 파일의 같은 시트입니다. 파일과 시트를 다시 선택하세요.');
@@ -85,13 +92,14 @@ export default function ClaimPaymentComparison({month}:{month:string}){
     <summary>청구·지급 원본 금액 비교 · 수동</summary>
     <p>{month} 한 달의 두 파일을 이 브라우저에서만 비교합니다. 월별 청구 자료와 급여대장에 저장하지 않습니다.</p>
     <p>두 파일에서 같은 건을 가리키는 고유 번호와 같은 기준의 금액(원)을 선택하세요. 귀속월은 제공월 또는 제공일 열입니다. 지급일을 사용하지 마세요.</p>
+    <p>첫 20행에서 제목을 찾고 후보가 하나인 열을 추천합니다. 두 파일의 제목 행과 추천 열을 확인한 뒤 비교하세요. 모르는 제목은 열 문자만 표시합니다.</p>
     <p>열 제목 다음 행부터 숨긴 행까지 읽습니다. 합계 행과 다른 달은 제외하고, 앞에 0이 붙는 번호는 텍스트로 준비하세요.</p>
     <div className="payment-files" key={revision}>
       <FileColumns label="청구자료" source={claim} change={s=>{clear();setClaim(s);}}/>
       <FileColumns label="지급자료" source={payment} change={s=>{clear();setPayment(s);}}/>
     </div>
     <div className="payroll-list-tools">
-      <button type="button" className="primary-button" disabled={!claim||!payment} onClick={compare}>금액 비교</button>
+      <button type="button" className="primary-button" disabled={!claim?.sheet.columnCount||!payment?.sheet.columnCount} onClick={compare}>금액 비교</button>
       <button type="button" className="secondary-button" onClick={()=>{clear();setClaim(undefined);setPayment(undefined);setRevision(n=>n+1);}}>파일과 결과 지우기</button>
     </div>
     {error&&<p role="alert" className="error-banner">{error}</p>}

@@ -148,14 +148,22 @@ const scenarios=[
   for(const label of ['청구자료','지급자료']){
     const file=new ExcelJS.Workbook();
     const sheet=file.addWorksheet('자료');
-    sheet.addRow(['번호','제공월','금액']);
+    file.addWorksheet('빈 시트');
+    sheet.addRow(['원본 비교 테스트']);
+    sheet.addRow(['청구번호','제공월',label==='청구자료'?'청구액':'지급금액(원)']);
     sheet.addRow(['private-key-1','202608',label==='청구자료'?1000000000:999999900]);
     sheet.addRow([label,'202608',0]);
     const upload={name:label+'.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await file.xlsx.writeBuffer()};
     if(!original)original=upload;
     await comparison.getByLabel(label+' 원본 엑셀').setInputFiles(upload);
-    for(const [i,field] of ['대조 번호','귀속월','금액'].entries())
-      await comparison.getByLabel(label+' '+field+' 열').selectOption(String(i+1));
+    const group=comparison.getByRole('group',{name:label});
+    await group.getByLabel('열 제목 행').waitFor();
+    assert.equal(await group.getByLabel('열 제목 행').inputValue(),'2');
+    for(const [i,field] of ['대조 번호','귀속월','금액'].entries()){
+      const select=comparison.getByLabel(label+' '+field+' 열');
+      assert.equal(await select.inputValue(),String(i+1));
+      assert.match(await select.locator('option:checked').innerText(),/추천/);
+    }
   }
   await comparison.getByRole('button',{name:'금액 비교'}).click();
   await comparison.getByText('-100원',{exact:true}).waitFor({timeout:5000});
@@ -163,6 +171,12 @@ const scenarios=[
   assert(!(await comparison.innerText()).includes('private-key'));
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  const paymentSheet=comparison.getByLabel('지급자료 시트',{exact:true});
+  await paymentSheet.selectOption('1');
+  await comparison.getByRole('alert').filter({hasText:'빈 시트'}).waitFor();
+  assert.equal(await comparison.locator('table').count(),0);
+  await paymentSheet.selectOption('0');
+  assert.equal(await comparison.getByLabel('지급자료 금액 열').inputValue(),'3');
   await comparison.getByLabel('지급자료 금액 열').selectOption('2');
   assert.equal(await comparison.locator('table').count(),0);
   await comparison.getByRole('button',{name:'금액 비교'}).click();
