@@ -153,6 +153,8 @@ const scenarios=[
     sheet.addRow(['청구번호','제공월',label==='청구자료'?'청구액':'지급금액(원)']);
     sheet.addRow(['private-key-1','202608',label==='청구자료'?1000000000:999999900]);
     sheet.addRow([label,'202608',0]);
+    sheet.addRow(['private-split','202608',label==='청구자료'?500:200]);
+    if(label==='지급자료')sheet.addRow(['private-split','202608',300]);
     const upload={name:label+'.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await file.xlsx.writeBuffer()};
     if(!original)original=upload;
     await comparison.getByLabel(label+' 원본 엑셀').setInputFiles(upload);
@@ -170,6 +172,11 @@ const scenarios=[
   assert.equal(await comparison.locator('tbody tr').count(),3);
   assert(!(await comparison.innerText()).includes('private-key'));
   await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await comparison.getByText('중복 1 · 청구 1행 · 지급 2행').click();
+  await comparison.getByText('6행 · 300원').waitFor();
+  await comparison.getByText(/중복 번호 제외 · 청구 합계 1,000,000,000원/).waitFor();
+  assert(!(await comparison.innerText()).includes('private-split'));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   const paymentSheet=comparison.getByLabel('지급자료 시트',{exact:true});
   await paymentSheet.selectOption('1');
