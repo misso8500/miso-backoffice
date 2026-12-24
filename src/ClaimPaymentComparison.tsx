@@ -1,6 +1,6 @@
 import {useState,useEffect,useRef,useMemo} from 'react';
 import type {Worksheet} from 'exceljs';
-import {comparePayments,readRecords,suggestColumns,suggestHeader,type Columns,type Entry} from './lib/claim-payment';
+import {filterPayments,paymentFilters,type PaymentFilter,type PaymentSide,comparePayments,readRecords,suggestColumns,suggestHeader,type Columns,type Entry} from './lib/claim-payment';
 
 type Source={bytes:Uint8Array;sheet:Worksheet;header:number;columns:Columns};
 
@@ -82,10 +82,13 @@ export default function ClaimPaymentComparison({month}:{month:string}){
   const [payment,setPayment]=useState<Source>();
   const [result,setResult]=useState<ReturnType<typeof comparePayments>>();
   const [error,setError]=useState('');
-  const [all,setAll]=useState(false);
+  const [filter,setFilter]=useState<PaymentFilter>('확인 필요');
+  const [query,setQuery]=useState('');
+  const [side,setSide]=useState<PaymentSide>('양쪽');
   const [limit,setLimit]=useState(50);
   const [revision,setRevision]=useState(0);
-  function clear(){setError('');setResult(undefined);setLimit(50);setAll(false);}
+  function clear(){setError('');setResult(undefined);resetFilters();}
+  function resetFilters(){setFilter('확인 필요');setSide('양쪽');setQuery('');setLimit(50);}
   function compare(){
     if(!claim||!payment)return;
     if(claim.sheet.name===payment.sheet.name&&claim.bytes.length===payment.bytes.length&&
@@ -102,8 +105,9 @@ export default function ClaimPaymentComparison({month}:{month:string}){
       setResult(comparePayments(first,second));
     }catch(e){setError(label+' · '+(e instanceof Error?e.message:'자료를 확인하세요.'));}
   }
-  const differences=result?.rows.filter(row=>row.difference!==0)??[];
-  const rows=all&&result?result.rows:differences;
+  const visible=useMemo(()=>result&&filterPayments(result,filter,side,query),[result,filter,side,query]);
+  const rows=visible?.rows??[];
+  const listKey=[filter,side,query].join('/');
   return <details className="payment-comparison">
     <summary>청구·지급 원본 금액 비교 · 수동</summary>
     <p>{month} 한 달의 두 파일을 이 브라우저에서만 비교합니다. 월별 청구 자료와 급여대장에 저장하지 않습니다.</p>
@@ -119,13 +123,33 @@ export default function ClaimPaymentComparison({month}:{month:string}){
       <button type="button" className="secondary-button" onClick={()=>{clear();setClaim(undefined);setPayment(undefined);setRevision(n=>n+1);}}>파일과 결과 지우기</button>
     </div>
     {error&&<p role="alert" className="error-banner">{error}</p>}
-    {result&&<>
+    {result&&visible&&<>
       {result.rows.length?<p>{result.duplicates.length?'중복 번호 제외 · ':''}청구 합계 {won(result.claimed)} · 지급 합계 {won(result.paid)}</p>
         :<p>모든 번호가 중복되어 합계와 차액을 계산할 수 없습니다.</p>}
-      {!!result.duplicates.length&&<RepeatedNumbers groups={result.duplicates} expand={false}/>}
-      <p>한쪽에만 있는 행은 차액을 계산하지 않습니다. 실제 지급 여부와 차이 사유는 원본에서 확인하세요.</p>
-      <label><input type="checkbox" checked={all} onChange={e=>{setAll(e.target.checked);setLimit(50);}}/> 금액 일치 포함</label>
-      {!!rows.length&&<div className="payment-rows" tabIndex={0}>
+      <p>합계는 필터와 관계없이 중복 번호를 제외한 전체 기준입니다. 한쪽에만 있는 행은 차액을 계산하지 않습니다. 실제 지급 여부는 원본에서 확인하세요.</p>
+      <div className="payment-filters">
+        <label>비교 결과
+          <select aria-label="비교 결과" value={filter} onChange={e=>{setFilter(e.target.value as PaymentFilter);setLimit(50);}}>
+            {paymentFilters.map(label=><option key={label} value={label}>{label} ({visible.counts[label]}건)</option>)}
+          </select>
+        </label>
+        <label>원본 파일
+          <select aria-label="원본 파일" value={side} onChange={e=>{setSide(e.target.value as PaymentSide);setLimit(50);}}>
+            {['양쪽','청구','지급'].map(label=><option key={label}>{label}</option>)}
+          </select>
+        </label>
+        <label>원본 행 번호
+          <input type="search" inputMode="numeric" placeholder="예) 12" value={query}
+            onChange={e=>{setQuery(e.target.value);setLimit(50);}}/>
+        </label>
+        <button type="button" className="secondary-button" onClick={resetFilters}>검색·필터 초기화</button>
+      </div>
+      <p role="status">{visible.invalid?'행 번호는 1 이상의 정수로 입력하세요.':
+        visible.counts[filter]?'표시 대상 '+visible.counts[filter]+'건 · 중복 번호 '+visible.duplicates.length+'건 포함':
+        filter==='확인 필요'&&visible.counts['전체']?'검색 범위의 금액이 모두 일치합니다.':
+        visible.counts['전체']?'선택한 조건에 맞는 결과가 없습니다. 다른 필터를 선택하세요.':'해당 원본 행이 없습니다.'}</p>
+      {!!visible.duplicates.length&&<RepeatedNumbers key={listKey} groups={visible.duplicates} expand={!!query}/>}
+      {!!rows.length&&<div className="payment-rows" key={'rows'+listKey} tabIndex={0}>
         <table aria-label="청구 지급 금액 비교"><thead><tr>{['결과','청구 행','지급 행','청구액','지급액','지급액 − 청구액'].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.slice(0,limit).map(r=><tr key={r.claim?'c'+r.claim.row:'p'+r.payment?.row}>
             <th scope="row">{r.status}</th><td>{r.claim?.row??'—'}</td><td>{r.payment?.row??'—'}</td>

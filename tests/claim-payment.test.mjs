@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ExcelJS from 'exceljs';
-import {readRecords,comparePayments,suggestColumns,suggestHeader} from '../src/lib/claim-payment.ts';
+import {filterPayments,readRecords,comparePayments,suggestColumns,suggestHeader} from '../src/lib/claim-payment.ts';
 
 const columns={key:1,month:2,amount:3};
 function read(rows,cols=columns){
@@ -65,4 +65,21 @@ test('한쪽만 중복되어도 양쪽을 분리하고 다른 번호와 원본 �
   const only=comparePayments(repeated,repeated);
   assert.equal(only.rows.length,0);
   assert.equal(only.duplicates.length,1);
+});
+
+test('결과별 건수와 행 검색은 파일별로 구분하며 중복 순번과 전체 합계를 유지한다',()=>{
+  const data=rows=>read(rows.map(([id,amount])=>[id,202608,amount]));
+  const result=comparePayments(data([['a',1],['b',2],['c',3],['x',1],['x',2],['y',1]]),
+    data([['a',1],['b',4],['d',5],['y',2],['y',3]]));
+  const initial=filterPayments(result,'확인 필요','양쪽','');
+  assert.deepEqual(initial.counts,{'전체':6,'확인 필요':5,'금액 일치':1,'금액 차이':1,'중복 번호':2,'청구자료에만 있음':1,'지급자료에만 있음':1});
+  assert.equal(filterPayments(result,'전체','양쪽','4').rows.length,2);
+  assert.equal(filterPayments(result,'전체','청구','4').rows[0].status,'청구자료에만 있음');
+  assert.equal(filterPayments(result,'금액 일치','양쪽','2').rows.length,1);
+  assert.equal(filterPayments(result,'전체','양쪽','2').rows.length,1);
+  assert.equal(filterPayments(result,'금액 차이','양쪽','4').rows.length,0);
+  assert.deepEqual(filterPayments(result,'중복 번호','지급','6').duplicates.map(g=>g.index),[2]);
+  assert.equal(filterPayments(result,'전체','양쪽','1.1').invalid,true);
+  assert.equal(filterPayments(result,'전체','양쪽','0').invalid,true);
+  assert.deepEqual([result.claimed,result.paid],[6,10]);
 });
