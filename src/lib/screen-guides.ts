@@ -162,6 +162,13 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '[업무별 묶음 출력]에서 파일과 순서를 확인합니다.',
     ],
   },
+  userManual: {
+    steps: [
+      '업무 이름이나 궁금한 내용을 검색합니다.',
+      '목차에서 설명을 고르고 필요한 업무 화면을 엽니다.',
+      '뒤로 가기를 누르면 보던 설명으로 돌아옵니다.',
+    ],
+  },
   developmentTickets: {
     steps: [
       '디자인 개선에서 작업 범위와 완료 기준을 확인합니다.',
@@ -187,7 +194,7 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
 const key = (view: ViewId) => `miso.guide.${view}`;
 
 const initiallyFolded = new Set<ViewId>([
-  'recipients', 'staffDirectory', 'recipientServices', 'staffServiceConnections', 'developmentTickets',
+  'recipients', 'staffDirectory', 'recipientServices', 'staffServiceConnections', 'developmentTickets', 'userManual',
 ]);
 
 export function guideFolded(view: ViewId): boolean {
