@@ -218,6 +218,16 @@ const scenarios=[
   assert.deepEqual(await problems.locator('li b').allTextContents(),['A2','B2','C2','B3','A2','B2','C2','B3']);
   assert(!(await problems.innerText()).includes('private-'));
   assert.equal(await exportResults.count(),0);
+  const [issueFile]=await Promise.all([page.waitForEvent('download'),problems.getByRole('button',{name:/셀 오류 엑셀 다운로드 · 8건/}).click()]);
+  assert.equal(issueFile.suggestedFilename(),'2026-08-청구지급-셀오류.xlsx');
+  const issueBook=new ExcelJS.Workbook();
+  await issueBook.xlsx.readFile(await issueFile.path());
+  const issueSheet=issueBook.worksheets[0];
+  assert.equal(issueSheet.rowCount,9);
+  assert.equal(issueSheet.getCell('B9').value,'지급자료');
+  assert.equal(issueSheet.getCell('C9').value,'B3');
+  assert.equal(issueSheet.getCell('D9').value,'귀속월');
+  assert(!JSON.stringify(issueSheet.getSheetValues()).includes('private-'));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   await claimSheet.selectOption('0');
   assert.equal(await problems.count(),0);

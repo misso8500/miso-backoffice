@@ -1,5 +1,5 @@
 import {useState,useEffect,useRef,useMemo} from 'react';
-import {paymentWorkbook,type FileProblem} from './lib/claim-payment-export';
+import {paymentWorkbook,paymentIssueWorkbook,type FileProblem} from './lib/claim-payment-export';
 import {downloadBlob} from './lib/payroll-export';
 import type {Worksheet} from 'exceljs';
 import {filterPayments,paymentFilters,type PaymentFilter,type PaymentSide,comparePayments,readRecords,RecordIssues,suggestColumns,suggestHeader,type Columns,type Entry} from './lib/claim-payment';
@@ -105,13 +105,19 @@ function ExportButton({create,filename,label,count}:{
   </>;
 }
 
-function FileProblems({problems}:{problems:FileProblem[]}){
+function FileProblems({month,problems}:{month:string;problems:FileProblem[]}){
+  const count=problems.reduce((sum,p)=>sum+p.issues.length,0);
   const [limit,setLimit]=useState(10);
   return <section aria-label="원본 오류 목록">
     <p className="error-banner" role="alert">
       {problems.map(p=>p.label+' '+(p.error?'설정 확인':p.issues.length+'건')).join(' · ')}을 확인하세요. 오류를 수정한 뒤 다시 비교해 주세요.
       {problems.map(p=>p.error?' '+p.label+' · '+p.error:'')}
     </p>
+    {count>0&&<>
+      <ExportButton create={()=>paymentIssueWorkbook(month,problems)} filename={month+'-청구지급-셀오류.xlsx'}
+        label="셀 오류 엑셀 다운로드" count={count}/>
+      <p>현재 검사한 셀 오류를 모두 담습니다. 파일과 열 설정 오류는 화면에서 먼저 해결하세요.</p>
+    </>}
     {problems.map(({label,issues})=>issues.length>0&&<div key={label}>
       <strong>{label} · {issues.length}개 셀</strong>
       <ul>{issues.slice(0,limit).map(issue=><li key={issue.address}><b>{issue.address}</b> · {issue.message}</li>)}</ul>
@@ -174,7 +180,7 @@ export default function ClaimPaymentComparison({month}:{month:string}){
       <button type="button" className="secondary-button" onClick={()=>{clear();setClaim(undefined);setPayment(undefined);setRevision(n=>n+1);}}>파일과 결과 지우기</button>
     </div>
     {error&&<p role="alert" className="error-banner">{error}</p>}
-    {!!problems.length&&<FileProblems problems={problems}/>}
+    {!!problems.length&&<FileProblems month={month} problems={problems}/>}
     {result&&visible&&<>
       {result.rows.length?<p>{result.duplicates.length?'중복 번호 제외 · ':''}청구 합계 {won(result.claimed)} · 지급 합계 {won(result.paid)}</p>
         :<p>모든 번호가 중복되어 합계와 차액을 계산할 수 없습니다.</p>}

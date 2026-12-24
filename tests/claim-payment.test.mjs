@@ -113,3 +113,17 @@ test('한 행의 여러 오류와 다음 오류를 셀 주소로 보고하고 �
     return true;
   });
 });
+
+test('셀 오류 엑셀은 펼치지 않은 행까지 기록하고 원본 값과 파일 오류 메시지는 제외한다',async()=>{
+  const {paymentIssueWorkbook}=await import('../src/lib/claim-payment-export.ts');
+  const problems=[{label:'청구자료',issues:[],error:'private-file'}];
+  await assert.rejects(paymentIssueWorkbook('2026-08',problems),/셀 오류/);
+  try{read(Array.from({length:14},()=>['private-key',202608,'private-money']));}
+  catch(e){problems.push({label:'지급자료',issues:e.issues});}
+  const book=new ExcelJS.Workbook();
+  await book.xlsx.load(await paymentIssueWorkbook('2026-08',problems));
+  const sheet=book.worksheets[0];
+  assert.equal(sheet.rowCount,15);
+  assert.deepEqual(sheet.getRow(15).values.slice(1,5),['2026-08','지급자료','C15','금액']);
+  assert(!JSON.stringify(sheet.getSheetValues()).includes('private-'));
+});
