@@ -1,4 +1,6 @@
 import {useState,useEffect,useRef,useMemo} from 'react';
+import {paymentWorkbook} from './lib/claim-payment-export';
+import {downloadBlob} from './lib/payroll-export';
 import type {Worksheet} from 'exceljs';
 import {filterPayments,paymentFilters,type PaymentFilter,type PaymentSide,comparePayments,readRecords,suggestColumns,suggestHeader,type Columns,type Entry} from './lib/claim-payment';
 
@@ -77,6 +79,32 @@ function RepeatedNumbers({groups,expand}:{expand:boolean;groups:ReturnType<typeo
   </section>;
 }
 
+function ExportButton({create,filename,label,count}:{
+  create:()=>ReturnType<typeof paymentWorkbook>;filename:string;label:string;count:number;
+}){
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const active=useRef(true);
+  useEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
+  async function save(){
+    setBusy(true);setFailed(false);
+    try{
+      const bytes=await create();
+      if(active.current)downloadBlob(new Blob([bytes]),filename);
+    }catch{
+      if(active.current)setFailed(true);
+    }finally{
+      if(active.current)setBusy(false);
+    }
+  }
+  return <>
+    <button type="button" className="secondary-button" disabled={!count||busy} onClick={save}>
+      {busy?'엑셀 준비 중…':label+' · '+count+'건'}
+    </button>
+    {failed&&<p role="alert">엑셀 파일을 만들지 못했습니다. 잠시 후 다시 시도하세요.</p>}
+  </>;
+}
+
 export default function ClaimPaymentComparison({month}:{month:string}){
   const [claim,setClaim]=useState<Source>();
   const [payment,setPayment]=useState<Source>();
@@ -143,7 +171,10 @@ export default function ClaimPaymentComparison({month}:{month:string}){
             onChange={e=>{setQuery(e.target.value);setLimit(50);}}/>
         </label>
         <button type="button" className="secondary-button" onClick={resetFilters}>검색·필터 초기화</button>
+        <ExportButton key={listKey} create={()=>paymentWorkbook({month,filter,side,query,visible})}
+          filename={month+'-청구지급-검토.xlsx'} label="검색 결과 엑셀 다운로드" count={visible.counts[filter]}/>
       </div>
+      <p>엑셀에는 더 보기 전에도 검색 결과 전체가 담깁니다. 이름과 대조 번호는 제외하며, 원본 행 번호와 금액이 포함되므로 보관에 주의하세요.</p>
       <p role="status">{visible.invalid?'행 번호는 1 이상의 정수로 입력하세요.':
         visible.counts[filter]?'표시 대상 '+visible.counts[filter]+'건 · 중복 번호 '+visible.duplicates.length+'건 포함':
         filter==='확인 필요'&&visible.counts['전체']?'검색 범위의 금액이 모두 일치합니다.':
