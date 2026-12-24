@@ -105,3 +105,28 @@ export function suggestHeader(sheet:Worksheet,side:Side){
   }
   return found||1;
 }
+
+export const paymentFilters=['확인 필요','금액 차이','청구자료에만 있음','지급자료에만 있음','중복 번호','금액 일치','전체'] as const;
+export type PaymentFilter=typeof paymentFilters[number];
+export type PaymentSide='양쪽'|'청구'|'지급';
+
+export function filterPayments(result:ReturnType<typeof comparePayments>,filter:PaymentFilter,side:PaymentSide,query:string){
+  const number=query===''?null:/^[1-9]\d*$/.test(query)?Number(query):NaN;
+  const counts:Record<string,number>=Object.fromEntries(paymentFilters.map(label=>[label,0]));
+  const matches=(status:string)=>{
+    counts[status]++;
+    counts['전체']++;
+    if(status!=='금액 일치')counts['확인 필요']++;
+    return filter==='전체'||filter===status||(filter==='확인 필요'&&status!=='금액 일치');
+  };
+  const rows=result.rows.filter(r=>{
+    if(number!==null&&!(side!=='지급'&&r.claim?.row===number)&&!(side!=='청구'&&r.payment?.row===number))return false;
+    return matches(r.status);
+  });
+  const duplicates=result.duplicates.filter(group=>{
+    if(number!==null&&!(side!=='지급'&&group.claims.some(r=>r.row===number))&&
+      !(side!=='청구'&&group.payments.some(r=>r.row===number)))return false;
+    return matches('중복 번호');
+  });
+  return {rows,duplicates,counts,invalid:number!==null&&!Number.isSafeInteger(number)};
+}
