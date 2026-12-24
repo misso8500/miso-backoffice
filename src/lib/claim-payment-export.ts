@@ -1,4 +1,4 @@
-import type {filterPayments,PaymentFilter,PaymentSide} from './claim-payment';
+import type {CellIssue,filterPayments,PaymentFilter,PaymentSide} from './claim-payment';
 import type {Worksheet} from 'exceljs';
 
 export type PaymentReport={
@@ -52,3 +52,5 @@ export async function paymentWorkbook({month,filter,side,query,visible}:PaymentR
   }
   return book.xlsx.writeBuffer();
 }
+
+export type FileProblem={label:'청구자료'|'지급자료';issues:CellIssue[];error?:string};

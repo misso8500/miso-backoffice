@@ -20,8 +20,18 @@ function amountOf(value:unknown){
   return Number.isSafeInteger(amount)?amount:null;
 }
 
+export type CellIssue={address:string;field:'대조 번호'|'귀속월'|'금액';message:string};
+export class RecordIssues extends Error {
+  issues:CellIssue[];
+  constructor(issues:CellIssue[]){
+    super(issues[0].address+' '+issues[0].message);
+    this.issues=issues;
+  }
+}
+
 export function readRecords(sheet:Worksheet,header:number,columns:Columns,month:string):Records {
   const records:Records=new Map();
+  const issues:CellIssue[]=[];
   let count=0;
   const indices=Object.values(columns);
   if(!Number.isInteger(header)||header<1||header>=sheet.rowCount)throw Error('열 제목 행과 데이터 범위를 확인하세요.');
@@ -30,17 +40,23 @@ export function readRecords(sheet:Worksheet,header:number,columns:Columns,month:
   sheet.eachRow((row,index)=>{
     if(index<=header)return;
     if(++count>20000)throw Error('한 파일에 20,000행까지 비교할 수 있습니다.');
-    const key=row.getCell(columns.key).value;
+    const keyCell=row.getCell(columns.key);
+    const monthCell=row.getCell(columns.month);
+    const amountCell=row.getCell(columns.amount);
+    const key=keyCell.value;
     const id=typeof key==='string'?key.trim():typeof key==='number'&&Number.isSafeInteger(key)?String(key):'';
-    if(!id)throw Error(index+'행의 대조 번호를 확인하세요. 합계 행을 제외하고 수식은 값으로 바꿔 주세요.');
-    if(monthOf(row.getCell(columns.month).value)!==month)
-      throw Error(index+'행의 귀속월을 확인하세요. '+month+' 자료만 선택하세요.');
-    const amount=amountOf(row.getCell(columns.amount).value);
-    if(amount===null)throw Error(index+'행의 금액을 원 단위 정수로 확인하세요. 빈칸과 수식은 계산하지 않습니다.');
+    const period=monthOf(monthCell.value);
+    const amount=amountOf(amountCell.value);
+    if(!id)issues.push({address:keyCell.address,field:'대조 번호',message:'대조 번호가 필요합니다. 합계 행을 제외하고 수식은 값으로 바꿔 주세요.'});
+    if(period!==month)issues.push({address:monthCell.address,field:'귀속월',message:period?
+      '귀속월이 다릅니다. '+month+' 자료만 선택하세요.':'귀속월 형식을 확인하세요. 예시 '+month+' 또는 '+month+'-01'});
+    if(amount===null)issues.push({address:amountCell.address,field:'금액',message:'금액은 원 단위 정수로 입력하세요. 빈칸과 수식은 계산하지 않습니다.'});
+    if(issues.length||amount===null)return;
     const entries=records.get(id)??[];
     entries.push({row:index,amount});
     records.set(id,entries);
   });
+  if(issues.length)throw new RecordIssues(issues);
   if(!records.size)throw Error('열 제목 아래에 비교할 자료가 없습니다.');
   return records;
 }

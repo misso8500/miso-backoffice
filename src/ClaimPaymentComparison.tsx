@@ -1,8 +1,8 @@
 import {useState,useEffect,useRef,useMemo} from 'react';
-import {paymentWorkbook} from './lib/claim-payment-export';
+import {paymentWorkbook,type FileProblem} from './lib/claim-payment-export';
 import {downloadBlob} from './lib/payroll-export';
 import type {Worksheet} from 'exceljs';
-import {filterPayments,paymentFilters,type PaymentFilter,type PaymentSide,comparePayments,readRecords,suggestColumns,suggestHeader,type Columns,type Entry} from './lib/claim-payment';
+import {filterPayments,paymentFilters,type PaymentFilter,type PaymentSide,comparePayments,readRecords,RecordIssues,suggestColumns,suggestHeader,type Columns,type Entry} from './lib/claim-payment';
 
 type Source={bytes:Uint8Array;sheet:Worksheet;header:number;columns:Columns};
 
@@ -105,17 +105,34 @@ function ExportButton({create,filename,label,count}:{
   </>;
 }
 
+function FileProblems({problems}:{problems:FileProblem[]}){
+  const [limit,setLimit]=useState(10);
+  return <section aria-label="원본 오류 목록">
+    <p className="error-banner" role="alert">
+      {problems.map(p=>p.label+' '+(p.error?'설정 확인':p.issues.length+'건')).join(' · ')}을 확인하세요. 오류를 수정한 뒤 다시 비교해 주세요.
+      {problems.map(p=>p.error?' '+p.label+' · '+p.error:'')}
+    </p>
+    {problems.map(({label,issues})=>issues.length>0&&<div key={label}>
+      <strong>{label} · {issues.length}개 셀</strong>
+      <ul>{issues.slice(0,limit).map(issue=><li key={issue.address}><b>{issue.address}</b> · {issue.message}</li>)}</ul>
+    </div>)}
+    {problems.some(p=>p.issues.length>limit)&&<button type="button" className="secondary-button"
+      onClick={()=>setLimit(n=>n+50)}>오류 더 보기</button>}
+  </section>;
+}
+
 export default function ClaimPaymentComparison({month}:{month:string}){
   const [claim,setClaim]=useState<Source>();
   const [payment,setPayment]=useState<Source>();
   const [result,setResult]=useState<ReturnType<typeof comparePayments>>();
   const [error,setError]=useState('');
+  const [problems,setProblems]=useState<FileProblem[]>([]);
   const [filter,setFilter]=useState<PaymentFilter>('확인 필요');
   const [query,setQuery]=useState('');
   const [side,setSide]=useState<PaymentSide>('양쪽');
   const [limit,setLimit]=useState(50);
   const [revision,setRevision]=useState(0);
-  function clear(){setError('');setResult(undefined);resetFilters();}
+  function clear(){setError('');setProblems([]);setResult(undefined);resetFilters();}
   function resetFilters(){setFilter('확인 필요');setSide('양쪽');setQuery('');setLimit(50);}
   function compare(){
     if(!claim||!payment)return;
@@ -124,14 +141,20 @@ export default function ClaimPaymentComparison({month}:{month:string}){
       setError('두 자료가 같은 파일의 같은 시트입니다. 파일과 시트를 다시 선택하세요.');
       return;
     }
-    let label='청구자료';
-    try{
-      const first=readRecords(claim.sheet,claim.header,claim.columns,month);
-      label='지급자료';
-      const second=readRecords(payment.sheet,payment.header,payment.columns,month);
-      label='금액 비교';
-      setResult(comparePayments(first,second));
-    }catch(e){setError(label+' · '+(e instanceof Error?e.message:'자료를 확인하세요.'));}
+    const errors:FileProblem[]=[];
+    function inspect(label:FileProblem['label'],source:Source){
+      try{return readRecords(source.sheet,source.header,source.columns,month);}
+      catch(e){
+        errors.push(e instanceof RecordIssues?{label,issues:e.issues}:
+          {label,issues:[],error:e instanceof Error?e.message:'자료를 확인하세요.'});
+      }
+    }
+    const first=inspect('청구자료',claim);
+    const second=inspect('지급자료',payment);
+    setProblems(errors);
+    if(!first||!second)return;
+    try{setResult(comparePayments(first,second));}
+    catch(e){setError(e instanceof Error?e.message:'금액을 확인하세요.');}
   }
   const visible=useMemo(()=>result&&filterPayments(result,filter,side,query),[result,filter,side,query]);
   const rows=visible?.rows??[];
@@ -151,6 +174,7 @@ export default function ClaimPaymentComparison({month}:{month:string}){
       <button type="button" className="secondary-button" onClick={()=>{clear();setClaim(undefined);setPayment(undefined);setRevision(n=>n+1);}}>파일과 결과 지우기</button>
     </div>
     {error&&<p role="alert" className="error-banner">{error}</p>}
+    {!!problems.length&&<FileProblems problems={problems}/>}
     {result&&visible&&<>
       {result.rows.length?<p>{result.duplicates.length?'중복 번호 제외 · ':''}청구 합계 {won(result.claimed)} · 지급 합계 {won(result.paid)}</p>
         :<p>모든 번호가 중복되어 합계와 차액을 계산할 수 없습니다.</p>}
