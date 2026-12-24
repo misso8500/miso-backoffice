@@ -103,3 +103,13 @@ test('검색 결과 엑셀은 전체 검색 범위를 담고 금액 0과 빈칸�
   assert(!JSON.stringify(book.worksheets.map(s=>s.getSheetValues())).includes('private-'));
   await assert.rejects(paymentWorkbook({...report,visible:filterPayments(result,'전체','양쪽','999')}),/내려받을/);
 });
+
+test('한 행의 여러 오류와 다음 오류를 셀 주소로 보고하고 원본 값은 포함하지 않는다',()=>{
+  assert.throws(()=>read([[null,'2026-07','private-money'],['private-key','invalid',0],['B',202608,10]]),error=>{
+    assert.deepEqual(error.issues.map(issue=>issue.address),['A2','B2','C2','B3']);
+    assert.match(error.issues[1].message,/다릅니다/);
+    assert.match(error.issues[3].message,/형식/);
+    assert(!JSON.stringify(error.issues).includes('private-'));
+    return true;
+  });
+});
