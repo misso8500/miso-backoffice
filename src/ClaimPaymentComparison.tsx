@@ -1,6 +1,6 @@
 import {useState,useEffect,useRef,useMemo} from 'react';
 import type {Worksheet} from 'exceljs';
-import {comparePayments,readRecords,suggestColumns,suggestHeader,type Columns} from './lib/claim-payment';
+import {comparePayments,readRecords,suggestColumns,suggestHeader,type Columns,type Entry} from './lib/claim-payment';
 
 type Source={bytes:Uint8Array;sheet:Worksheet;header:number;columns:Columns};
 
@@ -61,6 +61,22 @@ function FileColumns({label,source,change}:{label:'청구자료'|'지급자료';
   </fieldset>;
 }
 
+function RepeatedNumbers({groups,expand}:{expand:boolean;groups:ReturnType<typeof comparePayments>['duplicates']}){
+  const [limit,setLimit]=useState(20);
+  const entries=(label:string,items:Entry[])=><div>
+    <strong>{label} {items.length}행</strong>
+    <ul>{items.map(item=><li key={item.row}>{item.row}행 · {won(item.amount)}</li>)}</ul>
+  </div>;
+  return <section aria-label="중복 번호 확인">
+    <p>같은 번호가 여러 행에 있습니다. 해당 번호의 청구·지급 양쪽을 합계와 차액에서 제외했습니다. 분할 지급이나 정정 여부를 원본에서 확인하세요.</p>
+    {groups.slice(0,limit).map(({claims,payments,index})=><details key={index} open={expand}>
+      <summary>중복 {index} · 청구 {claims.length}행 · 지급 {payments.length}행</summary>
+      <div className="payment-files">{entries('청구',claims)}{entries('지급',payments)}</div>
+    </details>)}
+    {limit<groups.length&&<button type="button" className="secondary-button" onClick={()=>setLimit(n=>n+20)}>중복 번호 더 보기</button>}
+  </section>;
+}
+
 export default function ClaimPaymentComparison({month}:{month:string}){
   const [claim,setClaim]=useState<Source>();
   const [payment,setPayment]=useState<Source>();
@@ -104,7 +120,9 @@ export default function ClaimPaymentComparison({month}:{month:string}){
     </div>
     {error&&<p role="alert" className="error-banner">{error}</p>}
     {result&&<>
-      <p role="status">청구 합계 {won(result.claimed)} · 지급 합계 {won(result.paid)} · 일치 {result.rows.length-differences.length}건 · 확인 필요 {differences.length}건</p>
+      {result.rows.length?<p>{result.duplicates.length?'중복 번호 제외 · ':''}청구 합계 {won(result.claimed)} · 지급 합계 {won(result.paid)}</p>
+        :<p>모든 번호가 중복되어 합계와 차액을 계산할 수 없습니다.</p>}
+      {!!result.duplicates.length&&<RepeatedNumbers groups={result.duplicates} expand={false}/>}
       <p>한쪽에만 있는 행은 차액을 계산하지 않습니다. 실제 지급 여부와 차이 사유는 원본에서 확인하세요.</p>
       <label><input type="checkbox" checked={all} onChange={e=>{setAll(e.target.checked);setLimit(50);}}/> 금액 일치 포함</label>
       {!!rows.length&&<div className="payment-rows" tabIndex={0}>

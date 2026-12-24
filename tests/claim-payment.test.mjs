@@ -20,9 +20,8 @@ test('행 순서가 달라도 번호로 대조하고 0원과 한쪽에만 있는
   assert.equal(result.rows[0].payment.row,3);
   assert.ok(!JSON.stringify(result).includes('001'));
 });
-test('중복 번호, 다른 달, 잘못된 날짜, 빈칸과 계산할 수 없는 금액은 중단한다',()=>{
+test('다른 달, 잘못된 날짜, 빈칸과 계산할 수 없는 금액은 중단한다',()=>{
   const row=['A','2026-08',100];
-  assert.throws(()=>read([row,row]),/2행과 3행/);
   assert.throws(()=>read([row],{...columns,month:1}),/다르게/);
   for(const month of ['2026-09','2026-08-32','2026-08-00',null])assert.throws(()=>read([['A',month,1]]),/귀속월/);
   for(const amount of [null,0.1,'1,2','1e3',{formula:'1+1',result:2},Number.MAX_SAFE_INTEGER+1])
@@ -49,4 +48,21 @@ test('중복 후보, 반복 제목, 일반 번호와 금액에는 임의로 열�
   assert.equal(suggestHeader(sheet,'지급자료'),0);
   assert.equal(suggestColumns(sheet,'지급자료',2).columns.amount,0);
   assert.deepEqual(suggestColumns(sheet,'지급자료',1).columns,{key:0,month:0,amount:0});
+});
+
+test('한쪽만 중복되어도 양쪽을 분리하고 다른 번호와 원본 행을 보존한다',()=>{
+  const record=(id,amount)=>[id,'2026-08',amount];
+  const result=comparePayments(read([record('private-a',100),record('b',50),record('c',10),record('c',-10)]),
+    read([record('private-a',60),record('b',40),record('private-a',40)]));
+  assert.equal(result.rows.length,1);
+  assert.equal(result.rows[0].difference,-10);
+  assert.deepEqual([result.claimed,result.paid],[50,40]);
+  assert.deepEqual(result.duplicates[0].payments,[{row:2,amount:60},{row:4,amount:40}]);
+  assert.equal(result.duplicates[0].claims[0].amount,100);
+  assert.deepEqual(result.duplicates[1].payments,[]);
+  assert.ok(!JSON.stringify(result).includes('private-a'));
+  const repeated=read([record('x',10),record('x',10)]);
+  const only=comparePayments(repeated,repeated);
+  assert.equal(only.rows.length,0);
+  assert.equal(only.duplicates.length,1);
 });
