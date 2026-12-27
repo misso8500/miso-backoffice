@@ -2,7 +2,7 @@ import { useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import './design.css';
 import { monthWeeks } from './calendar';
 import { StatusChip } from './StatusChip';
-import type { StatusTone } from './status';
+import { statusMeta, type StatusTone } from './status';
 
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -23,6 +23,8 @@ export function CalendarBoard({ month, day, selected = [], onSelect }: {
   };
 
   const down = (e: PointerEvent<HTMLButtonElement>, date: string) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     if (e.shiftKey) {
       onSelect(range(anchor.current ?? selected[0] ?? date, date));
       return;
@@ -39,7 +41,7 @@ export function CalendarBoard({ month, day, selected = [], onSelect }: {
   };
 
   return (
-    <div className="ds-cal" role="group" aria-label={`${month} 달력`} onPointerUp={() => setDragging(false)} onPointerLeave={() => setDragging(false)}>
+    <div className="ds-cal" role="group" aria-label={`${month} 달력`} onPointerUp={() => setDragging(false)} onPointerCancel={() => setDragging(false)} onPointerLeave={() => setDragging(false)}>
       <div className="ds-cal-row ds-cal-head" aria-hidden="true">
         {WEEKDAYS.map(w => <span key={w} className="ds-cal-weekday">{w}</span>)}
       </div>
@@ -55,7 +57,7 @@ export function CalendarBoard({ month, day, selected = [], onSelect }: {
                 type="button"
                 className="ds-cal-day"
                 aria-pressed={on}
-                aria-label={`${Number(date.slice(8))}일${v?.text ? ` ${v.text}` : ''}`}
+                aria-label={`${Number(date.slice(8))}일${v ? ` ${v.text ?? (v.tone ? statusMeta(v.tone).defaultLabel : '')}`.trimEnd() : ''}`}
                 onPointerDown={e => down(e, date)}
                 onPointerEnter={() => enter(date)}
                 onClick={e => click(e, date)}

@@ -21,13 +21,23 @@ export function SidePanel({ open, title, onClose, children }: { open: boolean; t
   const returnTo = useRef<HTMLElement | null>(null);
   const mobile = useIsMobile();
 
+  const onCloseRef = useRef(onClose);
+  const mobileRef = useRef(mobile);
+  onCloseRef.current = onClose;
+  mobileRef.current = mobile;
+
   useEffect(() => {
     if (!open) return;
     returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     panelRef.current?.focus();
+    return () => { returnTo.current?.focus?.(); };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onClose(); return; }
-      if (e.key !== 'Tab' || !mobile || !panelRef.current) return;
+      if (e.key === 'Escape') { onCloseRef.current(); return; }
+      if (e.key !== 'Tab' || !mobileRef.current || !panelRef.current) return;
       const items = [...panelRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
       if (!items.length) { e.preventDefault(); return; }
       const first = items[0], last = items[items.length - 1], cur = document.activeElement;
@@ -36,11 +46,8 @@ export function SidePanel({ open, title, onClose, children }: { open: boolean; t
       else if (!panelRef.current.contains(cur)) { e.preventDefault(); first.focus(); }
     };
     document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      returnTo.current?.focus?.();
-    };
-  }, [open, onClose, mobile]);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
   if (!open) return null;
   return (

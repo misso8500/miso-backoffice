@@ -61,7 +61,7 @@
 /* SidePanel */
 .ds-panel-layout { display: flex; align-items: flex-start; gap: var(--space-group); }
 .ds-panel-layout-main { flex: 1; min-width: 0; }
-.ds-panel-slot { flex: none; width: min(440px, 40vw); }
+.ds-panel-slot { flex: none; align-self: stretch; width: min(440px, 40vw); }
 .ds-panel-slot:empty { display: none; }
 .ds-panel {
   position: sticky;
@@ -103,7 +103,7 @@
 .ds-grid-cell:hover { background: var(--brand-soft); }
 
 /* CalendarBoard */
-.ds-cal { display: flex; flex-direction: column; gap: 2px; user-select: none; touch-action: none; }
+.ds-cal { display: flex; flex-direction: column; gap: 2px; user-select: none; touch-action: pan-y; }
 .ds-cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .ds-cal-weekday { padding: 0.25em; text-align: center; font-size: var(--text-small); font-weight: var(--weight-strong); color: var(--ink-muted); }
 .ds-cal-blank { min-height: 44px; }

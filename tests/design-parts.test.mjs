@@ -28,3 +28,8 @@ test('monthWeeks starts on Monday with null padding', () => {
 test('monthWeeks counts days of a 28-day month', () => {
   assert.equal(monthWeeks('2027-02').flat().filter(Boolean).length, 28);
 });
+
+test('monthWeeks handles Sunday start and leap February', () => {
+  assert.deepEqual(monthWeeks('2026-11')[0].slice(0, 7), [null, null, null, null, null, null, '2026-11-01']);
+  assert.equal(monthWeeks('2028-02').flat().filter(Boolean).length, 29);
+});

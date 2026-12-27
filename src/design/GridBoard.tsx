@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent } from 'react';
 import './design.css';
 import { StatusChip } from './StatusChip';
-import type { StatusTone } from './status';
+import { statusMeta, type StatusTone } from './status';
 
 export interface GridCell { tone: StatusTone; text?: string }
 interface Axis { id: string; label: string }
@@ -49,7 +49,7 @@ export function GridBoard({ rows, columns, cell, onCellClick }: {
                       data-c={c}
                       data-empty={v ? undefined : 'true'}
                       tabIndex={r === 0 && c === 0 ? 0 : -1}
-                      aria-label={`${row.label} ${col.label}${v ? ` ${v.text ?? ''}` : ' 비어 있음'}`.trim()}
+                      aria-label={`${row.label} ${col.label}${v ? ` ${v.text ?? statusMeta(v.tone).defaultLabel}` : ' 비어 있음'}`.trim()}
                       onClick={() => onCellClick?.(row.id, col.id)}
                     >
                       {v && <StatusChip tone={v.tone} label={v.text} />}
