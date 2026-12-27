@@ -73,11 +73,11 @@ PC(621px 이상)에서는 사이드바 아래 `상단 탭으로 보기`로 같�
 
 ## 글자 크기
 
-Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면의 글자 크기는 공통 변수를 사용한다. 굵기는 `--weight-regular`(400)와 `--weight-strong`(600) 두 단계만 쓴다.
+Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면의 글자 크기는 공통 변수를 사용한다. 새 CSS의 굵기는 `--weight-regular`(400)와 `--weight-strong`(600) 두 단계만 쓴다. 기존 CSS의 500·650·700·800 선언은 `LIMITS.fontWeights`(현재 235)를 기준으로 건드릴 때마다 옮겨 줄인다.
 
 | 역할 | 변수와 크기 | 굵기 |
 |---|---|---|
-| 화면 제목 | `--text-page-title` 24px | `--weight-strong` |
+| 화면 제목 | `--text-page-title` 24px(`@media screen`에서) | `--weight-strong` |
 | 영역 제목 | `--text-subtitle` 18px | `--weight-strong` |
 | 본문·입력 | `--text-body` 16px | `--weight-regular` |
 | 표·버튼 | `--text-small` 15px | 표는 `--weight-regular`, 버튼은 `--weight-strong` |
@@ -88,7 +88,7 @@ Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면
 
 ## 색
 
-색 값은 `src/design/tokens.css` 한 곳에만 쓴다. 화면 CSS는 변수 이름만 쓰고 `#RRGGBB`를 직접 쓰지 않는다. 값이 바뀌면 이 표와 [디자인 변경 이력](design-changelog.md)을 함께 고친다.
+색 값은 `src/design/tokens.css` 한 곳에 정의한다. 새 CSS(`TOKEN_ONLY` 대상)는 변수 이름만 쓰고 `#RRGGBB`를 직접 쓰지 않는다. 기존 화면 CSS에 남은 직접 색상값은 `LIMITS.hexColors`(현재 631)를 기준으로 건드릴 때마다 변수로 옮겨 0까지 줄인다. 값이 바뀌면 이 표와 [디자인 변경 이력](design-changelog.md)을 함께 고친다.
 
 | 변수 | 값 | 쓰임 |
 |---|---|---|
@@ -153,7 +153,7 @@ Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면
 - 갱신: `UPDATE_VISUAL=1 node tests/design-visual-ui.mjs`. 갱신한 이미지와 `design-changelog.md` 항목을 한 커밋에 넣는다.
 - 실행에는 환경변수 `WORK_UI_PLAYWRIGHT_MODULE`(playwright-core 경로)와 `WORK_UI_CHROME_PATH`(Chrome 실행 파일)가 필요하다. 시계는 2026-12-27로 고정하고, Chrome은 `--disable-gpu --font-render-hinting=none --disable-lcd-text --force-color-profile=srgb`로 띄운다.
 
-알려진 한계: 바이트 비교는 글꼴과 렌더러에 따라 달라지므로 **기준 이미지를 만든 같은 컴퓨터에서만** 믿을 수 있다. 다른 컴퓨터에서 실패하면 기준을 덮어쓰기 전에 차이를 먼저 본다. 또 `tests/screen-guides.test.mjs`는 R0 이전부터 `userChecklist`를 소스에서 찾지 못해 실패한다. 디자인 변경과 무관하다.
+알려진 한계: 바이트 비교는 글꼴과 렌더러에 따라 달라지므로 **기준 이미지를 만든 같은 컴퓨터에서만** 믿을 수 있다. 다른 컴퓨터에서 실패하면 기준을 덮어쓰기 전에 차이를 먼저 본다. 또 `tests/screen-guides.test.mjs`는 R0 이전부터 실패한다. 테스트가 기대하는 화면 목록에 `userChecklist`가 없는데 `src/lib/screen-guides.ts`에는 있기 때문이다. 디자인 변경과 무관하다.
 
 ### 단계별 스킬
 
