@@ -8,7 +8,7 @@ function browserStorage(): Storage | null {
   try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; }
 }
 
-export function GuideSlide({ view, item, userId, anchor, onOpenManual }: { view: ViewId; item?: string; userId: string; anchor?: string; onOpenManual?: () => void }) {
+export function GuideSlide({ view, item, userId, onOpenManual }: { view: ViewId; item?: string; userId: string; onOpenManual?: () => void }) {
   const key = guideKey(userId, view, item);
   const [dismissed, setDismissed] = useState(() => { const s = browserStorage(); return s ? isGuideDismissed(s, key) : false; });
   const guide = screenGuides[view];
@@ -19,7 +19,7 @@ export function GuideSlide({ view, item, userId, anchor, onOpenManual }: { view:
     setDismissed(true);
   };
   return (
-    <aside className="ds-guide" role="complementary" aria-label="안내" data-anchor={anchor}>
+    <aside className="ds-guide" role="complementary" aria-label="안내">
       <ol className="ds-guide-steps">
         {guide.steps.slice(0, 3).map((s, i) => <li key={i}>{s}</li>)}
       </ol>
