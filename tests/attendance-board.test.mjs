@@ -100,3 +100,9 @@ test('fitToVisits works on a half day with times', () => {
   const fit = fitToVisits(half, [{ date: 'd', recipient: 'A', start: '13:00', end: '14:00' }], profile);
   assert.equal(fit.end, '14:00'); assert.equal(fit.kind, 'leave'); assert.equal(fit.leaveDays, 0.5);
 });
+
+test('half-day hours are floored to 0.5 (7.5h profile → 3.5h)', () => {
+  const p75 = { startTime: '09:00', endTime: '17:30', hours: 7.5 };
+  assert.equal(applyPreset(blank('d'), 'amHalf', p75).hours, 3.5);
+  assert.equal(applyPreset(blank('d'), 'pmHalf', p75).hours, 3.5);
+});

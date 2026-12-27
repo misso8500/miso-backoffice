@@ -14,8 +14,8 @@ export function applyPreset(row, preset, profile) {
   const start = toMin(profile.startTime), end = toMin(profile.endTime), half = Math.round((end - start) / 2);
   if (preset === 'full') return { ...base, kind: 'work', start: profile.startTime, end: profile.endTime, hours: profile.hours, leaveDays: 1 };
   // A half day is stored as leave with 0.5 days: kind 'leave', leaveDays 0.5, the worked times kept.
-  if (preset === 'amHalf') return { ...base, kind: 'leave', start: toTime(start + half), end: profile.endTime, hours: profile.hours / 2, leaveDays: 0.5 };
-  if (preset === 'pmHalf') return { ...base, kind: 'leave', start: profile.startTime, end: toTime(end - half), hours: profile.hours / 2, leaveDays: 0.5 };
+  if (preset === 'amHalf') return { ...base, kind: 'leave', start: toTime(start + half), end: profile.endTime, hours: floorHalf(profile.hours / 2), leaveDays: 0.5 };
+  if (preset === 'pmHalf') return { ...base, kind: 'leave', start: profile.startTime, end: toTime(end - half), hours: floorHalf(profile.hours / 2), leaveDays: 0.5 };
   if (preset === 'leave') return { ...base, kind: 'leave', start: '', end: '', hours: 0, leaveDays: 1 };
   if (preset === 'off') return { ...base, kind: 'off', start: '', end: '', hours: 0, leaveDays: 1 };
   if (preset && typeof preset === 'object' && preset.custom) {
