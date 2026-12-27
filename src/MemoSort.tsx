@@ -34,7 +34,14 @@ const nameOf = (people: Person[], id: string) => people.find(person => person.id
 
 export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; navigate: (view: ViewId) => void }) {
   const today = seoulToday();
-  const me = fixedWorkAssignees.find(person => person.name === authUser.name)?.id ?? '';
+  // 명단 이름과 구글 표시 이름이 다를 수 있어, 맞는 이름이 없으면 이 화면에서 마지막으로 고른 담당자를 쓴다.
+  const assigneeKey = `miso:memo-sort-assignee:${authUser.id}`;
+  const [me] = useState(() => {
+    const byName = fixedWorkAssignees.find(person => person.name === authUser.name)?.id;
+    if (byName) return byName;
+    try { const saved = window.localStorage.getItem(assigneeKey) ?? ''; return fixedWorkAssignees.some(person => person.id === saved) ? saved : ''; } catch { return ''; }
+  });
+  const recipientTouched = useRef(false);
   const [memos, setMemos] = useState<Memo[] | null>(null);
   const [recent, setRecent] = useState<PublicTransfer[]>([]);
   const [recipients, setRecipients] = useState<Person[]>([]);
@@ -47,8 +54,14 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
   const [rfidDate, setRfidDate] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const timers = useRef<number[]>([]);
+  const timers = useRef(new Map<string, number>());
   useEffect(() => () => timers.current.forEach(id => window.clearTimeout(id)), []);
+  // 되돌리거나 다시 열린 포스트잇은 사라지기 예약을 지우고 흐림도 푼다.
+  const cancelLeave = useCallback((id: string) => {
+    const timer = timers.current.get(id);
+    if (timer !== undefined) { window.clearTimeout(timer); timers.current.delete(id); }
+    setLeaving(old => { if (!(id in old)) return old; const next = { ...old }; delete next[id]; return next; });
+  }, []);
 
   const loadMemos = useCallback(async () => {
     try {
@@ -61,9 +74,10 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
         before = page.next;
         if (!before) break;
       }
+      all.forEach(item => cancelLeave(item.id));
       setMemos(all);
     } catch (error) { setMessage(errorText(error)); setMemos(old => old ?? []); }
-  }, []);
+  }, [cancelLeave]);
   const loadRecent = useCallback(async () => {
     try { setRecent((await listRecentTransfers()).slice(0, 5)); } catch (error) { setMessage(errorText(error)); }
   }, []);
@@ -82,6 +96,7 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
 
   // 포스트잇을 고르면 추천 값으로 오른쪽을 채운다. 준비 중인 곳이 추천되면 아무것도 고르지 않는다.
   useEffect(() => {
+    recipientTouched.current = false;
     if (!memo || !suggestion) return;
     const pick = suggestion.destination;
     setDestination(pick === 'task' || pick === 'journal' || pick === 'rfid' ? pick : '');
@@ -89,7 +104,19 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
     setDueDate(suggestion.date ?? memo.dueDate ?? '');
     setRfidDate(suggestion.date ?? '');
     setRecipientId(recipients.find(person => suggestion.names.includes(person.name))?.id ?? '');
-  }, [memo, suggestion, me, recipients]);
+    // 포스트잇이 바뀔 때만 채운다. 같은 포스트잇을 다시 읽어도 고친 값은 그대로 둔다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memo?.id]);
+  // 수급자 목록이 늦게 오면, 아직 고르지 않았을 때만 이름이 같은 사람을 채운다.
+  useEffect(() => {
+    if (!suggestion || !recipients.length || recipientTouched.current) return;
+    setRecipientId(old => old || (recipients.find(person => suggestion.names.includes(person.name))?.id ?? ''));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recipients]);
+  const pickAssignee = (id: string) => {
+    setAssigneeId(id);
+    if (id) try { window.localStorage.setItem(assigneeKey, id); } catch { /* 저장 못 해도 화면은 그대로 쓴다 */ }
+  };
 
   const visible = (memos ?? []);
   const body: TransferBody | null = destination === 'task' ? { destination, ...(assigneeId ? { assigneeId } : {}), ...(dueDate ? { dueDate } : {}) }
@@ -102,7 +129,7 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
       setMemos(old => old?.filter(item => item.id !== id) ?? old);
       setLeaving(old => { const next = { ...old }; delete next[id]; return next; });
     };
-    if (reducedMotion()) remove(); else timers.current.push(window.setTimeout(remove, FADE_MS));
+    if (reducedMotion()) remove(); else timers.current.set(id, window.setTimeout(() => { timers.current.delete(id); remove(); }, FADE_MS));
   };
 
   async function move() {
@@ -127,6 +154,7 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
   async function undo(transfer: PublicTransfer) {
     if (busy) return;
     setBusy(true); setMessage('');
+    cancelLeave(transfer.memoId);
     try { await undoTransfer(transfer.id); } catch (error) { setMessage(errorText(error)); }
     await Promise.all([loadMemos(), loadRecent()]);
     setBusy(false);
@@ -159,12 +187,12 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
         <h3 className="memo-sort-heading">읽어낸 값</h3>
         <EmptyForm fields={fields}/>
         <div className="memo-sort-inputs">
-          {destination === 'rfid' && <label>수급자<select value={recipientId} onChange={event => setRecipientId(event.target.value)}>
+          {destination === 'rfid' && <label>수급자<select value={recipientId} onChange={event => { recipientTouched.current = true; setRecipientId(event.target.value); }}>
             <option value="">고르기</option>
             {orderedRecipients.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
           </select></label>}
           {destination === 'rfid' && <label>날짜<DateInput value={rfidDate} onChange={event => setRfidDate(event.target.value)}/></label>}
-          <label>담당자<select value={assigneeId} onChange={event => setAssigneeId(event.target.value)}>
+          <label>담당자<select value={assigneeId} onChange={event => pickAssignee(event.target.value)}>
             <option value="">{destination === 'task' ? '정하지 않음' : '고르기'}</option>
             {people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
           </select></label>
