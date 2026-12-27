@@ -93,7 +93,7 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
           <label>퇴근<input type="time" aria-label="직접 입력 퇴근" value={custom.end} disabled={disabled} onChange={e => setCustom({ ...custom, end: e.target.value })} /></label>
         </div>
       </section>
-      {row && issues.length > 0 && <section className="attendance-board-issues" aria-label="확인 필요">
+      {row && (issues.length > 0 || evidence?.openTag) && <section className="attendance-board-issues" aria-label="확인 필요">
         <h3>⚠ 확인 필요</h3>
         <ul>{issues.map(text => <li key={text}>{text}</li>)}</ul>
         <div className="attendance-board-actions">
