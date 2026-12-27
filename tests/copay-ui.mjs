@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {guideShot} from './guide-shot.mjs';
 import {createServer as httpServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {mkdtemp,rm} from 'node:fs/promises';
@@ -34,9 +35,9 @@ try{
   s.addRow([2,existingName,'4','15.0%',1409700,506400,75960,'',75960]);
   const buffer=Buffer.from(await w.xlsx.writeBuffer());
   await f.locator('.workspace-page-heading .primary').click();await f.getByLabel('종합현황 엑셀 파일',{exact:true}).setInputFiles({name:'copay.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
-  await f.locator('#import-ack').waitFor();
+  await f.locator('#import-ack').waitFor();await guideShot(page,null,'copay/preview');
   await f.getByLabel('연월, 금액, 연결과 확인 사항을 검토했습니다.').check();await f.locator('#import-apply').click();
-  await f.locator('#import-dialog').waitFor({state:'hidden'});
+  await f.locator('#import-dialog').waitFor({state:'hidden'});await guideShot(page,null,'copay/done');
   await call('recipients/bulk-drafts','POST',{rows:[{id:existingId,name:existingName,birthDate:'',longTermCareNumber:'',careGrade:'4등급',phone:'',address:''}]});
   const existing=(await call('recipients')).find(r=>r.id===existingId);await call(`recipients/${existingId}`,'PUT',{...existing,operationalName:`${existingName}/4/오전`});
   const nameButton=f.locator('.copay-person-button').filter({hasText:personName});await nameButton.waitFor();

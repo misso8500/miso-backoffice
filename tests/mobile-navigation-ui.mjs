@@ -67,7 +67,7 @@ try{
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=await open(page);
   const tabs=page.getByRole('navigation',{name:'아래쪽 메뉴'});
   await tabs.waitFor({timeout:15000});
-  assert.equal(await tabs.getByRole('button').count(),5,'five tabs');
+  assert.equal(await tabs.getByRole('button').count(),6,'six tabs');
   assert.equal(await page.locator('.app-header').isVisible(),false,'the header with logo, account and full menu is hidden on phones');
   const heading=page.locator('.page-heading h1').first();await heading.waitFor();
   const box=await heading.boundingBox();

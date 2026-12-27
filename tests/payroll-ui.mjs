@@ -1,6 +1,7 @@
 // 급여 화면 UI 시나리오: 임시 SQLite + 인증 모의 + Vite + Playwright. 가명 합성 자료만 쓴다.
 // 서버·브라우저는 한 번 띄우고 시나리오마다 새 페이지를 연다. 다음 작업은 scenarios 배열에 함수를 더한다.
 import assert from 'node:assert/strict';
+import {guideShot} from './guide-shot.mjs';
 import {createServer as httpServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
@@ -130,7 +131,7 @@ const scenarios=[
   await openMonth(page,'2026-08');
   const tab=page.getByRole('button',{name:'4 누락 점검'});
   await tab.click();
-  await page.getByText('월별 청구 자료 등록').click();
+  await page.getByText('월별 청구 자료 등록').click();await guideShot(page,null,'claim/before');
   const downloading=page.waitForEvent('download');
   await page.getByText('청구 대조 양식 다운로드').click();
   const book=new ExcelJS.Workbook();
@@ -138,7 +139,7 @@ const scenarios=[
   book.worksheets[0].addRow(['L1234567890','가명수급','가명근로','2026-08-01',1,60]);
   await page.getByLabel('청구 엑셀 선택').setInputFiles({name:'audit.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await book.xlsx.writeBuffer()});
   await page.getByRole('button',{name:'청구 자료 등록',exact:true}).click();
-  await page.getByText(/청구 v1/).waitFor();
+  await page.getByText(/청구 v1/).waitFor();await guideShot(page,null,'claim/done');
   await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
   await tab.click();
   await page.getByText('가명근로',{exact:true}).waitFor();
@@ -172,7 +173,7 @@ const scenarios=[
     }
   }
   await comparison.getByRole('button',{name:'금액 비교'}).click();
-  await comparison.getByText('-100원',{exact:true}).waitFor({timeout:5000});
+  await comparison.getByText('-100원',{exact:true}).waitFor({timeout:5000});await guideShot(page,comparison,'compare/result');
   assert.equal(await comparison.locator('tbody tr').count(),3);
   assert(!(await comparison.innerText()).includes('private-key'));
   await page.setViewportSize({width:390,height:844});
@@ -630,7 +631,7 @@ const scenarios=[
   assert.match(await row('2026-01').getAttribute('class')??'',/is-different/,'원본 합계와 다른 달은 강조');
   assert.doesNotMatch(await row('2026-10').getAttribute('class')??'',/is-different/);
   await dialog.getByText('착오분 정정 1건',{exact:false}).first().waitFor();
-  await dialog.getByText('간이세액표 2행',{exact:false}).first().waitFor();
+  await dialog.getByText('간이세액표 2행',{exact:false}).first().waitFor();await guideShot(page,dialog,'history/preview');
   assert.doesNotMatch(await dialog.innerText(),/\d{6}-\d{7}/,'주민번호는 보이지 않는다');
   const importButton=dialog.getByRole('button',{name:'가져오기',exact:true});
   assert.equal(await importButton.isEnabled(),false,'확인 체크 없이는 가져올 수 없다');

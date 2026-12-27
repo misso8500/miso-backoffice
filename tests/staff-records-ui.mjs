@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {guideShot} from './guide-shot.mjs';
 import {createServer as httpServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {mkdtemp,rm} from 'node:fs/promises';
@@ -50,7 +51,7 @@ try{
     await page.getByRole('button',{name:'출근부',exact:true}).click();
     await page.getByLabel('작성 월',{exact:true}).fill('2026-09');await page.getByLabel('2026-09-01 근태',{exact:true}).waitFor();
     await page.getByLabel('롱텀케어 근무내역 불러오기',{exact:true}).setInputFiles({name:'근무내역 조회_202609.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await longtermSheet(`테스트 직원 ${token}`)});
-    await page.getByText('롱텀케어 근무내역으로 저장했습니다. 출근 21일 165시간, 연차 0일. 롱텀케어 근무시간 합계와 같습니다.',{exact:true}).waitFor();
+    await page.getByText('롱텀케어 근무내역으로 저장했습니다. 출근 21일 165시간, 연차 0일. 롱텀케어 근무시간 합계와 같습니다.',{exact:true}).waitFor();await guideShot(page,null,'worklog/done',[page.locator('label,div').filter({hasText:/^작성 대상 직원/}).locator('select')]);
     assert.deepEqual([await page.getByLabel('2026-09-03 출근',{exact:true}).inputValue(),await page.getByLabel('2026-09-03 인정시간',{exact:true}).inputValue(),await page.getByLabel('2026-09-04 근태',{exact:true}).inputValue()],['12:00','5','off']);
     await page.getByRole('button',{name:'근거로 빈 날짜 채우기',exact:true}).click();await page.getByText('빈 날짜를 근거로 채우고 저장했습니다.',{exact:false}).waitFor();assert.equal(await page.getByLabel('2026-09-01 근태',{exact:true}).inputValue(),'work');assert.equal(await page.getByLabel('2026-09-05 근태',{exact:true}).inputValue(),'off');await page.getByRole('button',{name:'이달 확정',exact:true}).click();await page.getByText('이달 기록을 확정했습니다.',{exact:true}).waitFor();
   }else{
