@@ -74,8 +74,13 @@ export function createStaffRecordStore(transaction) {
     const granted = account?.granted ?? automatic?.granted ?? 0;
     return { ...leaveTotals(granted, account?.opening_used ?? 0, plans, rows), automatic, override: Boolean(account && automatic), attendanceUses: rows.filter(row => row.kind === 'leave').map(row => ({ date: row.date, days: row.leaveDays })) };
   }
+  function validateSubmittedAt(value) {
+    if (value === undefined || value === null) return;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value) || Number.isNaN(Date.parse(value))) throw workError(400, '제출 일시 형식을 확인해 주세요.');
+  }
   function validateDocument(kind, month, payload, confirming) {
     const dates = monthDays(month);
+    validateSubmittedAt(payload?.submittedAt);
     if (!payload || !Array.isArray(payload.rows) || payload.rows.length !== dates.length || payload.rows.some((row, i) => row.date !== dates[i])) throw workError(400, '한 달의 날짜별 기록을 확인해 주세요.');
     if (!payload.profile || !Array.isArray(payload.imported) || payload.imported.length > 5000 || payload.imported.some(value => typeof value !== 'string' || value.length > 100)) throw workError(400, '문서 기본정보와 근거 연결을 확인해 주세요.');
     for (const key of ['name','organization','jobTitle','startTime','endTime']) text(payload.profile[key], 100);
@@ -146,11 +151,18 @@ export function createStaffRecordStore(transaction) {
       });
     },
     saveRecordMonth(kind, month, body, current) {
-      if (!['attendance','journal'].includes(kind) || !['save','confirm','reopen'].includes(body.action)) throw workError(400, '문서 저장 요청을 확인해 주세요.');
+      if (!['attendance','journal'].includes(kind) || !['save','confirm','reopen','submit'].includes(body.action) || body.action === 'submit' && kind !== 'attendance') throw workError(400, '문서 저장 요청을 확인해 주세요.');
       return transaction(async q => {
         const inputs = await source(q, current.me.id, month);
         if (kind === 'journal') inputs.sourceHash = hash([inputs.sourceHash, inputs.attendance?.version ?? 0, inputs.attendance?.status]);
         const old = (await q(`SELECT * FROM staff_record_documents WHERE owner_id=$1 AND kind=$2 AND period=$3${q.forUpdate ?? ''}`, [current.me.id, kind, month])).rows[0]; checkVersion(old, body.version);
+        if (body.action === 'submit') {
+          if (!old) throw workError(400, '제출을 기록할 출근부가 없습니다.');
+          if (body.submittedAt !== null) { if (typeof body.submittedAt !== 'string') throw workError(400, '제출 일시 형식을 확인해 주세요.'); validateSubmittedAt(body.submittedAt); }
+          const next = { ...JSON.parse(old.payload), submittedAt: body.submittedAt };
+          const row = (await q('UPDATE staff_record_documents SET payload=$1,version=version+1 WHERE owner_id=$2 AND kind=$3 AND period=$4 RETURNING *', [JSON.stringify(next), current.me.id, kind, month])).rows[0];
+          await audit(q, current.me.id, kind, month, 'submit', { before: docFrom(old), after: docFrom(row), reason: '' }, current.actorId ?? current.me.id); return docFrom(row);
+        }
         if (body.action === 'reopen') {
           if (old?.status !== 'confirmed' || !text(body.reason, 500)) throw workError(400, '확정 문서의 수정 사유를 입력해 주세요.');
         } else if (old?.status === 'confirmed') throw workError(409, '확정 문서는 수정 사유를 남겨 다시 열어주세요.');
