@@ -40,4 +40,35 @@ test('attendance submit check: draft save validates, confirmed allows only the s
   await assert.rejects(async () => store.saveRecordMonth('journal', month, { action: 'submit', version: 0, submittedAt: stamp }, a), { status: 400 });
   const cleared = await store.saveRecordMonth('attendance', month, { action: 'submit', version: submitted.version, submittedAt: null }, a);
   assert.equal(cleared.payload.submittedAt, null);
+
+  // reopen clears submittedAt
+  const reopened = await store.saveRecordMonth('attendance', month, { action: 'submit', version: cleared.version, submittedAt: stamp }, a)
+    .then(doc => store.saveRecordMonth('attendance', month, { action: 'reopen', version: doc.version, reason: '정정' }, a));
+  assert.equal(reopened.status, 'draft');
+  assert.equal(reopened.payload.submittedAt, null);
+});
+
+test('submit does not make the journal think attendance changed; reopen+edit does', async t => {
+  const db = new DatabaseSync(':memory:'); t.after(() => db.close());
+  db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,is_draft INTEGER,enabled INTEGER);CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,contract_start_date TEXT,contract_end_date TEXT,is_draft INTEGER,enabled INTEGER);`);
+  const store = createSqliteWorkStore(db, () => true);
+  const a = await store.members({ id: 'a', email: 'a@example.com', name: '직원 A' }, ['a@example.com', 'b@example.com']);
+  await store.saveRecordProfile({ staffId: a.assignees[0].id, name: '직원 A', organization: '기관', jobTitle: '사회복지사', startTime: '09:00', endTime: '18:00', hours: 8, version: 0 }, a);
+  const month = '2026-09';
+  const att = await store.recordMonth('attendance', month, a);
+  const payload = structuredClone(att.document.payload);
+  payload.rows.forEach(row => Object.assign(row, { kind: 'off', start: '', end: '', hours: 0, reviewed: true }));
+  const confirmed = await store.saveRecordMonth('attendance', month, { action: 'confirm', version: 0, payload, sourceHash: att.sourceHash }, a);
+  const j = await store.recordMonth('journal', month, a);
+  const jp = structuredClone(j.document.payload);
+  jp.rows.forEach(row => Object.assign(row, { reviewed: true }));
+  const jc = await store.saveRecordMonth('journal', month, { action: 'confirm', version: j.document.version, payload: jp, sourceHash: j.sourceHash }, a);
+  assert.equal(jc.status, 'confirmed');
+  const submitted = await store.saveRecordMonth('attendance', month, { action: 'submit', version: confirmed.version, submittedAt: '2027-01-05T09:00:00Z' }, a);
+  assert.equal((await store.recordMonth('journal', month, a)).sourceChanged, false);
+  const reopened = await store.saveRecordMonth('attendance', month, { action: 'reopen', version: submitted.version, reason: '정정' }, a);
+  const edited = structuredClone(reopened.payload);
+  Object.assign(edited.rows[0], { kind: 'leave', leaveDays: 1, hours: 0 });
+  await store.saveRecordMonth('attendance', month, { action: 'save', version: reopened.version, payload: edited, sourceHash: '' }, a);
+  assert.equal((await store.recordMonth('journal', month, a)).sourceChanged, true);
 });
