@@ -79,6 +79,7 @@ import {
   Users,
   Wallet,
   X,
+  BookOpen,
   Inbox as InboxIcon,
 } from "lucide-react";
 import {
@@ -113,6 +114,7 @@ const StaffDirectory = lazy(() => import('./StaffDirectory'));
 const StaffServiceConnections = lazy(() => import('./StaffServiceConnections'));
 const CarePlanImport = lazy(() => import('./CarePlanImport'));
 const StaffCounseling = lazy(() => import('./StaffCounseling'));
+const UserManual = lazy(() => import('./UserManual'));
 const OperationsDashboard = lazy(() => import('./OperationsDashboard'));
 const DocumentRegister = lazy(() => import('./DocumentRegister'));
 const DevelopmentTickets = lazy(() => import('./DevelopmentTickets'));
@@ -137,7 +139,7 @@ const viewIcons: Record<ViewId, typeof ClipboardCheck> = {
   work: ClipboardCheck, inbox: InboxIcon, recipientServices: ClipboardCheck, staffServiceConnections: Link2, visits: Car, rfid: ClipboardCheck, copay: Wallet,
   recipients: Users, quickRegister: ClipboardCheck, prospects: Users, periodicChecks: ClipboardCheck, recipientStatus: Table2,
   staffDirectory: Users, employmentContracts: Briefcase, records: ClipboardCheck, staffCounseling: ClipboardCheck, training: GraduationCap, staffYearRoster: ListChecks, payroll: Calculator,
-  institution: Briefcase, evaluation: ListChecks, operationsDashboard: ListChecks, documentRegister: ListChecks, developmentTickets: ListOrdered,
+  institution: Briefcase, evaluation: ListChecks, operationsDashboard: ListChecks, documentRegister: ListChecks, userManual: BookOpen, developmentTickets: ListOrdered,
 };
 
 function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Promise<void> }) {
@@ -161,6 +163,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const [copayLinkBusy,setCopayLinkBusy]=useState(false),[copayLinkError,setCopayLinkError]=useState('');
   const [copayPendingLink,setCopayPendingLink]=useState<{row:CopayRecipientRequest;recipient:Recipient}|null>(null);
   // The screen comes from ?view= so reload and a shared address open the same screen.
+  const manualPosition=useRef({query:'',topic:'monthly'});
   const [ticketOrigin,setTicketOrigin]=useState<string>();
   const [monthJump,setMonthJump]=useState<MonthJump>();
   const [activeView, setActiveViewState] = useState<ViewId>(() => viewFromSearch(window.location.search, 'recipients'));
@@ -1571,7 +1574,7 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           onDirty={setServiceDirty} onBusy={setServiceBusy} onManageStaff={() => setActiveView('staffDirectory')}
           onReload={() => {void fetchEmploymentContracts();void fetchRecipients();}} onEdit={contract => {
             setServiceConditionMode(!contract.isDraft); openEmploymentRenewalPanel(contract,true);
-          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "operationsDashboard" ? <OperationsDashboard/> : activeView === "documentRegister" ? <DocumentRegister/> : activeView === "developmentTickets" ? <DevelopmentTickets key={authUser.id} userId={authUser.id} origin={ticketOrigin} navigate={(view,id)=>{
+          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "operationsDashboard" ? <OperationsDashboard/> : activeView === "documentRegister" ? <DocumentRegister/> : activeView === "userManual" ? <UserManual position={manualPosition} navigate={goTo}/> : activeView === "developmentTickets" ? <DevelopmentTickets key={authUser.id} userId={authUser.id} origin={ticketOrigin} navigate={(view,id)=>{
             if(goTo(view))setTicketOrigin(id);
           }}/> : activeView === "evaluation" ? <EvaluationAnalysis/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub onOpenInbox={openInbox} /> : activeView === "inbox" ? <Inbox key={inboxItemId || 'list'} initialItemId={inboxItemId || undefined} onOpenBoard={() => goTo('work')} onDirty={setInboxDirty} onBusy={setInboxBusy} onSummary={setInboxUnreviewed}/> : activeView === "recipients" ? (
           <section className="recipient-directory-workspace">

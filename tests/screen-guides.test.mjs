@@ -29,6 +29,7 @@ const sources = {
   evaluation: ['src/EvaluationAnalysis.tsx'],
   operationsDashboard: ['src/OperationsDashboard.tsx'],
   documentRegister: ['src/DocumentRegister.tsx'],
+  userManual: ['src/UserManual.tsx'],
   developmentTickets: ['src/DevelopmentTickets.tsx'],
   institution: ['src/InstitutionResources.tsx'],
 };

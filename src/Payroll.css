@@ -277,3 +277,7 @@
 .payment-rows { overflow:auto; max-height:50vh; font-variant-numeric:tabular-nums; }
 .payment-rows thead { position:sticky; top:0; background:var(--surface-tint-strong); }
 .payment-rows td { text-align:right; }
+.payment-filters { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem; }
+.payment-filters label { display:grid; gap:.25rem; min-width:0; }
+.payment-filters :is(input,select) { min-width:0; max-width:100%; min-height:2.5rem; }
+.payment-filters input { width:9rem; }

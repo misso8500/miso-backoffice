@@ -1,6 +1,8 @@
 import {useState,useEffect,useRef,useMemo} from 'react';
+import {paymentWorkbook,paymentIssueWorkbook,type FileProblem} from './lib/claim-payment-export';
+import {downloadBlob} from './lib/payroll-export';
 import type {Worksheet} from 'exceljs';
-import {comparePayments,readRecords,suggestColumns,suggestHeader,type Columns} from './lib/claim-payment';
+import {filterPayments,paymentFilters,type PaymentFilter,type PaymentSide,comparePayments,readRecords,RecordIssues,suggestColumns,suggestHeader,type Columns,type Entry} from './lib/claim-payment';
 
 type Source={bytes:Uint8Array;sheet:Worksheet;header:number;columns:Columns};
 
@@ -61,15 +63,83 @@ function FileColumns({label,source,change}:{label:'청구자료'|'지급자료';
   </fieldset>;
 }
 
+function RepeatedNumbers({groups,expand}:{expand:boolean;groups:ReturnType<typeof comparePayments>['duplicates']}){
+  const [limit,setLimit]=useState(20);
+  const entries=(label:string,items:Entry[])=><div>
+    <strong>{label} {items.length}행</strong>
+    <ul>{items.map(item=><li key={item.row}>{item.row}행 · {won(item.amount)}</li>)}</ul>
+  </div>;
+  return <section aria-label="중복 번호 확인">
+    <p>같은 번호가 여러 행에 있습니다. 해당 번호의 청구·지급 양쪽을 합계와 차액에서 제외했습니다. 분할 지급이나 정정 여부를 원본에서 확인하세요.</p>
+    {groups.slice(0,limit).map(({claims,payments,index})=><details key={index} open={expand}>
+      <summary>중복 {index} · 청구 {claims.length}행 · 지급 {payments.length}행</summary>
+      <div className="payment-files">{entries('청구',claims)}{entries('지급',payments)}</div>
+    </details>)}
+    {limit<groups.length&&<button type="button" className="secondary-button" onClick={()=>setLimit(n=>n+20)}>중복 번호 더 보기</button>}
+  </section>;
+}
+
+function ExportButton({create,filename,label,count}:{
+  create:()=>ReturnType<typeof paymentWorkbook>;filename:string;label:string;count:number;
+}){
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const active=useRef(true);
+  useEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
+  async function save(){
+    setBusy(true);setFailed(false);
+    try{
+      const bytes=await create();
+      if(active.current)downloadBlob(new Blob([bytes]),filename);
+    }catch{
+      if(active.current)setFailed(true);
+    }finally{
+      if(active.current)setBusy(false);
+    }
+  }
+  return <>
+    <button type="button" className="secondary-button" disabled={!count||busy} onClick={save}>
+      {busy?'엑셀 준비 중…':label+' · '+count+'건'}
+    </button>
+    {failed&&<p role="alert">엑셀 파일을 만들지 못했습니다. 잠시 후 다시 시도하세요.</p>}
+  </>;
+}
+
+function FileProblems({month,problems}:{month:string;problems:FileProblem[]}){
+  const count=problems.reduce((sum,p)=>sum+p.issues.length,0);
+  const [limit,setLimit]=useState(10);
+  return <section aria-label="원본 오류 목록">
+    <p className="error-banner" role="alert">
+      {problems.map(p=>p.label+' '+(p.error?'설정 확인':p.issues.length+'건')).join(' · ')}을 확인하세요. 오류를 수정한 뒤 다시 비교해 주세요.
+      {problems.map(p=>p.error?' '+p.label+' · '+p.error:'')}
+    </p>
+    {count>0&&<>
+      <ExportButton create={()=>paymentIssueWorkbook(month,problems)} filename={month+'-청구지급-셀오류.xlsx'}
+        label="셀 오류 엑셀 다운로드" count={count}/>
+      <p>현재 검사한 셀 오류를 모두 담습니다. 파일과 열 설정 오류는 화면에서 먼저 해결하세요.</p>
+    </>}
+    {problems.map(({label,issues})=>issues.length>0&&<div key={label}>
+      <strong>{label} · {issues.length}개 셀</strong>
+      <ul>{issues.slice(0,limit).map(issue=><li key={issue.address}><b>{issue.address}</b> · {issue.message}</li>)}</ul>
+    </div>)}
+    {problems.some(p=>p.issues.length>limit)&&<button type="button" className="secondary-button"
+      onClick={()=>setLimit(n=>n+50)}>오류 더 보기</button>}
+  </section>;
+}
+
 export default function ClaimPaymentComparison({month}:{month:string}){
   const [claim,setClaim]=useState<Source>();
   const [payment,setPayment]=useState<Source>();
   const [result,setResult]=useState<ReturnType<typeof comparePayments>>();
   const [error,setError]=useState('');
-  const [all,setAll]=useState(false);
+  const [problems,setProblems]=useState<FileProblem[]>([]);
+  const [filter,setFilter]=useState<PaymentFilter>('확인 필요');
+  const [query,setQuery]=useState('');
+  const [side,setSide]=useState<PaymentSide>('양쪽');
   const [limit,setLimit]=useState(50);
   const [revision,setRevision]=useState(0);
-  function clear(){setError('');setResult(undefined);setLimit(50);setAll(false);}
+  function clear(){setError('');setProblems([]);setResult(undefined);resetFilters();}
+  function resetFilters(){setFilter('확인 필요');setSide('양쪽');setQuery('');setLimit(50);}
   function compare(){
     if(!claim||!payment)return;
     if(claim.sheet.name===payment.sheet.name&&claim.bytes.length===payment.bytes.length&&
@@ -77,17 +147,24 @@ export default function ClaimPaymentComparison({month}:{month:string}){
       setError('두 자료가 같은 파일의 같은 시트입니다. 파일과 시트를 다시 선택하세요.');
       return;
     }
-    let label='청구자료';
-    try{
-      const first=readRecords(claim.sheet,claim.header,claim.columns,month);
-      label='지급자료';
-      const second=readRecords(payment.sheet,payment.header,payment.columns,month);
-      label='금액 비교';
-      setResult(comparePayments(first,second));
-    }catch(e){setError(label+' · '+(e instanceof Error?e.message:'자료를 확인하세요.'));}
+    const errors:FileProblem[]=[];
+    function inspect(label:FileProblem['label'],source:Source){
+      try{return readRecords(source.sheet,source.header,source.columns,month);}
+      catch(e){
+        errors.push(e instanceof RecordIssues?{label,issues:e.issues}:
+          {label,issues:[],error:e instanceof Error?e.message:'자료를 확인하세요.'});
+      }
+    }
+    const first=inspect('청구자료',claim);
+    const second=inspect('지급자료',payment);
+    setProblems(errors);
+    if(!first||!second)return;
+    try{setResult(comparePayments(first,second));}
+    catch(e){setError(e instanceof Error?e.message:'금액을 확인하세요.');}
   }
-  const differences=result?.rows.filter(row=>row.difference!==0)??[];
-  const rows=all&&result?result.rows:differences;
+  const visible=useMemo(()=>result&&filterPayments(result,filter,side,query),[result,filter,side,query]);
+  const rows=visible?.rows??[];
+  const listKey=[filter,side,query].join('/');
   return <details className="payment-comparison">
     <summary>청구·지급 원본 금액 비교 · 수동</summary>
     <p>{month} 한 달의 두 파일을 이 브라우저에서만 비교합니다. 월별 청구 자료와 급여대장에 저장하지 않습니다.</p>
@@ -103,11 +180,37 @@ export default function ClaimPaymentComparison({month}:{month:string}){
       <button type="button" className="secondary-button" onClick={()=>{clear();setClaim(undefined);setPayment(undefined);setRevision(n=>n+1);}}>파일과 결과 지우기</button>
     </div>
     {error&&<p role="alert" className="error-banner">{error}</p>}
-    {result&&<>
-      <p role="status">청구 합계 {won(result.claimed)} · 지급 합계 {won(result.paid)} · 일치 {result.rows.length-differences.length}건 · 확인 필요 {differences.length}건</p>
-      <p>한쪽에만 있는 행은 차액을 계산하지 않습니다. 실제 지급 여부와 차이 사유는 원본에서 확인하세요.</p>
-      <label><input type="checkbox" checked={all} onChange={e=>{setAll(e.target.checked);setLimit(50);}}/> 금액 일치 포함</label>
-      {!!rows.length&&<div className="payment-rows" tabIndex={0}>
+    {!!problems.length&&<FileProblems month={month} problems={problems}/>}
+    {result&&visible&&<>
+      {result.rows.length?<p>{result.duplicates.length?'중복 번호 제외 · ':''}청구 합계 {won(result.claimed)} · 지급 합계 {won(result.paid)}</p>
+        :<p>모든 번호가 중복되어 합계와 차액을 계산할 수 없습니다.</p>}
+      <p>합계는 필터와 관계없이 중복 번호를 제외한 전체 기준입니다. 한쪽에만 있는 행은 차액을 계산하지 않습니다. 실제 지급 여부는 원본에서 확인하세요.</p>
+      <div className="payment-filters">
+        <label>비교 결과
+          <select aria-label="비교 결과" value={filter} onChange={e=>{setFilter(e.target.value as PaymentFilter);setLimit(50);}}>
+            {paymentFilters.map(label=><option key={label} value={label}>{label} ({visible.counts[label]}건)</option>)}
+          </select>
+        </label>
+        <label>원본 파일
+          <select aria-label="원본 파일" value={side} onChange={e=>{setSide(e.target.value as PaymentSide);setLimit(50);}}>
+            {['양쪽','청구','지급'].map(label=><option key={label}>{label}</option>)}
+          </select>
+        </label>
+        <label>원본 행 번호
+          <input type="search" inputMode="numeric" placeholder="예) 12" value={query}
+            onChange={e=>{setQuery(e.target.value);setLimit(50);}}/>
+        </label>
+        <button type="button" className="secondary-button" onClick={resetFilters}>검색·필터 초기화</button>
+        <ExportButton key={listKey} create={()=>paymentWorkbook({month,filter,side,query,visible})}
+          filename={month+'-청구지급-검토.xlsx'} label="검색 결과 엑셀 다운로드" count={visible.counts[filter]}/>
+      </div>
+      <p>엑셀에는 더 보기 전에도 검색 결과 전체가 담깁니다. 이름과 대조 번호는 제외하며, 원본 행 번호와 금액이 포함되므로 보관에 주의하세요.</p>
+      <p role="status">{visible.invalid?'행 번호는 1 이상의 정수로 입력하세요.':
+        visible.counts[filter]?'표시 대상 '+visible.counts[filter]+'건 · 중복 번호 '+visible.duplicates.length+'건 포함':
+        filter==='확인 필요'&&visible.counts['전체']?'검색 범위의 금액이 모두 일치합니다.':
+        visible.counts['전체']?'선택한 조건에 맞는 결과가 없습니다. 다른 필터를 선택하세요.':'해당 원본 행이 없습니다.'}</p>
+      {!!visible.duplicates.length&&<RepeatedNumbers key={listKey} groups={visible.duplicates} expand={!!query}/>}
+      {!!rows.length&&<div className="payment-rows" key={'rows'+listKey} tabIndex={0}>
         <table aria-label="청구 지급 금액 비교"><thead><tr>{['결과','청구 행','지급 행','청구액','지급액','지급액 − 청구액'].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.slice(0,limit).map(r=><tr key={r.claim?'c'+r.claim.row:'p'+r.payment?.row}>
             <th scope="row">{r.status}</th><td>{r.claim?.row??'—'}</td><td>{r.payment?.row??'—'}</td>

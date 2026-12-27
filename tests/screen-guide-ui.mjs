@@ -45,7 +45,7 @@ try{
   for(const [index,title] of titles.entries()){
    await openScreen(page,title);
    const box=await visibleGuide(page,title);
-   if(['수급자 기초정보','직원 기초정보','서비스 관리','서비스 매칭','개발 티켓'].includes(title)){
+   if(['수급자 기초정보','직원 기초정보','서비스 관리','서비스 매칭','사용 설명서','개발 티켓'].includes(title)){
     const show=box.getByRole('button',{name:NAME+' 보기',exact:true});
     await show.waitFor({timeout:5000});
     assert.equal(await box.locator('ol').count(),0);
@@ -78,6 +78,43 @@ try{
    await page.evaluate(()=>window.scrollTo(0,0));
    await shot(page,`${S}/${label}-${String(index+1).padStart(2,'0')}-${title.replace(/[^\p{L}\p{N}]+/gu,'_')}.png`);
   }
+  await openScreen(page,'사용 설명서');
+  const manual=page.locator('.user-manual');
+  await manual.locator('article h2',{hasText:'한 달 업무 순서'}).waitFor();
+  const search=manual.getByLabel('설명서 검색');
+  await search.fill('찾을 수 없는 설명');
+  await manual.getByText(/일치하는 설명이 없습니다/).waitFor();
+  await search.fill('셀 오류');
+  await manual.locator('article h2',{hasText:'셀 오류와 중복 번호 해결'}).waitFor();
+  await manual.getByRole('button',{name:'급여대장 열기'}).click();
+  await page.getByLabel('귀속월',{exact:true}).waitFor();
+  await page.goBack();
+  await manual.waitFor();
+  assert.equal(await search.inputValue(),'셀 오류');
+  await manual.getByText('검색 초기화').click();
+  if(width===390)await manual.getByRole('combobox',{name:'설명서 목차'}).selectOption('compare');
+  else await manual.getByRole('button',{name:'청구·지급 엑셀 원본 비교'}).press('Enter');
+  await manual.locator('article h2',{hasText:'청구·지급 엑셀 원본 비교'}).waitFor();
+  await manual.getByRole('button',{name:'셀 오류 목록',exact:true}).click();
+  const enlarge=manual.getByRole('button',{name:'크게 보기',exact:true});
+  await enlarge.click();
+  const dialog=page.getByRole('dialog',{name:'셀 오류 목록 미리보기'});
+  await dialog.locator('img').evaluate(img=>img.decode());
+  await dialog.getByRole('button',{name:'확대'}).click();
+  assert(await dialog.locator('.manual-zoom').evaluate(el=>el.scrollWidth>el.clientWidth));
+  await page.keyboard.press('Escape');
+  assert(await enlarge.evaluate(el=>document.activeElement===el));
+  if(width===390){
+   const picker=manual.getByRole('combobox',{name:'설명서 목차'});
+   const topics=await picker.locator('option').evaluateAll(opts=>opts.map(o=>o.value));
+   assert.equal(topics.length,32);
+   for(const topic of topics){
+    await picker.selectOption(topic);
+    await manual.locator('.manual-thumb img').evaluate(img=>img.decode());
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),topic);
+   }
+  }
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   assert.deepEqual(errors,[],`${label}: no page errors`);
   await page.close();
  }
