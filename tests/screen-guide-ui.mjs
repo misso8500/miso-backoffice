@@ -45,7 +45,7 @@ try{
   for(const [index,title] of titles.entries()){
    await openScreen(page,title);
    const box=await visibleGuide(page,title);
-   if(['수급자 기초정보','직원 기초정보','서비스 관리','서비스 매칭','사용 설명서','개발 티켓'].includes(title)){
+   if(['수급자 기초정보','직원 기초정보','서비스 관리','서비스 매칭','사용 설명서','개발 티켓','사용자 점검표'].includes(title)){
     const show=box.getByRole('button',{name:NAME+' 보기',exact:true});
     await show.waitFor({timeout:5000});
     assert.equal(await box.locator('ol').count(),0);

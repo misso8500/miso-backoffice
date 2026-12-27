@@ -169,6 +169,13 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '뒤로 가기를 누르면 보던 설명으로 돌아옵니다.',
     ],
   },
+  userChecklist: {
+    steps: [
+      '업무를 고르고 단계마다 미리보기를 봅니다.',
+      '처음 맡은 근무자가 혼자 할 수 있는지 판정하고 메모를 남깁니다.',
+      '[편집 모드]에서 받는 경로와 관찰 내용을 고칩니다.',
+    ],
+  },
   developmentTickets: {
     steps: [
       '디자인 개선에서 작업 범위와 완료 기준을 확인합니다.',
@@ -194,7 +201,7 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
 const key = (view: ViewId) => `miso.guide.${view}`;
 
 const initiallyFolded = new Set<ViewId>([
-  'recipients', 'staffDirectory', 'recipientServices', 'staffServiceConnections', 'developmentTickets', 'userManual',
+  'recipients', 'staffDirectory', 'recipientServices', 'staffServiceConnections', 'developmentTickets', 'userManual', 'userChecklist',
 ]);
 
 export function guideFolded(view: ViewId): boolean {
