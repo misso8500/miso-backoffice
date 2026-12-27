@@ -16,9 +16,5 @@
 .attendance-board-empty { margin: 0; color: var(--ink-muted); }
 .attendance-board-memo { display: inline-block; margin-right: 0.4em; padding: 0 0.4em; border-radius: var(--radius-button); background: var(--postit); color: var(--ink); font-size: var(--text-caption); font-weight: var(--weight-strong); }
 .attendance-board-bar { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; gap: var(--space-item); padding: var(--space-item) 0; border-top: 1px solid var(--line); background: var(--surface); }
-/* The floating guide sits bottom-right (full width on a phone): keep the actions clear of it. */
+/* The floating guide sits bottom-right on a wide screen: keep the actions clear of it. */
 .attendance-board-bar { justify-content: flex-start; }
-@media (max-width: 767px) {
-  .attendance-board:has(.ds-guide) { padding-bottom: 18rem; }
-  .attendance-board:has(.ds-guide) .attendance-board-bar { position: static; }
-}

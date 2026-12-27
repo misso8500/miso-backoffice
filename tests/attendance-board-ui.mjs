@@ -192,30 +192,38 @@ try {
       const cdp = await page.context().newCDPSession(page);
       const touch = (type, c) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: c ? [{ x: c.x, y: c.y }] : [] });
       const tap = async d => { const c = await center(cell(d)); await touch('touchStart', c); await touch('touchEnd'); };
-      // 칸을 화면 위쪽으로 올려 둔다(아래쪽에서는 CDP 터치가 pointercancel로 끝나는 현상이 있었다).
-      const lift = d => cell(d).evaluate(el => window.scrollBy(0, el.getBoundingClientRect().y - 250));
-      await lift(1);
+      // 안내(GuideSlide)는 폰에서 화면 흐름 안에 있어 아래쪽 칸을 가리지 않는다.
+      const show = d => cell(d).scrollIntoViewIfNeeded();
+      await show(1);
+      assert.equal(await guide.isVisible(), true);
       // (a) 같은 주 가로 끌기 12/1→12/5: 5일 선택, 놓은 뒤에 시트가 열린다.
       await touch('touchStart', await center(cell(1)));
       for (const d of [2, 3, 4, 5]) { await touch('touchMove', await center(cell(d))); assert.equal(await panel.isVisible(), false, `${tag} sheet opened mid-drag`); }
       await touch('touchEnd');
       await panel.getByRole('heading', { name: '5일 선택' }).waitFor({ timeout: 3000 });
       await closePanel();
+      // (a2) 마지막 주(12/28~12/31)를 제자리에서 끌기
+      await show(28);
+      await touch('touchStart', await center(cell(28)));
+      for (const d of [29, 30, 31]) await touch('touchMove', await center(cell(d)));
+      await touch('touchEnd');
+      await panel.getByRole('heading', { name: '4일 선택' }).waitFor({ timeout: 3000 });
+      await closePanel();
       // (b) 탭 12/1 → [범위로 고르기] → 탭 12/10: 10일 선택
-      await lift(1);
+      await show(1);
       await tap(1);
       await panel.getByRole('heading', { name: '12월 1일 (화)' }).waitFor();
       await closePanel();
       await page.getByRole('button', { name: '범위로 고르기', exact: true }).click();
-      await lift(10);
+      await show(10);
       await tap(10);
       await panel.getByRole('heading', { name: '10일 선택' }).waitFor({ timeout: 3000 });
       assert.equal(await page.getByRole('button', { name: '범위로 고르기', exact: true }).getAttribute('aria-pressed'), 'false');
       await closePanel();
       // (c) 세로 끌기는 페이지 스크롤: 여러 날을 고르지 않고 시트도 열리지 않는다.
-      await lift(8);
+      await show(8);
       await tap(2); await closePanel();
-      await lift(8);
+      await show(8);
       const from = await center(cell(8)), to = await center(cell(22));
       await touch('touchStart', from);
       for (let i = 1; i <= 5; i++) await touch('touchMove', { x: from.x, y: from.y + (to.y - from.y) * i / 5 });
