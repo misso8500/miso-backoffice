@@ -31,9 +31,9 @@
   cursor: pointer;
 }
 .mobile-tab-bar > button.is-current {
-  background: var(--accent-strong);
-  color: var(--on-accent);
-  font-weight: 700;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: var(--weight-strong);
 }
 .mobile-tab-bar > button[aria-expanded="true"]:not(.is-current) {
   background: var(--surface-selected);
@@ -41,7 +41,7 @@
 }
 .mobile-tab-bar > button:focus-visible,
 .mobile-sheet button:focus-visible {
-  outline: 2px solid var(--accent-strong);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -86,9 +86,9 @@
   cursor: pointer;
 }
 .mobile-sheet-views > button.is-current {
-  background: var(--accent-strong);
-  color: var(--on-accent);
-  font-weight: 700;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: var(--weight-strong);
 }
 .mobile-sheet-account {
   display: grid;
@@ -120,6 +120,6 @@
 @media (prefers-reduced-motion: reduce) {
   .mobile-sheet { animation: none; }
 }
-.nav-badge, .mobile-sheet-views .nav-badge { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-deep); font-size: var(--text-caption); font-weight: 650; white-space: nowrap; }
+.nav-badge, .mobile-sheet-views .nav-badge { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--accent-deep); font-size: var(--text-caption); font-weight: var(--weight-strong); white-space: nowrap; }
 .view-tabs .nav-badge { margin-left: auto; }
-.mobile-sheet-views > button.is-current .nav-badge { background: var(--on-accent); color: var(--accent-strong); }
+.mobile-sheet-views > button.is-current .nav-badge { background: var(--on-brand); color: var(--brand); }

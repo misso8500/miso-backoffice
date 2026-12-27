@@ -85,7 +85,7 @@
   }
 
   .page-heading h1 {
-    font-weight: 650;
+    font-weight: var(--weight-strong);
   }
 }
 
@@ -344,17 +344,17 @@ p {
   gap: 8px;
   border: 1px solid transparent;
   padding: 0 14px;
-  font-weight: 800;
+  font-weight: var(--weight-strong);
   cursor: pointer;
 }
 
 .primary-button {
-  background: var(--accent-strong);
-  color: var(--on-accent);
+  background: var(--brand);
+  color: var(--on-brand);
 }
 
 .primary-button:hover {
-  background: #5f4a8d;
+  background: color-mix(in srgb, var(--brand) 85%, black);
 }
 
 .primary-button:disabled {
@@ -363,18 +363,19 @@ p {
 }
 
 .secondary-button {
-  border-color: var(--border);
+  border-color: var(--line-strong);
   background: var(--surface);
+  color: var(--brand);
 }
 
 .secondary-button:hover {
-  background: #f4f1f8;
+  background: var(--brand-soft);
 }
 
 .warning-button {
-  border-color: #d7d7dc;
-  background: var(--surface-blue);
-  color: #4b4b52;
+  border-color: var(--line-strong);
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
 }
 
 .warning-button:hover {
@@ -387,9 +388,9 @@ p {
 }
 
 .restore-button {
-  border-color: #d8cee8;
-  background: var(--surface-tint-strong);
-  color: #554b68;
+  border-color: var(--line-strong);
+  background: var(--brand-soft);
+  color: var(--ink-muted);
 }
 
 .restore-button:hover {
@@ -402,13 +403,13 @@ p {
 }
 
 .danger-button {
-  border-color: #e5bbbb;
-  background: #fff3f3;
+  border-color: var(--state-danger);
+  background: var(--state-danger-surface);
   color: var(--danger-text);
 }
 
 .danger-button:hover {
-  background: #ffe8e8;
+  background: color-mix(in srgb, var(--state-danger-surface) 90%, var(--state-danger));
 }
 
 .danger-button:disabled {

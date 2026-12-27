@@ -1,8 +1,8 @@
 /* Shared by React screens and the isolated copay frame. */
 .page-heading.workspace-page-heading {
-  --page-title-color: #39333f;
-  --page-description-color: #78717f;
-  --page-heading-border: #e5dfed;
+  --page-title-color: var(--text-strong);
+  --page-description-color: var(--text-secondary);
+  --page-heading-border: var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -20,7 +20,7 @@
 .page-heading.workspace-page-heading h1 {
   margin: 0;
   font-size: var(--text-display);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   line-height: 1.35;
   letter-spacing: -0.7px;
   color: var(--page-title-color);
@@ -29,7 +29,7 @@
 .page-heading.workspace-page-heading p:not(.screen-guide *) {
   margin: 8px 0 0;
   font-size: var(--text-body, 14px);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   line-height: 1.7;
   letter-spacing: 0;
   color: var(--page-description-color);
@@ -47,12 +47,12 @@
   padding: 9px 14px;
   border-radius: 9px;
   font-size: var(--text-body, 14px);
-  font-weight: 650;
+  font-weight: var(--weight-strong);
   line-height: 1.5;
 }
-.page-heading.workspace-page-heading :is(.primary-button, .primary):not(.screen-guide *) { border: 1px solid var(--accent-strong); background: var(--accent-strong); color: var(--on-accent); box-shadow: none; }
-.page-heading.workspace-page-heading :is(.secondary-button, button:not(.primary-button, .primary)):not(.screen-guide *) { border: 1px solid var(--line); background: var(--surface); color: var(--accent-strong); box-shadow: none; }
-.page-heading.workspace-page-heading :is(.primary-button, .primary):not(.screen-guide *):hover:not(:disabled) { background: #604b8d; border-color: #604b8d; }
+.page-heading.workspace-page-heading :is(.primary-button, .primary):not(.screen-guide *) { border: 1px solid var(--accent-strong); background: var(--brand); color: var(--on-brand); box-shadow: none; }
+.page-heading.workspace-page-heading :is(.secondary-button, button:not(.primary-button, .primary)):not(.screen-guide *) { border: 1px solid var(--line); background: var(--surface); color: var(--brand); box-shadow: none; }
+.page-heading.workspace-page-heading :is(.primary-button, .primary):not(.screen-guide *):hover:not(:disabled) { background: color-mix(in srgb, var(--brand) 85%, black); border-color: color-mix(in srgb, var(--brand) 85%, black); }
 .page-heading.workspace-page-heading :is(.secondary-button, button:not(.primary-button, .primary)):not(.screen-guide *):hover:not(:disabled) { background: var(--accent-soft); }
 @media(max-width:620px) {
   .page-heading.workspace-page-heading { flex-direction: column; align-items: stretch; gap: 16px; padding-bottom: 18px; margin-bottom: 20px; }
@@ -69,16 +69,16 @@
 
 @media screen {
   .page-heading.workspace-page-heading {
-    --page-title-color: var(--text-strong, #25262b);
-    --page-description-color: var(--text-secondary, #60636b);
-    --page-heading-border: var(--line, #e5e7eb);
+    --page-title-color: var(--text-strong);
+    --page-description-color: var(--text-secondary);
+    --page-heading-border: var(--line);
     gap: var(--space-group, 16px) var(--space-section, 24px);
     margin-bottom: var(--space-section, 24px);
     padding-bottom: var(--space-group, 16px);
   }
   .page-heading.workspace-page-heading h1 {
     font-size: var(--text-page-title, 24px);
-    font-weight: 650;
+    font-weight: var(--weight-strong);
   }
   .page-heading.workspace-page-heading p:not(.screen-guide *) {
     margin-top: var(--space-item, 8px);
@@ -88,6 +88,6 @@
     gap: var(--space-item, 8px);
     border-radius: var(--radius-button, 6px);
     font-size: var(--text-small, 15px);
-    font-weight: 500;
+    font-weight: var(--weight-strong);
   }
 }

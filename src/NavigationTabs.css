@@ -27,14 +27,14 @@ nav.app-navigation-tabs > button[aria-current="page"]:hover:not(:disabled),
 nav.app-navigation-tabs > button[aria-pressed="true"]:hover:not(:disabled),
 nav.app-navigation-tabs > button[aria-current="page"],
 nav.app-navigation-tabs > button[aria-pressed="true"] {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-  color: var(--on-accent);
-  font-weight: 700;
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+  font-weight: var(--weight-strong);
   box-shadow: none;
 }
 nav.app-navigation-tabs > button:focus-visible {
-  outline: 3px solid var(--line-accent);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 nav.app-navigation-tabs > button:disabled {
@@ -75,7 +75,7 @@ nav.app-navigation-tabs > button:disabled {
 }
 .main-content .app-navigation-bar .location-label strong {
   color: var(--text-strong);
-  font-weight: 800;
+  font-weight: var(--weight-strong);
 }
 .main-content .app-navigation-bar nav.app-navigation-tabs {
   margin: 0;
