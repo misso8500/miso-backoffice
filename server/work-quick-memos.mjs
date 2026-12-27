@@ -47,19 +47,19 @@ export async function insertQuickMemo(q, fields, current) {
 }
 
 // 포스트잇을 할 일로 만든다. 담당자 또는 기한이 있어야 한다.
-export async function memoTask(q, row, body, current, createTask) {
+export async function memoTask(q, row, body, current, createTask, id = row.id) {
   const input = normalizeWorkTask({ title: row.title, assigneeId: body.assigneeId, dueDate: body.dueDate,
-    category: row.category, related: [], requestId: row.id }, [row.category]);
+    category: row.category, related: [], requestId: id }, [row.category]);
   if (!input.assigneeId && !input.dueDate) throw workError(400, '담당자 또는 기한을 지정해 주세요.');
   return createTask(q, input, current);
 }
 
-// 포스트잇을 오늘 업무일지 한 줄(완료된 할 일 + 계획 + 수행 기록)로 남긴다. id는 모두 포스트잇 id다.
-export async function recordExecution(q, row, assignee, current, now, createTask) {
-  const id = row.id, date = seoulDate.format(now), iso = now.toISOString(), actor = current.me.id;
+// 포스트잇을 오늘 업무일지 한 줄(완료된 할 일 + 계획 + 수행 기록)로 남긴다. id는 도장 흐름에서는 포스트잇 id, 이관에서는 이관 id다.
+export async function recordExecution(q, row, assignee, current, now, createTask, id = row.id) {
+  const date = seoulDate.format(now), iso = now.toISOString(), actor = current.me.id;
   const input = normalizeWorkTask({ title: row.title, assigneeId: assignee.id, category: row.category, related: [], requestId: id }, [row.category]);
   const task = await createTask(q, input, current, iso);
-  const snapshot = JSON.stringify({ title: row.title, category: row.category, related: [], sourceMemoId: id });
+  const snapshot = JSON.stringify({ title: row.title, category: row.category, related: [], sourceMemoId: row.id });
   const planned = (await q(`INSERT INTO work_plans(id,task_id,assignee_id,work_date,period,snapshot,status,version,created_by,updated_by,created_at,updated_at)
     VALUES($1,$1,$2,$3,'unknown',$4,'planned',1,$5,$5,$6,$6) RETURNING *`, [id, assignee.id, date, snapshot, actor, iso])).rows[0];
   const performed = (await q(`INSERT INTO work_executions(id,task_id,plan_id,assignee_id,work_date,period,content,snapshot,status,version,created_by,updated_by,created_at,updated_at)

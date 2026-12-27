@@ -61,21 +61,21 @@ export function createMemoTransferStore(transaction, createTask) {
           return { memo: publicMemo(row, current.me.id), transfer: publicTransfer(live, row.title) };
         }
         if (row.closed_at) throw conflict();
-        const now = new Date(), iso = now.toISOString();
+        const now = new Date(), iso = now.toISOString(), transferId = randomUUID();
         let target, taskId = null;
         if (input.destination === 'task') {
-          const task = await memoTask(q, row, input, current, createTask);
+          const task = await memoTask(q, row, input, current, createTask, transferId);
           taskId = task.id;
           target = { taskId };
         } else {
           if (input.destination === 'rfid') target = await appendRfidLine(q, input, `[포스트잇] ${row.title}`, current, iso);
-          const { plan, execution } = await recordExecution(q, row, input.assignee, current, now, createTask);
+          const { plan, execution } = await recordExecution(q, row, input.assignee, current, now, createTask, transferId);
           if (input.destination === 'journal') target = { planId: plan.id, executionId: execution.id };
         }
         const saved = (await q('UPDATE work_quick_memos SET closed_at=$1,closed_by_name=$2,task_id=$3 WHERE id=$4 RETURNING *',
           [iso, input.assignee?.name ?? current.me.name, taskId, id])).rows[0];
         const transfer = (await q(`INSERT INTO work_memo_transfers(id,memo_id,destination,target,created_by,created_at)
-          VALUES($1,$2,$3,$4,$5,$6) RETURNING *`, [randomUUID(), id, input.destination, JSON.stringify(target), current.me.id, iso])).rows[0];
+          VALUES($1,$2,$3,$4,$5,$6) RETURNING *`, [transferId, id, input.destination, JSON.stringify(target), current.me.id, iso])).rows[0];
         return { memo: publicMemo({ ...saved, stamp_assignee_id: input.assignee?.id ?? null }, current.me.id), transfer: publicTransfer(transfer, row.title) };
       });
     }

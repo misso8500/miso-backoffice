@@ -99,3 +99,37 @@ test('validation', async t => {
   await store.deleteQuickMemo(memo.id, a);
   await assert.rejects(store.transferQuickMemo(memo.id, { ...base, date: '2026-12-11' }, a), { status: 404 });
 });
+
+const undoDirectly = (db, memoId) => {
+  const live = db.prepare('SELECT * FROM work_memo_transfers WHERE memo_id=? AND undone_at IS NULL').get(memoId);
+  db.prepare("UPDATE work_memo_transfers SET undone_at=?,undone_by='google-a' WHERE id=?").run(new Date().toISOString(), live.id);
+  db.prepare("UPDATE work_executions SET status='voided' WHERE id=?").run(live.id);
+  db.prepare("UPDATE work_plans SET status='cancelled' WHERE id=?").run(live.id);
+  db.prepare("UPDATE work_tasks SET status='cancelled' WHERE id=?").run(live.id);
+  db.prepare('UPDATE work_quick_memos SET closed_at=NULL,closed_by_name=NULL,task_id=NULL WHERE id=?').run(memoId);
+  return live.id;
+};
+
+test('journal transfer can be redone after undo', async t => {
+  const { db, store, a, memo } = await setup(t);
+  const body = { destination: 'journal', assigneeId: a.assignees[0].id };
+  const first = await store.transferQuickMemo(memo.id, body, a);
+  assert.notEqual(first.transfer.target.executionId, memo.id);
+  assert.equal(undoDirectly(db, memo.id), first.transfer.id);
+  const second = await store.transferQuickMemo(memo.id, body, a);
+  assert.notEqual(second.transfer.id, first.transfer.id);
+  assert.equal(count(db, 'SELECT count(*) n FROM work_executions'), 2);
+  assert.equal(count(db, "SELECT count(*) n FROM work_executions WHERE status='recorded'"), 1);
+  assert.equal(JSON.parse(db.prepare('SELECT snapshot FROM work_executions WHERE id=?').get(second.transfer.id).snapshot).sourceMemoId, memo.id);
+});
+
+test('task transfer can be redone after undo', async t => {
+  const { db, store, a, memo } = await setup(t);
+  const body = { destination: 'task', assigneeId: a.assignees[0].id };
+  const first = await store.transferQuickMemo(memo.id, body, a);
+  assert.equal(first.memo.taskId, first.transfer.id);
+  undoDirectly(db, memo.id);
+  const second = await store.transferQuickMemo(memo.id, body, a);
+  assert.equal(second.memo.taskId, second.transfer.id);
+  assert.equal(count(db, 'SELECT count(*) n FROM work_tasks'), 2);
+});
