@@ -1,4 +1,5 @@
 import {calendarFile} from './fixtures/service-calendar.mjs';
+import {guideShot} from './guide-shot.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {pathToFileURL} from 'node:url';
@@ -83,15 +84,15 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await flow.getByRole('button',{name:'개인별 달력 등록'}).click();
   assert.ok(await box.evaluate(el=>el.open));
   await overview.getByRole('button',{name:/달력 미등록 후보.*2명/}).click();
-  await box.getByText('A · 전월 이용').waitFor();
+  await box.getByText('A · 전월 이용').waitFor();await guideShot(page,box,'calendar/before');
   assert.ok(await overview.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await overview.getByRole('button',{name:/RFID 최종 등록.*미등록/}).waitFor();
   const input=box.locator('input[type=file]').first();
   const a=await calendarFile(),b=await calendarFile({name:'B',number:'L1234567891'});
   await input.setInputFiles([a,b,await calendarFile({name:'제외',total:4})]);
-  await box.getByText(/확인 필요 1건/).waitFor();
+  await box.getByText(/확인 필요 1건/).waitFor();await guideShot(page,box,'calendar/preview');
   await box.getByRole('button',{name:'달력 2명 등록'}).click();
-  await box.getByText(/4건 등록 완료/).waitFor();
+  await box.getByText(/4건 등록 완료/).waitFor();await guideShot(page,box,'calendar/done');
   await flow.getByRole('button',{name:'전체 전송내용 등록'}).waitFor();
   await overview.getByRole('button',{name:/달력 등록.*2명/}).click();
   await box.getByText('등록한 달력 조회').waitFor();
@@ -104,7 +105,7 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await input.setInputFiles([a,b]);
   await box.getByText(/기존과 동일 2명/).waitFor();
   await input.setInputFiles([a,await calendarFile({time:'08:15'})]);
-  await box.getByText(/일정이 서로 다릅니다/).waitFor();
+  await box.getByText(/일정이 서로 다릅니다/).waitFor();await guideShot(page,box,'calendar/error');
   await input.setInputFiles(await calendarFile({time:'08:15'}));
   const replace=box.getByRole('button',{name:'달력 1명 등록'});
   await replace.waitFor();assert(await replace.isDisabled());
