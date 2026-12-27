@@ -93,14 +93,23 @@ dialog button{font:inherit;border:1px solid var(--line);background:var(--bg);col
 .good{border-left:3px solid var(--pass);background:var(--pass-bg);padding:10px 12px;border-radius:0 6px 6px 0;display:grid;gap:4px;font-size:.92rem}
 .good strong{color:var(--pass)}
 #summary li a{color:var(--accent)}
+.title-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+#edit-toggle,.edit-save{font:inherit;font-size:.9rem;border:1px solid var(--accent);color:var(--accent);background:var(--surface);border-radius:6px;padding:5px 14px;cursor:pointer}
+#edit-toggle[aria-pressed="true"],.edit-save{background:var(--accent);color:var(--surface)}
+.edit{display:grid;gap:10px;border:1px dashed var(--accent);border-radius:8px;padding:12px;background:var(--accent-soft)}
+.edit label{display:grid;gap:4px;font-size:.88rem;font-weight:500}
+.edit input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--ink);width:100%}
+.edit textarea{background:var(--surface)}
+.edit small{color:var(--muted);font-weight:400}
+.edit-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 </style>
 
 <main>
   <header class="lead">
     <span class="eyebrow">미소 백오피스 · 업무 흐름 점검</span>
-    <h1>업무 점검표</h1>
+    <div class="title-row"><h1>업무 점검표</h1><button type="button" id="edit-toggle" aria-pressed="false" hidden>편집 모드</button></div>
     <p>파일을 받아 올리는 업무마다, 처음 맡은 근무자가 <strong>묻지 않고</strong> 끝낼 수 있는지 판정합니다. 화면은 모두 가상 자료로 찍은 실제 앱 화면입니다.</p>
-    <p class="muted">판정 기준 · <b>통과</b> 도움 없이 됨 · <b>안내 필요</b> 설명을 봐야 됨 · <b>막힘</b> 끝낼 수 없음 · <b>미검증</b> 자료가 없어 못 봄</p>
+    <p class="muted">판정은 개발자가 합니다. 판정 기준 · <b>통과</b> 도움 없이 됨 · <b>안내 필요</b> 설명을 봐야 됨 · <b>막힘</b> 끝낼 수 없음 · <b>미검증</b> 자료가 없어 못 봄</p>
   </header>
   <nav class="nav" aria-label="업무 목록" id="nav"></nav>
   <section id="guide" aria-live="polite"></section>
@@ -121,7 +130,7 @@ dialog button{font:inherit;border:1px solid var(--line);background:var(--bg);col
 const VERDICTS=['통과','안내 필요','막힘','미검증'];
 const STEP_TITLES={prepare:'준비',upload:'올리기와 결과 확인',failure:'안 될 때',recommend:'근무자에게 권할 수 있는가'};
 const RECOMMEND={id:'recommend',checks:['이 화면만 주고 근무자에게 맡길 수 있는가','맡긴다면 옆에서 무엇을 알려 줘야 하는가(메모에 적기)'],shots:[]};
-const UNKNOWN='받는 곳 확인 필요 · 롱텀케어(또는 다른 곳)의 어느 메뉴에서 받는지 아직 정리되지 않았습니다. 메모에 경로를 적어 주시면 반영합니다.';
+const UNKNOWN='받는 곳 확인 필요 · 롱텀케어(또는 다른 곳)의 어느 메뉴에서 받는지 아직 정리되지 않았습니다. 편집 모드에서 경로를 적어 주세요.';
 // 단계마다 이미지는 shots 배열. image 값만 바꾸면 실제 캡처로 교체된다.
 const guides=[
  {id:'rfid',group:'이번 달 방문요양',title:'RFID 전송내용',where:'이번 달 방문요양 › RFID 확인',
@@ -230,8 +239,64 @@ function renderNav(){
 }
 function pathHtml(p){return p?`<div class="path">${p.map((x,i)=>(i?'<i>›</i>':'')+`<span${x.startsWith('*')?' class="key"':''}>${esc(x.replace(/^\*/,''))}</span>`).join('')}</div>`:`<p class="unknown">${UNKNOWN}</p>`;}
 
+// ── 편집 모드: 개발자가 경로·설명·관찰을 직접 고친다. 고친 내용은 content/<업무 id>에 저장되어 기본값 위에 덮어쓴다.
+const defaults=structuredClone(guides);
+let content={},editing=false;
+const lines=t=>t.split('\n').map(x=>x.trim()).filter(Boolean);
+const pathText=p=>p?p.join(' › '):'';
+const parsePath=t=>{const parts=t.split('›').map(x=>x.trim()).filter(Boolean);return parts.length?parts:null;};
+function applyContent(){
+  guides.forEach((g,i)=>{const base=structuredClone(defaults[i]),c=content[g.id];
+    if(c){if(c.where!==undefined)base.where=c.where;if(c.files)base.files=c.files;
+      for(const st of base.steps){const cs=c.steps?.[st.id];if(!cs)continue;
+        for(const f of ['checks','good','obs'])if(cs[f])st[f]=cs[f];
+        if(cs.captions)st.shots.forEach((sh,j)=>{if(cs.captions[j]!==undefined)sh.caption=cs.captions[j];});}}
+    guides[i]=base;});
+}
+function loadContentLocal(){try{const v=JSON.parse(localStorage.getItem('guides:content:v1')||'{}');content=v&&typeof v==='object'?v:{};}catch{}}
+function saveContentLocal(){try{localStorage.setItem('guides:content:v1',JSON.stringify(content));}catch{}}
+function editorHtml(g){
+  const area=(id,label,val,hint)=>`<label for="${id}">${label}${hint?` <small>${hint}</small>`:''}<textarea id="${id}">${esc(val)}</textarea></label>`;
+  return `<div class="lead"><h2>${esc(g.title)} · 편집</h2></div>
+  <form class="edit" id="edit-form">
+    <label for="e-where">화면 위치<input id="e-where" value="${esc(g.where)}"></label>
+    ${g.files.map((f,i)=>`<div class="edit" data-file="${i}">
+      <label for="e-fn-${i}">파일 이름<input id="e-fn-${i}" value="${esc(f.name)}"></label>
+      <label for="e-fp-${i}">받는 경로 <small>› 로 구분 · 다른 파일과 다른 칸은 앞에 * · 비우면 ‘확인 필요’</small><input id="e-fp-${i}" value="${esc(pathText(f.path))}"></label>
+      <label for="e-fs-${i}">파일 모양<input id="e-fs-${i}" value="${esc(f.shape)}"></label></div>`).join('')}
+    ${g.steps.map(st=>`<div class="edit" data-edit-step="${st.id}"><b>${STEP_TITLES[st.id]}</b>
+      ${area('e-'+st.id+'-checks','확인할 점',st.checks.join('\n'),'한 줄에 하나')}
+      ${area('e-'+st.id+'-good','잘 되어 있는 점',(st.good||[]).join('\n'),'한 줄에 하나')}
+      ${area('e-'+st.id+'-obs','개발 측 관찰',(st.obs||[]).join('\n'),'한 줄에 하나')}
+      ${st.shots.map((sh,j)=>`<label for="e-${st.id}-cap-${j}">미리보기 설명 · ${esc(sh.label)}<input id="e-${st.id}-cap-${j}" value="${esc(sh.caption)}"></label>`).join('')}
+    </div>`).join('')}
+    <div class="edit-bar"><button type="submit" class="edit-save">이 업무 저장</button><button type="button" id="edit-reset">기본값으로 되돌리기</button><span class="save" id="edit-state"></span></div>
+  </form>`;
+}
+async function saveContent(gid){
+  saveContentLocal();const el=document.getElementById('edit-state');
+  if(!db){el.textContent='이 브라우저에 저장됨';return;}
+  try{if(content[gid])await db.doc('content/'+gid).set(content[gid]);else await db.doc('content/'+gid).delete();el.textContent='저장됨 · 모든 화면에 반영됩니다';}
+  catch{el.textContent='공유 저장에 실패해 이 브라우저에만 저장했습니다';}
+}
+function wireEditor(g){
+  const form=document.getElementById('edit-form'),val=id=>document.getElementById(id).value;
+  form.onsubmit=async e=>{e.preventDefault();
+    const c={where:val('e-where').trim(),
+      files:g.files.map((f,i)=>({name:val('e-fn-'+i).trim(),path:parsePath(val('e-fp-'+i)),shape:val('e-fs-'+i).trim()})),steps:{}};
+    for(const st of g.steps)c.steps[st.id]={checks:lines(val(`e-${st.id}-checks`)),good:lines(val(`e-${st.id}-good`)),obs:lines(val(`e-${st.id}-obs`)),
+      captions:st.shots.map((sh,j)=>val(`e-${st.id}-cap-${j}`).trim())};
+    content[g.id]=c;applyContent();await saveContent(g.id);renderNav();
+    document.getElementById('edit-state').textContent+=' · 편집 모드를 끄면 결과를 볼 수 있습니다';};
+  document.getElementById('edit-reset').onclick=async()=>{delete content[g.id];applyContent();await saveContent(g.id);renderGuide();
+    document.getElementById('edit-state').textContent='기본값으로 되돌렸습니다';};
+}
+const editBtn=document.getElementById('edit-toggle');
+editBtn.onclick=()=>{editing=!editing;editBtn.setAttribute('aria-pressed',String(editing));editBtn.textContent=editing?'편집 끝내기':'편집 모드';renderGuide();};
+
 function renderGuide(){
   const g=current(),root=document.getElementById('guide');
+  if(editing){root.innerHTML=editorHtml(g);wireEditor(g);return;}
   const filesHtml=`<div class="paths">${g.files.map(f=>`<div><b>${esc(f.name)}</b>${pathHtml(f.path)}<p class="caption">${esc(f.shape)}</p></div>`).join('')}</div>`;
   root.innerHTML=`<div class="lead"><h2>${esc(g.title)}</h2><p class="where">${esc(g.where)}</p></div>`+
   (g.pending?`<article class="step"><div class="num">··</div><div class="body"><h3>받는 파일</h3>${filesHtml}<p class="unknown">이 업무의 미리보기는 아직 준비 중입니다.</p></div></article>`:
@@ -245,8 +310,8 @@ function renderGuide(){
         <button type="button" class="frame" aria-label="${STEP_TITLES[s.id]} 화면 크게 보기"></button><p class="caption"></p></div>`:''}
       <div><h3>확인할 점</h3><ul class="checks">${s.checks.map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>
       ${s.good?.length?`<div class="good"><strong>잘 되어 있는 점</strong>${s.good.map(o=>`<p>${esc(o)}</p>`).join('')}</div>`:''}
-      ${s.obs?.length?`<div class="obs"><strong>개발 측 관찰 (판정은 대표님이)</strong>${s.obs.map(o=>`<p>${esc(o)}</p>`).join('')}</div>`:''}
-      <fieldset class="verdict"><legend>판정</legend>${VERDICTS.map(v=>`<label data-v="${v}"><input type="radio" name="v-${s.id}" value="${v}">${v}</label>`).join('')}</fieldset>
+      ${s.obs?.length?`<div class="obs"><strong>개발 측 관찰</strong>${s.obs.map(o=>`<p>${esc(o)}</p>`).join('')}</div>`:''}
+      <fieldset class="verdict"><legend>개발자 판정</legend>${VERDICTS.map(v=>`<label data-v="${v}"><input type="radio" name="v-${s.id}" value="${v}">${v}</label>`).join('')}</fieldset>
       <div class="note"><label for="n-${s.id}"><b>메모</b></label><textarea id="n-${s.id}" placeholder="막힌 지점, 받는 경로, 근무자에게 알려 줘야 할 것"></textarea></div>
     </div>
   </article>`).join(''));
@@ -284,10 +349,15 @@ document.getElementById('zoom-close').onclick=()=>dlg.close();
 dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});
 addEventListener('hashchange',()=>{renderAll();document.getElementById('guide').scrollIntoView({block:'start'});});
 
-loadLocal();renderAll();
+loadLocal();loadContentLocal();applyContent();renderAll();
 (async()=>{
   try{
-    db=await window.claude?.use?.('db');if(!db)return;
+    db=await window.claude?.use?.('db');
+    if(!db){editBtn.hidden=false;return;}
+    const user=await window.claude.use('user');
+    editBtn.hidden=!(await user?.canEdit?.());
+    const cs=await db.collection('content').get();
+    if(cs.docs.length){content={};for(const d of cs.docs)content[d.id]={...d.data()};saveContentLocal();applyContent();if(!editing)renderAll();}
     const snap=await db.collection('verdicts').get();let changed=false;
     for(const d of snap.docs){if(!state[d.id]?.note||document.activeElement?.tagName!=='TEXTAREA'){state[d.id]={...d.data()};changed=true;}}
     if(changed){saveLocal();if(document.activeElement?.tagName!=='TEXTAREA')renderAll();else{renderNav();summary();}}

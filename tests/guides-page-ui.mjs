@@ -63,6 +63,31 @@ try {
     }
   });
 
+  await check('developer edits path and observation, kept after reload', async () => {
+    await page.goto(url + '#copay');
+    await page.getByRole('button', { name: '편집 모드' }).click();
+    await page.getByLabel(/받는 경로/).first().fill('롱텀케어 › 급여관리 › *본인부담금 종합현황 › 엑셀');
+    await page.getByLabel(/개발 측 관찰/).nth(1).fill('새 관찰 한 줄');
+    await page.getByRole('button', { name: '이 업무 저장' }).click();
+    await page.locator('#edit-state').getByText(/저장됨/).waitFor();
+    await page.getByRole('button', { name: '편집 끝내기' }).click();
+    await page.reload();
+    const prepare = page.locator('[data-step="prepare"]');
+    await prepare.locator('.path .key').getByText('본인부담금 종합현황').waitFor();
+    assert.equal(await prepare.getByText('받는 곳 확인 필요', { exact: false }).count(), 0);
+    await page.locator('[data-step="upload"]').getByText('새 관찰 한 줄').waitFor();
+    await page.getByRole('button', { name: '편집 모드' }).click();
+    await page.getByRole('button', { name: '기본값으로 되돌리기' }).click();
+    await page.getByRole('button', { name: '편집 끝내기' }).click();
+    await page.locator('[data-step="prepare"]').getByText('받는 곳 확인 필요', { exact: false }).waitFor();
+  });
+
+  await check('judge is the developer, never 대표', async () => {
+    await page.goto(url + '#rfid');
+    assert.equal(await page.locator('legend').first().innerText(), '개발자 판정');
+    assert.doesNotMatch(await page.locator('body').innerText(), /대표/);
+  });
+
   await check('missing image fallback', async () => {
     const p2 = await context.newPage();
     await p2.route('**/shots/rfid/monthly-wrong-file.png', r => r.abort());
