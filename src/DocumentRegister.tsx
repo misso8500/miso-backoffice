@@ -35,10 +35,10 @@ function RecipientDialog({row,check,date,close}:{row:RecipientFiles;check?:Check
   </dialog>;
 }
 
-export default function DocumentRegister(){
+export default function DocumentRegister({expiring}:{expiring?:'수급자'|'직원'}){
   const [date,setDate]=useState(()=>seoulToday());
   const year=Number(date.slice(0,4));
-  const [group,setGroup]=useState('전체'),[filter,setFilter]=useState('전체'),[query,setQuery]=useState('');
+  const [group,setGroup]=useState<string>(expiring??'전체'),[filter,setFilter]=useState(expiring?'만료 임박':'전체'),[query,setQuery]=useState('');
   const [ended,setEnded]=useState(false);
   const [reload,setReload]=useState(0),[scan,setScan]=useState({verify:false,tick:0});
   const [people,setPeople]=useState<RecipientFiles[]>(),[staff,setStaff]=useState<RosterData>(),[docs,setDocs]=useState<YearDocuments>();

@@ -42,6 +42,43 @@ try{
  const heights={};
  for(const [width,height,label] of [[1440,1000,'pc'],[390,844,'phone']]){
   const page=await browser.newPage({viewport:{width,height}}),errors=await open(page);
+  const today=page.getByRole('region',{name:'오늘의 업무'});
+  await today.getByText('달력 미등록',{exact:true}).waitFor({timeout:12000});
+  await page.waitForFunction(()=>!document.querySelector('.today-dashboard button:disabled'));
+  assert.equal(await today.getByRole('alert').count(),0,await today.innerText());
+  assert.equal(await today.locator('div button').count(),6);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await today.getByRole('button',{name:/라운딩 남은 대상/}).click();
+  await page.locator('.visit-month-roster h3:focus',{hasText:'남은 대상'}).waitFor({timeout:8000});
+  await page.goBack();
+  await today.waitFor();
+  for(const group of ['직원','수급자']){
+   await today.getByRole('button',{name:new RegExp(group)}).click();
+   assert.equal(await page.getByLabel('대상 구분',{exact:true}).inputValue(),group);
+   await page.locator('.register-filters [aria-pressed=true]',{hasText:'만료 임박'}).waitFor();
+   await page.goBack();
+   await today.waitFor();
+  }
+  await today.getByRole('button',{name:/본인부담금 미수.*미등록/}).waitFor();
+  await page.route('**/api/work/copay?*',async route=>{
+   const response=await route.fetch(),data=await response.json();
+   const row={id:1,name:'미수예시',grade:'4',rate:'15%',copay:100,usage:500,extra:0,sourceTotal:100,month:data.month};
+   await route.fulfill({json:{...data,version:1,rows:[row,{...row,id:2,name:'완납예시',payment:{amount:100}}]}});
+  });
+  await today.getByRole('button',{name:'새로고침'}).click();
+  await today.getByRole('button',{name:/본인부담금 미수.*1명/}).click({timeout:8000});
+  const frame=page.frameLocator('iframe[title="본인부담금 관리"]');
+  assert.equal(await frame.getByLabel('수납 상태',{exact:true}).inputValue({timeout:8000}),'balance');
+  await frame.getByText('미수예시',{exact:true}).first().waitFor({timeout:6000});
+  assert.equal(await frame.getByText('완납예시',{exact:true}).count(),0);
+  await page.unroute('**/api/work/copay?*');
+  await page.goBack();
+  await today.waitFor();
+  await page.route('**/api/work/month-overview?*',r=>r.fulfill({status:500,json:{error:'임시 오류'}}),{times:1});
+  await today.getByRole('button',{name:'새로고침'}).click();
+  await today.getByRole('alert').waitFor({timeout:8000});
+  await today.getByRole('button',{name:'새로고침'}).click();
+  await today.getByText('달력 미등록',{exact:true}).waitFor({timeout:8000});
   for(const [index,title] of titles.entries()){
    await openScreen(page,title);
    const box=await visibleGuide(page,title);

@@ -113,7 +113,7 @@ try{
   page.on('request',request=>{if(request.method()==='PUT'&&/\/recipients\/[^/]+\/basic-info$/.test(request.url()))basicWrites++;if(request.method()==='PUT'&&/\/recipients\/[^/]+\/(contact|care-number|service-period)$/.test(request.url()))legacyWrites++;if(request.url().endsWith(`/recipients/${ids[0]}/plan`))planReads++;if(request.url().endsWith(`/recipients/${ids[0]}/documents`))documentReads++;});
   await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.__copiedAddress=text;}},configurable:true}));
-  await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
+  await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html?view=recipients`);
   const choices=page.locator('.recipient-split>aside button');
   await choices.first().waitFor({timeout:10000});
   assert.equal(await choices.count(),baseline+3);
