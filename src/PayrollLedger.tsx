@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ledgerColumns, payRow, type HourRow, type LedgerLine, type PayrollSettings, type WorkerProfile } from '../shared/payroll-rules.mjs';
-import { downloadBlob, exportLedgerWorkbook, ledgerFileName, ledgerValue, ledgerWages, wageText } from './lib/payroll-export';
+import { downloadBlob, exportLedgerWorkbook, ledgerFileName, ledgerTotals, ledgerValue, ledgerWages, wageText } from './lib/payroll-export';
 import type { PayrollStatus } from './lib/payroll';
 
 const won = (value: number) => value.toLocaleString('ko-KR');
@@ -114,6 +114,10 @@ export default function PayrollLedger({ month, status, lines, rows, settings, co
       {status === 'draft' && <span>금액 칸을 누르면 계산 근거를 보고 고칠 수 있습니다.</span>}
     </div>
     {error && <p role="alert" className="error-banner">{error}</p>}
+    <div className="ledger-context">
+      <strong>귀속월 {month} · {{draft:'작성 중',confirmed:'확정',imported:'가져온 기록'}[status]}</strong>
+      {status !== 'imported' && <span>표시 없는 지급·공제 항목은 자동 계산 · 직접 입력 {sorted.reduce((n,line)=>n+line.overridden.length,0)}건</span>}
+    </div>
     <div className="payroll-table payroll-compact payroll-ledger"><table>
       <caption className="payroll-visually-hidden">{month} 급여대장</caption>
       <thead><tr>{ledgerColumns.map(column => <th scope="col" key={column.key}>{column.label}</th>)}<th scope="col">상태</th></tr></thead>
@@ -165,6 +169,11 @@ export default function PayrollLedger({ month, status, lines, rows, settings, co
           </table> : <p>행별 내역이 없습니다(가져온 지난 지급 기록).</p>}
         </td></tr>];
       })}{!sorted.length && <tr><td colSpan={width}>이 달의 근무시간 행이 없습니다. 1단계에서 행을 준비해 주세요.</td></tr>}</tbody>
+      <tfoot><tr>{ledgerTotals(sorted).map((value,index) => {
+        const {key} = ledgerColumns[index];
+        return key === 'workerName' ? <th scope="row" key={key}>{value}</th>
+          : <td key={key} data-total={key} className="is-number">{textCell(key,value)}</td>;
+      })}<td>{sorted.length}명</td></tr></tfoot>
     </table></div>
     {editing && cell && <CellDialog key={cell.key + cell.path} line={editing} path={cell.path}
       label={ledgerColumns.find(column => column.key === cell.path)?.label ?? cell.path}

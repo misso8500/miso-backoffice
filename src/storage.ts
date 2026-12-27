@@ -50,7 +50,7 @@ export const requestJson = async <T,>(path: string, options?: RequestInit, backg
     if(path.startsWith('/api/recipients') && method!=='GET') workCache.invalidate(key=>key==='/api/work/context'||key.startsWith('/api/work/service-month?'));
     if (method !== 'GET') {
       const endpoint = path.split('?')[0];
-      const directory = /^\/api\/(?:recipients|work\/recipient-services)(?:\/|$)/.test(endpoint) ||
+      const directory = /^\/api\/(?:recipients|work\/recipient-services|work\/recipient-owners)(?:\/|$)/.test(endpoint) ||
         /^\/api\/work\/(?:recipient-import|care-plan-import)\/apply$/.test(endpoint) ? 'recipient'
         : /^\/api\/employment-contracts(?:\/|$)/.test(endpoint) ? 'worker' : null;
       if (directory) {

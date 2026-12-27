@@ -27,7 +27,7 @@ export default function SidebarGroup({ title, active = false, children }: {
     top.setOpenGroup(open ? null : title);
   };
   return <div className={`sidebar-group${active ? ' is-current' : ''}`}>
-    <button type="button" className="sidebar-group-toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}><span>{title}</span><ChevronDown size={15} aria-hidden="true"/></button>
+    <button type="button" className="sidebar-group-toggle" aria-current={active ? 'true' : undefined} aria-expanded={open} aria-controls={panelId} onClick={toggle}><span>{title}</span><ChevronDown size={15} aria-hidden="true"/></button>
     <div id={panelId} ref={panel} className="sidebar-group-items" hidden={!open} onClick={event => { if ((event.target as HTMLElement).closest('button')) top.setOpenGroup(null); }}>{children}</div>
   </div>;
 }

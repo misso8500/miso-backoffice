@@ -6,7 +6,7 @@ import type {Recipient} from './types';
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const range=(start?:string|null,end?:string|null)=>`${start||'시작일 미등록'} ~ ${end||'종료일 미등록'}`;
 const eventNames:Record<string,string>={service_renewal:'계약 갱신됨',service_correction:'계약 날짜 정정',recontracted:'재계약',restored:'서비스 재개',deactivated:'비활성화',terminated:'계약 종료 처리',created:'최초 등록'};
-function ValidityRow({r,status,open,edit,remove}:{r:Recipient;status:string;open:()=>void;edit:()=>void;remove:()=>void}) {
+function ValidityRow({label,r,status,open,edit,remove}:{label?:string;r:Recipient;status:string;open:()=>void;edit:()=>void;remove:()=>void}) {
  const [expanded,setExpanded]=useState(false),[events,setEvents]=useState<RecipientPeriodEvent[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  const date=today(),periods=recognitionPeriods(r),recognition=currentRecognition(periods,date),renewal=recognition?renewalDate(recognition.endDate):null;
  const plans=r.planSummary?.plans??[],running=r.planSummary?.executionCurrent,requirement=r.planSummary?.regularRequirement;
@@ -19,7 +19,7 @@ function ValidityRow({r,status,open,edit,remove}:{r:Recipient;status:string;open
  const warn=r.enabled!==false&&(contractLabel==='계약 만료'||Boolean(recognition?.endDate&&recognition.endDate<date));
  return <li className={`validity-person ${expanded?'is-expanded':''}`}>
   <div className={`recipient-row ${warn?'needs-attention':''} ${r.enabled===false?'is-disabled':''}`}>
-   <div><button type="button" className="validity-name" onClick={open}>{r.name}</button><small>{r.longTermCareNumber||'인정번호 미등록'}</small></div>
+   <div><button type="button" className="validity-name" onClick={open}>{r.name}{label&&' ('+label+')'}</button><small>{r.longTermCareNumber||'인정번호 미등록'}</small></div>
    <span><em className={`contract-status status-${status}`}>{contractLabel}</em>{r.recontractCount>0&&<small>재개·재계약 기록 {r.recontractCount}건</small>}</span>
    <span><strong>{r.serviceStartDate||'시작일 미등록'}</strong><small>~ {r.serviceEndDate||'만료일 미등록'}</small><small>현재 기관 이용계약</small></span>
    <span>{r.careGrade||'등급 미등록'}<small>현재 등록 등급</small></span>
@@ -44,6 +44,6 @@ function ValidityRow({r,status,open,edit,remove}:{r:Recipient;status:string;open
   </div>}
  </li>;
 }
-export default function RecipientValidityList({recipients,status,open,edit,remove}:{recipients:Recipient[];status:(r:Recipient)=>string;open:(r:Recipient)=>void;edit:(r:Recipient)=>void;remove:(r:Recipient)=>void}) {
- return <div className="recipient-table recipient-focus-table view-validity"><p className="validity-legend">기관 이용계약 → 장기요양 인정기간 → 급여제공계획 실행기간 순서로 확인합니다. 갱신예정일은 인정 종료일 한 달 전입니다.</p><div className="table-head">{['수급자','계약 상태','기관 이용기간','등급','장기요양 인정기간','갱신예정일','급여제공계획','관리'].map(label=><span key={label}>{label}</span>)}</div><ul>{recipients.map(r=><ValidityRow key={r.id} r={r} status={status(r)} open={()=>open(r)} edit={()=>edit(r)} remove={()=>remove(r)}/>)}</ul></div>;
+export default function RecipientValidityList({labels,recipients,status,open,edit,remove}:{labels:Map<string,string>;recipients:Recipient[];status:(r:Recipient)=>string;open:(r:Recipient)=>void;edit:(r:Recipient)=>void;remove:(r:Recipient)=>void}) {
+ return <div className="recipient-table recipient-focus-table view-validity"><p className="validity-legend">기관 이용계약 → 장기요양 인정기간 → 급여제공계획 실행기간 순서로 확인합니다. 갱신예정일은 인정 종료일 한 달 전입니다.</p><div className="table-head">{['수급자','계약 상태','기관 이용기간','등급','장기요양 인정기간','갱신예정일','급여제공계획','관리'].map(label=><span key={label}>{label}</span>)}</div><ul>{recipients.map(r=><ValidityRow label={labels.get(r.id)} key={r.id} r={r} status={status(r)} open={()=>open(r)} edit={()=>edit(r)} remove={()=>remove(r)}/>)}</ul></div>;
 }

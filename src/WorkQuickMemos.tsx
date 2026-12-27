@@ -12,7 +12,7 @@ import { workToday } from './lib/work-tasks';
 type Draft = { title: string; relatedName: string; category: string; dueDate: string; assigneeId: string };
 type Attempt = Draft & { id: string };
 type Memo = Draft & { id: string; authorName: string; createdAt: string; closedAt: string | null; closedByName: string | null; stampAssigneeId: string | null; canDelete?: boolean;
-  dueDate?: string | null; dueKind?: 'deadline' | 'effective' | null; assigneeId?: string | null; inboxItemId?: string | null; sourceLabel?: string | null };
+  dueDate?: string | null; dueKind?: 'deadline' | 'effective' | null; assigneeId?: string | null; inboxItemId?: string | null; serviceChange?: string; sourceLabel?: string | null };
 type Category = { id: string; name: string; active: boolean };
 type MemoPage = { items: Memo[]; next: string | null; categories?: Category[] };
 const matches = (draft: Draft, attempt: Attempt) =>
@@ -305,7 +305,7 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
         <div className="work-note-copy"><span className="work-note-category">{categoryName(memo.category, categories)}{memo.sourceLabel && <span className="memo-source">{memo.sourceLabel}</span>}</span><strong>{memo.title}</strong>{memo.relatedName && <span className="work-note-related">관련자 · {memo.relatedName}</span>}
           {memo.dueDate && <span className="work-note-deadline">
             <span className={`memo-due is-${deadlineBucket(memo.dueDate, today, memo.dueKind ?? 'deadline')}`}>{deadlineLabel(memo.dueDate, today, memo.dueKind ?? 'deadline')}</span>
-            {assigneeName(memo.assigneeId) && <span className="memo-assignee">{assigneeName(memo.assigneeId)}</span>}
+            {(memo.serviceChange || assigneeName(memo.assigneeId)) && <span className="memo-assignee">{assigneeName(memo.assigneeId) || '미배정'}</span>}
           </span>}</div>
         <small>{memo.authorName} · {time.format(new Date(memo.createdAt))}{monthOf(memo.createdAt) !== month && <> · <span className="memo-carried">{Number(monthOf(memo.createdAt).slice(5))}월에 붙임</span></>}</small>
         {memo.inboxItemId && onOpenInbox && <button type="button" className="work-note-source-link" onClick={() => onOpenInbox(memo.inboxItemId!)}>원래 연락 보기</button>}

@@ -46,7 +46,8 @@
 }
 
 .staff-compact-month .directory-table table { table-layout: fixed; }
-.service-assignment-check-column { width: 56px; }
+.staff-compact-month { --check-width: 56px; }
+.service-assignment-check-column { width: var(--check-width); }
 .service-assignment-name-column { width: clamp(112px, 19%, 220px); }
 .staff-compact-month .directory-table :is(th, td) {
   padding: 7px 12px;
@@ -177,7 +178,7 @@
   .service-assignment-more-narrow { display: inline; }
 }
 @media (max-width: 620px) {
-  .service-assignment-check-column { width: 42px; }
+  .staff-compact-month { --check-width: 42px; }
   .service-assignment-name-column { width: 65px; }
   .staff-compact-month .directory-table :is(th, td) { padding: 7px 5px; }
   .service-assignment-preview, .service-assignment-person, .service-assignment-summary { gap: 4px; }
@@ -291,3 +292,20 @@ body:has(.staff-compact-month) .work-operation-status.is-busy { color: var(--tex
 .match-quick-add input { min-width:0;width:100%;padding:10px;border:1px solid var(--line-strong);border-radius:8px;font:inherit; }
 .match-quick-add [role=alert] { color:var(--danger,#a72c46); }
 .service-assignment-dialog>.secondary-button { margin-bottom:10px; }
+
+@media screen {
+  .staff-service-conditions .ledger-scroll table { min-width: 720px; table-layout: fixed; }
+  .staff-service-conditions .ledger-scroll th:first-child {
+    width: min(36vw, 10rem);
+    overflow-wrap: anywhere;
+  }
+  .staff-service-conditions .ledger-scroll td { overflow-wrap: anywhere; }
+  .staff-compact-month .ledger-scroll { --identity-width: calc(var(--check-width) + clamp(112px, 19%, 220px)); }
+  .staff-compact-month .ledger-scroll tbody tr > * { background: inherit; }
+  .staff-compact-month .ledger-scroll tr > th:nth-child(2) {
+    position: sticky;
+    left: var(--check-width);
+    z-index: 1;
+    background: inherit;
+  }
+}

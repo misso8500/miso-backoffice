@@ -15,7 +15,7 @@ try {
     let starts=0,reads=0;
     let savedDesign=null;let memoPost=null;
     const memo=(id,title,extra={})=>({id,title,relatedName:'',category:'staff',authorName:'A',createdAt:'2026-10-29T03:00:00Z',closedAt:null,closedByName:null,stampAssigneeId:null,dueDate:null,dueKind:null,assigneeId:null,inboxItemId:null,sourceLabel:null,canDelete:true,...extra});
-    const memos=[memo('m1','Late memo',{dueDate:'2026-10-20',assigneeId:'staff-park-jungyu'}),memo('m2','Soon memo',{dueDate:'2026-11-02'}),memo('m3','Plain memo'),
+    const memos=[memo('m1','Late memo',{dueDate:'2026-10-20',assigneeId:'staff-park-jungyu'}),memo('m2','Soon memo',{serviceChange:'renewal',authorName:'서비스 변동 자동 생성',dueDate:'2026-11-02'}),memo('m3','Plain memo'),
       memo('m4','District memo',{sourceLabel:'구청',inboxItemId:'inbox-1',createdAt:'2026-09-28T03:00:00Z',dueDate:'2026-11-20'}),
       memo('m5','Effect memo',{dueDate:'2026-10-20',dueKind:'effective'})];
     let run={...t,id:'run',templateId:'m',version:1,date:'2026-10-30',assigneeId:'a',related:[]};
@@ -67,6 +67,7 @@ try {
     assert.equal(await board.locator('.work-note').filter({hasText:'Late memo'}).locator('.memo-due.is-overdue').count(),1);
     assert.equal(await board.locator('.work-note').filter({hasText:'Soon memo'}).locator('.memo-due.is-d3').count(),1);
     assert.equal(await board.locator('.work-note').filter({hasText:'Plain memo'}).locator('.memo-due').count(),0);
+    assert.equal(await board.locator('.work-note').filter({hasText:'Soon memo'}).getByText('미배정').count(),1);
     const effect=board.locator('.work-note').filter({hasText:'Effect memo'}).locator('.memo-due');
     assert.equal(await effect.getAttribute('class'),'memo-due is-later','past 시행일 is neutral, not red');
     assert.equal((await effect.textContent()).trim(),'시행 10/20');

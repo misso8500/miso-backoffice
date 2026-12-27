@@ -1,5 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { ChevronRight, FileText, Plus, Search, Upload } from 'lucide-react';
+import DirectorySearch from './DirectorySearch';
+import { useDirectoryDialog, useDirectoryReturn } from './lib/use-directory-dialog';
+import { recipientLabels } from '../shared/recipient-labels.mjs';
+import { useEffect, useLayoutEffect, useState, type FormEvent, type RefObject } from 'react';
+import { ChevronRight, FileText, Plus, Upload } from 'lucide-react';
 import StaffDriveDocuments from './StaffDriveDocuments';
 import StaffImport from './StaffImport';
 import PageHeading from './PageHeading';
@@ -21,8 +24,10 @@ const sections = ['기초정보', '서류', '근로계약'] as const;
 const expectedPages = { contract: '3쪽', health: '1~2쪽', criminal: '3쪽', certificate: '1쪽' };
 const options = (values: string[]) => <><option value="">미입력</option>{values.map(value => <option key={value}>{value}</option>)}</>;
 
-export default function StaffDirectory({ contracts, loading, error, onReload, onOpenContract, onCreateContract }: {
-  contracts: EmploymentContract[]; loading: boolean; error: string | null; onReload: () => void;
+type LeaveGuard = RefObject<(() => boolean) | null>;
+
+export default function StaffDirectory({ leaveGuard, contracts, loading, error, onReload, onOpenContract, onCreateContract }: {
+  leaveGuard: LeaveGuard; contracts: EmploymentContract[]; loading: boolean; error: string | null; onReload: () => void;
   onOpenContract: (contract: EmploymentContract) => void;
   onCreateContract: (profile: StaffProfile, contract?: EmploymentContract) => void;
 }) {
@@ -35,7 +40,9 @@ export default function StaffDirectory({ contracts, loading, error, onReload, on
   const [busy, setBusy] = useState(true);
   const [savedNotice, setSavedNotice] = useState('');
   const [importing, setImporting] = useState(false);
-  const [editor, setEditor] = useState<{ profile: StaffProfile; contracts: EmploymentContract[] } | null>(null);
+  const [fullList, setFullList] = useState(false);
+  const {list,returnToRow,editedId,retainContact} = useDirectoryReturn(query,filter+fullList);
+  const [editor, setEditor] = useState<{ rowKey?: string; profile: StaffProfile; contracts: EmploymentContract[] } | null>(null);
   async function load() {
     setBusy(true); setProfileError('');
     try {
@@ -48,9 +55,18 @@ export default function StaffDirectory({ contracts, loading, error, onReload, on
   }
   useEffect(() => { void load(); }, []);
   const entries = staffDirectoryEntries(profiles, contracts, discardedContractIds);
+  const labels = recipientLabels(entries.map(({key,name,profile,contracts}) => ({
+    id:key, name, birthDate:profile?.birth || contracts[0]?.workerBirthDate
+  })));
+  function canLeave() { return leaveGuard.current?.() ?? true; }
+  function choose({key,profile,contracts}: typeof entries[number]) {
+    if (editor?.rowKey === key || !canLeave()) return;
+    setSavedNotice('');
+    setEditor({rowKey:key,profile:profile ?? newStaffProfile(contracts[0]),contracts});
+  }
   const shown = entries.filter(item => (filter === '전체' || (item.profile?.status || '미입력') === filter) &&
-    [item.name, item.profile?.phone ?? item.contracts[0]?.workerPhone, item.profile?.job ?? item.contracts[0]?.jobTitle].some(value =>
-      value?.toLowerCase().includes(query.trim().toLowerCase()))).sort((first, second) => {
+    (item.key===editedId || [item.name, labels.get(item.key), item.profile?.hopeStaffNumber, item.profile?.phone ?? item.contracts[0]?.workerPhone, item.profile?.job ?? item.contracts[0]?.jobTitle].some(value =>
+      value?.toLowerCase().includes(query.trim().toLowerCase())))).sort((first, second) => {
     const primary = sort === 'number'
       ? compareRecorded(first.profile?.hopeStaffNumber, second.profile?.hopeStaffNumber, staffNumberOrder.compare)
       : sort === 'start'
@@ -59,24 +75,27 @@ export default function StaffDirectory({ contracts, loading, error, onReload, on
     return primary || first.name.localeCompare(second.name, 'ko') || first.key.localeCompare(second.key);
   });
   return <section className="recipient-directory-workspace">
-    <PageHeading guide="staffDirectory" title="직원 기초정보" description="직원별 연락처, 입·퇴사, 희망이음 진행과 서류를 확인합니다.">
+    <PageHeading guide="staffDirectory" title="직원 기초정보">
       <button type="button" className="secondary-button" disabled={busy || !!profileError}
-        onClick={() => setImporting(true)}><Upload size={17} aria-hidden="true" /> 희망이음 가져오기</button>
-      <button type="button" className="primary-button" disabled={busy || !!profileError} onClick={() => setEditor({ profile: newStaffProfile(), contracts: [] })}><Plus size={17} /> 직원 추가</button>
+        onClick={() => { if(canLeave()){setEditor(null);setImporting(true);} }}><Upload size={17} aria-hidden="true" /> 희망이음 가져오기</button>
+      <button type="button" className="primary-button" disabled={busy || !!profileError} onClick={() => { if(canLeave())setEditor({ profile: newStaffProfile(), contracts: [] }); }}><Plus size={17} /> 직원 추가</button>
     </PageHeading>
     {(error || profileError) && <div className="error-banner" role="alert">{profileError || error}
       <button type="button" className="secondary-button" onClick={() => { onReload(); void load(); }}>다시 불러오기</button></div>}
     {savedNotice && <p role="status">{savedNotice}</p>}
     <div className="list-toolbar">
-      <div><h2>직원 목록</h2><span>{shown.length}명</span></div>
+      <div><h2>직원 목록</h2><span>{shown.length}명</span>
+        <button type="button" className="secondary-button" onClick={()=>{
+          if(canLeave()){setEditor(null);setFullList(!fullList);}
+        }}>{fullList?'분할 보기':'명단 전체 보기'}</button>
+      </div>
       <div className="toolbar-controls">
         <select className="filter-select" aria-label="직원 목록 정렬" value={sort} onChange={e => setSort(e.target.value as StaffSort)}>
           <option value="number">직원번호순</option>
           <option value="name">이름순</option>
           <option value="start">입사일순</option>
         </select>
-        <label className="search-box"><Search size={18} /><input type="search" aria-label="직원 검색" placeholder="이름·연락처·직종"
-          value={query} onChange={e => setQuery(e.target.value)} /></label>
+        <DirectorySearch label="직원 검색" placeholder="이름·연락처·직종" value={query} onChange={setQuery} clearFilters={() => setFilter('전체')}/>
       </div>
     </div>
     <nav className="app-navigation-tabs recipient-directory-tabs" aria-label="재직 상태 필터">
@@ -84,12 +103,12 @@ export default function StaffDirectory({ contracts, loading, error, onReload, on
         onClick={() => setFilter(status)}>{status}</button>)}
     </nav>
     {(loading || busy) && <p role="status">직원 명부를 불러오는 중입니다.</p>}
-    {shown.length > 0 && <div className="recipient-directory-list">
+    {fullList && shown.length > 0 && <div className="recipient-directory-list">
       <div className="recipient-directory-columns" aria-hidden="true"><span>직원</span><span>입사 · 퇴사</span><span>희망이음 · 서류</span><span>재직 상태</span><span /></div>
       {shown.map(({ key, name, profile, contracts }) => <div className="recipient-directory-row" key={key}>
-        <button type="button" className="recipient-directory-open" aria-label={name} disabled={busy || !!profileError}
-          onClick={() => setEditor({ profile: profile ?? newStaffProfile(contracts[0]), contracts })} />
-        <span className="recipient-directory-identity"><strong>{name}</strong><small>{profile?.job || contracts[0]?.jobTitle || '직종 미입력'}{profile?.hopeStaffNumber && ` · 직원번호 ${profile.hopeStaffNumber}`}</small></span>
+        <button type="button" className="recipient-directory-open" aria-label={[name,labels.get(key)].filter(Boolean).join(' ')} disabled={busy || !!profileError}
+          onClick={() => choose({key,name,profile,contracts})} />
+        <span className="recipient-directory-identity"><strong>{name} {labels.get(key)}</strong><small>{profile?.job || contracts[0]?.jobTitle || '직종 미입력'}{profile?.hopeStaffNumber && ` · 직원번호 ${profile.hopeStaffNumber}`}</small></span>
         <span><strong>입사 {profile?.start || '미입력'}</strong><small>퇴사 {profile?.end || '미입력'}</small></span>
         <span><strong>입사보고 {profile?.reporting || '미입력'}</strong><small>서류 {profile?.documents.filter(document => document.url).length ?? 0}건</small></span>
         <span><em className={`recipient-directory-status${profile?.status ? '' : ' is-draft'}`}>{profile?.status || '미입력'}</em></span>
@@ -102,7 +121,25 @@ export default function StaffDirectory({ contracts, loading, error, onReload, on
       setSavedNotice(message);
       void load();
     }} />}
-    {editor && <StaffEditor key={editor.profile.id} initial={editor.profile}
+    <div className={fullList ? undefined : 'recipient-split directory-master-detail'}>
+      {!fullList && <aside aria-label="직원 선택" ref={list}>
+        <strong>직원 {shown.length}명</strong>
+        {shown.map(item=>{
+          const {key,name,profile,contracts}=item;
+          const label=labels.get(key);
+          return <button key={key} data-directory-id={key} type="button"
+            aria-label={[name,label].filter(Boolean).join(' ')} aria-pressed={editor?.rowKey===key}
+            disabled={busy||!!profileError} onClick={()=>choose(item)}>
+            <strong>{name}</strong><span>{profile?.status||'미입력'}</span>
+            <small>{[label,profile?.job||contracts[0]?.jobTitle,profile?.hopeStaffNumber&&'직원번호 '+profile.hopeStaffNumber].filter(Boolean).join(' · ')}</small>
+            <small>{(profile?.phone??contracts[0]?.workerPhone)||'연락처 미등록'}</small>
+            {editedId===key&&<small>연락처 수정됨 · 이전 번호로 검색</small>}
+          </button>;
+        })}
+      </aside>}
+      {!fullList&&!editor&&<div className="recipient-prompt"><strong>직원을 선택하세요</strong>연락처와 재직 정보, 서류를 확인할 수 있습니다.</div>}
+      {editor && <StaffEditor key={editor.profile.id} initial={editor.profile} leaveGuard={leaveGuard}
+      embedded={!fullList} identity={editor.rowKey?labels.get(editor.rowKey):undefined}
       contracts={entries.find(item => item.profile?.id === editor.profile.id)?.contracts ?? editor.contracts}
       eligible={entries.filter(item => !item.profile).flatMap(item => item.contracts.slice(0, 1))}
       onDiscarded={ids => {
@@ -110,7 +147,12 @@ export default function StaffDirectory({ contracts, loading, error, onReload, on
         setSavedNotice(editor.profile.name + ' 미입력 항목을 폐기했습니다.');
         setEditor(null);
       }}
-      onClose={() => setEditor(null)} onSaved={saved => {
+      onClose={() => {
+        setEditor(null);
+        if(!fullList&&editor.rowKey)returnToRow(editor.rowKey);
+      }} onSaved={saved => {
+        if(!fullList)retainContact(saved.id,editor.profile.phone,saved.phone);
+        setEditor({...editor,rowKey:saved.id,profile:saved});
         setProfiles(current => [...current.filter(profile => profile.id !== saved.id), saved]);
         setSavedNotice(saved.name + ' 직원 정보를 저장했습니다.');
       }} onDeleted={deleted => {
@@ -119,15 +161,19 @@ export default function StaffDirectory({ contracts, loading, error, onReload, on
         setEditor(null);
       }} onOpenContract={contract => { setEditor(null); onOpenContract(contract); }}
       onCreateContract={(profile, contract) => { setEditor(null); onCreateContract(profile, contract); }} />}
+    </div>
   </section>;
 }
 
-function StaffEditor({ initial, contracts, eligible, onClose, onSaved, onDeleted, onDiscarded, onOpenContract, onCreateContract }: {
+function StaffEditor({ embedded, identity, leaveGuard, initial, contracts, eligible, onClose, onSaved, onDeleted, onDiscarded, onOpenContract, onCreateContract }: {
+  embedded:boolean; identity?:string; leaveGuard:LeaveGuard;
   initial: StaffProfile; contracts: EmploymentContract[]; eligible: EmploymentContract[];
   onClose: () => void; onSaved: (profile: StaffProfile) => void; onDeleted: (profile: StaffProfile) => void; onOpenContract: (contract: EmploymentContract) => void;
   onDiscarded: (ids: string[]) => void;
   onCreateContract: (profile: StaffProfile, contract?: EmploymentContract) => void;
 }) {
+  const dialog = useDirectoryDialog(embedded);
+  const [editing,setEditing]=useState<'phone'|'all'|null>(initial.version?null:'all');
   const [profile, setProfile] = useState(initial);
   const [baseline, setBaseline] = useState(initial);
   const [section, setSection] = useState<typeof sections[number]>('기초정보');
@@ -137,6 +183,10 @@ function StaffEditor({ initial, contracts, eligible, onClose, onSaved, onDeleted
   const dirty = JSON.stringify(profile) !== JSON.stringify(baseline);
   const set = <K extends keyof StaffProfile>(key: K, value: StaffProfile[K]) => setProfile(previous => ({ ...previous, [key]: value }));
   const canLeave = () => !busy && (!dirty || window.confirm('저장하지 않은 직원 정보 변경을 닫을까요?'));
+  useLayoutEffect(() => {
+    leaveGuard.current=canLeave;
+    return () => { leaveGuard.current=null; };
+  }, [leaveGuard,dirty,busy]);
   const close = () => { if (canLeave()) onClose(); };
   useEffect(() => {
     if (!dirty && !busy) return;
@@ -163,7 +213,7 @@ function StaffEditor({ initial, contracts, eligible, onClose, onSaved, onDeleted
     setBusy(true); setError(''); setNotice('');
     try {
       const saved = await saveStaffProfile(profile);
-      setBaseline(saved); setProfile(saved); onSaved(saved); setNotice('저장했습니다.');
+      setBaseline(saved); setProfile(saved); setEditing(null); onSaved(saved); setNotice('저장했습니다.');
     } catch (cause) { setError(cause instanceof Error ? cause.message : '직원 정보를 저장하지 못했습니다.'); }
     finally { setBusy(false); }
   }
@@ -182,15 +232,34 @@ function StaffEditor({ initial, contracts, eligible, onClose, onSaved, onDeleted
     finally { setBusy(false); }
   }
   return <dialog className="recipient-overview-dialog staff-overview-dialog" aria-label={profile.name ? profile.name + ' 직원 상세' : '직원 추가'}
-    ref={node => { if (node && !node.open) node.showModal(); }} onCancel={event => { event.preventDefault(); close(); }}>
-    <header className="recipient-overview-header"><div><small>직원 기초정보</small><h2>{baseline.name || '직원 추가'}</h2></div>
+    ref={dialog} onCancel={event => { event.preventDefault(); close(); }}>
+    <header className="recipient-overview-header"><div><small>직원 기초정보</small><h2>{baseline.name || '직원 추가'}{identity&&' ('+identity+')'}</h2></div>
       <button type="button" className="secondary-button" disabled={busy} onClick={close}>닫기</button></header>
     <nav className="app-navigation-tabs recipient-detail-tabs" aria-label="직원 상세 탭">{sections.map(item => <button type="button" key={item}
       disabled={busy} aria-current={section === item ? 'page' : undefined} onClick={() => setSection(item)}>{item}</button>)}</nav>
     <form className="staff-overview-form" onSubmit={save}>
       <div className="recipient-overview-body">
         <fieldset disabled={busy} className="staff-detail-fields">
-          {section === '기초정보' && <>
+          {section === '기초정보' && !editing && <>
+            <section className="recipient-overview-card">
+              <div className="recipient-overview-card-heading"><h3>연락·재직 정보</h3>
+                <button className="secondary-button" type="button" onClick={()=>setEditing('phone')}>연락처 수정</button>
+              </div>
+              <dl className="recipient-overview-facts">
+                {[
+                  ['연락처',profile.phone],['생년월일',profile.birth],['직종',profile.job],
+                  ['재직 상태',profile.status],['입사일',profile.start],['퇴사일',profile.end],
+                  ['희망이음 직원번호',profile.hopeStaffNumber],['입사보고',profile.reporting]
+                ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'미입력'}</dd></div>)}
+              </dl>
+              <button className="secondary-button" type="button" onClick={()=>setEditing('all')}>직원 정보 전체 수정</button>
+            </section>
+          </>}
+          {section === '기초정보' && editing==='phone' && <section className="recipient-overview-card">
+            <h3>연락처 수정</h3>
+            <label>연락처<input type="tel" autoFocus maxLength={100} value={profile.phone} onChange={e=>set('phone',e.target.value)}/></label>
+          </section>}
+          {section === '기초정보' && editing==='all' && <>
             <section className="recipient-overview-card"><h3>연락·재직 정보</h3><div className="staff-form-grid">
               {field('이름','name')}{field('생년월일','birth','date')}{field('연락처','phone','tel')}{field('직종','job')}
               <label>재직 상태<select value={profile.status} onChange={e => set('status',e.target.value)}>{options(['입사 예정','재직','휴직','퇴사'])}</select></label>
@@ -241,10 +310,20 @@ function StaffEditor({ initial, contracts, eligible, onClose, onSaved, onDeleted
         </fieldset>
       </div>
       <footer className="recipient-overview-save-host staff-overview-footer">
-        {error && <p role="alert" className="error-banner">{error}</p>}{notice && <p role="status">{notice}</p>}
+        {error && <p role="alert" className="error-banner">{error}</p>}
+        {dirty ? <p role="status">저장하지 않은 변경이 있습니다.</p> : notice && <p role="status">{notice}</p>}
         {!baseline.version && baseline.anchorContractId && <button type="button" className="danger-button" disabled={busy} onClick={() => void discard()}>미입력 항목 폐기</button>}
-        {baseline.version>0&&<button type="button" className="danger-button" disabled={busy} onClick={()=>void remove()}>직원 기초정보 삭제</button>}
-        <button type="submit" className="primary-button" disabled={busy || (!dirty && !!baseline.version)}>{busy ? '저장 중…' : '직원 정보 저장'}</button>
+        {baseline.version>0&&editing&&section==='기초정보'&&<button type="button" className="secondary-button" disabled={busy}
+          onClick={()=>{
+            setProfile({...profile,...(editing==='phone'?{phone:baseline.phone}:{
+              name:baseline.name,birth:baseline.birth,phone:baseline.phone,job:baseline.job,status:baseline.status,
+              start:baseline.start,end:baseline.end,personnel:baseline.personnel,reporting:baseline.reporting,
+              reportingDate:baseline.reportingDate,memo:baseline.memo
+            })});
+            setEditing(null);setNotice('');setError('');
+          }}>수정 취소</button>}
+        {baseline.version>0&&editing==='all'&&section==='기초정보'&&<button type="button" className="danger-button" disabled={busy} onClick={()=>void remove()}>직원 기초정보 삭제</button>}
+        {(editing||dirty)&&<button type="submit" className="primary-button" disabled={busy || (!dirty && !!baseline.version)}>{busy ? '저장 중…' : '직원 정보 저장'}</button>}
       </footer>
     </form>
   </dialog>;

@@ -1,3 +1,6 @@
+import {recordOwner} from './recipient-owners.mjs';
+import {visitAssigneeIds} from '../shared/work-visits.mjs';
+import {recurrenceToday} from '../shared/work-recurrence.mjs';
 import {randomUUID} from 'node:crypto';
 import {basicInfoFields,basicInfoDraft,registrationIssues,validBasicDate} from '../shared/recipient-basic-info.mjs';
 import {recipientNotDeleted} from './recipient-deletions.mjs';
@@ -27,15 +30,16 @@ export function prepareRecipientBasicInfo(body,existing,users=[]){
  return {value,isDraft,completed,periodChanged,changed:changedKeys.length>0||completed,changedKeys,periodReason:body.periodReason,contractRegisteredDate:periodChanged?value.serviceStartDate:existing.contractRegisteredDate,contractExpiredDate:periodChanged?value.serviceEndDate:existing.contractExpiredDate,updatedAt:new Date(Math.max(Date.now(),Date.parse(existing.updatedAt)+1||0)).toISOString()};
 }
 export function createRecipientBasicInfoStore(transaction){return {
- saveRecipientBasicInfo(id,body){return transaction(async q=>{
+ saveRecipientBasicInfo(id,body,actor=''){return transaction(async q=>{
   const row=(await q(`SELECT * FROM recipients WHERE id=$1 AND ${recipientNotDeleted()}${q.forUpdate??''}`,[id])).rows[0];
-  const existing=row?person(row):null,users=(await q('SELECT id FROM backoffice_users',[])).rows.map(row=>row.id),change=prepareRecipientBasicInfo(body,existing,users);
+  const existing=row?person(row):null,users=visitAssigneeIds,change=prepareRecipientBasicInfo(body,existing,users);
   if(!change.changed)return;
   if(change.value.longTermCareNumber){const number=change.value.longTermCareNumber;if((await q("SELECT id FROM recipients WHERE id<>$1 AND upper(replace(long_term_care_number,' ','')) IN ($2,$3)",[id,number.toUpperCase(),number.replace(/^[Ll]/,'')])).rows.length)throw fail(409,'같은 장기요양인정번호가 다른 수급자에게 등록되어 있습니다.');}
   const keys=Object.keys(columns),values=keys.map(key=>key==='longTermCareNumber'?change.value[key]||`__draft__:${id}`:key==='assignedBackofficeUserId'?change.value[key]||null:change.value[key]);
   values.push(change.contractRegisteredDate,change.contractExpiredDate,change.updatedAt,id,body.updatedAt);
   const saved=(await q(`UPDATE recipients SET ${keys.map((key,i)=>`${columns[key]}=$${i+1}`).join(',')},contract_registered_date=$${keys.length+1},contract_expired_date=$${keys.length+2},updated_at=$${keys.length+3},is_draft=${change.isDraft?'TRUE':'FALSE'} WHERE id=$${keys.length+4} AND updated_at=$${keys.length+5} RETURNING id`,values)).rows[0];
   if(!saved)throw fail(409,'다른 화면에서 수급자 정보가 변경되었습니다. 최신 정보를 다시 확인해 주세요.');
+  await recordOwner(q,id,existing.assignedBackofficeUserId,change.value.assignedBackofficeUserId,recurrenceToday(),actor,change.updatedAt);
   const memo=JSON.stringify({source:'basic-info',previousStartDate:existing.serviceStartDate,previousEndDate:existing.serviceEndDate,previousContractRegisteredDate:existing.contractRegisteredDate,previousContractExpiredDate:existing.contractExpiredDate,registrationCompleted:change.completed,changedFields:change.changedKeys});
   const types=[];if(change.periodChanged)types.push(change.periodReason==='renewal'?'service_renewal':change.periodReason==='initial'?'service_initial':'service_correction');if(change.completed)types.push('registration_completed');
   for(const type of types)await q('INSERT INTO recipient_contract_events(id,recipient_id,type,service_start_date,service_end_date,contract_registered_date,contract_expired_date,memo,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',[randomUUID(),id,type,change.value.serviceStartDate,change.value.serviceEndDate,change.contractRegisteredDate,change.contractExpiredDate,memo,change.updatedAt]);

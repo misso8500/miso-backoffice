@@ -60,6 +60,135 @@ const seoulMonth=(delta=0)=>{const [y,m]=new Intl.DateTimeFormat('sv-SE',{timeZo
   const d=new Date(Date.UTC(y,m-1+delta,1));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;};
 
 const scenarios=[
+ async function ticketRoundTrip({page}){
+  for(const width of [1440,390]){
+  await page.setViewportSize({width,height:900});
+  await openScreen(page,'개발 티켓');
+  const ticket=page.locator('#QA-14');
+  await ticket.locator('summary').click();
+  await ticket.getByText('급여대장 열기').click();
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).waitFor();
+  await page.getByText('← QA-14 돌아가기').click();
+  await ticket.locator('details[open]').waitFor();
+  await openScreen(page,'급여대장');
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).waitFor();
+  assert.equal(await page.locator('.ticket-return').count(),0);
+  }
+ },
+ async function monthOverview({page}){
+  const month='2025-03';
+  await call('work/rfid-imports?month='+month,'PUT',{version:0,rows:[{
+    number:'L1234567890',name:'가명대상',worker:'가명직원',service:'방문요양',kind:'자동전송',
+    start:month+'-02 08:00:00',end:month+'-02 09:00:00',minutes:60,active:true
+  }]});
+  await call('work/payroll?month='+month,'PUT',{version:0,overrides:{},rows:[
+    hourRow({workerKey:workerKeyOf('타직원','1970-01-01'),workerName:'타직원',birth:'1970-01-01',recipientName:'가명대상',hours:1})
+  ]});
+  await openScreen(page,'서비스 관리');
+  await page.getByRole('button',{name:'2025년',exact:true}).click();
+  await page.getByRole('button',{name:'3월',exact:true}).click();
+  const overview=page.getByRole('region',{name:'월별 업무 현황'});
+  const select=label=>overview.getByRole('button',{name:label}).click({timeout:8000});
+  await select(/월별 배정 미연결.*1건/);
+  await page.getByLabel('RFID 근무 필터').waitFor({timeout:8000});
+  assert.equal(await page.getByLabel('RFID 근무 필터').inputValue(),'배정 미연결');
+  await openScreen(page,'서비스 관리');
+  await select(/전체 확인 필요.*1건/);
+  await page.getByLabel('점검 항목').waitFor({timeout:8000});
+  assert.equal(await page.getByLabel('점검 항목').inputValue(),'확인 필요');
+  await openScreen(page,'서비스 관리');
+  await select(/저장 급여대장 미반영.*1건/);
+  await page.getByRole('button',{name:'저장 대장 미반영',pressed:true}).waitFor({timeout:8000});
+  assert.equal(await page.getByLabel('귀속월',{exact:true}).inputValue(),month);
+ },
+
+ async function guidedPayroll({page}){
+  const month='2025-03';
+  let payroll=null;
+  await page.route('**/api/work/service-month?month=2025-03',async route=>{
+    const response=await route.fetch();
+    const data=await response.json();
+    data.rows=[{id:'demo',name:'가명대상',enabled:true,checked:false,workers:[],rounding:{status:'',date:'',assigneeId:'',version:0},serviceStartDate:'',serviceEndDate:'',operationalName:''}];
+    data.rows[0].schedule=[{date:month+'-02',kind:'방문',worker:'가명직원',start:'08:00',end:'09:00'}];
+    await route.fulfill({response,json:data});
+  });
+  await page.route('**/api/work/month-overview?month=2025-03',route=>route.fulfill({json:{
+    version:1,through:month+'-31T23:59',provided:1,missing:0,open:0,manual:0,unlinked:0,payroll
+  }}));
+  for(const [action,step] of [['근무시간 확인','1 근무시간'],['청구 자료 확인','4 누락 점검']]){
+    await openScreen(page,'서비스 관리');
+    await page.getByRole('button',{name:'2025년',exact:true}).click();
+    await page.getByRole('button',{name:'3월',exact:true}).click();
+    await page.locator('.month-flow button').filter({hasText:action}).click({timeout:8000});
+    await page.getByRole('button',{name:step,exact:true}).waitFor();
+    assert.equal(await page.getByLabel('귀속월',{exact:true}).inputValue(),month);
+    await page.getByText(payroll===null?'RFID 실적 조회':'월별 청구 자료 등록',{exact:true}).first().waitFor({timeout:8000});
+    payroll=0;
+  }
+ },
+ async function auditImport({page}){
+  await openMonth(page,'2026-08');
+  const tab=page.getByRole('button',{name:'4 누락 점검'});
+  await tab.click();
+  await page.getByText('월별 청구 자료 등록').click();
+  const downloading=page.waitForEvent('download');
+  await page.getByText('청구 대조 양식 다운로드').click();
+  const book=new ExcelJS.Workbook();
+  await book.xlsx.readFile(await (await downloading).path());
+  book.worksheets[0].addRow(['L1234567890','가명수급','가명근로','2026-08-01',1,60]);
+  await page.getByLabel('청구 엑셀 선택').setInputFiles({name:'audit.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await book.xlsx.writeBuffer()});
+  await page.getByRole('button',{name:'청구 자료 등록',exact:true}).click();
+  await page.getByText(/청구 v1/).waitFor();
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
+  await tab.click();
+  await page.getByText('가명근로',{exact:true}).waitFor();
+  const comparison=page.locator('.payment-comparison');
+  await comparison.locator('summary').click();
+  let original;
+  for(const label of ['청구자료','지급자료']){
+    const file=new ExcelJS.Workbook();
+    const sheet=file.addWorksheet('자료');
+    file.addWorksheet('빈 시트');
+    sheet.addRow(['원본 비교 테스트']);
+    sheet.addRow(['청구번호','제공월',label==='청구자료'?'청구액':'지급금액(원)']);
+    sheet.addRow(['private-key-1','202608',label==='청구자료'?1000000000:999999900]);
+    sheet.addRow([label,'202608',0]);
+    const upload={name:label+'.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await file.xlsx.writeBuffer()};
+    if(!original)original=upload;
+    await comparison.getByLabel(label+' 원본 엑셀').setInputFiles(upload);
+    const group=comparison.getByRole('group',{name:label});
+    await group.getByLabel('열 제목 행').waitFor();
+    assert.equal(await group.getByLabel('열 제목 행').inputValue(),'2');
+    for(const [i,field] of ['대조 번호','귀속월','금액'].entries()){
+      const select=comparison.getByLabel(label+' '+field+' 열');
+      assert.equal(await select.inputValue(),String(i+1));
+      assert.match(await select.locator('option:checked').innerText(),/추천/);
+    }
+  }
+  await comparison.getByRole('button',{name:'금액 비교'}).click();
+  await comparison.getByText('-100원',{exact:true}).waitFor({timeout:5000});
+  assert.equal(await comparison.locator('tbody tr').count(),3);
+  assert(!(await comparison.innerText()).includes('private-key'));
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  const paymentSheet=comparison.getByLabel('지급자료 시트',{exact:true});
+  await paymentSheet.selectOption('1');
+  await comparison.getByRole('alert').filter({hasText:'빈 시트'}).waitFor();
+  assert.equal(await comparison.locator('table').count(),0);
+  await paymentSheet.selectOption('0');
+  assert.equal(await comparison.getByLabel('지급자료 금액 열').inputValue(),'3');
+  await comparison.getByLabel('지급자료 금액 열').selectOption('2');
+  assert.equal(await comparison.locator('table').count(),0);
+  await comparison.getByRole('button',{name:'금액 비교'}).click();
+  await comparison.getByRole('alert').filter({hasText:'다르게'}).waitFor();
+  await comparison.getByLabel('지급자료 원본 엑셀').setInputFiles(original);
+  await comparison.getByRole('button',{name:'금액 비교'}).click();
+  await comparison.getByRole('alert').filter({hasText:'같은 파일'}).waitFor();
+  await comparison.getByText('파일과 결과 지우기').click();
+  assert(await comparison.getByRole('button',{name:'금액 비교'}).isDisabled());
+  assert.equal((await call('work/payroll-audit?month=2026-08')).version,1);
+ },
+
  // 1: 근로계약 2건(방문 1 — 수급자 2명, 월급 1)과 서비스 대상 매칭으로 행 자동 준비, 시간 입력·엔터 이동·저장·지난달 비교.
  async function hoursFirstOpen({page}){
   const [ra,rb]=['pay-r-a','pay-r-b'];
@@ -74,6 +203,11 @@ const scenarios=[
     hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:ra,recipientName:'가명수급 가',hours:40}),
     hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:rb,recipientName:'가명수급 나',hours:30})]});
 
+  const fixture=new DatabaseSync(join(dir,'test.sqlite'));
+  fixture.prepare("UPDATE recipients SET long_term_care_number=?,is_draft=0 WHERE id=?").run('L1234567891',ra);
+  fixture.close();
+  const source={rfidVersion:1,through:'',records:[{name:'가명수급 가',number:'L1234567891',worker:'가명보호',date:'2026-11-01',care:'방문',service:'방문요양',minutes:90,flag:''}]};
+  await page.route('**/api/work/payroll-audit?month=2026-11&hours=1',route=>route.fulfill({json:source}));
   await openMonth(page,'2026-11');
   const table=page.getByRole('table',{name:'2026-11 근무시간'});
   // 서버 기본 자료(예시 계약)도 행이 될 수 있어 이 시나리오의 근로자만 센다.
@@ -91,7 +225,25 @@ const scenarios=[
   const first=table.getByLabel('가명보호 가명수급 가 근무시간',{exact:true});
   const second=table.getByLabel('가명보호 가명수급 나 근무시간',{exact:true});
   assert.equal(await first.getAttribute('step'),'0.5');
-  await first.fill('54');await first.press('Enter');
+  const panel=page.locator('.payroll-rfid');
+  await panel.locator('summary').first().click();
+  await panel.getByText('RFID 실적 조회').click();
+  await panel.getByText('빈칸만 선택').click({timeout:5000});
+  source.rfidVersion=2;
+  await panel.getByText('초안에 반영 (1행)').click();
+  await panel.getByText(/실적이 바뀌어/).waitFor({timeout:5000});
+  assert.equal(await first.inputValue(),'');
+  await panel.getByText('빈칸만 선택').click();
+  await panel.getByText('초안에 반영 (1행)').click();
+  await panel.getByText(/초안에 반영했습니다/).waitFor();
+  assert.equal(await first.inputValue(),'1.5');
+  assert.equal((await call('work/payroll?month=2026-11')).version,0);
+  await first.fill('54');
+  await panel.getByLabel('RFID 초안 필터').selectOption('기존 값 차이');
+  await panel.locator('.rfid-hour-option').waitFor();
+  assert.equal(await panel.getByRole('checkbox').isChecked(),false);
+  await panel.locator('summary').first().click();
+  await first.press('Enter');
   assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'가명보호 가명수급 나 근무시간','엔터로 다음 행 근무시간 칸');
   await second.fill('30');
   await page.getByText('지난달과 차이 큰 행 1',{exact:true}).waitFor();
@@ -101,6 +253,7 @@ const scenarios=[
   const saved=await call('work/payroll?month=2026-11');
   assert.equal(saved.rows.filter(r=>['가명보호','나명상근'].includes(r.workerName)).length,3);
   assert.equal(saved.rows.find(r=>r.recipientId===ra).hours,54);
+  assert.equal(saved.rows.find(r=>r.recipientId===ra).visits,1);
   assert.equal(saved.rows.find(r=>r.recipientId===ra).terms.wage,13000);
   assert.equal(saved.rows.find(r=>r.workerName==='나명상근').terms.wage,2156880);
   await page.reload();
@@ -242,6 +395,15 @@ const scenarios=[
   const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'엑셀 내려받기',exact:true}).click()]);
   assert.equal(download.suggestedFilename(),'급여대장-2026-05.xlsx');
 
+  const exported=new ExcelJS.Workbook();
+  await exported.xlsx.readFile(await download.path());
+  const sheet=exported.worksheets[0];
+  const footer=await table.locator('tfoot tr > *').allTextContents();
+  sheet.lastRow.eachCell((cell,col)=>assert.equal(footer[col-1].replaceAll(',',''),String(cell.value)));
+  await page.setViewportSize({width:390,height:844});
+  await table.evaluate(t=>{t.parentElement.scrollLeft=800;});
+  assert(await table.evaluate(t=>Math.abs(t.tBodies[0].rows[0].cells[1].getBoundingClientRect().left-t.parentElement.getBoundingClientRect().left-t.tHead.rows[0].cells[0].offsetWidth)<3));
+  await page.setViewportSize({width:1440,height:1000});
   // 1단계에서 계약을 연결하면 확정할 수 있다.
   await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
   await page.getByLabel('확인 필요만',{exact:true}).check();
@@ -256,6 +418,7 @@ const scenarios=[
   await page.getByText('상태 확정').waitFor();
   const saved=await call('work/payroll?month=2026-05');
   assert.equal(saved.status,'confirmed');
+  await page.locator('.ledger-context').filter({hasText:'귀속월 2026-05 · 확정'}).waitFor();
   const line=saved.snapshot.lines.find(item=>item.workerKey===key);
   assert.equal(line.deductions.pension,121790);assert.equal(line.deductions.employment,0);
   await page.getByRole('button',{name:'1 근무시간',exact:true}).click();

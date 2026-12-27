@@ -3,6 +3,8 @@
 // - 공문 (공문 미리보기 tab): the evaluation letter (기관명 머리, 제목, 기준 표, 명단, 맺음말과 발신 명의) — paperMarkup, rosterWorkbook.
 
 export type RosterRow = {
+  documentLinks?: {id:string;url:string;type:DocColumn;pages:number|null}[];
+  contractPeriods?: {start:string;end:string}[];
   key: string; profileId: string | null; name: string; birthDate: string; job: string;
   start: string; end: string; periodStart: string; periodEnd: string; months: number; notes: string[]; dateSource: string;
   status: '재직중' | '입사'; jobLabel: string;

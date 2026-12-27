@@ -32,3 +32,5 @@ miso-backoffice.local.json
 backup.key
 
 __pycache__/
+# Encrypted Drive backup key
+drive-backup.key

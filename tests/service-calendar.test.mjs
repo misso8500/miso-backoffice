@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {calendarFile} from './fixtures/service-calendar.mjs';
+import {parseCalendar} from '../src/lib/service-calendar.ts';
+import {calendarPerson,normalizeSchedule} from '../shared/service-calendar.mjs';
+
+test('달력 병합 셀은 한 번 읽고 같은 날 여러 일정과 서비스 구분을 보존한다',async()=>{
+  const {buffer}=await calendarFile();
+  const plan=await parseCalendar(buffer,'2026-11');
+  assert.deepEqual(plan.entries.map(v=>[v.date,v.start,v.kind]),[['2026-11-01','08:00','가족'],['2026-11-01','16:00','방문']]);
+  await assert.rejects(parseCalendar(buffer,'2026-10'),/조회 월/);
+  await assert.rejects(parseCalendar((await calendarFile({total:3})).buffer,'2026-11'),/합계/);
+  assert.throws(()=>calendarPerson([plan,plan],plan),/일치/);
+  assert.throws(()=>normalizeSchedule([{...plan.entries[0],date:'2026-11-31'}],'2026-11'),/예정일/);
+  assert.throws(()=>normalizeSchedule([...plan.entries,...plan.entries],'2026-11'),/중복/);
+});

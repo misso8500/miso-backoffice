@@ -51,9 +51,9 @@ function copayLeave(){
 }
 leaveLedger=copayLeave;
 function copayPerson(row){
-  const link=row.recipientLink||{},deleted=link.status==='deleted',registered=Boolean(link.recipientId),label=deleted?'삭제된 수급자':registered?(link.operationalName||'업무식별명 없음'):link.status==='unlinked'?'기초정보 미연결':'미등록자';
-  const action=deleted?'삭제된 기초정보 · 종합현황 원본 보관':registered?(link.operationalName?'수급자 기초정보 보기':'기존 수급자 정보 보완'):link.status==='unlinked'?'기존 수급자 연결 또는 신규 등록':'수급자 등록';
-  return `<span class="copay-person"><button type="button" class="copay-person-button" data-recipient-row="${row.id}" onclick="copayOpenRecipient(${row.id})" onmouseenter="copayPositionPersonTip(this)" onfocus="copayPositionPersonTip(this)" aria-label="${esc(row.name)} · ${esc(label)} · ${action}" aria-describedby="copay-person-tip-${row.id}"><strong>${esc(row.name)}</strong><small>${esc(label)}</small></button><span class="copay-person-tip" id="copay-person-tip-${row.id}" role="tooltip"><strong>${registered?'업무식별명: ':''}${esc(label)}</strong>${action}</span></span>`;
+  const link=row.recipientLink||{},deleted=link.status==='deleted',registered=Boolean(link.recipientId),label=deleted?'삭제된 수급자':registered?(link.identityLabel||'연결됨'):link.status==='unlinked'?'기초정보 미연결':'미등록자';
+  const action=deleted?'삭제된 기초정보 · 종합현황 원본 보관':registered?'수급자 기초정보 보기':link.status==='unlinked'?'기존 수급자 연결 또는 신규 등록':'수급자 등록';
+  return `<span class="copay-person"><button type="button" class="copay-person-button" data-recipient-row="${row.id}" onclick="copayOpenRecipient(${row.id})" onmouseenter="copayPositionPersonTip(this)" onfocus="copayPositionPersonTip(this)" aria-label="${esc(row.name)} · ${esc(label)} · ${action}" aria-describedby="copay-person-tip-${row.id}"><strong>${esc(row.name)}</strong><small>${esc(label)}</small></button><span class="copay-person-tip" id="copay-person-tip-${row.id}" role="tooltip"><strong>${esc(label)}</strong>${action}</span></span>`;
 }
 function copayPositionPersonTip(button){const rect=button.getBoundingClientRect(),tip=button.nextElementSibling;tip.style.left=Math.max(8,Math.min(rect.left,innerWidth-Math.min(300,innerWidth*.7)-8))+'px';tip.style.top=Math.max(8,Math.min(rect.bottom+5,innerHeight-tip.offsetHeight-8))+'px';}
 overview=function(){const rows=pageRows();let index=0;return copayBaseOverview().replace(/<th scope="row">([\s\S]*?)<\/th>/g,cell=>{
@@ -73,6 +73,16 @@ updateLedgerFooter=function(){copayBaseFooter();copayDirty();};
 
 render=function(){
   copayBaseRender();
+  const ledgerTable=$('.ledger-input-table');
+  if(ledgerTable){
+    const context=document.createElement('div');
+    context.className='copay-ledger-context';
+    const saved=available().reduce((sum,row)=>sum+received(row.id),0);
+    context.textContent='귀속월 '+period+' · 월 전체 저장 수납액 '+money(saved)+'원 · 입력 중 금액 제외';
+    ledgerTable.parentElement.before(context);
+    ledgerTable.tHead.rows[0].cells[4].append(' · 청구 자료');
+    ledgerTable.tHead.rows[0].cells[6].append(' · 직접 입력');
+  }
   const years=new Set([Number(period.slice(0,4)),new Date().getFullYear()]);
   for(const item of copayState?.months||[])years.add(Number(item.month.slice(0,4)));
   const low=Math.min(...years)-1,high=Math.max(...years)+1;

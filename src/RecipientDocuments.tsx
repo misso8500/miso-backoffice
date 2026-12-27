@@ -38,10 +38,14 @@ export function RemoteImage({ endpoint, name, onOpen, cache }: { endpoint: strin
   }, [endpoint, attempt, visible, cache]);
   return <div ref={host}>{url ? <button type="button" className="document-thumbnail" onClick={() => onOpen(url)}><img src={url} alt={name} /><span>크게 보기</span></button> : error ? <><p role="alert">{error}</p><button type="button" className="secondary-button" onClick={() => setAttempt(attempt + 1)}>다시 시도</button></> : <p role="status">사진 불러오는 중…</p>}</div>;
 }
-export default function RecipientDocuments({ recipientId, recipientName, onDirty, onBusy }: { recipientId: string; recipientName: string;onDirty?:(value:boolean)=>void;onBusy?:(value:boolean)=>void }) {
+export default function RecipientDocuments({ recipientId, recipientName, onDirty, onBusy, targetPeriod }: { targetPeriod?:string|null; recipientId: string; recipientName: string;onDirty?:(value:boolean)=>void;onBusy?:(value:boolean)=>void }) {
+  const targetRef=useRef<HTMLDetailsElement>(null);
   const [saved, setSaved] = useState<Documents>(empty), [draft, setDraft] = useState<Documents>(empty);
   const [candidates, setCandidates] = useState<Candidate[]>([]), [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false), [initializing, setInitializing] = useState(true), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  useEffect(()=>{
+    if(!initializing&&targetPeriod)targetRef.current?.scrollIntoView({block:'nearest'});
+  },[initializing,targetPeriod]);
   const [preview, setPreview] = useState<{ url: string; name: string; pages: { endpoint: string; name: string }[]; index: number } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [imageCache] = useState(() => createDocumentImageCache(async (endpoint, signal) => {
@@ -155,7 +159,7 @@ export default function RecipientDocuments({ recipientId, recipientName, onDirty
       <button type="button" className="primary-button" disabled={busy || !candidates.length} onClick={() => void save()}>{busy ? '처리 중…' : `서류 연결 저장 (${draft.pages.length}장)`}</button>
     </div> : <>
       {!saved.folderId && !initializing && <p>아직 연결된 폴더가 없습니다. ‘드라이브 서류 연결’을 눌러 시작해 주세요.</p>}
-      {saved.folderId && <>{renderGroup('identity')}{[...saved.periods].sort((a,b) => b.startDate.localeCompare(a.startDate)).map((period, index) => <details className="recognition-preview-history" key={period.id} open={index === 0}><summary><b>인정 기간 {period.startDate.replaceAll('-', '')} ~ {period.endDate.replaceAll('-', '')}</b></summary>{renderGroup(null, period.id)}</details>)}</>}
+      {saved.folderId && <>{renderGroup('identity')}{[...saved.periods].sort((a,b) => b.startDate.localeCompare(a.startDate)).map((period, index) => <details className="recognition-preview-history" key={period.id} ref={period.id===targetPeriod?targetRef:undefined} open={targetPeriod===undefined?index===0:period.id===targetPeriod}><summary><b>인정 기간 {period.startDate.replaceAll('-', '')} ~ {period.endDate.replaceAll('-', '')}</b></summary>{renderGroup(null, period.id)}</details>)}</>}
     </>}
     <dialog onClick={event=>{if(isDialogBackdropClick(event))(closePreview)();}} ref={dialog} className="document-image-viewer" aria-label="수급자 서류 크게 보기" onCancel={closePreview} onClose={closePreview} onKeyDown={e => { e.stopPropagation(); if (preview && e.key === 'ArrowLeft') void navigatePreview(preview.index - 1); if (preview && e.key === 'ArrowRight') void navigatePreview(preview.index + 1); }}>{preview && <><header><strong>{preview.name}</strong><button autoFocus type="button" className="secondary-button" onClick={closePreview}>닫기</button></header><DocumentImageContent key={preview.url} src={preview.url} alt={preview.name} /><footer><button type="button" className="secondary-button" disabled={previewBusy || preview.index === 0} onClick={() => void navigatePreview(preview.index - 1)}>이전 장</button><span role="status">{previewBusy ? "불러오는 중…" : `${preview.index + 1} / ${preview.pages.length}`}</span><button type="button" className="secondary-button" disabled={previewBusy || preview.index === preview.pages.length - 1} onClick={() => void navigatePreview(preview.index + 1)}>다음 장</button></footer></>}</dialog>
   </section>;

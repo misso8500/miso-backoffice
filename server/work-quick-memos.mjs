@@ -1,3 +1,4 @@
+import {syncServiceMemos} from './service-change-memos.mjs';
 import { normalizeWorkTask, workCategories, workError } from './work-tasks.mjs';
 import { executionFromRow, journalEvent, planFromRow, workDate, workRequestId } from './work-journal.mjs';
 import { monthDates } from '../shared/work-traffic.mjs';
@@ -5,11 +6,12 @@ import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
 const pageSize = 30;
 const selection = `SELECT m.id,m.author_id,m.title,m.related_name,m.category,m.author_name,m.created_at,m.closed_at,m.closed_by_name,m.task_id,m.due_date,m.due_kind,m.assignee_id,m.inbox_item_id,
-  e.assignee_id AS stamp_assignee_id,i.label AS source_label FROM work_quick_memos m LEFT JOIN work_executions e ON e.id=m.id LEFT JOIN inbox_items i ON i.id=m.inbox_item_id`;
+  e.assignee_id AS stamp_assignee_id,i.label AS source_label,s.kind AS service_change FROM work_quick_memos m LEFT JOIN service_change_memos s ON s.memo_id=m.id LEFT JOIN work_executions e ON e.id=m.id LEFT JOIN inbox_items i ON i.id=m.inbox_item_id`;
 const publicMemo = (row, viewerId) => ({
   id: row.id, title: row.title, relatedName: row.related_name, category: row.category || 'unclassified', authorName: row.author_name, createdAt: row.created_at,
   closedAt: row.closed_at, closedByName: row.closed_by_name, taskId: row.task_id, dueDate: row.due_date ?? null, dueKind: row.due_kind ?? null,
   assigneeId: row.assignee_id ?? null, inboxItemId: row.inbox_item_id ?? null, sourceLabel: row.source_label ?? null, stampAssigneeId: row.stamp_assignee_id ?? null,
+  ...(row.service_change ? { serviceChange: row.service_change } : {}),
   ...(viewerId ? { canDelete: !row.closed_at && row.author_id === viewerId } : {})
 });
 const seoulHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' });
@@ -52,8 +54,10 @@ export function createQuickMemoStore(transaction, createTask) {
   }
 
   return {
-    quickMemos(closed, before, month = null, viewerId) {
+    quickMemos(closed, before, month = null, viewerId, current) {
       return transaction(async q => {
+        const today=seoulToday();
+        if(current&&!closed&&!before&&month===today.slice(0,7))await syncServiceMemos(q,current,today,insertQuickMemo);
         const order = closed && month === null ? 'closed_at' : 'created_at';
         const conditions = ['m.deleted_at IS NULL', closed ? 'm.closed_at IS NOT NULL' : 'm.closed_at IS NULL'];
         const values = [pageSize + 1];
@@ -104,9 +108,11 @@ export function createQuickMemoStore(transaction, createTask) {
       return transaction(async q => {
         const row = await read(q, workRequestId(id), true);
         if (row.deleted_at || row.closed_at) throw workError(409, '완료되거나 삭제된 메모는 바꿀 수 없습니다.');
+        await q('UPDATE service_change_memos SET manual=1 WHERE memo_id=$1',[id]);
         const saved = (await q('UPDATE work_quick_memos SET due_date=$1,due_kind=$2,assignee_id=$3,title=$4 WHERE id=$5 RETURNING *', [
           due ? due.dueDate : row.due_date, due ? due.dueKind : row.due_kind, assigneeId === undefined ? row.assignee_id : assigneeId, title ?? row.title, row.id])).rows[0];
-        return publicMemo(saved, current.me.id);
+        const source=(await q('SELECT kind FROM service_change_memos WHERE memo_id=$1',[id])).rows[0];
+        return publicMemo({...saved,service_change:source?.kind}, current.me.id);
       });
     },
     deleteQuickMemo(id, current) {

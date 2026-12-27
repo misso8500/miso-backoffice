@@ -1,3 +1,4 @@
+import PayrollRfidHours from "./PayrollRfidHours";
 import { useRef, useState } from 'react';
 import { hourRowKey, resolveTerms, workerKeyOf } from './lib/payroll';
 import { coversWorkPeriod, payrollBirth } from './lib/payroll-work';
@@ -81,6 +82,7 @@ export default function PayrollHours({ month, rows, previous, locked, contracts,
         {!!pending && <span className="is-warning">확인 필요 {pending}행</span>}
       </div>
     </header>
+    <PayrollRfidHours month={month} rows={rows} contracts={contracts} recipients={recipients} locked={locked} onChange={onChange} />
     <div className="payroll-list-tools">
       <label className="payroll-inline"><input type="checkbox" checked={onlyIssues}
         onChange={event => { setOnlyIssues(event.target.checked); setPage(0); }} />확인 필요만</label>

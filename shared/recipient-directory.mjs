@@ -28,6 +28,21 @@ export const getRecipientStatus = (recipient, now = new Date()) => {
   if (recipient.enabled===false || daysUntilExpiry < 0) return "계약종료";
   if (today < start) return "급여시작";
   if (daysUntilExpiry <= 14) return "계약종료예정";
-  if (daysUntilExpiry <= 60) return "급여갱신필요";
+  // 만료일에서 세 달을 거슬러 올라가되 해당 월에 같은 날짜가 없으면 말일로 맞춘다.
+  const end = new Date(expiry);
+  const renewal = new Date(end.getFullYear(),end.getMonth()-3,1);
+  renewal.setDate(Math.min(end.getDate(),new Date(end.getFullYear(),end.getMonth()-2,0).getDate()));
+  if (today >= renewal.getTime()) return "급여갱신필요";
   return "급여제공중";
 };
+
+export function servicePriority(person,scheduled) {
+  if(person.enabled===false)return 3;
+  if(person.servicePaused)return 2;
+  return scheduled?0:1;
+}
+export function renewalLabel(status) {
+  if(status==='계약종료예정')return '만료 14일 이내';
+  if(status==='급여갱신필요')return '갱신 3개월 이내';
+  return '';
+}

@@ -1,24 +1,22 @@
 /* Shared application theme for development and production. */
 .development-indicator { position: fixed; right: 12px; bottom: 12px; z-index: 50; padding: 5px 9px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: #796a87; box-shadow: 0 2px 8px #49345f12; font-size: var(--text-caption, 12px); font-weight: 650; pointer-events: none; }
 .sidebar-preview {
-  --border: #e5dfed;
+  --gutter: var(--space-section);
   --surface: #fff;
   --surface-blue: #f6f3fa;
   --surface-blue-strong: #ece5f5;
   --surface-yellow: #f6f3fa;
   --accent: #9c87bb;
-  --accent-strong: #6f5a9f;
-  --accent-soft: #f0eaf8;
-  --muted: #78717f;
   --shadow: 0 16px 48px #49345f14;
   --workspace-radius: 14px;
-  --workspace-control-radius: 9px;
-  background: var(--surface-tint);
-  color: #39333f;
+  --workspace-control-radius: var(--radius-button);
+  background: var(--canvas);
+  color: var(--text-strong);
 }
 
 .sidebar-preview .main-content {
-  padding-top: 34px;
+  width: min(1180px, 100% - 2 * var(--gutter));
+  padding-top: 0;
 }
 
 .sidebar-preview .eyebrow {
@@ -34,22 +32,22 @@
 
 .sidebar-preview :is(.primary-button, .secondary-button, .warning-button, .restore-button, .danger-button, .back-button, .icon-button) {
   border-radius: var(--workspace-control-radius);
-  font-weight: 650;
-  font-size: var(--text-body, 14px);
+  font-weight: 500;
+  font-size: var(--text-small, 15px);
 }
 
 .sidebar-preview .primary-button {
-  box-shadow: 0 3px 9px #6f5a9f18;
+  box-shadow: none;
 }
 
 .sidebar-preview .secondary-button {
   border-color: var(--line);
   background: var(--surface);
-  color: #5f5171;
+  color: var(--text-strong);
 }
 
 .sidebar-preview .secondary-button:hover:not(:disabled) {
-  border-color: #c7b5df;
+  border-color: var(--line-accent);
   background: var(--surface-tint-strong);
 }
 
@@ -60,7 +58,7 @@
 }
 
 .sidebar-preview :is(button, a, summary):focus-visible {
-  outline: 3px solid #a78fc866;
+  outline: 2px solid var(--accent-strong);
   outline-offset: 3px;
 }
 
@@ -68,21 +66,21 @@
   border-radius: var(--workspace-control-radius);
   border-color: var(--line);
   background-color: var(--surface);
-  font-size: var(--text-emphasis, 15px);
+  font-size: var(--text-body, 16px);
 }
 
 .sidebar-preview :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea):focus {
-  border-color: #a48bbf;
-  outline: 2px solid #ded1ef;
+  border-color: var(--accent-strong);
+  outline: 2px solid var(--accent-strong);
   outline-offset: 1px;
 }
 
 .sidebar-preview :is(input, textarea)::placeholder {
-  color: #99919f;
+  color: var(--text-secondary);
 }
 
 .sidebar-preview :is(input[type="checkbox"], input[type="radio"]) {
-  accent-color: #8064a7;
+  accent-color: var(--accent-strong);
 }
 
 .sidebar-preview .summary-card {
@@ -116,7 +114,7 @@
 }
 
 .sidebar-preview .search-box {
-  box-shadow: 0 2px 6px #49345f04;
+  box-shadow: none;
 }
 
 .sidebar-preview .search-box input,
@@ -128,8 +126,8 @@
 }
 
 .sidebar-preview .search-box:focus-within {
-  border-color: #a48bbf;
-  box-shadow: 0 0 0 3px #eee5f7;
+  border-color: var(--accent-strong);
+  box-shadow: 0 0 0 2px var(--accent-strong);
 }
 
 .sidebar-preview :is(.density-toggle, .segmented-control) {
@@ -351,8 +349,9 @@
 }
 
 @media (max-width: 620px) {
+  .sidebar-preview { --gutter: var(--space-group); }
   .sidebar-preview .main-content {
-    padding-top: 24px;
+    padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--gutter));
   }
 
   .sidebar-preview :is(.quick-add-card, .recipient-form, .detail-sections) {

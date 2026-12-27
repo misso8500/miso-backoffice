@@ -1,3 +1,4 @@
+import {firstOwnerSql,firstOwnerValues} from '../recipient-owners.mjs';
 import { contractRows, recipientRows } from './directory.mjs';
 import {prepareRecipientCareNumber,duplicateCareNumberMessage} from '../recipient-care-number.mjs';
 import {prepareRecipientContact} from '../recipient-contact.mjs';
@@ -511,17 +512,16 @@ const updateRecipient = async (recipient, executor = pool) =>
   executor.query(
     `
       UPDATE recipients SET
-        name = $1, operational_name = $2, assigned_backoffice_user_id = $3, birth_date = $4, long_term_care_number = $5, care_grade = $6,
-        phone = $7, address = $8, representative_name = $9, representative_relation = $10,
-        representative_phone = $11, service_type = $12, caregiver_requirements = $13,
-        reduction_type = $14, related_people = $15, service_start_date = $16, service_end_date = $17,
-        contract_registered_date = $18, contract_expired_date = $19, enabled = $20, updated_at = $21, is_draft = $23, medical_history = $24
-      WHERE id = $22
+        name = $1, operational_name = $2, birth_date = $3, long_term_care_number = $4, care_grade = $5,
+        phone = $6, address = $7, representative_name = $8, representative_relation = $9,
+        representative_phone = $10, service_type = $11, caregiver_requirements = $12,
+        reduction_type = $13, related_people = $14, service_start_date = $15, service_end_date = $16,
+        contract_registered_date = $17, contract_expired_date = $18, enabled = $19, updated_at = $20, is_draft = $22, medical_history = $23
+      WHERE id = $21
     `,
     [
       recipient.name,
       recipient.operationalName,
-      recipient.assignedBackofficeUserId,
       recipient.birthDate,
       recipient.longTermCareNumber,
       recipient.careGrade,
@@ -802,7 +802,7 @@ export const handlePostgresRequest = async (request, response) => {
     const parts = parsePath(request.url ?? "/");
     if(parts[0]==='api'&&parts[1]==='recipients'&&parts[2]&&parts[3]==='basic-info'&&!parts[4]){
       if(request.method!=='PUT'){sendJson(response,405,{error:'지원하지 않는 기초정보 저장 요청입니다.'});return;}
-      await workStore.saveRecipientBasicInfo(parts[2],await readBody(request));
+      await workStore.saveRecipientBasicInfo(parts[2],await readBody(request),authentication.user.id);
       sendJson(response,200,await readRecipient(parts[2]));return;
     }
 
@@ -1045,7 +1045,15 @@ export const handlePostgresRequest = async (request, response) => {
 
     if (!parts[2] && request.method === "POST") {
       const recipient = normalizeRecipient(await readBody(request));
-      await insertRecipient(recipient);
+      const assignment=firstOwnerValues(recipient,authentication.user.id);
+      const client=await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await insertRecipient(recipient,client);
+        if(assignment)await client.query(firstOwnerSql,assignment);
+        await client.query('COMMIT');
+      }catch(error){await client.query('ROLLBACK');throw error;}
+      finally{client.release();}
       sendJson(response, 201, { ...recipient, longTermCareNumber: visibleCareNumber(recipient.longTermCareNumber) });
       return;
     }
@@ -1059,6 +1067,9 @@ export const handlePostgresRequest = async (request, response) => {
       }
 
       const recipient = normalizeRecipient({ ...(await readBody(request)), id: parts[2] }, existing);
+      if(recipient.assignedBackofficeUserId && recipient.assignedBackofficeUserId!==existing.assignedBackofficeUserId){
+        sendJson(response,409,{error:'담당 변경은 담당자 관리에서 적용해 주세요.'});return;
+      }
       await updateRecipient(recipient);
 
       sendJson(response, 200, await readRecipient(recipient.id));

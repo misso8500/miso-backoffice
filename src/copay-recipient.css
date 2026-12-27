@@ -7,3 +7,17 @@
 .copay-person:hover .copay-person-tip,.copay-person:focus-within .copay-person-tip { visibility: visible; opacity: 1; transform: translateY(0); }
 .copay-person-tip strong { display: block; font-size: var(--text-small, 13px); color: white; }
 @media(prefers-reduced-motion:reduce) { .copay-person-tip { transition: none; } }
+
+@media screen {
+  .copay-ledger-context { padding:.7rem 0; font-weight:650; font-variant-numeric:tabular-nums; }
+  .ledger-scroll { scroll-padding:4rem 0 4rem 9rem; }
+  .ledger-input-table { border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums; }
+  .ledger-input-table :is(thead,tbody) tr > :nth-child(2) {
+    position:sticky; left:0; z-index:1; background:var(--surface,white); box-shadow:1px 0 var(--line);
+  }
+  .ledger-input-table thead tr > :nth-child(2) { background:var(--surface-tint-strong,lavender); }
+  .ledger-input-table tr.dirty th::after {
+    content:'미저장'; display:block; font-size:var(--text-small,1rem); color:var(--purple);
+  }
+  .ledger-input-table input:not([type=checkbox]) { font-size:var(--text-body,1rem); }
+}

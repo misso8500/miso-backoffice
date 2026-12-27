@@ -53,7 +53,7 @@ export function createVisitStore(transaction, task, event) {
         if(existing)return task(existing);
         if(!person.enabled||!eligible(person,from,to))throw workError(409,'계약·서비스 기간 또는 종료 상태가 변경되었습니다. 명단을 다시 확인해 주세요.');
         const now=new Date().toISOString(),id=newWorkId();
-        const row=(await q("INSERT INTO work_tasks(id,requester_id,roster_assignee_id,title,description,category,due_date,related,status,version,created_at,updated_at,updated_by) VALUES($1,$2,$3,$4,$5,'service',$6,$7,'open',1,$8,$8,$2) RETURNING *",[id,current.me.id,body.assigneeId,`${month} ${person.name} 라운딩`,'라운딩 관리에서 서비스 제공 여부를 확인하고 생성한 라운딩업무입니다.',to,JSON.stringify([{id:person.id,type:'recipient',name:person.name,info:person.operational_name||''}]),now])).rows[0];
+        const row=(await q("INSERT INTO work_tasks(id,requester_id,roster_assignee_id,title,description,category,due_date,related,status,version,created_at,updated_at,updated_by) VALUES($1,$2,$3,$4,$5,'service',$6,$7,'open',1,$8,$8,$2) RETURNING *",[id,current.me.id,body.assigneeId,`${month} ${person.name} 라운딩`,'라운딩 관리에서 서비스 제공 여부를 확인하고 생성한 라운딩업무입니다.',to,JSON.stringify([{id:person.id,type:'recipient',name:person.name,info:''}]),now])).rows[0];
         await q('INSERT INTO work_visit_tasks(month,recipient_id,task_id) VALUES($1,$2,$3) RETURNING task_id',[month,person.id,id]);
         await event(q,row,'created',current.me.id);
         return task(row);

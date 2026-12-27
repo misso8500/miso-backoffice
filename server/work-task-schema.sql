@@ -116,6 +116,54 @@ CREATE TABLE IF NOT EXISTS recipient_service_rounding (
   version INTEGER NOT NULL,
   PRIMARY KEY(month,recipient_id)
 );
+CREATE TABLE IF NOT EXISTS recipient_service_calendars (
+  month TEXT NOT NULL,
+  recipient_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,recipient_id,version)
+);
+
+CREATE TABLE IF NOT EXISTS work_manual_records (
+  recipient_id TEXT NOT NULL,
+  month TEXT NOT NULL,
+  evidence_hash TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(recipient_id,month,evidence_hash)
+);
+
+CREATE TABLE IF NOT EXISTS work_calendar_reviews (
+  month TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  PRIMARY KEY(month,seq)
+);
+
+CREATE TABLE IF NOT EXISTS work_rfid_coverage (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  through_time TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,version)
+);
+
+CREATE TABLE IF NOT EXISTS work_rfid_imports (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  source_hash TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (month, version),
+  UNIQUE (month, source_hash)
+);
+
 CREATE TABLE IF NOT EXISTS work_rfid_months (
   month TEXT NOT NULL,
   recipient_id TEXT NOT NULL REFERENCES recipients(id),
@@ -202,4 +250,58 @@ CREATE TABLE IF NOT EXISTS recipient_periodic_meetings (
   updated_by TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY(year,half)
+);
+
+CREATE TABLE IF NOT EXISTS work_claim_imports (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  PRIMARY KEY(month,version)
+);
+
+CREATE TABLE IF NOT EXISTS recipient_owner_events (
+  recipient_id TEXT NOT NULL REFERENCES recipients(id),
+  seq INTEGER NOT NULL,
+  effective_date TEXT NOT NULL,
+  previous_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(recipient_id,seq)
+);
+
+CREATE TABLE IF NOT EXISTS service_assignment_events (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  recipient_id TEXT NOT NULL REFERENCES recipients(id),
+  source TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(month,version,recipient_id)
+);
+
+CREATE TABLE IF NOT EXISTS service_change_memos (
+  recipient_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  basis TEXT NOT NULL,
+  memo_id TEXT NOT NULL UNIQUE REFERENCES work_quick_memos(id) DEFERRABLE INITIALLY DEFERRED,
+  manual INTEGER NOT NULL DEFAULT 0,
+  retired INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(recipient_id,kind,basis)
+);
+
+CREATE TABLE IF NOT EXISTS work_manual_revisions (
+  month TEXT NOT NULL,
+  recipient_id TEXT NOT NULL,
+  evidence_hash TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  visit TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,recipient_id,evidence_hash,version)
 );

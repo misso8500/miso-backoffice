@@ -49,6 +49,7 @@ export function recipientReader(folderId, env = process.env, dependencies = {}) 
   const approve = () => check ??= reader.assertRootAllowed(roots);
   return {
     async tree() { await approve(); return reader.tree(); },
+    async file(id) { await approve(); return reader.file(id); },
     async image(id) { await approve(); return reader.image(id); }
   };
 }

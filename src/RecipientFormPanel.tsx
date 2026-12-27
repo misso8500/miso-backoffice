@@ -61,14 +61,6 @@ export default function RecipientFormPanel({ closeCreatePanel, copayRecipientOri
                     />
                   </label>
                   <label>
-                    <span>업무식별명</span>
-                    <input
-                      value={formState.operationalName}
-                      onChange={(event) => updateFormField("operationalName", event.target.value)}
-                      placeholder="정성춘/3/함평군/파킨슨"
-                    />
-                  </label>
-                  <label>
                     <span>생년월일</span>
                     <DateInput
                       {...dateInputLimits}

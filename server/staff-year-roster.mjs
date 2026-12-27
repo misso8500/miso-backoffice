@@ -58,7 +58,7 @@ export function yearJob(roles, periodStart, periodEnd, fallback) {
   return { job: held.at(-1).title, changes };
 }
 
-export function rosterOf(year, { contracts, profiles, matches, roleHistories = [] }) {
+export function rosterOf(year, { contracts, profiles, matches, roleHistories = [], register = false }) {
   const first = `${year}-01-01`, last = `${year}-12-31`;
   const groups = new Map();
   for (const row of contracts) {
@@ -66,6 +66,7 @@ export function rosterOf(year, { contracts, profiles, matches, roleHistories = [
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   const contractById = new Map(contracts.map(row => [row.id, row]));
+  const periods=own=>own.map(c=>({start:day(c.contract_start_date),end:day(c.contract_end_date)}));
   const people = [], personByWorkerId = new Map(), claimed = new Set();
   for (const row of profiles) {
     const profile = JSON.parse(row.payload);
@@ -75,6 +76,8 @@ export function rosterOf(year, { contracts, profiles, matches, roleHistories = [
     const fromProfile = Boolean(day(profile.start));
     const dates = fromProfile ? { start: day(profile.start), end: day(profile.end) } : contractDates(own);
     const person = {
+      ...(register?{contractPeriods:periods(own)}:{}),
+      ...(register?{documentLinks:(profile.documents??[]).filter(d=>d.url&&(d.type!=='contract'||d.year===String(year)))}:{}),
       key: `profile:${row.id}`, profileId: row.id, name: profile.name || anchor?.worker_name || '',
       birthDate: day(profile.birth) || day(anchor?.worker_birth_date), job: profile.job || anchor?.job_title || '',
       status: profile.status || '', ...dates, dateSource: fromProfile ? 'directory' : own.length && dates.start ? 'contract' : '',
@@ -88,6 +91,7 @@ export function rosterOf(year, { contracts, profiles, matches, roleHistories = [
     const latest = [...own].sort((a, b) => (b.contract_start_date ?? '').localeCompare(a.contract_start_date ?? ''))[0];
     const dates = contractDates(own);
     const person = {
+      ...(register?{contractPeriods:periods(own)}:{}),
       key: `contract:${latest.id}`, profileId: null, name: latest.worker_name || '', birthDate: day(latest.worker_birth_date),
       job: latest.job_title || '', status: '', ...dates, dateSource: dates.start ? 'contract' : '',
     };
@@ -145,6 +149,7 @@ export function rosterOf(year, { contracts, profiles, matches, roleHistories = [
       review(person, `같은 이름이 여러 명이라 상근 근로자 직함 이력을 연결하지 못했습니다. 명단에는 직원 기초정보 직종(${person.job || '없음'})으로 들어갔습니다.`, true);
     }
     rows.push({
+      ...(register?{contractPeriods:person.contractPeriods,documentLinks:person.documentLinks??[]}:{}),
       key: person.key, profileId: person.profileId, name: person.name, birthDate: person.birthDate, job,
       start: person.start, end: person.end, periodStart, periodEnd, months: monthsTouched(periodStart, periodEnd), notes, dateSource: person.dateSource,
       status: rosterStatus(person, year), jobLabel: jobLabel(job),
@@ -160,24 +165,24 @@ export function rosterOf(year, { contracts, profiles, matches, roleHistories = [
 }
 
 // The year's roster read inside an open transaction (also used for 법정의무교육 대상).
-export async function yearRoster(q, year) {
+export async function yearRoster(q, year, register=false) {
   const contracts = (await q(`SELECT id,worker_name,worker_birth_date,job_title,contract_start_date,contract_end_date,resident_registration_number
     FROM employment_contracts`, [])).rows;
   const profiles = (await q('SELECT id,anchor_contract_id,payload FROM staff_directory_profiles ORDER BY id', [])).rows;
   const matches = (await q('SELECT payload FROM recipient_service_workers WHERE month BETWEEN $1 AND $2', [`${year}-01`, `${year}-12`])).rows;
   const roleHistories = (await q('SELECT payload FROM staff_record_profiles', [])).rows
     .map(row => JSON.parse(row.payload)).map(value => ({ name: value.name, roles: value.employment?.roles ?? [] }));
-  return rosterOf(year, { contracts, profiles, matches, roleHistories });
+  return rosterOf(year, { contracts, profiles, matches, roleHistories, register });
 }
 
 export function createStaffYearRosterStore(transaction) {
   return {
-    async staffYearRoster(value) {
+    async staffYearRoster(value,register=false) {
       const year = Number(value);
       if (!validYear(year)) throw workError(400, '연도를 확인해 주세요.');
       return transaction(async q => {
         const institution = await institutionInfo(q);
-        return { year, institution, ...await yearRoster(q, year) };
+        return { year, institution, ...await yearRoster(q, year, register) };
       });
     },
   };
