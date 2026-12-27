@@ -48,14 +48,12 @@ try {
     assert.equal(await page.locator('#nav [aria-current="page"]').innerText(), 'RFID 전송내용');
   });
 
-  await check('pending guide shows no verdict cards', async () => {
-    await page.goto(url + '#carePlan');
-    await page.getByText('이 업무의 미리보기는 아직 준비 중입니다.').waitFor();
-    assert.equal(await page.locator('.verdict').count(), 0);
+  await check('no guide is left pending', async () => {
+    assert.equal(await page.getByText('준비 중').count(), 0);
   });
 
   await check('every guide image exists', async () => {
-    for (const id of ['rfid', 'calendar', 'copay', 'worklog', 'claim', 'compare', 'history']) {
+    for (const id of ['rfid', 'calendar', 'copay', 'worklog', 'claim', 'compare', 'history', 'recipientList', 'carePlan', 'visits', 'staffImport']) {
       await page.goto(url + '#' + id);
       for (const tab of await page.locator('.tabs button').all()) await tab.click();
       await page.waitForTimeout(150);
