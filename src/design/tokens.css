@@ -1,0 +1,32 @@
+/* Design tokens v1. Definition file: the only place these colors are written as hex. */
+:root {
+  /* text */
+  --ink: #1f2328;
+  --ink-muted: #57606a;
+  /* surfaces */
+  --surface: #ffffff;
+  --canvas: #f7f7f8;
+  --surface-sunken: #f1f2f4;
+  /* lines */
+  --line: #e5e7eb;
+  --line-strong: #d0d4da;
+  /* brand */
+  --brand: #6f5a9f;
+  --brand-soft: #f2eefa;
+  --brand-line: #9585bd;
+  --brand-bar: #f6f3fb;
+  --on-brand: #ffffff;
+  --focus: #6f5a9f;
+  /* state */
+  --state-danger: #b42318;
+  --state-danger-surface: #fef3f2;
+  --state-warning: #8a5a00;
+  --state-warning-surface: #fff8e6;
+  --state-success: #1a7f37;
+  --state-success-surface: #edf7ef;
+  /* weight */
+  --weight-regular: 400;
+  --weight-strong: 600;
+  /* version label */
+  --design-version: "1";
+}
