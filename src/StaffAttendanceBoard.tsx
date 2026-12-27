@@ -62,6 +62,7 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
     window.addEventListener('pointerup', finish); window.addEventListener('pointercancel', finish);
     return () => { window.removeEventListener('pointerup', finish); window.removeEventListener('pointercancel', finish); };
   }, []);
+  const [rangeMode, setRangeMode] = useState(false); // 터치용: 다음 탭이 범위를 늘린다
   const [skipped, setSkipped] = useState(''), [message, setMessage] = useState('');
   const [custom, setCustom] = useState({ start: profile.startTime, end: profile.endTime });
   const [reason, setReason] = useState('');
@@ -148,9 +149,12 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
       <button type="button" className="secondary-button" disabled={busy} onClick={onPreview}>서식 미리보기</button>
       <label className="attendance-board-submit"><input type="checkbox" checked={Boolean(doc.payload.submittedAt)} disabled={busy || !confirmed} onChange={e => onSubmit(e.target.checked ? new Date().toISOString() : null)} />롱텀 제출</label>
     </div>
+    <button type="button" className="secondary-button" aria-pressed={rangeMode} onClick={() => setRangeMode(on => !on)}>범위로 고르기</button>
     <PanelLayout panel={panel}>
       <div onPointerDownCapture={e => { if (e.isPrimary && e.button === 0) { gesture.current = true; picked.current = false; setFrozen(selected); } }}>
-      <CalendarBoard month={month} selected={selected} onSelect={dates => { setSelected(dates); if (gesture.current) picked.current = true; else setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = visibleDate && !visibleDate(d) ? undefined : rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length, profile) : null; }} />
+      <CalendarBoard month={month} selected={selected} onSelect={dates => {
+        if (rangeMode && dates.length === 1 && selected.length) { setRangeMode(false); const [lo, hi] = [selected[0], dates[0]].sort(); dates = rows.map(r => r.date).filter(d => d >= lo && d <= hi); }
+        setSelected(dates); if (gesture.current) picked.current = true; else setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = visibleDate && !visibleDate(d) ? undefined : rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length, profile) : null; }} />
       </div>
     </PanelLayout>
     <div className="attendance-board-bar">
