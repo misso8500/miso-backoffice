@@ -15,10 +15,10 @@ test('attendance submit check: draft save validates, confirmed allows only the s
   payload.rows.forEach(row => Object.assign(row, { kind: 'off', start: '', end: '', hours: 0, reviewed: true }));
   const stamp = '2027-01-05T09:00:00Z';
 
-  // draft: stored and returned as-is; bad shape is 400
+  // draft: a client-sent submittedAt is ignored; submit on a draft is 400
   const draft = await store.saveRecordMonth('attendance', month, { action: 'save', version: 0, payload: { ...payload, submittedAt: stamp }, sourceHash: attendance.sourceHash }, a);
-  assert.equal(draft.payload.submittedAt, stamp);
-  await assert.rejects(store.saveRecordMonth('attendance', month, { action: 'save', version: draft.version, payload: { ...payload, submittedAt: 'yesterday' }, sourceHash: attendance.sourceHash }, a), { status: 400 });
+  assert.equal(draft.payload.submittedAt ?? null, null);
+  await assert.rejects(store.saveRecordMonth('attendance', month, { action: 'submit', version: draft.version, submittedAt: stamp }, a), { status: 400, message: '출근부를 먼저 확정해 주세요.' });
 
   const confirmed = await store.saveRecordMonth('attendance', month, { action: 'confirm', version: draft.version, payload: { ...payload, submittedAt: null }, sourceHash: attendance.sourceHash }, a);
   assert.equal(confirmed.status, 'confirmed');

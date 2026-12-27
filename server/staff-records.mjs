@@ -163,7 +163,7 @@ export function createStaffRecordStore(transaction) {
         if (kind === 'journal') inputs.sourceHash = hash([inputs.sourceHash, attendanceFingerprint(inputs.attendance)]);
         const old = (await q(`SELECT * FROM staff_record_documents WHERE owner_id=$1 AND kind=$2 AND period=$3${q.forUpdate ?? ''}`, [current.me.id, kind, month])).rows[0]; checkVersion(old, body.version);
         if (body.action === 'submit') {
-          if (!old) throw workError(400, '제출을 기록할 출근부가 없습니다.');
+          if (old?.status !== 'confirmed') throw workError(400, '출근부를 먼저 확정해 주세요.');
           // explicit null clears; undefined/non-string must not slip through
           if (body.submittedAt !== null) { if (typeof body.submittedAt !== 'string') throw workError(400, '제출 일시 형식을 확인해 주세요.'); validateSubmittedAt(body.submittedAt); }
           const next = { ...JSON.parse(old.payload), submittedAt: body.submittedAt };
@@ -173,7 +173,9 @@ export function createStaffRecordStore(transaction) {
         if (body.action === 'reopen') {
           if (old?.status !== 'confirmed' || !text(body.reason, 500)) throw workError(400, '확정 문서의 수정 사유를 입력해 주세요.');
         } else if (old?.status === 'confirmed') throw workError(409, '확정 문서는 수정 사유를 남겨 다시 열어주세요.');
-        const payload = body.action === 'reopen' ? { ...JSON.parse(old.payload), submittedAt: null } : body.payload; // reopening clears the submit check: resubmit after reconfirming
+        let payload = body.action === 'reopen' ? { ...JSON.parse(old.payload), submittedAt: null } : body.payload; // reopening clears the submit check: resubmit after reconfirming
+        // save/confirm never set the submit check; only the submit action does. Keep the stored value.
+        if (kind === 'attendance' && body.action !== 'reopen' && payload && typeof payload === 'object') payload = { ...payload, submittedAt: old ? JSON.parse(old.payload).submittedAt ?? null : null };
         const confirming = body.action === 'confirm'; validateDocument(kind, month, payload, confirming);
         if (confirming && body.sourceHash !== inputs.sourceHash) throw workError(409, '원본 수행·근태 기록이 변경되었습니다. 최신 기록과 비교한 후 확정해 주세요.');
         if (confirming && kind === 'journal' && inputs.attendance?.status !== 'confirmed') throw workError(400, '먼저 해당 월 출근부를 확정해 주세요.');

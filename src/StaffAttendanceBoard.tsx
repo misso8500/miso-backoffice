@@ -88,7 +88,7 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
       const result = applyPresetToDates(rows, selected, preset, { profile, today, leaveDates: attendance.leaveDates ?? [] });
       setSkipped(skippedLine(result.skipped));
       onChangeAttendance(result.rows);
-    } catch { setMessage('출근 시각이 퇴근 시각보다 빨라야 합니다.'); }
+    } catch (error) { setMessage(error instanceof Error && error.message === '시작 시각이 종료 시각보다 빨라야 합니다.' ? '출근 시각이 퇴근 시각보다 빨라야 합니다.' : error instanceof Error ? error.message : '적용하지 못했습니다.'); }
   }
   const replace = (next: StaffRow) => onChangeAttendance(rows.map(r => r.date === next.date ? next : r));
 
