@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { CalendarBoard } from './design/CalendarBoard';
 import { PanelLayout, SidePanel } from './design/SidePanel';
@@ -47,6 +47,13 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
   const [selected, setSelected] = useState<string[]>(initial);
   // On a phone the panel is a modal sheet: open it only when a date is tapped.
   const [open, setOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia?.('(max-width: 767px)').matches);
+  // On a phone the sheet opens when the pointer gesture ends, so its scrim does not cover the calendar mid-drag.
+  const gesture = useRef(false);
+  useEffect(() => {
+    const end = () => { if (gesture.current) { gesture.current = false; setOpen(true); } };
+    window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    return () => { window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
+  }, []);
   const [skipped, setSkipped] = useState(''), [message, setMessage] = useState('');
   const [custom, setCustom] = useState({ start: profile.startTime, end: profile.endTime });
   const [reason, setReason] = useState('');
@@ -133,7 +140,9 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
       <label className="attendance-board-submit"><input type="checkbox" checked={Boolean(doc.payload.submittedAt)} disabled={busy || !confirmed} onChange={e => onSubmit(e.target.checked ? new Date().toISOString() : null)} />롱텀 제출</label>
     </div>
     <PanelLayout panel={panel}>
-      <CalendarBoard month={month} selected={selected} onSelect={dates => { setSelected(dates); setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = visibleDate && !visibleDate(d) ? undefined : rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length, profile) : null; }} />
+      <div onPointerDownCapture={e => { if (e.isPrimary && window.matchMedia?.('(max-width: 767px)').matches) gesture.current = true; }}>
+      <CalendarBoard month={month} selected={selected} onSelect={dates => { setSelected(dates); if (!gesture.current) setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = visibleDate && !visibleDate(d) ? undefined : rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length, profile) : null; }} />
+      </div>
     </PanelLayout>
     <div className="attendance-board-bar">
       <button type="button" className="secondary-button" disabled={busy} onClick={onSave}>저장</button>

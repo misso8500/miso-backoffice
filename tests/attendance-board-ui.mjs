@@ -78,18 +78,11 @@ try {
     assert.match(await summary.textContent(), /⚠ 확인 필요 1일/, `${tag} summary`);
 
     // 12/1~12/5 끌어서 고르기 → 종일 근무
-    if (wide) {
-      await page.mouse.move(...Object.values(await center(cell(1))));
-      await page.mouse.down();
-            for (const d of [2, 3, 4, 5]) await page.mouse.move(...Object.values(await center(cell(d))), { steps: 3 });
-      await page.mouse.up();
-    } else {
-      // 폰에서는 첫 터치에 시트가 열려 달력을 덮으므로 끌기가 되지 않는다. 대신 키보드 범위(Shift+Enter)로 고른다.
-      await cell(1).click();
-      await closePanel();
-      await cell(5).focus();
-      await page.keyboard.press('Shift+Enter');
-    }
+    await cell(1).scrollIntoViewIfNeeded();
+    await page.mouse.move(...Object.values(await center(cell(1))));
+    await page.mouse.down();
+    for (const d of [2, 3, 4, 5]) await page.mouse.move(...Object.values(await center(cell(d))), { steps: 3 });
+    await page.mouse.up();
     await panel.getByRole('heading', { name: '5일 선택' }).waitFor();
     const full = panel.getByRole('button', { name: '종일 근무', exact: true });
     // 안내를 열어 둔 채로 버튼이 눌린다: 겹치지 않고, 버튼 중심이 버튼 자신이다.
