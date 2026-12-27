@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { screenGuides } from '../lib/screen-guides';
 import type { ViewId } from '../lib/navigation';
-import { dismissGuide, guideKey, isGuideDismissed } from './guide-dismiss';
+import { dismissGuide, guideKey, isGuideHidden } from './guide-dismiss';
 import './design.css';
 
 function browserStorage(): Storage | null {
@@ -10,16 +10,16 @@ function browserStorage(): Storage | null {
 
 export function GuideSlide({ view, item, userId, onOpenManual }: { view: ViewId; item?: string; userId: string; onOpenManual?: () => void }) {
   const key = guideKey(userId, view, item);
-  const [dismissed, setDismissed] = useState(() => { const s = browserStorage(); return s ? isGuideDismissed(s, key) : false; });
+  const [closedKey, setClosedKey] = useState<string | null>(null);
   const guide = screenGuides[view];
-  if (dismissed || !guide) return null;
+  if (!guide || isGuideHidden(browserStorage(), key, closedKey)) return null;
   const close = () => {
     const s = browserStorage();
     if (s) dismissGuide(s, key);
-    setDismissed(true);
+    setClosedKey(key);
   };
   return (
-    <aside className="ds-guide" role="complementary" aria-label="안내">
+    <aside className="ds-guide" aria-label="안내">
       <ol className="ds-guide-steps">
         {guide.steps.slice(0, 3).map((s, i) => <li key={i}>{s}</li>)}
       </ol>

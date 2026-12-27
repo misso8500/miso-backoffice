@@ -12,3 +12,8 @@ export function isGuideDismissed(storage: Pick<Storage, 'getItem'>, key: string)
 export function dismissGuide(storage: Pick<Storage, 'setItem'>, key: string): void {
   try { storage.setItem(key, '1'); } catch { /* ignore: card just comes back next time */ }
 }
+
+/** Dismissed if this exact key was just closed in this session, or storage says so. Derived from the key on every render. */
+export function isGuideHidden(storage: Pick<Storage, 'getItem'> | null, key: string, closedKey: string | null): boolean {
+  return closedKey === key || (storage !== null && isGuideDismissed(storage, key));
+}

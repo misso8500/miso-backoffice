@@ -59,3 +59,22 @@ test('guide dismissal survives throwing storage', () => {
   assert.equal(isGuideDismissed(s, 'k'), false);
   assert.doesNotThrow(() => dismissGuide(s, 'k'));
 });
+
+import { isGuideHidden } from '../src/design/guide-dismiss.ts';
+
+test('guide hidden state follows the key, not the first render', () => {
+  const m = new Map();
+  const s = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+  const a = guideKey('u1', 'work');
+  dismissGuide(s, a);
+  assert.equal(isGuideHidden(s, a, a), true);
+  assert.equal(isGuideHidden(s, guideKey('u1', 'inbox'), a), false);
+  assert.equal(isGuideHidden(s, guideKey('u2', 'work'), a), false);
+  assert.equal(isGuideHidden(null, guideKey('u1', 'inbox'), null), false);
+});
+
+test('guide CSS honors reduced motion and sits above the tab bar on mobile', () => {
+  const css = readFileSync(new URL('../src/design/design.css', import.meta.url), 'utf8');
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.ds-guide\s*\{\s*animation:\s*none/);
+  assert.match(css, /@media \(max-width: 767px\)\s*\{\s*\.ds-guide\s*\{[^}]*bottom:\s*var\(--tabbar-height\)/);
+});
