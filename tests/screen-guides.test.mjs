@@ -7,6 +7,7 @@ import { screenGuides, guideFolded, setGuideFolded } from '../src/lib/screen-gui
 // Where each screen's buttons and tabs are written. A [name] in a guide must be on that screen.
 const sources = {
   work: ['src/WorkHub.tsx', 'src/WorkQuickMemos.tsx'],
+  memoSort: ['src/MemoSort.tsx'],
   inbox: ['src/Inbox.tsx'],
   recipientServices: ['src/RecipientServiceMonth.tsx', 'src/RecipientRoundingCells.tsx'],
   staffServiceConnections: ['src/StaffServiceConnections.tsx', 'src/RecipientServiceMonth.tsx', 'src/ServiceWorkerMatching.tsx'],
@@ -31,6 +32,7 @@ const sources = {
   documentRegister: ['src/DocumentRegister.tsx'],
   userManual: ['src/UserManual.tsx'],
   developmentTickets: ['src/DevelopmentTickets.tsx'],
+  userChecklist: ['src/UserChecklist.tsx'],
   designGallery: ['src/DesignGallery.tsx'],
   institution: ['src/InstitutionResources.tsx'],
 };

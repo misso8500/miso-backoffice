@@ -59,7 +59,7 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     if (!emails.includes(user.email?.toLowerCase())) throw workError(403, '업무 공간 사용 권한이 없습니다.');
     const current = await store.members(user, emails);
     if (await handleInboxRequest(path, request, response, sendJson, store, current, deps)) return true;
-    const memoPath = /^\/api\/work\/quick-memos(?:\/([^/]+)(?:\/(complete|convert))?)?$/.exec(path);
+    const memoPath = /^\/api\/work\/quick-memos(?:\/([^/]+)(?:\/(complete|convert|transfer))?)?$/.exec(path);
     if (memoPath) {
       const [, id, action] = memoPath;
       if (!id && request.method === 'GET') {
@@ -70,12 +70,22 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
         sendJson(response, 200, await store.updateQuickMemoDue(id, await readWorkBody(request, 4096), current));
       } else if (id && !action && request.method === 'DELETE') {
         sendJson(response, 200, await store.deleteQuickMemo(id, current));
-      } else if ((!id || action) && request.method === 'POST') {
+      } else if (action === 'transfer' && request.method === 'POST') {
+        sendJson(response, 200, await store.transferQuickMemo(id, await readWorkBody(request, 4096), current));
+      } else if (action !== 'transfer' && (!id || action) && request.method === 'POST') {
         const body = await readWorkBody(request, 4096);
         sendJson(response, 200, id
           ? await store.closeQuickMemo(id, body, current, action === 'convert')
           : await store.createQuickMemo(body, current, (await store.categories()).filter(row => row.active).map(row => row.id)).then(memo => ({ ...memo, canDelete: !memo.closedAt })));
       } else throw workError(405, '지원하지 않는 메모 요청입니다.');
+      return true;
+    }
+    const transferPath = /^\/api\/work\/memo-transfers(?:\/([^/]+)\/(undo))?$/.exec(path);
+    if (transferPath) {
+      const [, transferId] = transferPath;
+      if (!transferId && request.method === 'GET') sendJson(response, 200, { items: await store.recentMemoTransfers(current) });
+      else if (transferId && request.method === 'POST') sendJson(response, 200, await store.undoMemoTransfer(decodeURIComponent(transferId), current));
+      else throw workError(405, '지원하지 않는 이관 요청입니다.');
       return true;
     }
     const counselingPath=/^\/api\/work\/staff-counseling(?:\/([^/]+)(\/archive)?)?$/.exec(path);

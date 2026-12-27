@@ -13,6 +13,13 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '일한 사람의 도장을 누르면 기록이 남습니다.',
     ],
   },
+  memoSort: {
+    steps: [
+      '포스트잇을 누릅니다.',
+      '오른쪽에서 보낼 곳과 내용을 확인합니다.',
+      '[옮기기]를 누르면 다음 포스트잇으로 넘어갑니다.',
+    ],
+  },
   inbox: {
     steps: [
       '[지금 가져오기]로 새 연락을 모읍니다.',
