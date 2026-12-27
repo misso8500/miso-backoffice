@@ -1,8 +1,8 @@
-export type ViewId = 'work'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery';
+export type ViewId = 'work'|'memoSort'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery';
 export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'|'dev'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'|'Code'; views: ViewId[] };
 
 export const navGroups: NavGroup[] = [
-  { id: 'work', title: '센터 업무', tabLabel: '센터업무', icon: 'House', views: ['work', 'inbox'] },
+  { id: 'work', title: '센터 업무', tabLabel: '센터업무', icon: 'House', views: ['work', 'memoSort', 'inbox'] },
   { id: 'month', title: '이번 달 방문요양', tabLabel: '이번 달', icon: 'CalendarDays', views: ['recipientServices', 'staffServiceConnections', 'visits', 'rfid', 'copay'] },
   { id: 'recipient', title: '수급자', tabLabel: '수급자', icon: 'UserRound', views: ['recipients', 'quickRegister', 'prospects', 'periodicChecks', 'recipientStatus'] },
   { id: 'staff', title: '직원', tabLabel: '직원', icon: 'Users', views: ['staffDirectory', 'employmentContracts', 'records', 'staffCounseling', 'training', 'staffYearRoster', 'payroll'] },
@@ -12,6 +12,7 @@ export const navGroups: NavGroup[] = [
 
 export const viewTitles: Record<ViewId, string> = {
   work: '센터 업무',
+  memoSort: '포스트잇 정리',
   inbox: '고시 확인',
   recipientServices: '서비스 관리',
   staffServiceConnections: '서비스 매칭',

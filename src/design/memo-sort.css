@@ -1,0 +1,14 @@
+.memo-sort { display: grid; gap: var(--space-item); }
+.memo-sort-message { margin: 0; color: var(--state-danger); }
+.memo-sort-board { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-item); }
+.memo-sort-board .ds-postit > * { transition: opacity 1.2s ease; }
+@media (prefers-reduced-motion: reduce) { .memo-sort-board .ds-postit > * { transition: none; } }
+.memo-sort-panel { display: grid; gap: var(--space-item); }
+.memo-sort-heading { margin: 0 0 0.5em; color: var(--ink-muted); font-size: var(--text-caption); font-weight: var(--weight-strong); }
+.memo-sort-destinations { display: flex; flex-wrap: wrap; gap: var(--space-item); }
+.memo-sort-pending { display: inline-flex; align-items: center; gap: 0.25em; color: var(--ink-muted); cursor: not-allowed; }
+.memo-sort-inputs { display: grid; gap: var(--space-item); margin-top: var(--space-item); }
+.memo-sort-inputs label { display: grid; gap: 0.25em; color: var(--ink-muted); font-size: var(--text-caption); }
+.memo-sort-effects { margin: 0; padding-left: 1.2em; color: var(--ink); }
+.memo-sort-recent ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5em; }
+.memo-sort-recent li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-item); }

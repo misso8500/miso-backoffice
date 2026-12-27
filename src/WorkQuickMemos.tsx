@@ -49,9 +49,9 @@ const stamps = fixedWorkAssignees.map(person => ({ id: person.id, label: person.
 const time = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const errorText = (error: unknown) => error instanceof Error ? error.message : '메모 요청을 처리하지 못했습니다.';
 
-export default function WorkQuickMemos({ active, month, onMonthChange, draft, setDraft, request, onBusy, onOpenInbox }: {
+export default function WorkQuickMemos({ active, month, onMonthChange, draft, setDraft, request, onBusy, onOpenInbox, onOpenMemoSort }: {
   active: boolean; month: string; onMonthChange: (month: string) => void; onBusy: (busy: boolean) => void;
-  draft: Draft; setDraft: Dispatch<SetStateAction<Draft>>; request: RefObject<Attempt | null>; onOpenInbox?: (id: string) => void;
+  draft: Draft; setDraft: Dispatch<SetStateAction<Draft>>; request: RefObject<Attempt | null>; onOpenInbox?: (id: string) => void; onOpenMemoSort?: () => void;
 }) {
   const [pending, setPending] = useState(false);
   const [saving, setSaving] = useState<Attempt | null>(null);
@@ -237,6 +237,7 @@ export default function WorkQuickMemos({ active, month, onMonthChange, draft, se
 
   return <section className="work-quick-memos" hidden={!active} aria-label="이 달의 할 일 코르크 보드">
     <PageHeading guide="work" title={viewTitles.work} description="할 일을 공유하고, 수행자가 완료 도장을 찍어 기록합니다.">
+      {onOpenMemoSort && <button type="button" className="secondary-button" onClick={onOpenMemoSort}>포스트잇 정리</button>}
       <div className="work-board-month">
         <button type="button" className="secondary-button" aria-label="이전 달" disabled={pending || month === '1000-01'}
           onClick={() => onMonthChange(moveWorkCalendar(month + '-01', 'month', -1).slice(0, 7))}><ChevronLeft size={17} aria-hidden="true"/></button>

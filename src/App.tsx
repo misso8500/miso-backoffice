@@ -67,6 +67,7 @@ import {
   Table2,
   ClipboardCheck,
   Palette,
+  StickyNote,
   Pencil,
   Plus,
   RefreshCw,
@@ -122,6 +123,7 @@ const DocumentRegister = lazy(() => import('./DocumentRegister'));
 const DevelopmentTickets = lazy(() => import('./DevelopmentTickets'));
 const UserChecklist = lazy(() => import('./UserChecklist'));
 const DesignGallery = lazy(() => import('./DesignGallery'));
+const MemoSort = lazy(() => import('./MemoSort'));
 const EvaluationAnalysis = lazy(() => import('./EvaluationAnalysis'));
 const InstitutionResources = lazy(() => import('./InstitutionResources'));
 const RecipientImport = lazy(() => import('./RecipientImport'));
@@ -144,7 +146,7 @@ const viewIcons: Record<ViewId, typeof ClipboardCheck> = {
   work: ClipboardCheck, inbox: InboxIcon, recipientServices: ClipboardCheck, staffServiceConnections: Link2, visits: Car, rfid: ClipboardCheck, copay: Wallet,
   recipients: Users, quickRegister: ClipboardCheck, prospects: Users, periodicChecks: ClipboardCheck, recipientStatus: Table2,
   staffDirectory: Users, employmentContracts: Briefcase, records: ClipboardCheck, staffCounseling: ClipboardCheck, training: GraduationCap, staffYearRoster: ListChecks, payroll: Calculator,
-  institution: Briefcase, evaluation: ListChecks, operationsDashboard: ListChecks, documentRegister: ListChecks, userManual: BookOpen, developmentTickets: ListOrdered, userChecklist: ClipboardCheck, designGallery: Palette,
+  institution: Briefcase, evaluation: ListChecks, operationsDashboard: ListChecks, documentRegister: ListChecks, userManual: BookOpen, developmentTickets: ListOrdered, userChecklist: ClipboardCheck, designGallery: Palette, memoSort: StickyNote,
 };
 
 function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Promise<void> }) {
@@ -1584,9 +1586,9 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           onDirty={setServiceDirty} onBusy={setServiceBusy} onManageStaff={() => setActiveView('staffDirectory')}
           onReload={() => {void fetchEmploymentContracts();void fetchRecipients();}} onEdit={contract => {
             setServiceConditionMode(!contract.isDraft); openEmploymentRenewalPanel(contract,true);
-          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "operationsDashboard" ? <OperationsDashboard/> : activeView === "documentRegister" ? <DocumentRegister expiring={expiring}/> : activeView === "userManual" ? <UserManual position={manualPosition} navigate={goTo}/> : activeView === "userChecklist" ? <UserChecklist key={authUser.id} userId={authUser.id}/> : activeView === "designGallery" ? <DesignGallery userId={authUser.id} navigate={goTo}/> : activeView === "developmentTickets" ? <DevelopmentTickets key={authUser.id} userId={authUser.id} origin={ticketOrigin} navigate={(view,id)=>{
+          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "operationsDashboard" ? <OperationsDashboard/> : activeView === "documentRegister" ? <DocumentRegister expiring={expiring}/> : activeView === "userManual" ? <UserManual position={manualPosition} navigate={goTo}/> : activeView === "userChecklist" ? <UserChecklist key={authUser.id} userId={authUser.id}/> : activeView === "designGallery" ? <DesignGallery userId={authUser.id} navigate={goTo}/> : activeView === "memoSort" ? <MemoSort authUser={authUser} navigate={goTo}/> : activeView === "developmentTickets" ? <DevelopmentTickets key={authUser.id} userId={authUser.id} origin={ticketOrigin} navigate={(view,id)=>{
             if(goTo(view))setTicketOrigin(id);
-          }}/> : activeView === "evaluation" ? <EvaluationAnalysis/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits showRemaining={showRemaining} key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub onOpenInbox={openInbox}>
+          }}/> : activeView === "evaluation" ? <EvaluationAnalysis/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits showRemaining={showRemaining} key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub onOpenInbox={openInbox} onOpenMemoSort={() => goTo('memoSort')}>
             <TodayDashboard copayDirty={copayDirty||copayBusy} open={(dest,month)=>{
               if(dest==='직원'||dest==='수급자'){
                 if(goTo('documentRegister'))setExpiring(dest);

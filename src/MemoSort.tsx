@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { suggestMemo, type MemoDestination as SuggestedDestination } from '../shared/memo-suggest.mjs';
+import { fixedWorkAssignees } from '../shared/work-assignees.mjs';
+import { seoulToday } from '../shared/inbox-deadlines.mjs';
+import type { AuthUser } from './auth';
+import DateInput from './DateInput';
+import PageHeading from './PageHeading';
+import { viewTitles, type ViewId } from './lib/navigation';
+import { listRecentTransfers, transferMemo, undoTransfer, type MemoDestination, type PublicTransfer, type TransferBody } from './lib/memo-transfer';
+import { loadRecipients, requestJson } from './storage';
+import { EmptyForm, type EmptyFormField } from './design/EmptyForm';
+import { GuideSlide } from './design/GuideSlide';
+import { PostitCard } from './design/PostitCard';
+import { PanelLayout, SidePanel } from './design/SidePanel';
+import { StatusChip } from './design/StatusChip';
+import './design/memo-sort.css';
+
+type Memo = { id: string; title: string; relatedName: string; createdAt: string; closedAt: string | null; dueDate?: string | null; assigneeId?: string | null };
+type Person = { id: string; name: string };
+
+const destinations: { id: MemoDestination; label: string }[] = [
+  { id: 'task', label: '할 일' }, { id: 'journal', label: '업무일지' }, { id: 'rfid', label: 'RFID 사유' },
+];
+// 아직 만들지 않은 보낼 곳. 추천되면 "★ 추천"만 붙이고 고를 수는 없다.
+const pendingDestinations: { id: SuggestedDestination | 'inquiry' | 'counseling'; label: string }[] = [
+  { id: 'payroll', label: '급여 적용 요청' }, { id: 'visitPrep', label: '라운딩 준비물' }, { id: 'inquiry', label: '신규 문의' }, { id: 'counseling', label: '직원 상담' },
+];
+const destinationLabel = (id: MemoDestination) => destinations.find(item => item.id === id)?.label ?? id;
+const FADE_MS = 1200;
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const shortDate = (date: string) => { const [, m, d] = date.split('-'); return `${+m}/${+d}`; };
+const errorText = (error: unknown) => error instanceof Error ? error.message : '요청을 처리하지 못했습니다.';
+const nameOf = (people: Person[], id: string) => people.find(person => person.id === id)?.name ?? '';
+
+export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; navigate: (view: ViewId) => void }) {
+  const today = seoulToday();
+  const me = fixedWorkAssignees.find(person => person.name === authUser.name)?.id ?? '';
+  const [memos, setMemos] = useState<Memo[] | null>(null);
+  const [recent, setRecent] = useState<PublicTransfer[]>([]);
+  const [recipients, setRecipients] = useState<Person[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [leaving, setLeaving] = useState<Record<string, MemoDestination>>({});
+  const [destination, setDestination] = useState<MemoDestination | ''>('');
+  const [assigneeId, setAssigneeId] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [recipientId, setRecipientId] = useState('');
+  const [rfidDate, setRfidDate] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach(id => window.clearTimeout(id)), []);
+
+  const loadMemos = useCallback(async () => {
+    try {
+      const page = await requestJson<{ items: Memo[] }>(`/api/work/quick-memos?month=${today.slice(0, 7)}`, { cache: 'no-store' });
+      setMemos(page.items.filter(item => !item.closedAt));
+    } catch (error) { setMessage(errorText(error)); setMemos(old => old ?? []); }
+  }, [today]);
+  const loadRecent = useCallback(async () => {
+    try { setRecent((await listRecentTransfers()).slice(0, 5)); } catch (error) { setMessage(errorText(error)); }
+  }, []);
+  useEffect(() => { void loadMemos(); void loadRecent(); }, [loadMemos, loadRecent]);
+  useEffect(() => {
+    loadRecipients(true).then(list => setRecipients(list.filter(item => !item.isDraft).map(item => ({ id: item.id, name: item.name }))))
+      .catch(error => setMessage(errorText(error)));
+  }, []);
+
+  const memo = memos?.find(item => item.id === selectedId) ?? null;
+  const suggestion = useMemo(() => memo ? suggestMemo(memo.title, memo.relatedName ?? '', today) : null, [memo, today]);
+  const orderedRecipients = useMemo(() => {
+    const names = suggestion?.names ?? [];
+    return [...recipients].sort((a, b) => Number(names.includes(b.name)) - Number(names.includes(a.name)) || a.name.localeCompare(b.name, 'ko'));
+  }, [recipients, suggestion]);
+
+  // 포스트잇을 고르면 추천 값으로 오른쪽을 채운다. 준비 중인 곳이 추천되면 아무것도 고르지 않는다.
+  useEffect(() => {
+    if (!memo || !suggestion) return;
+    const pick = suggestion.destination;
+    setDestination(pick === 'task' || pick === 'journal' || pick === 'rfid' ? pick : '');
+    setAssigneeId(pick === 'task' ? memo.assigneeId ?? '' : me);
+    setDueDate(suggestion.date ?? memo.dueDate ?? '');
+    setRfidDate(suggestion.date ?? '');
+    setRecipientId(recipients.find(person => suggestion.names.includes(person.name))?.id ?? '');
+  }, [memo, suggestion, me, recipients]);
+
+  const visible = (memos ?? []);
+  const body: TransferBody | null = destination === 'task' ? { destination, ...(assigneeId ? { assigneeId } : {}), ...(dueDate ? { dueDate } : {}) }
+    : destination === 'journal' ? (assigneeId ? { destination, assigneeId } : null)
+    : destination === 'rfid' ? (recipientId && rfidDate && assigneeId ? { destination, recipientId, date: rfidDate, assigneeId } : null)
+    : null;
+
+  const removeLater = (id: string) => {
+    const remove = () => {
+      setMemos(old => old?.filter(item => item.id !== id) ?? old);
+      setLeaving(old => { const next = { ...old }; delete next[id]; return next; });
+    };
+    if (reducedMotion()) remove(); else timers.current.push(window.setTimeout(remove, FADE_MS));
+  };
+
+  async function move() {
+    if (!memo || !body || busy) return;
+    setBusy(true); setMessage('');
+    try {
+      await transferMemo(memo.id, body);
+      const rest = visible.filter(item => item.id !== memo.id && !leaving[item.id]);
+      const at = visible.findIndex(item => item.id === memo.id);
+      const next = visible.slice(at + 1).find(item => !leaving[item.id]) ?? rest[0];
+      setLeaving(old => ({ ...old, [memo.id]: body.destination }));
+      removeLater(memo.id);
+      setSelectedId(next?.id ?? '');
+      void loadRecent();
+    } catch (error) {
+      // 409(동료가 이미 옮김)도 여기로 온다. 서버 문장을 그대로 보여주고 목록을 새로 읽는다.
+      setMessage(errorText(error));
+      void loadMemos();
+    } finally { setBusy(false); }
+  }
+
+  async function undo(transfer: PublicTransfer) {
+    if (busy) return;
+    setBusy(true); setMessage('');
+    try { await undoTransfer(transfer.id); } catch (error) { setMessage(errorText(error)); }
+    await Promise.all([loadMemos(), loadRecent()]);
+    setBusy(false);
+  }
+
+  const people = fixedWorkAssignees.map(person => ({ id: person.id, name: person.name }));
+  const fields: EmptyFormField[] = destination === 'task' ? [{ label: '담당자', value: nameOf(people, assigneeId) }, { label: '기한', value: dueDate }]
+    : destination === 'journal' ? [{ label: '담당자', value: nameOf(people, assigneeId) }]
+    : destination === 'rfid' ? [{ label: '수급자', value: nameOf(recipients, recipientId) }, { label: '날짜', value: rfidDate }, { label: '담당자', value: nameOf(people, assigneeId) }]
+    : [];
+  const effects = destination === 'task' ? ['할 일 목록에 1건']
+    : destination === 'journal' ? ['오늘 업무일지에 1줄']
+    : destination === 'rfid' ? [`${nameOf(recipients, recipientId) || '수급자'} ${rfidDate ? shortDate(rfidDate) : '날짜'} RFID 비고에 1줄 · 오늘 업무일지에 1줄`]
+    : [];
+  const recommended = suggestion?.destination;
+
+  const panel = <SidePanel open={!!memo} title={memo?.title ?? ''} onClose={() => setSelectedId('')}>
+    {memo && <div className="memo-sort-panel">
+      <section aria-label="보낼 곳">
+        <h3 className="memo-sort-heading">보낼 곳</h3>
+        <div className="memo-sort-destinations" role="group" aria-label="보낼 곳">
+          {destinations.map(item => <button key={item.id} type="button" className="secondary-button" aria-pressed={destination === item.id}
+            onClick={() => { setDestination(item.id); if (item.id !== 'task' && !assigneeId) setAssigneeId(me); }}>
+            {item.label}{recommended === item.id ? ' ★ 추천' : ''}</button>)}
+          {pendingDestinations.map(item => <span key={item.id} className="memo-sort-pending" aria-disabled="true">
+            {item.label}{recommended === item.id ? ' ★ 추천' : ''} <StatusChip tone="pending" label="준비 중"/></span>)}
+        </div>
+      </section>
+      {destination && <section aria-label="읽어낸 값">
+        <h3 className="memo-sort-heading">읽어낸 값</h3>
+        <EmptyForm fields={fields}/>
+        <div className="memo-sort-inputs">
+          {destination === 'rfid' && <label>수급자<select value={recipientId} onChange={event => setRecipientId(event.target.value)}>
+            <option value="">고르기</option>
+            {orderedRecipients.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+          </select></label>}
+          {destination === 'rfid' && <label>날짜<DateInput value={rfidDate} onChange={event => setRfidDate(event.target.value)}/></label>}
+          <label>담당자<select value={assigneeId} onChange={event => setAssigneeId(event.target.value)}>
+            <option value="">{destination === 'task' ? '정하지 않음' : '고르기'}</option>
+            {people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+          </select></label>
+          {destination === 'task' && <label>기한<DateInput value={dueDate} onChange={event => setDueDate(event.target.value)}/></label>}
+        </div>
+      </section>}
+      {effects.length > 0 && <section aria-label="함께 생기는 것">
+        <h3 className="memo-sort-heading">함께 생기는 것</h3>
+        <ul className="memo-sort-effects">{effects.map(text => <li key={text}>{text}</li>)}</ul>
+      </section>}
+      <button type="button" className="primary-button" disabled={!body || busy} onClick={() => void move()}>옮기기</button>
+    </div>}
+  </SidePanel>;
+
+  return <section className="memo-sort">
+    <PageHeading title={viewTitles.memoSort} description="포스트잇을 할 일·업무일지·RFID 사유로 옮깁니다."/>
+    <GuideSlide view="memoSort" userId={authUser.id} onOpenManual={() => navigate('userManual')}/>
+    {message && <p className="memo-sort-message" role="alert">{message}</p>}
+    <PanelLayout panel={panel}>
+      {!memos ? <p role="status">포스트잇을 불러오는 중입니다.</p>
+        : !visible.length ? <p className="empty-state">옮길 포스트잇이 없습니다.</p>
+        : <ul className="memo-sort-board">{visible.map(item => <li key={item.id}>
+          <PostitCard title={item.title} meta={item.relatedName || undefined} selected={item.id === selectedId}
+            dimmed={!!leaving[item.id]} badge={leaving[item.id] ? `→ ${destinationLabel(leaving[item.id])}` : undefined}
+            onClick={leaving[item.id] ? undefined : () => setSelectedId(item.id)}/>
+        </li>)}</ul>}
+    </PanelLayout>
+    <section className="memo-sort-recent" aria-label="방금 옮긴 것">
+      <h3 className="memo-sort-heading">방금 옮긴 것</h3>
+      {!recent.length ? <p className="empty-state">아직 옮긴 포스트잇이 없습니다.</p>
+        : <ul>{recent.map(item => <li key={item.id}>
+          <span>{item.memoTitle} → {destinationLabel(item.destination)}</span>
+          {item.undoneAt ? <small>되돌림</small>
+            : <button type="button" className="secondary-button" disabled={busy} onClick={() => void undo(item)}>되돌리기</button>}
+        </li>)}</ul>}
+    </section>
+  </section>;
+}
