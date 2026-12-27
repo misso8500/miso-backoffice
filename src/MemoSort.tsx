@@ -52,10 +52,18 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
 
   const loadMemos = useCallback(async () => {
     try {
-      const page = await requestJson<{ items: Memo[] }>(`/api/work/quick-memos?month=${today.slice(0, 7)}`, { cache: 'no-store' });
-      setMemos(page.items.filter(item => !item.closedAt));
+      // 지난 달 것까지 모두 정리하므로 month 없이 열린 포스트잇 전체를 쪽마다 이어 읽는다(최대 10쪽).
+      const all: Memo[] = [];
+      let before: string | null = null;
+      for (let pageNo = 0; pageNo < 10; pageNo++) {
+        const page: { items: Memo[]; next: string | null } = await requestJson(`/api/work/quick-memos${before ? `?before=${encodeURIComponent(before)}` : ''}`, { cache: 'no-store' });
+        all.push(...page.items.filter(item => !item.closedAt && !all.some(old => old.id === item.id)));
+        before = page.next;
+        if (!before) break;
+      }
+      setMemos(all);
     } catch (error) { setMessage(errorText(error)); setMemos(old => old ?? []); }
-  }, [today]);
+  }, []);
   const loadRecent = useCallback(async () => {
     try { setRecent((await listRecentTransfers()).slice(0, 5)); } catch (error) { setMessage(errorText(error)); }
   }, []);
@@ -175,6 +183,7 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
     <PageHeading title={viewTitles.memoSort} description="포스트잇을 할 일·업무일지·RFID 사유로 옮깁니다."/>
     <GuideSlide view="memoSort" userId={authUser.id} onOpenManual={() => navigate('userManual')}/>
     {message && <p className="memo-sort-message" role="alert">{message}</p>}
+    {memos && <p className="memo-sort-count">열린 포스트잇 <strong>{memos.length - Object.keys(leaving).length}장</strong></p>}
     <PanelLayout panel={panel}>
       {!memos ? <p role="status">포스트잇을 불러오는 중입니다.</p>
         : !visible.length ? <p className="empty-state">옮길 포스트잇이 없습니다.</p>
