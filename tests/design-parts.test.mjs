@@ -16,7 +16,7 @@ test('design components never say 미등록', () => {
   }
 });
 
-import { monthWeeks } from '../src/design/calendar.ts';
+import { monthWeeks, dayLabel } from '../src/design/calendar.ts';
 
 test('monthWeeks starts on Monday with null padding', () => {
   const w = monthWeeks('2026-12');
@@ -77,4 +77,10 @@ test('guide CSS honors reduced motion and sits above the tab bar on mobile', () 
   const css = readFileSync(new URL('../src/design/design.css', import.meta.url), 'utf8');
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.ds-guide\s*\{\s*animation:\s*none/);
   assert.match(css, /@media \(max-width: 767px\)\s*\{\s*\.ds-guide\s*\{[^}]*bottom:\s*var\(--tabbar-height\)/);
+});
+
+test('dayLabel names month, day and weekday, then the status', () => {
+  assert.equal(dayLabel('2026-12-10', '임박'), '12월 10일 목요일 · 임박');
+  assert.equal(dayLabel('2026-12-27'), '12월 27일 일요일');
+  assert.equal(dayLabel('2027-01-04', ''), '1월 4일 월요일');
 });

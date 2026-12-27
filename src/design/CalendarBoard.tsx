@@ -1,6 +1,6 @@
-import { useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import './design.css';
-import { monthWeeks } from './calendar';
+import { dayLabel, monthWeeks } from './calendar';
 import { StatusChip } from './StatusChip';
 import { statusMeta, type StatusTone } from './status';
 
@@ -39,6 +39,12 @@ export function CalendarBoard({ month, day, selected = [], onSelect }: {
   const click = (e: MouseEvent<HTMLButtonElement>, date: string) => {
     if (e.detail === 0) { anchor.current = date; onSelect([date]); } // 키보드 활성화
   };
+  // Shift+Enter / Shift+Space: 마지막으로 고른 날부터 이 날까지 범위로 늘린다.
+  const key = (e: KeyboardEvent<HTMLButtonElement>, date: string) => {
+    if (!e.shiftKey || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    onSelect(range(anchor.current ?? selected[selected.length - 1] ?? date, date));
+  };
 
   return (
     <div className="ds-cal" role="group" aria-label={`${month} 달력`} onPointerUp={() => setDragging(false)} onPointerCancel={() => setDragging(false)} onPointerLeave={() => setDragging(false)}>
@@ -57,10 +63,11 @@ export function CalendarBoard({ month, day, selected = [], onSelect }: {
                 type="button"
                 className="ds-cal-day"
                 aria-pressed={on}
-                aria-label={`${Number(date.slice(8))}일${v ? ` ${v.text ?? (v.tone ? statusMeta(v.tone).defaultLabel : '')}`.trimEnd() : ''}`}
+                aria-label={dayLabel(date, v ? v.text ?? (v.tone ? statusMeta(v.tone).defaultLabel : '') : undefined)}
                 onPointerDown={e => down(e, date)}
                 onPointerEnter={() => enter(date)}
                 onClick={e => click(e, date)}
+                onKeyDown={e => key(e, date)}
               >
                 <span className="ds-cal-num">{Number(date.slice(8))}</span>
                 {v && (v.tone ? <StatusChip tone={v.tone} label={v.text} /> : <span className="ds-cal-text">{v.text}</span>)}

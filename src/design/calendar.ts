@@ -12,3 +12,12 @@ export function monthWeeks(month: string): (string | null)[][] {
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
   return weeks;
 }
+
+const WEEKDAY_NAMES = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+
+/** 날짜 칸 읽기 이름: '12월 10일 목요일 · 임박'. */
+export function dayLabel(date: string, toneLabel?: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const base = `${m}월 ${d}일 ${WEEKDAY_NAMES[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}`;
+  return toneLabel ? `${base} · ${toneLabel}` : base;
+}

@@ -101,6 +101,7 @@
 .ds-grid-cell { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 44px; min-height: 44px; padding: 0.25em; border: 0; background: var(--surface); }
 .ds-grid-cell[data-empty] { background: var(--surface-sunken); }
 .ds-grid-cell:hover { background: var(--brand-soft); }
+.ds-grid-cell[data-selected] { background: var(--brand-soft); box-shadow: inset 0 0 0 2px var(--brand); }
 
 /* CalendarBoard */
 .ds-cal { display: flex; flex-direction: column; gap: 2px; user-select: none; touch-action: pan-y; }

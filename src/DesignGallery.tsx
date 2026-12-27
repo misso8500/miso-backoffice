@@ -87,7 +87,7 @@ export default function DesignGallery({ userId, navigate }: { userId: string; na
 
           <section className="dg-section" aria-labelledby="dg-grid">
             <h2 id="dg-grid">격자판</h2>
-            <GridBoard rows={ROWS} columns={COLS} cell={(r, c) => GRID[`${r}:${c}`] ?? null} onCellClick={(r, c) => setLastCell(`${r}:${c}`)} />
+            <GridBoard rows={ROWS} columns={COLS} cell={(r, c) => GRID[`${r}:${c}`] ?? null} onCellClick={(r, c) => setLastCell(`${r}:${c}`)} selected={lastCell ? { rowId: lastCell.split(':')[0], colId: lastCell.split(':')[1] } : null} />
             <p className="dg-note" aria-live="polite">{lastCell ? `누른 칸 ${lastCell}` : '칸을 눌러 보세요.'}</p>
           </section>
 
@@ -100,7 +100,7 @@ export default function DesignGallery({ userId, navigate }: { userId: string; na
             <h2 id="dg-postit">포스트잇</h2>
             <div className="dg-row">
               <PostitCard title="가나다 계약 확인" meta="12/27 마감" />
-              <PostitCard title="라마바 교육 안내" meta="12/30 마감" selected={selectedNote} onClick={() => setSelectedNote(v => !v)} />
+              <PostitCard title="라마바 교육 안내" meta="12/30 마감" selected={selectedNote} pressed={selectedNote} onClick={() => setSelectedNote(v => !v)} />
               <PostitCard title="사아자 서류 정리" meta="완료" dimmed badge="완료" />
             </div>
           </section>
