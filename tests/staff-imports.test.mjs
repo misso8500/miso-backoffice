@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyLongtermAttendance, applyTalkJournal, longtermAttendance, readTalkJournal, recognizedHours } from '../shared/staff-imports.mjs';
+import { applyLongtermAttendance, applyTalkJournal, longtermAttendance, readTalkJournal, recognizedHours, routineJournalDays } from '../shared/staff-imports.mjs';
 import { documentDraft } from '../shared/staff-records.mjs';
 
 // The shape of 롱텀케어 "근무내역 조회": three header rows, then day columns where some days span two merged
@@ -69,4 +69,18 @@ test('a chat journal draft fills only empty cells and joins items with commas', 
   assert.deepEqual([result.filled, result.kept], [1, 1]);
   assert.throws(() => readTalkJournal({ kind: 'talk-journal', month: '2026-08', days: [] }, { month: '2026-09' }), /2026-08/);
   assert.throws(() => readTalkJournal({ days: [] }, { month: '2026-09' }), /초안 파일이 아닙니다/);
+});
+
+test('routine work follows the part of the month, on work days only, and keeps written text', () => {
+  const day = (date, kind = 'work', start = '09:00', end = '18:00') => ({ date: `2026-09-${date}`, kind, start, end, hours: kind === 'work' ? 8 : 0 });
+  const days = routineJournalDays([day('10'), day('11'), day('20'), day('21'), day('22', 'off', '', ''), day('23', 'leave', '', ''), day('24', 'work', '09:00', '12:30'), day('25', 'work', '13:00')]);
+  assert.deepEqual(days.map(item => item.date.slice(-2)), ['10', '11', '20', '21', '24', '25']);
+  assert.deepEqual(days[0], { date: '2026-09-10', morning: ['RFID 체크', '근로자 근무시간 계산'], afternoon: ['급여대장 작성 및 산출'], other: [] });
+  assert.deepEqual([days[1].afternoon, days[2].afternoon], [['급여 이의 신청 확인'], ['급여 이의 신청 확인']]);
+  assert.deepEqual(days[3].afternoon, ['본인부담금 수납대장·명세서 작성', '청구 밑작업']);
+  assert.deepEqual([days[4].morning.length, days[4].afternoon.length, days[5].morning.length, days[5].afternoon.length], [4, 0, 0, 4]);
+  const rows = documentDraft('journal', '2026-09', { name: '김테스트' }).rows;
+  rows[9] = { ...rows[9], morning: '직접 쓴 내용' };
+  const result = applyTalkJournal(rows, days);
+  assert.deepEqual([result.rows[9].morning, result.rows[9].afternoon, result.rows[21].morning], ['직접 쓴 내용', '급여대장 작성 및 산출', '']);
 });

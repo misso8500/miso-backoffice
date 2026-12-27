@@ -58,8 +58,10 @@ try{
  await button('업무수행일지').click();await field('오전 업무').waitFor();
  assert.equal(await button('검토하고 일지 확정').isDisabled(),true);
  await field('오전 업무').fill('RFID 확인');await button('저장').click();await page.getByText('서버에 저장했습니다.',{exact:true}).waitFor();
+ await button('초순·중순·하순 업무 채우기').click();await page.getByText('초순·중순·하순 업무를 채우고 저장했습니다.',{exact:false}).waitFor();
+ assert.equal(await value('오전 업무'),'RFID 확인','written text stays');assert.equal(await value('오후 업무'),'급여대장 작성 및 산출');
  await shot('journal');
- const journal=await printed('가안 인쇄');assert.match(journal,/is-draft/);assert.match(journal,/RFID 확인/);
+ const journal=await printed('가안 인쇄');assert.match(journal,/is-draft/);assert.match(journal,/RFID 확인/);assert.match(journal,/급여 이의 신청 확인/);assert.match(journal,/청구 밑작업/);
  assert.equal((journal.match(/<article/g)??[]).length,kinds.filter(kind=>kind==='work').length,'one page per planned work day');
  await page.setViewportSize({width:390,height:844});await button('출근부').click();await field(`${next}-01 근태`).waitFor();await field('일괄 출근').scrollIntoViewIfNeeded();await shot('mobile');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways page scroll on a phone');
