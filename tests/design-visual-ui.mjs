@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { pathToFileURL } from 'node:url';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+if (!process.env.WORK_UI_PLAYWRIGHT_MODULE || !process.env.WORK_UI_CHROME_PATH) {
+  console.log('SKIP: design-visual-ui needs local Playwright/Chrome env');
+  process.exit(0);
+}
 const { chromium } = await import(process.env.WORK_UI_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href : 'playwright-core');
 const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 await server.listen();

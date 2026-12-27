@@ -25,7 +25,7 @@ function countFile(name) {
     const hexWithFallbacks = (value.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).length;
     if (property.startsWith('--')) { hexInCustomProps += hexWithFallbacks; continue; }
     hexInVarFallbacks += hexWithFallbacks - hexCount;
-    hexColors += (value.replace(/var\([^)]*\)/g, '').match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).length;
+    hexColors += hexCount;
     if (property === 'font-size' && /^\s*\d+(\.\d+)?px/.test(value)) pixelFontSizes++;
     if (property === 'font-weight') {
       fontWeights++;

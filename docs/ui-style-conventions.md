@@ -73,7 +73,7 @@ PC(621px 이상)에서는 사이드바 아래 `상단 탭으로 보기`로 같�
 
 ## 글자 크기
 
-Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면의 글자 크기는 공통 변수를 사용한다. 새 CSS의 굵기는 `--weight-regular`(400)와 `--weight-strong`(600) 두 단계만 쓴다. 기존 CSS의 500·650·700·800 선언은 `LIMITS.fontWeights`(현재 235)를 기준으로 건드릴 때마다 옮겨 줄인다.
+Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면의 글자 크기는 공통 변수를 사용한다. 새 CSS의 굵기는 `--weight-regular`(400)와 `--weight-strong`(600) 두 단계만 쓴다. 기존 CSS의 500·550·650·700·800 선언은 `LIMITS.fontWeights`(현재 235)를 기준으로 건드릴 때마다 옮겨 줄인다.
 
 | 역할 | 변수와 크기 | 굵기 |
 |---|---|---|
@@ -88,7 +88,7 @@ Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면
 
 ## 색
 
-색 값은 `src/design/tokens.css` 한 곳에 정의한다. 새 CSS(`TOKEN_ONLY` 대상)는 변수 이름만 쓰고 `#RRGGBB`를 직접 쓰지 않는다. 기존 화면 CSS에 남은 직접 색상값은 `LIMITS.hexColors`(현재 631)를 기준으로 건드릴 때마다 변수로 옮겨 0까지 줄인다. 값이 바뀌면 이 표와 [디자인 변경 이력](design-changelog.md)을 함께 고친다.
+색 값은 `src/design/tokens.css` 한 곳에 정의한다. `TOKEN_ONLY` 대상 CSS(`src/design/*.css`(`tokens.css` 제외)와 셸 파일 `NavigationTabs.css`·`PageHeading.css`·`MobileTabBar.css`·`dev-sidebar.css`)는 변수 이름만 쓰고 `#RRGGBB`를 직접 쓰지 않는다. 기존 화면 CSS에 남은 직접 색상값은 `LIMITS.hexColors`(현재 631)를 기준으로 건드릴 때마다 변수로 옮겨 0까지 줄인다. 값이 바뀌면 이 표와 [디자인 변경 이력](design-changelog.md)을 함께 고친다.
 
 | 변수 | 값 | 쓰임 |
 |---|---|---|
@@ -128,7 +128,7 @@ Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면
 
 ### TOKEN_ONLY 규칙
 
-`tests/design-tokens.test.mjs`의 `TOKEN_ONLY` 목록에 있는 CSS는 색상 hex 0개, px 글자 크기 0개를 지키고 `font-weight`는 `var(--weight-regular)`나 `var(--weight-strong)`만 쓴다. `var()` 대체값 안의 hex도 센다. `src/design/*.css`는 자동으로 들어가고(`tokens.css`는 정의 파일이라 제외), 그 밖의 새 CSS는 목록에 직접 추가한다. 기존 CSS는 `LIMITS`를 낮추는 방식으로 줄여 가고, 새 파일은 처음부터 목록에 넣는다.
+`tests/design-tokens.test.mjs`의 `TOKEN_ONLY` 목록에 있는 CSS는 색상 hex 0개, px 글자 크기 0개를 지키고 `font-weight`는 `var(--weight-regular)`나 `var(--weight-strong)`만 쓴다. `var()` 대체값 안의 hex도 센다. `src/design/*.css`는 자동으로 들어가고(`tokens.css`는 정의 파일이라 제외), 셸 파일 네 개(`NavigationTabs.css`, `PageHeading.css`, `MobileTabBar.css`, `dev-sidebar.css`)도 들어 있다. 그 밖의 새 CSS는 목록에 직접 추가한다. 기존 CSS는 `LIMITS`를 낮추는 방식으로 줄여 가고, 새 파일은 처음부터 목록에 넣는다.
 
 ### 공통 부품
 
@@ -150,7 +150,8 @@ Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면
 견본 화면은 `tests/fixtures/design-gallery-ui.html`(`?view=designGallery`)이고, 가상 자료만 쓴다. `tests/design-visual-ui.mjs`가 PC(1440px)와 모바일(390px)에서 같은 화면을 찍어 `tests/visual-baseline/`의 기준 이미지와 바이트 단위로 비교한다.
 
 - 기준 이미지는 **디자인 버전을 올리는 변경에서만** 바꾼다. 부품을 건드렸다는 이유만으로는 바꾸지 않는다. 차이가 나면 `tmp/visual-diff/`에 새 이미지가 저장되니 의도한 변경인지 눈으로 확인한다.
-- 갱신: `UPDATE_VISUAL=1 node tests/design-visual-ui.mjs`. 갱신한 이미지와 `design-changelog.md` 항목을 한 커밋에 넣는다.
+- 기준 이미지는 기계마다 다르다(글꼴·Chrome 버전에 따라 바이트가 달라진다). 기준 Mac에서만 비교·갱신하며, `WORK_UI_PLAYWRIGHT_MODULE`이나 `WORK_UI_CHROME_PATH`가 없으면 검사는 `SKIP`을 찍고 통과한다.
+- 갱신: 기준 Mac에서만 `UPDATE_VISUAL=1 node tests/design-visual-ui.mjs`. 갱신한 이미지와 `design-changelog.md` 항목을 한 커밋에 넣는다.
 - 실행에는 환경변수 `WORK_UI_PLAYWRIGHT_MODULE`(playwright-core 경로)와 `WORK_UI_CHROME_PATH`(Chrome 실행 파일)가 필요하다. 시계는 2026-12-27로 고정하고, Chrome은 `--disable-gpu --font-render-hinting=none --disable-lcd-text --force-color-profile=srgb`로 띄운다.
 
 알려진 한계: 바이트 비교는 글꼴과 렌더러에 따라 달라지므로 **기준 이미지를 만든 같은 컴퓨터에서만** 믿을 수 있다. 다른 컴퓨터에서 실패하면 기준을 덮어쓰기 전에 차이를 먼저 본다. 또 `tests/screen-guides.test.mjs`는 R0 이전부터 실패한다. 테스트가 기대하는 화면 목록에 `userChecklist`가 없는데 `src/lib/screen-guides.ts`에는 있기 때문이다. 디자인 변경과 무관하다.
