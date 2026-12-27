@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { workError } from './work-tasks.mjs';
-import { workDate, workRequestId } from './work-journal.mjs';
+import { cancelTaskPlans, journalEvent, workDate, workRequestId } from './work-journal.mjs';
 import { memoTask, publicMemo, recordExecution } from './work-quick-memos.mjs';
 import { recipientNotDeleted } from './recipient-deletions.mjs';
 import { emptyRfidSettings } from '../shared/work-rfid.mjs';
 
+const handled = () => workError(409, '이미 처리되어 되돌릴 수 없습니다.');
 const conflict = () => workError(409, '동료가 이미 옮긴 포스트잇입니다.');
 const destinations = ['task', 'journal', 'rfid'];
 
@@ -47,8 +48,64 @@ async function appendRfidLine(q, input, line, current, now) {
   return { month, recipientId: input.recipientId, date: input.date, line };
 }
 
-export function createMemoTransferStore(transaction, createTask) {
+// 이관 때 덧붙인 줄(target.line)만 RFID 비고에서 지운다. 그 줄이 없으면 이미 처리된 것으로 본다.
+async function removeRfidLine(q, target, current, now) {
+  const old = (await q(`SELECT * FROM work_rfid_months WHERE month=$1 AND recipient_id=$2${q.forUpdate ?? ''}`, [target.month, target.recipientId])).rows[0];
+  if (!old) throw handled();
+  const value = JSON.parse(old.payload);
+  const records = value.records ?? {};
+  const day = records[target.date];
+  const lines = typeof day?.note === 'string' ? day.note.split('\n') : [];
+  const index = lines.lastIndexOf(target.line);
+  if (index < 0) throw handled();
+  lines.splice(index, 1);
+  records[target.date] = { ...day, note: lines.join('\n').trimEnd(), updatedBy: current.me.id, updatedAt: now };
+  await q('UPDATE work_rfid_months SET payload=$1,version=version+1,updated_by=$2,updated_at=$3 WHERE month=$4 AND recipient_id=$5 RETURNING month',
+    [JSON.stringify({ ...value, records }), current.me.id, now, target.month, target.recipientId]);
+}
+
+export function createMemoTransferStore(transaction, createTask, taskEvent) {
+  async function cancelTask(q, taskId, actor, now, refuseCompleted) {
+    const task = (await q(`SELECT * FROM work_tasks WHERE id=$1${q.forUpdate ?? ''}`, [taskId])).rows[0];
+    if (!task || task.status === 'cancelled') return;
+    if (refuseCompleted && task.completed_at) throw handled();
+    const saved = (await q("UPDATE work_tasks SET status='cancelled',version=version+1,updated_by=$1,updated_at=$2 WHERE id=$3 RETURNING *", [actor, now, taskId])).rows[0];
+    await taskEvent?.(q, saved, 'cancelled', actor);
+    await cancelTaskPlans(q, taskId, actor);
+  }
+  async function voidJournal(q, id, actor, now) {
+    const execution = (await q("UPDATE work_executions SET status='voided',version=version+1,updated_by=$1,updated_at=$2 WHERE id=$3 AND status='recorded' RETURNING *", [actor, now, id])).rows[0];
+    if (execution) await journalEvent(q, 'execution', execution, 'voided', actor);
+    const plan = (await q("UPDATE work_plans SET status='cancelled',version=version+1,updated_by=$1,updated_at=$2 WHERE id=$3 AND status='planned' RETURNING *", [actor, now, id])).rows[0];
+    if (plan) await journalEvent(q, 'plan', plan, 'cancelled', actor);
+  }
+
   return {
+    async recentMemoTransfers(current, limit = 20) {
+      const size = Math.min(Math.max(Number.parseInt(limit, 10) || 20, 1), 100);
+      return transaction(async q => (await q(`SELECT t.*,m.title AS memo_title FROM work_memo_transfers t JOIN work_quick_memos m ON m.id=t.memo_id
+        ORDER BY t.created_at DESC,t.id DESC LIMIT $1`, [size])).rows.map(row => publicTransfer(row, row.memo_title)));
+    },
+    async undoMemoTransfer(transferId, current) {
+      const id = workRequestId(transferId);
+      return transaction(async q => {
+        const found = (await q('SELECT memo_id FROM work_memo_transfers WHERE id=$1', [id])).rows[0];
+        if (!found) throw workError(404, '이관 기록을 찾을 수 없습니다.');
+        const memo = (await q(`SELECT * FROM work_quick_memos WHERE id=$1${q.forUpdate ?? ''}`, [found.memo_id])).rows[0];
+        const row = (await q(`SELECT * FROM work_memo_transfers WHERE id=$1${q.forUpdate ?? ''}`, [id])).rows[0];
+        if (row.undone_at) return { memo: publicMemo(memo, current.me.id), transfer: publicTransfer(row, memo.title) };
+        const target = JSON.parse(row.target), now = new Date().toISOString(), actor = current.me.id;
+        if (row.destination === 'task') await cancelTask(q, target.taskId, actor, now, true);
+        else {
+          if (row.destination === 'rfid') await removeRfidLine(q, target, current, now);
+          await voidJournal(q, row.id, actor, now);
+          await cancelTask(q, row.id, actor, now, false);
+        }
+        const saved = (await q('UPDATE work_quick_memos SET closed_at=NULL,closed_by_name=NULL,task_id=NULL WHERE id=$1 RETURNING *', [memo.id])).rows[0];
+        const undone = (await q('UPDATE work_memo_transfers SET undone_at=$1,undone_by=$2 WHERE id=$3 RETURNING *', [now, actor, id])).rows[0];
+        return { memo: publicMemo(saved, actor), transfer: publicTransfer(undone, memo.title) };
+      });
+    },
     async transferQuickMemo(memoId, body, current) {
       const id = workRequestId(memoId);
       const input = transferInput(body, current);

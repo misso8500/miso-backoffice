@@ -159,7 +159,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
     ...createInstitutionStore(transaction),
     ...createProspectStore(transaction),
     ...createQuickMemoStore(transaction, createTask),
-    ...createMemoTransferStore(transaction, createTask),
+    ...createMemoTransferStore(transaction, createTask, event),
     ...createInboxStore(transaction),
     ...createTransferStore(transaction),
     ...createCalendarReviewStore(transaction),

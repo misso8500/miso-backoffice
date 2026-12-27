@@ -133,3 +133,80 @@ test('task transfer can be redone after undo', async t => {
   assert.equal(second.memo.taskId, second.transfer.id);
   assert.equal(count(db, 'SELECT count(*) n FROM work_tasks'), 2);
 });
+
+const undoneMessage = { status: 409, message: '이미 처리되어 되돌릴 수 없습니다.' };
+
+test('undo task transfer cancels task and reopens memo', async t => {
+  const { db, store, a, memo } = await setup(t);
+  const body = { destination: 'task', assigneeId: a.assignees[0].id };
+  const { transfer } = await store.transferQuickMemo(memo.id, body, a);
+  const undone = await store.undoMemoTransfer(transfer.id, a);
+  assert.equal(db.prepare('SELECT status FROM work_tasks WHERE id=?').get(transfer.id).status, 'cancelled');
+  assert.equal(undone.memo.closedAt, null);
+  assert.equal(undone.memo.taskId, null);
+  assert.ok(undone.transfer.undoneAt);
+  assert.deepEqual((await store.quickMemos(false, null, null, a.me.id)).items.map(item => item.id), [memo.id]);
+  const again = await store.undoMemoTransfer(transfer.id, a);
+  assert.deepEqual(again, undone);
+  const redo = await store.transferQuickMemo(memo.id, body, a);
+  assert.notEqual(redo.transfer.id, transfer.id);
+});
+
+test('undo journal transfer voids execution and cancels plan', async t => {
+  const { db, store, a, memo } = await setup(t);
+  const { transfer } = await store.transferQuickMemo(memo.id, { destination: 'journal', assigneeId: a.assignees[0].id }, a);
+  await store.undoMemoTransfer(transfer.id, a);
+  assert.equal(db.prepare('SELECT status FROM work_executions WHERE id=?').get(transfer.target.executionId).status, 'voided');
+  assert.equal(db.prepare('SELECT status FROM work_plans WHERE id=?').get(transfer.target.planId).status, 'cancelled');
+});
+
+test('undo rfid transfer removes only the appended line', async t => {
+  const { db, store, a, memo } = await setup(t);
+  db.prepare("INSERT INTO work_rfid_months(month,recipient_id,payload,version,updated_by,updated_at) VALUES('2026-12','r1',?,3,'x','t')")
+    .run(JSON.stringify({ records: { '2026-12-11': { checked: true, note: '기존 메모' } } }));
+  const { transfer } = await store.transferQuickMemo(memo.id, { destination: 'rfid', recipientId: 'r1', date: '2026-12-11', assigneeId: a.assignees[0].id }, a);
+  await store.undoMemoTransfer(transfer.id, a);
+  const row = db.prepare("SELECT * FROM work_rfid_months WHERE month='2026-12' AND recipient_id='r1'").get();
+  const day = JSON.parse(row.payload).records['2026-12-11'];
+  assert.equal(day.note, '기존 메모');
+  assert.equal(day.checked, true);
+  assert.equal(row.version, 5);
+  assert.equal(db.prepare('SELECT status FROM work_executions WHERE id=?').get(transfer.id).status, 'voided');
+});
+
+test('undo refuses when already handled', async t => {
+  const { db, store, a, memo } = await setup(t);
+  const { transfer } = await store.transferQuickMemo(memo.id, { destination: 'task', assigneeId: a.assignees[0].id }, a);
+  db.prepare("UPDATE work_tasks SET completed_at='2026-12-27T00:00:00Z' WHERE id=?").run(transfer.id);
+  await assert.rejects(store.undoMemoTransfer(transfer.id, a), undoneMessage);
+  const other = await store.createQuickMemo({ title: '두 번째', requestId: randomUUID() }, a);
+  const rfid = await store.transferQuickMemo(other.id, { destination: 'rfid', recipientId: 'r1', date: '2026-12-12', assigneeId: a.assignees[0].id }, a);
+  const row = db.prepare("SELECT payload FROM work_rfid_months WHERE month='2026-12' AND recipient_id='r1'").get();
+  const payload = JSON.parse(row.payload);
+  payload.records['2026-12-12'].note = '사람이 고쳐 씀';
+  db.prepare("UPDATE work_rfid_months SET payload=? WHERE month='2026-12' AND recipient_id='r1'").run(JSON.stringify(payload));
+  await assert.rejects(store.undoMemoTransfer(rfid.transfer.id, a), undoneMessage);
+  assert.equal(db.prepare('SELECT undone_at FROM work_memo_transfers WHERE id=?').get(rfid.transfer.id).undone_at, null);
+  await assert.rejects(store.undoMemoTransfer(randomUUID(), a), { status: 404 });
+});
+
+test('recent transfers include undone ones, newest first', async t => {
+  const { store, a, memo } = await setup(t);
+  const first = await store.transferQuickMemo(memo.id, { destination: 'task', assigneeId: a.assignees[0].id }, a);
+  await store.undoMemoTransfer(first.transfer.id, a);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const second = await store.transferQuickMemo(memo.id, { destination: 'journal', assigneeId: a.assignees[0].id }, a);
+  const list = await store.recentMemoTransfers(a);
+  assert.deepEqual(list.map(item => item.id), [second.transfer.id, first.transfer.id]);
+  assert.ok(list[1].undoneAt);
+  assert.equal(list[0].undoneAt, null);
+  assert.equal(list[0].memoTitle, memo.title);
+  assert.equal((await store.recentMemoTransfers(a, 1)).length, 1);
+});
+
+test('transferred journal memo keeps stamp assignee in closed list', async t => {
+  const { store, a, memo } = await setup(t);
+  await store.transferQuickMemo(memo.id, { destination: 'journal', assigneeId: a.assignees[0].id }, a);
+  const closed = (await store.quickMemos(true, null, null, a.me.id)).items;
+  assert.equal(closed[0].stampAssigneeId, a.assignees[0].id);
+});

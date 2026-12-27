@@ -6,7 +6,8 @@ import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
 const pageSize = 30;
 const selection = `SELECT m.id,m.author_id,m.title,m.related_name,m.category,m.author_name,m.created_at,m.closed_at,m.closed_by_name,m.task_id,m.due_date,m.due_kind,m.assignee_id,m.inbox_item_id,
-  e.assignee_id AS stamp_assignee_id,i.label AS source_label,s.kind AS service_change FROM work_quick_memos m LEFT JOIN service_change_memos s ON s.memo_id=m.id LEFT JOIN work_executions e ON e.id=m.id LEFT JOIN inbox_items i ON i.id=m.inbox_item_id`;
+  COALESCE(e.assignee_id,te.assignee_id) AS stamp_assignee_id,i.label AS source_label,s.kind AS service_change FROM work_quick_memos m LEFT JOIN service_change_memos s ON s.memo_id=m.id LEFT JOIN work_executions e ON e.id=m.id
+  LEFT JOIN work_memo_transfers tr ON tr.memo_id=m.id AND tr.undone_at IS NULL AND tr.destination<>'task' LEFT JOIN work_executions te ON te.id=tr.id LEFT JOIN inbox_items i ON i.id=m.inbox_item_id`;
 export const publicMemo = (row, viewerId) => ({
   id: row.id, title: row.title, relatedName: row.related_name, category: row.category || 'unclassified', authorName: row.author_name, createdAt: row.created_at,
   closedAt: row.closed_at, closedByName: row.closed_by_name, taskId: row.task_id, dueDate: row.due_date ?? null, dueKind: row.due_kind ?? null,
