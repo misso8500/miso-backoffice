@@ -15,3 +15,16 @@ test('design components never say 미등록', () => {
     assert.ok(!readFileSync(new URL(n, dir), 'utf8').includes('미등록'), n);
   }
 });
+
+import { monthWeeks } from '../src/design/calendar.ts';
+
+test('monthWeeks starts on Monday with null padding', () => {
+  const w = monthWeeks('2026-12');
+  assert.deepEqual(w[0], [null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
+  assert.ok(w[w.length - 1].includes('2026-12-31'));
+  assert.ok(w.every(r => r.length === 7));
+});
+
+test('monthWeeks counts days of a 28-day month', () => {
+  assert.equal(monthWeeks('2027-02').flat().filter(Boolean).length, 28);
+});
