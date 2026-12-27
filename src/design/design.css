@@ -1,0 +1,57 @@
+.ds-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  max-inline-size: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-caption);
+}
+.ds-chip-symbol { flex: none; }
+.ds-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ds-material-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-item);
+  padding: var(--space-item);
+  border: 1px solid var(--state-warning);
+  border-radius: var(--radius-content);
+  background: var(--state-warning-surface);
+  color: var(--state-warning);
+  font-size: var(--text-small);
+}
+.ds-material-action {
+  min-block-size: var(--tabbar-height);
+  padding-inline: var(--space-item);
+  border: 1px solid var(--state-warning);
+  border-radius: var(--radius-button);
+  background: var(--surface);
+  color: var(--state-warning);
+  cursor: pointer;
+}
+
+.ds-empty-form { margin: 0; display: grid; gap: var(--space-item); }
+.ds-empty-form-row { display: grid; gap: 0.25em; }
+.ds-empty-form dt { color: var(--ink-muted); font-size: var(--text-caption); }
+.ds-empty-form dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-item); }
+.ds-empty-form-blank {
+  flex: 1 1 8em;
+  min-block-size: 2em;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-button);
+  background: var(--surface-sunken);
+}
+.ds-empty-form-value { color: var(--ink); font-size: var(--text-body); }
+.ds-empty-form-source {
+  padding: 0.25em var(--space-item);
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-button);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+.ds-material-action:focus-visible, .ds-empty-form-source:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
