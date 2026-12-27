@@ -103,6 +103,7 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   records: {
     steps: [
       '[출근부]의 예외 날짜만 고치고 [이달 확정]을 누릅니다.',
+      '미리 만들 때는 [월말까지 가안 채우기]를 누릅니다.',
       '[업무수행일지]도 보고 [검토하고 일지 확정]을 누릅니다.',
       '확정한 달은 [확정 월 인쇄]로 뽑습니다.',
     ],

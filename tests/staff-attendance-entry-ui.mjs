@@ -1,0 +1,67 @@
+// 출근부 fast entry (typed times, Enter, many days at once) and the provisional month: fill, print, 일지 before confirmation.
+import assert from 'node:assert/strict';
+import {createServer as httpServer} from 'node:http';
+import {spawn} from 'node:child_process';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {once} from 'node:events';
+import {pathToFileURL} from 'node:url';
+import {createServer} from 'vite';
+import {recurrenceToday} from '../shared/work-recurrence.mjs';
+const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
+const dir=await mkdtemp(join(tmpdir(),'miso-entry-ui-'));
+const auth=httpServer((req,res)=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({id:'google-a',email:'a@example.com',email_confirmed_at:'2026-01-01',app_metadata:{provider:'google'},identities:[{provider:'google'}],user_metadata:{full_name:'직원 a'}}));});
+await new Promise(resolve=>auth.listen(0,'127.0.0.1',resolve));
+const reservation=httpServer();await new Promise(resolve=>reservation.listen(0,'127.0.0.1',resolve));const port=reservation.address().port;await new Promise(resolve=>reservation.close(resolve));
+const api=spawn(process.execPath,['server/api.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,PORT:String(port),MISO_BACKOFFICE_DB_PATH:join(dir,'records.sqlite'),SUPABASE_URL:`http://127.0.0.1:${auth.address().port}`,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',AUTH_ALLOWED_EMAILS:'a@example.com'},stdio:['ignore','pipe','pipe']});
+let server,browser;
+try{
+ await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('API start timeout')),20000);api.stdout.on('data',chunk=>{if(chunk.toString().includes('API running')){clearTimeout(timer);resolve();}});api.once('exit',code=>{clearTimeout(timer);reject(Error(`API exit ${code}`));});});
+ server=await createServer({cacheDir:join(dir,'vite'),server:{host:'127.0.0.1',port:0,proxy:{'/api':`http://127.0.0.1:${port}`}},logLevel:'error'});await server.listen();
+ browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ const page=await browser.newPage({viewport:{width:1400,height:900}}),errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>dialog.accept());
+ await page.addInitScript(()=>{window.print=()=>{};});
+ await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:`export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';`}));
+ await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/staff-records-ui.html`);
+ const field=name=>page.getByLabel(name,{exact:true}),button=name=>page.getByRole('button',{name,exact:true}),value=name=>field(name).inputValue();
+ const shot=async name=>{if(process.env.WORK_UI_SHOTS)await page.screenshot({path:join(process.env.WORK_UI_SHOTS,name+'.png')});};
+ async function printed(name){await button(name).click();const iframe=page.locator('iframe[title="근무기록 인쇄"]').last();await iframe.waitFor({state:'attached'});const frame=await(await iframe.elementHandle()).contentFrame();await frame.locator('article').first().waitFor({state:'attached'});const html=await frame.content();await page.evaluate(()=>document.querySelectorAll('iframe[title="근무기록 인쇄"]').forEach(node=>node.remove()));return html;}
+ await field('기록 대상 직원').selectOption({index:1});await field('서류 성명').fill('테스트 직원');await button('기본정보 저장').click();await field('작성 월').waitFor();
+
+ // A past month: type times as digits, Enter goes down the column, 인정시간 follows.
+ await field('작성 월').fill('2026-09');await field('2026-09-01 출근').waitFor();
+ await field('2026-09-01 출근').click();await page.keyboard.type('1000');await page.keyboard.press('Enter');
+ assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'2026-09-02 출근');
+ assert.deepEqual([await value('2026-09-01 출근'),await value('2026-09-01 인정시간')],['10:00','7']);
+ await page.keyboard.type('930');await page.keyboard.press('Tab');await page.keyboard.type('630');await page.keyboard.press('Tab');
+ assert.deepEqual([await value('2026-09-02 출근'),await value('2026-09-02 퇴근'),await value('2026-09-02 인정시간')],['09:30','18:30','8']);
+ await field('2026-09-03 퇴근').fill('99');await page.keyboard.press('Tab');assert.equal(await field('2026-09-03 퇴근').getAttribute('aria-invalid'),'true');
+ await field('2026-09-03 퇴근').fill('18');await page.keyboard.press('Tab');assert.equal(await value('2026-09-03 퇴근'),'18:00');
+ // Many days: every Monday off, then a Shift range with its own times.
+ await button('월요일 선택').click();await button('휴무로').click();
+ assert.deepEqual([await value('2026-09-07 근태'),await value('2026-09-28 근태'),await value('2026-09-08 근태')],['off','off','work']);
+ await field('2026-09-08 선택').click();await field('2026-09-11 선택').click({modifiers:['Shift']});await page.getByText('4일 선택',{exact:true}).waitFor();
+ await field('일괄 출근').fill('13');await field('일괄 퇴근').fill('6');await page.keyboard.press('Tab');await shot('bulk');await button('출근 4시간으로 입력').click();
+ assert.deepEqual([await value('2026-09-10 출근'),await value('2026-09-10 퇴근'),await value('2026-09-10 인정시간'),await value('2026-09-14 근태')],['13:00','18:00','4','off']);
+ await button('변경 내용 저장').click();await page.getByText('서버에 저장했습니다.',{exact:true}).waitFor();await button('저장됨').waitFor();
+
+ // Next month, all of it still ahead: fill, print as 가안, write the 일지, and both confirmations stay closed.
+ const [year,month]=recurrenceToday().split('-').map(Number),next=new Date(Date.UTC(year,month,1)).toISOString().slice(0,7);
+ await field('작성 월').fill(next);await field(`${next}-01 근태`).waitFor();assert.equal(await value(`${next}-01 근태`),'pending');
+ assert.equal(await button('근거로 빈 날짜 채우기').count(),0);
+ await button('월말까지 가안 채우기').click();await page.getByText('월말까지 기본 근무로 가안을 채우고 저장했습니다.',{exact:false}).waitFor();
+ const kinds=await page.locator('.staff-kind-select').evaluateAll(list=>list.map(item=>item.value));assert(kinds.every(kind=>['work','off'].includes(kind))&&kinds.includes('work'));
+ await shot('provisional');
+ assert.match(await printed('가안 인쇄'),/<body class="is-draft">/);
+ await button('이달 확정').click();await page.getByText('미래 근무·연차 사용은 아직 확정할 수 없습니다.',{exact:false}).waitFor();
+ await button('업무수행일지').click();await field('오전 업무').waitFor();
+ assert.equal(await button('검토하고 일지 확정').isDisabled(),true);
+ await field('오전 업무').fill('RFID 확인');await button('저장').click();await page.getByText('서버에 저장했습니다.',{exact:true}).waitFor();
+ await shot('journal');
+ const journal=await printed('가안 인쇄');assert.match(journal,/is-draft/);assert.match(journal,/RFID 확인/);
+ assert.equal((journal.match(/<article/g)??[]).length,kinds.filter(kind=>kind==='work').length,'one page per planned work day');
+ await page.setViewportSize({width:390,height:844});await button('출근부').click();await field(`${next}-01 근태`).waitFor();await field('일괄 출근').scrollIntoViewIfNeeded();await shot('mobile');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways page scroll on a phone');
+ assert.deepEqual(errors,[]);console.log('PASS typed times, bulk entry, provisional 출근부 and 업무수행일지');
+}finally{await browser?.close();await server?.close();if(api.exitCode===null){api.kill();await once(api,'exit');}await new Promise(resolve=>auth.close(resolve));await rm(dir,{recursive:true,force:true});}
