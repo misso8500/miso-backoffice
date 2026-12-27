@@ -48,9 +48,11 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
   // On a phone the panel is a modal sheet: open it only when a date is tapped.
   const [open, setOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia?.('(max-width: 767px)').matches);
   // On a phone the sheet opens when the pointer gesture ends, so its scrim does not cover the calendar mid-drag.
+  // While a gesture runs the panel keeps showing the previous selection, so its height (and the page scroll) cannot change under the pointer.
   const gesture = useRef(false);
+  const [frozen, setFrozen] = useState<string[] | null>(null);
   useEffect(() => {
-    const end = () => { if (gesture.current) { gesture.current = false; setOpen(true); } };
+    const end = () => { if (gesture.current) { gesture.current = false; setFrozen(null); setOpen(true); } };
     window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
     return () => { window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
   }, []);
@@ -76,7 +78,8 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
   }
   const replace = (next: StaffRow) => onChangeAttendance(rows.map(r => r.date === next.date ? next : r));
 
-  const date = selected.length === 1 ? selected[0] : null;
+  const shown = frozen ?? selected;
+  const date = shown.length === 1 ? shown[0] : null;
   const row = date ? rows.find(r => r.date === date) : undefined;
   const issues = row ? visitTagIssues(row, visits) : [];
   const evidence = date ? dayEvidence(date, { visits, executions: attendance.executions }) : null;
@@ -85,7 +88,7 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
   const journalReadOnly = busy || !journal || journalConfirmed;
   const updateJournal = (patch: Partial<StaffRow>) => { if (journal && journalRow) onChangeJournal(journal.document.payload.rows.map(r => r.date === journalRow.date ? { ...r, ...patch, reviewed: false } : r)); };
 
-  const panel = <SidePanel open={open && selected.length > 0} title={date ? dateTitle(date) : `${selected.length}일 선택`} onClose={() => setOpen(false)}>
+  const panel = <SidePanel open={open && shown.length > 0} title={date ? dateTitle(date) : `${shown.length}일 선택`} onClose={() => setOpen(false)}>
     <div className="attendance-board-panel">
       {skipped && <p className="attendance-board-skipped" role="status">{skipped}</p>}
       {message && <p className="attendance-board-error" role="alert">{message}</p>}
@@ -140,7 +143,7 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
       <label className="attendance-board-submit"><input type="checkbox" checked={Boolean(doc.payload.submittedAt)} disabled={busy || !confirmed} onChange={e => onSubmit(e.target.checked ? new Date().toISOString() : null)} />롱텀 제출</label>
     </div>
     <PanelLayout panel={panel}>
-      <div onPointerDownCapture={e => { if (e.isPrimary && window.matchMedia?.('(max-width: 767px)').matches) gesture.current = true; }}>
+      <div onPointerDownCapture={e => { if (e.isPrimary && e.button === 0) { gesture.current = true; setFrozen(selected); } }}>
       <CalendarBoard month={month} selected={selected} onSelect={dates => { setSelected(dates); if (!gesture.current) setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = visibleDate && !visibleDate(d) ? undefined : rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length, profile) : null; }} />
       </div>
     </PanelLayout>

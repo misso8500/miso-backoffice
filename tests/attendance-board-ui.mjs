@@ -28,7 +28,7 @@ const executions = [
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.WORK_UI_CHROME_PATH, headless: true, args: ['--disable-gpu', '--font-render-hinting=none'] });
-  for (const viewport of [{ width: 1440, height: 2400 }, { width: 390, height: 844 }]) {
+  for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
     const wide = viewport.width >= 768, tag = `[${viewport.width}]`;
     const state = freshState();
     const page = await browser.newPage({ viewport }), errors = [];
