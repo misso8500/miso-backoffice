@@ -33,11 +33,12 @@ export function leaveTotals(granted, openingUsed, plans, attendanceRows = []) {
 
 const weekend = date => [0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay());
 // Attendance draft from the evidence, for days still marked 'pending' up to today:
+// (or up to `through`, the month's last day, for a provisional sheet written ahead of time):
 // confirmed leave → 연차, a home visit (RFID tag) → 출근 even on a weekend, other weekends → 휴무,
 // other weekdays → 출근 with the default hours. Public holidays are left for the user to mark.
-export function attendanceDraft(rows, { profile, visits = [], leaveDates = [], today }) {
+export function attendanceDraft(rows, { profile, visits = [], leaveDates = [], today, through = today }) {
   return rows.map(row => {
-    if (row.kind !== 'pending' || row.date > today) return row;
+    if (row.kind !== 'pending' || row.date > through) return row;
     const leave = leaveDates.find(item => item.date === row.date);
     if (leave) return { ...row, kind: 'leave', start: '', end: '', hours: 0, leaveDays: leave.days, reviewed: false };
     if (weekend(row.date) && !visits.some(visit => visit.date === row.date)) return { ...row, kind: 'off', start: '', end: '', hours: 0, reviewed: false };
@@ -52,4 +53,42 @@ export function visitTagIssues(row, visits = []) {
     else if (visit.start && (row.start && visit.start < row.start || row.end && visit.end > row.end)) issues.push(`${visit.recipient} 태그 ${visit.start}–${visit.end}이 출퇴근 시간 밖입니다.`);
   }
   return issues;
+}
+
+// A clock time typed by hand: 9, 930, 0930, 9:30, 9시 30분 → HH:MM; '' stays empty, anything else is null.
+// `after` is the start time when reading an end time, so 6 or 630 after 09:00 means the evening.
+export function parseClock(value, after = '') {
+  const typed = String(value ?? '').trim();
+  if (!typed) return '';
+  const match = /^(\d{1,2})(?:\s*[:.시]\s*(\d{1,2})?\s*분?)?$/.exec(typed) ?? /^(\d{1,2})(\d{2})$/.exec(typed);
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2] ?? 0);
+  if (hour > 23 || minute > 59) return null;
+  const text = () => `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  if (after && !typed.startsWith('0') && hour < 12 && text() <= after) hour += 12;
+  return text();
+}
+const clockMinutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+// 인정시간 from the clock times: the employee's usual break comes off any day over 4 hours.
+export function workedHours(start, end, profile) {
+  if (!start || !end || end <= start) return 0;
+  if (start === profile.startTime && end === profile.endTime) return profile.hours;
+  const span = clockMinutes(end) - clockMinutes(start), usual = clockMinutes(profile.endTime) - clockMinutes(profile.startTime);
+  const rest = usual > 240 ? Math.max(0, usual - profile.hours * 60) : 60;
+  return Math.round((span > 240 ? span - rest : span) / 60 * 100) / 100;
+}
+// Changing the 근태 of a day: 출근 brings the usual hours when none are written, days without work clear them.
+export function attendanceKindPatch(row, kind, profile) {
+  if (['off', 'absent', 'leave'].includes(kind)) return { kind, start: '', end: '', hours: 0 };
+  if (kind === 'work' && !row.start && !row.end) return { kind, start: profile.startTime, end: profile.endTime, hours: profile.hours };
+  return { kind };
+}
+// Typing a time: the day becomes 출근, an empty other side takes the usual time, and 인정시간 follows.
+export function attendanceTimePatch(row, patch, profile) {
+  let { start, end } = { ...row, ...patch };
+  if (patch.start && !end && patch.start < profile.endTime) end = profile.endTime;
+  if (patch.end && !start && patch.end > profile.startTime) start = profile.startTime;
+  const kind = (patch.start || patch.end) && ['pending', 'off', 'absent'].includes(row.kind) ? 'work' : row.kind;
+  return { kind, start, end, hours: workedHours(start, end, profile) };
 }

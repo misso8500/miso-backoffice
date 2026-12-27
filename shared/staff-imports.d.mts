@@ -8,3 +8,4 @@ export function longtermAttendance(grid: unknown[][], options: { month: string; 
 export function applyLongtermAttendance(rows: StaffRow[], days: LongtermDay[]): StaffRow[];
 export function readTalkJournal(value: unknown, options: { month: string }): { worker: string; days: TalkJournalDay[] };
 export function applyTalkJournal(rows: StaffRow[], days: TalkJournalDay[]): { rows: StaffRow[]; filled: number; kept: number };
+export function routineJournalDays(attendanceRows: Pick<StaffRow, 'date' | 'kind' | 'hours' | 'start' | 'end'>[], notes?: Record<string, string>): TalkJournalDay[];
