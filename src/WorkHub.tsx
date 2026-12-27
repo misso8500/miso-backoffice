@@ -19,7 +19,7 @@ const setupViews = [
 ] as const;
 type SetupView = typeof setupViews[number]['id'];
 
-export default function WorkHub({ onOpenInbox }: { onOpenInbox?: (id: string) => void }) {
+export default function WorkHub({ onOpenInbox,children }: { children?:React.ReactNode;onOpenInbox?: (id: string) => void }) {
   const [setup, setSetup] = useState<SetupView | null>(null);
   const [context, setContext] = useState<WorkContext | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,6 +61,7 @@ export default function WorkHub({ onOpenInbox }: { onOpenInbox?: (id: string) =>
       </nav>
     </LocationBar>
 
+    {!inSetup&&children}
     <WorkQuickMemos key={month} active={!inSetup} month={month} onMonthChange={setMonth}
       draft={draft} setDraft={setDraft} request={memoRequest} onBusy={setBusy} onOpenInbox={onOpenInbox}/>
 

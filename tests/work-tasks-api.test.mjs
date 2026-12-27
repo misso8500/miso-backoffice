@@ -177,6 +177,7 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     const overview='work/month-overview?month=2026-11';
     assert.equal((await call(overview,'GET',undefined,'outsider')).status,403);
     const summary=(await call(overview)).data;
+    assert.equal(summary.calendarCount,1);
     assert.equal(summary.open,1);
     assert.equal(summary.hasClaims,false);
     assert.equal(summary.upcoming,0);

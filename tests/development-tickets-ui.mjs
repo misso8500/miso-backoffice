@@ -45,17 +45,17 @@ try {
       await task.getByText('검증 기록',{exact:true}).waitFor();
     }
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    assert.equal(await qa.count(),23);
-    assert.deepEqual((await dev.locator('.ticket-order').allTextContents()).slice(14,23),['16','17','18','19','20','21','22','23','15']);
+    assert.equal(await qa.count(),24);
+    assert.deepEqual((await dev.locator('.ticket-order').allTextContents()).slice(14,24),['16','17','18','19','20','21','22','23','24','15']);
     assert.equal(await dev.nth(13).locator('h3').innerText(),'RFID 기반 급여 근무시간 초안');
-    for(let i=0;i<23;i++) {
+    for(let i=0;i<24;i++) {
       const item=qa.nth(i);
-      if(i<22)assert.equal(await item.locator('h3').innerText(),await dev.nth(i).locator('h3').innerText());
+      if(i<23)assert.equal(await item.locator('h3').innerText(),await dev.nth(i).locator('h3').innerText());
       await item.locator('summary').click();
       await item.getByText('통과 기준',{exact:true}).waitFor();
     }
-    assert.equal(await dev.count(),23);
-    assert.equal(await dev.locator('button').count(),22);
+    assert.equal(await dev.count(),24);
+    assert.equal(await dev.locator('button').count(),23);
     await dev.last().getByRole('button',{name:'급여대장 열기'}).waitFor();
     assert.equal(await qa.last().locator('button').count(),5);
     await page.locator('#QA-14 button').click();

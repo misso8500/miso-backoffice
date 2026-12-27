@@ -154,6 +154,13 @@
     "view": "staffServiceConnections"
   },
   {
+    "ticketId": "24",
+    "title": "오늘의 업무 대시보드",
+    "status": "완료",
+    "description": "센터 업무에서 이번 달 미전송, 라운딩, 기간 만료 임박, 급여 미반영과 본인부담금 미수를 확인하고 해당 화면을 엽니다.",
+    "view": "work"
+  },
+  {
     "ticketId": "15",
     "title": "공단 청구 원본과 지급자료 연동",
     "status": "진행 중",
@@ -317,6 +324,14 @@
       "staffServiceConnections",
       "recipients"
     ]
+  },
+  {
+    "qaId": "QA-24",
+    "title": "오늘의 업무 대시보드",
+    "status": "예정",
+    "description": "센터 업무에서 오늘의 업무 여섯 항목을 열고 원본 화면의 대상과 대조합니다.",
+    "expected": "기준월과 만료 임박 구분이 맞고 미등록과 조회 실패가 0건과 구분됩니다.",
+    "views": ["work","rfid","visits","documentRegister","payroll","copay"]
   },
   {
     "qaId": "QA-통합",

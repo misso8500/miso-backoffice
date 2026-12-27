@@ -64,7 +64,7 @@ try{
 
  // Phone: a bottom tab bar replaces the stacked header; groups open a sheet of screens.
  {
-  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=await open(page);
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=await open(page,'?view=recipients');
   const tabs=page.getByRole('navigation',{name:'아래쪽 메뉴'});
   await tabs.waitFor({timeout:15000});
   assert.equal(await tabs.getByRole('button').count(),6,'six tabs');
@@ -208,7 +208,7 @@ try{
 
  // Back button (phone): returns to the previous screen; an open sheet is closed first; unsaved input asks first.
  {
-  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=await open(page);
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=await open(page,'?view=recipients');
   const tabs=page.getByRole('navigation',{name:'아래쪽 메뉴'});await tabs.waitFor({timeout:15000});
   const sheet=page.getByRole('dialog',{name:/화면 목록/});
   const pick=async(group,name)=>{await tabs.getByRole('button',{name:group,exact:true}).click();await sheet.getByRole('button',{name,exact:true}).click();await sheet.waitFor({state:'hidden'});};
@@ -272,8 +272,8 @@ try{
  // An unknown ?view= opens the first screen; other query values stay.
  {
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=await open(page,'?view=admin&key=1');
-  await at(page,'수급자 › 수급자 기초정보');
-  assert.equal(viewParam(page),'recipients');
+  await page.getByRole('region',{name:'오늘의 업무'}).waitFor();
+  assert.equal(viewParam(page),'work');
   assert.equal(new URL(page.url()).searchParams.get('key'),'1','other query values are kept');
   assert.deepEqual(errors,[]);
   await page.close();
@@ -281,7 +281,7 @@ try{
 
  // PC: no bottom tabs; a blocked sidebar move leaves the current item and the location bar as they were.
  {
-  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=await open(page);
+  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=await open(page,'?view=recipients');
   const menu=page.getByRole('navigation',{name:'관리 메뉴'});await menu.waitFor();
   assert.equal(await page.getByRole('navigation',{name:'아래쪽 메뉴'}).count(),0,'no bottom tabs on PC');
   await menu.getByRole('button',{name:'직원 기초정보',exact:true}).click();

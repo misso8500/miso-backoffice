@@ -54,7 +54,7 @@ export function createCalendarReviewStore(transaction) {
     payrollAudit(month,payroll,hoursOnly=false) {
       checkMonth(month);
       return transaction(async q=>{
-        const {report,batch}=await comparison(q,month,latest);
+        const {report,batch,people:calendarPeople}=await comparison(q,month,latest);
         const cases=reviewCases(report,await readEvents(q,month));
         if(hoursOnly)return {rfidVersion:batch.version,through:batch.through,records:hourEvidence(cases)};
         const drafts=new Map((await q('SELECT evidence_hash,payload FROM work_manual_records WHERE month=$1',[month]))
@@ -82,7 +82,7 @@ export function createCalendarReviewStore(transaction) {
           const people=directory.map(p=>({...p,longTermCareNumber:p.number}));
           const pairs=transferPairs(batch.rows,people,workers);
           const claims=await q('SELECT version FROM work_claim_imports WHERE month=$1 LIMIT 1',[month]);
-          return {hasClaims:claims.rows.length>0,
+          return {calendarCount:calendarPeople.filter(p=>p.schedule.length).length,hasClaims:claims.rows.length>0,
             uncovered:count('자료 범위 미확인'),
             upcoming:report.filter(r=>r.flags.includes('예정')||r.flags.includes('진행 중')).length,
             payroll:payroll.version&&!payroll.legacy?missingPairs(visits,payroll):null,provided:visits.length,updated:batch.updatedAt,version:batch.version,through:batch.through,
