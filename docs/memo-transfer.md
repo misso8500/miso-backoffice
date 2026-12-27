@@ -51,3 +51,17 @@ npm run supabase:init
 ## 디자인
 
 새 CSS(`src/design/memo-sort.css`)는 `src/design/` 아래에 있어 `TOKEN_ONLY` 검사에 자동으로 들어간다.
+
+## 미룬 과제 (R1 이후)
+
+- Task 1: minor (deferred): dayOnlyDate tail simplify + 14/15-day boundary test; 4-digit YYYY-MM-DD not recognized.
+- Task 2: minor (deferred → final): closed-memo list stampAssigneeId null for transferred memos (join via work_memo_transfers).
+- Task 2: minor (deferred): retry with different assignee returns old transfer silently; RFID 409 copy on open RFID screens after a post-it line.
+- Task 3: minor (deferred): journal undo silent if execution already edited (R2); recent-list test 5ms sleep; journal/rfid undo tests don't assert memo reopen; no Postgres undo test.
+- Task 4: minor (deferred → final): decodeURIComponent on undo id can 500 on malformed %; route regression test only notEqual 405; mid-file import.
+- Task 5: minor (deferred): PageHeading description sentence; `visible` alias; fade on children depends on PostitCard dimmed (check in T6).
+- Task 5: minor (deferred → final): `me` read once at mount (pick doesn't carry within session); task-assignee pick overwrites remembered default.
+- Task 6: minor (deferred → final): no-op waitForFunction + fixed sleeps in memo-sort-ui; GuideSlide 2–4 steps not asserted in screen-guide-ui.
+- Postgres 경로 되돌리기 테스트 추가(잠금 순서 확인)
+- 다른 담당자로 재요청 시 409로 바꾸기
+- 같은 제목 RFID 줄 두 개일 때 되돌리기 대상 모호(lastIndexOf)
