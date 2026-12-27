@@ -68,3 +68,17 @@ test('journalLine splits by period; unknown goes to morning; visits by 12:00', (
   };
   assert.deepEqual(journalLine('d', ev), { morning: '상담, 전화', afternoon: '김OO 라운딩' });
 });
+test('dayEvidence derives fromMemo from stamped; no flag -> false', () => {
+  const executions = [{ id: '1', version: 1, date: 'd', period: 'morning', content: 'a', stamped: true }, { id: '2', version: 1, date: 'd', period: 'morning', content: 'b' }];
+  assert.deepEqual(dayEvidence('d', { executions }).executions.map(x => x.fromMemo), [true, false]);
+});
+test('journalLine puts a visit with no start into the morning', () => {
+  assert.deepEqual(journalLine('d', { visits: [{ date: 'd', recipient: '박OO', start: '', end: '' }], executions: [], openTag: false }), { morning: '박OO 라운딩', afternoon: '' });
+});
+test('fitToVisits returns null for non-work rows', () => {
+  assert.equal(fitToVisits({ ...blank('d'), kind: 'leave' }, [{ date: 'd', recipient: 'A', start: '10:00', end: '11:00' }], profile), null);
+});
+test('zero-span profile falls back to profile.hours; odd span rounds half to whole minutes', () => {
+  assert.equal(applyPreset(blank('d'), { custom: { start: '09:00', end: '10:00' } }, { startTime: '09:00', endTime: '09:00', hours: 8 }).hours, 8);
+  assert.equal(applyPreset(blank('d'), 'amHalf', { startTime: '09:00', endTime: '09:01', hours: 8 }).start, '09:01');
+});

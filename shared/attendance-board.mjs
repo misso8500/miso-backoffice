@@ -4,11 +4,14 @@ const toMin = time => { const [h, m] = String(time).split(':').map(Number); retu
 const toTime = min => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 const floorHalf = value => Math.floor(value * 2 + 1e-9) / 2;
 // No rest rule is invented: hours scale with the share of the profile span that was worked.
-const scaledHours = (profile, startMin, endMin) => floorHalf(profile.hours * (endMin - startMin) / (toMin(profile.endTime) - toMin(profile.startTime)));
+const scaledHours = (profile, startMin, endMin) => {
+  const span = toMin(profile.endTime) - toMin(profile.startTime);
+  return span > 0 ? floorHalf(profile.hours * (endMin - startMin) / span) : profile.hours;
+};
 
 export function applyPreset(row, preset, profile) {
   const base = { ...row, reviewed: false };
-  const start = toMin(profile.startTime), end = toMin(profile.endTime), half = (end - start) / 2;
+  const start = toMin(profile.startTime), end = toMin(profile.endTime), half = Math.round((end - start) / 2);
   if (preset === 'full') return { ...base, kind: 'work', start: profile.startTime, end: profile.endTime, hours: profile.hours, leaveDays: 0 };
   if (preset === 'amHalf') return { ...base, kind: 'work', start: toTime(start + half), end: profile.endTime, hours: profile.hours / 2, leaveDays: 0.5 };
   if (preset === 'pmHalf') return { ...base, kind: 'work', start: profile.startTime, end: toTime(end - half), hours: profile.hours / 2, leaveDays: 0.5 };
@@ -49,12 +52,13 @@ export function dayEvidence(date, { visits = [], executions = [] }) {
   const dayVisits = visits.filter(visit => visit.date === date);
   return {
     visits: dayVisits,
-    executions: executions.filter(item => item.date === date).map(item => ({ ...item, fromMemo: Boolean(item.fromMemo) })),
+    executions: executions.filter(item => item.date === date).map(item => ({ ...item, fromMemo: Boolean(item.stamped ?? item.fromMemo) })),
     openTag: dayVisits.some(visit => visit.start && !visit.end),
   };
 }
 
 export function fitToVisits(row, visits, profile) {
+  if (row.kind !== 'work') return null;
   const evidence = dayEvidence(row.date, { visits });
   if (!evidence.visits.length || evidence.openTag) return null;
   const tagged = evidence.visits.filter(visit => visit.start && visit.end);
@@ -68,6 +72,7 @@ export function journalLine(date, evidence) {
   const morning = [], afternoon = [];
   const add = (list, text) => { if (text && !list.includes(text)) list.push(text); };
   for (const item of evidence.executions.filter(item => item.date === date)) add(item.period === 'afternoon' ? afternoon : morning, item.content);
+  // A visit without a start time cannot be placed in the afternoon, so it goes to the morning.
   for (const visit of evidence.visits.filter(visit => visit.date === date)) add(visit.start && visit.start >= '12:00' ? afternoon : morning, `${visit.recipient} 라운딩`);
   return { morning: morning.join(', '), afternoon: afternoon.join(', ') };
 }
