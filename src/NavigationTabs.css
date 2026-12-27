@@ -101,6 +101,12 @@ nav.app-navigation-tabs > button:disabled {
     padding: 12px;
   }
 }
+/* On a brand-filled tab a brand ring disappears: draw the ring inside in --on-brand. */
+nav.app-navigation-tabs > button[aria-current="page"]:focus-visible,
+nav.app-navigation-tabs > button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--on-brand);
+  outline-offset: -5px;
+}
 
 /* Print keeps the pre-token navigation weights (navigation is not hidden in print). */
 @media print {

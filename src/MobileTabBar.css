@@ -123,6 +123,12 @@
 .nav-badge, .mobile-sheet-views .nav-badge { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--accent-deep); font-size: var(--text-caption); font-weight: var(--weight-strong); white-space: nowrap; }
 .view-tabs .nav-badge { margin-left: auto; }
 .mobile-sheet-views > button.is-current .nav-badge { background: var(--on-brand); color: var(--brand); }
+/* On a brand-filled tab a brand ring disappears: draw the ring inside in --on-brand. */
+.mobile-tab-bar > button.is-current:focus-visible,
+.mobile-sheet-views > button.is-current:focus-visible {
+  outline-color: var(--on-brand);
+  outline-offset: -4px;
+}
 
 /* Print keeps the pre-token tab bar weights and badge color. */
 @media print {

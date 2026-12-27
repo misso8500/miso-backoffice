@@ -357,6 +357,12 @@ p {
   background: color-mix(in srgb, var(--brand) 85%, black);
 }
 
+.primary-button:focus-visible {
+  outline: 2px solid var(--on-brand);
+  outline-offset: -4px;
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
 .primary-button:disabled {
   cursor: not-allowed;
   opacity: 0.68;

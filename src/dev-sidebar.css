@@ -70,6 +70,11 @@
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
+/* On the brand-filled current item the ring goes inside in --on-brand. */
+.sidebar-preview .view-tabs button.is-active:focus-visible {
+  outline-color: var(--on-brand);
+  outline-offset: -4px;
+}
 
 .sidebar-preview .google-account {
   order: 2;
