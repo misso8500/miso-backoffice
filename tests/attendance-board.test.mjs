@@ -14,13 +14,13 @@ test('pmHalf ends before half of the span', () => {
   assert.equal(row.end, '13:30'); assert.equal(row.start, '09:00'); assert.equal(row.hours, 4);
 });
 test('full, leave, off presets', () => {
-  assert.deepEqual(applyPreset(blank('d'), 'full', profile), { ...blank('d'), reviewed: false, kind: 'work', start: '09:00', end: '18:00', hours: 8, leaveDays: 0 });
+  assert.deepEqual(applyPreset(blank('d'), 'full', profile), { ...blank('d'), reviewed: false, kind: 'work', start: '09:00', end: '18:00', hours: 8, leaveDays: 1 });
   assert.deepEqual(applyPreset(blank('d'), 'leave', profile), { ...blank('d'), reviewed: false, kind: 'leave', hours: 0, leaveDays: 1 });
-  assert.deepEqual(applyPreset(blank('d'), 'off', profile), { ...blank('d'), reviewed: false, kind: 'off', hours: 0, leaveDays: 0 });
+  assert.deepEqual(applyPreset(blank('d'), 'off', profile), { ...blank('d'), reviewed: false, kind: 'off', hours: 0, leaveDays: 1 });
 });
 test('custom hours = profile.hours x worked/profile span, floored to 0.5 (09:00-15:20 -> 5.5)', () => {
   const row = applyPreset(blank('d'), { custom: { start: '09:00', end: '15:20' } }, profile);
-  assert.equal(row.hours, 5.5); assert.equal(row.kind, 'work'); assert.equal(row.leaveDays, 0);
+  assert.equal(row.hours, 5.5); assert.equal(row.kind, 'work'); assert.equal(row.leaveDays, 1);
 });
 test('custom with start >= end throws', () => {
   assert.throws(() => applyPreset(blank('d'), { custom: { start: '18:00', end: '09:00' } }, profile));
@@ -81,4 +81,11 @@ test('fitToVisits returns null for non-work rows', () => {
 test('zero-span profile falls back to profile.hours; odd span rounds half to whole minutes', () => {
   assert.equal(applyPreset(blank('d'), { custom: { start: '09:00', end: '10:00' } }, { startTime: '09:00', endTime: '09:00', hours: 8 }).hours, 8);
   assert.equal(applyPreset(blank('d'), 'amHalf', { startTime: '09:00', endTime: '09:01', hours: 8 }).start, '09:01');
+});
+
+// The server only accepts leaveDays 0.5 or 1 (1 is the stored default on non-leave days).
+test('every preset keeps leaveDays server-valid, and full work days add no leave to the summary', () => {
+  for (const k of ['full', 'amHalf', 'pmHalf', 'leave', 'off', { custom: { start: '09:00', end: '17:00' } }]) assert.ok([0.5, 1].includes(applyPreset(blank('d'), k, profile).leaveDays), JSON.stringify(k));
+  const imported = { ...blank('2026-12-01'), kind: 'work', start: '09:00', end: '18:00', hours: 8, leaveDays: 1 };
+  assert.equal(monthSummary([imported], []).leaveDays, 0);
 });

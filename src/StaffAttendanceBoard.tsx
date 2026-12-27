@@ -16,7 +16,9 @@ type Props = {
   month: string; profile: StaffProfile; attendance: StaffMonth; journal: StaffMonth | null;
   editable: boolean; busy: boolean;
   onChangeAttendance(rows: StaffRow[]): void; onChangeJournal(rows: StaffRow[]): void;
-  onSave(): void; onConfirm(): void; onReopen(reason: string): void; onSubmit(at: string | null): void; onPrint(): void;
+  onSave(): void; onConfirm(): void; onReopen(reason: string): void; onSubmit(at: string | null): void; onPrint(): void; onPreview(): void;
+  /** 직함별 근태 보기에서 다른 직함의 날짜는 비워 둔다. */
+  visibleDate?: (date: string) => boolean;
   userId: string; onOpenManual?: () => void;
 };
 
@@ -37,12 +39,13 @@ function dayCell(row: StaffRow, issues: number): { text?: string; tone?: StatusT
 
 const dateTitle = (date: string) => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 (${['일', '월', '화', '수', '목', '금', '토'][new Date(date + 'T12:00:00Z').getUTCDay()]})`; };
 
-export default function StaffAttendanceBoard({ month, profile, attendance, journal, editable, busy, onChangeAttendance, onChangeJournal, onSave, onConfirm, onReopen, onSubmit, onPrint, userId, onOpenManual }: Props) {
+export default function StaffAttendanceBoard({ month, profile, attendance, journal, editable, busy, onChangeAttendance, onChangeJournal, onSave, onConfirm, onReopen, onSubmit, onPrint, onPreview, visibleDate, userId, onOpenManual }: Props) {
   const doc = attendance.document, rows = doc.payload.rows, visits = attendance.visits ?? [];
   const today = recurrenceToday();
   const initial = () => [rows.find(r => r.date === today)?.date ?? rows[0]?.date].filter(Boolean) as string[];
   const [selected, setSelected] = useState<string[]>(initial);
-  const [open, setOpen] = useState(true);
+  // On a phone the panel is a modal sheet: open it only when a date is tapped.
+  const [open, setOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia?.('(max-width: 767px)').matches);
   const [skipped, setSkipped] = useState(''), [message, setMessage] = useState('');
   const [custom, setCustom] = useState({ start: profile.startTime, end: profile.endTime });
   const [reason, setReason] = useState('');
@@ -123,10 +126,11 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
       <StatusChip tone={confirmed ? 'done' : 'todo'} label="출근부 확정" />
       <StatusChip tone={journalConfirmed ? 'done' : 'todo'} label="업무일지 확정" />
       <button type="button" className="secondary-button" disabled={busy || !confirmed} onClick={onPrint}><Printer size={15} />인쇄</button>
+      <button type="button" className="secondary-button" disabled={busy} onClick={onPreview}>서식 미리보기</button>
       <label className="attendance-board-submit"><input type="checkbox" checked={Boolean(doc.payload.submittedAt)} disabled={busy || !confirmed} onChange={e => onSubmit(e.target.checked ? new Date().toISOString() : null)} />롱텀 제출</label>
     </div>
     <PanelLayout panel={panel}>
-      <CalendarBoard month={month} selected={selected} onSelect={dates => { setSelected(dates); setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length) : null; }} />
+      <CalendarBoard month={month} selected={selected} onSelect={dates => { setSelected(dates); setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = visibleDate && !visibleDate(d) ? undefined : rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length) : null; }} />
     </PanelLayout>
     <div className="attendance-board-bar">
       <button type="button" className="secondary-button" disabled={busy} onClick={onSave}>저장</button>

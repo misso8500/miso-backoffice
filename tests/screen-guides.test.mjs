@@ -20,7 +20,7 @@ const sources = {
   periodicChecks: ['src/RecipientPeriodicChecks.tsx'],
   staffDirectory: ['src/StaffDirectory.tsx'],
   employmentContracts: ['src/App.tsx'],
-  records: ['src/StaffRecords.tsx', 'src/StaffAttendanceTable.tsx', 'src/StaffAttendanceBoard.tsx'],
+  records: ['src/StaffRecords.tsx', 'src/StaffAttendanceBoard.tsx'],
   staffCounseling: ['src/StaffCounseling.tsx', 'src/StaffCounselingPaper.tsx'],
   training: ['src/StaffTraining.tsx'],
   staffYearRoster: ['src/StaffYearRoster.tsx'],

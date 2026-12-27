@@ -12,15 +12,15 @@ const scaledHours = (profile, startMin, endMin) => {
 export function applyPreset(row, preset, profile) {
   const base = { ...row, reviewed: false };
   const start = toMin(profile.startTime), end = toMin(profile.endTime), half = Math.round((end - start) / 2);
-  if (preset === 'full') return { ...base, kind: 'work', start: profile.startTime, end: profile.endTime, hours: profile.hours, leaveDays: 0 };
+  if (preset === 'full') return { ...base, kind: 'work', start: profile.startTime, end: profile.endTime, hours: profile.hours, leaveDays: 1 };
   if (preset === 'amHalf') return { ...base, kind: 'work', start: toTime(start + half), end: profile.endTime, hours: profile.hours / 2, leaveDays: 0.5 };
   if (preset === 'pmHalf') return { ...base, kind: 'work', start: profile.startTime, end: toTime(end - half), hours: profile.hours / 2, leaveDays: 0.5 };
   if (preset === 'leave') return { ...base, kind: 'leave', start: '', end: '', hours: 0, leaveDays: 1 };
-  if (preset === 'off') return { ...base, kind: 'off', start: '', end: '', hours: 0, leaveDays: 0 };
+  if (preset === 'off') return { ...base, kind: 'off', start: '', end: '', hours: 0, leaveDays: 1 };
   if (preset && typeof preset === 'object' && preset.custom) {
     const { start: s, end: e } = preset.custom;
     if (!s || !e || toMin(s) >= toMin(e)) throw new Error('시작 시각이 종료 시각보다 빨라야 합니다.');
-    return { ...base, kind: 'work', start: s, end: e, hours: scaledHours(profile, toMin(s), toMin(e)), leaveDays: 0 };
+    return { ...base, kind: 'work', start: s, end: e, hours: scaledHours(profile, toMin(s), toMin(e)), leaveDays: 1 };
   }
   throw new Error('알 수 없는 프리셋입니다.');
 }
@@ -39,7 +39,7 @@ export function applyPresetToDates(rows, dates, preset, { profile, today, leaveD
 export function monthSummary(rows, visits = []) {
   const sum = { workHours: 0, workDays: 0, leaveDays: 0, offDays: 0, pending: 0, issues: 0 };
   for (const row of rows) {
-    if (row.kind === 'work') { sum.workDays += 1; sum.workHours += row.hours; sum.leaveDays += row.leaveDays; }
+    if (row.kind === 'work') { sum.workDays += 1; sum.workHours += row.hours; if (row.leaveDays === 0.5) sum.leaveDays += 0.5; } // a half day off; 1 is the stored default on work days
     else if (row.kind === 'leave') sum.leaveDays += row.leaveDays;
     else if (row.kind === 'off') sum.offDays += 1;
     else if (row.kind === 'pending') sum.pending += 1;
