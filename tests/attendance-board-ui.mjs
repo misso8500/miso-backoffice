@@ -171,6 +171,25 @@ try {
     assert.equal(state.puts[0].body.action, 'submit');
     assert.match(state.puts[0].body.submittedAt, /^\d{4}-\d\d-\d\dT/);
 
+    // 키보드: 포커스 + Enter는 시트를 바로 연다.
+    await closePanel();
+    await cell(4).focus();
+    await page.keyboard.press('Enter');
+    await panel.getByRole('heading', { name: '12월 4일 (금)' }).waitFor();
+    if (!wide) {
+      // pointerdown 뒤 pointercancel(세로 스크롤 등)은 시트를 열지 않는다.
+      await closePanel();
+      await cell(3).evaluate(el => { const o = { bubbles: true, isPrimary: true, button: 0, pointerId: 7, pointerType: 'touch' }; el.dispatchEvent(new PointerEvent('pointerdown', o)); window.dispatchEvent(new PointerEvent('pointercancel', o)); });
+      await page.waitForTimeout(200);
+      assert.equal(await panel.isVisible(), false, `${tag} sheet opened after pointercancel`);
+      // 달력 빈 곳을 눌러도(날짜 선택 없음) 시트는 다시 열리지 않는다.
+      const grid = page.getByRole('group', { name: /달력/ });
+      await grid.evaluate(el => { const o = { bubbles: true, isPrimary: true, button: 0, pointerId: 8 }; el.dispatchEvent(new PointerEvent('pointerdown', o)); el.dispatchEvent(new PointerEvent('pointerup', o)); });
+      await page.waitForTimeout(200);
+      assert.equal(await panel.isVisible(), false, `${tag} sheet reopened by non-day press`);
+      // 진짜 터치 끌기(CDP Input.dispatchTouchEvent)는 아직 되지 않는다: 터치 포인터는 시작한 요소(칸 안의 span)에 암묵적으로 붙잡혀 다른 칸에 pointerenter가 오지 않는다. CalendarBoard가 button만 release하므로 e.target(span)에서 놓고, 세로 끌기는 touch-action: pan-y 때문에 취소된다. (보고서 참고)
+    }
+
     // 프리셋 6개: 모두 보이고 겹치지 않는다. 폰에서는 시트가 아래에서 열린다.
     await cell(1).click();
     await panel.waitFor();

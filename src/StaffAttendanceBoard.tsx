@@ -51,17 +51,23 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
   // While a gesture runs the panel keeps showing the previous selection, so its height (and the page scroll) cannot change under the pointer.
   const gesture = useRef(false);
   const [frozen, setFrozen] = useState<string[] | null>(null);
+  const picked = useRef(false); // a day was selected during this gesture
   useEffect(() => {
-    const end = () => { if (gesture.current) { gesture.current = false; setFrozen(null); setOpen(true); } };
-    window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
-    return () => { window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
+    const finish = (e: Event) => {
+      if (!gesture.current) return;
+      gesture.current = false; setFrozen(null);
+      if (e.type === 'pointerup' && picked.current) setOpen(true);
+      picked.current = false;
+    };
+    window.addEventListener('pointerup', finish); window.addEventListener('pointercancel', finish);
+    return () => { window.removeEventListener('pointerup', finish); window.removeEventListener('pointercancel', finish); };
   }, []);
   const [skipped, setSkipped] = useState(''), [message, setMessage] = useState('');
   const [custom, setCustom] = useState({ start: profile.startTime, end: profile.endTime });
   const [reason, setReason] = useState('');
   // A new selection starts with empty notes and the profile's times, not the last day's leftovers.
   useEffect(() => { setReason(''); setCustom({ start: profile.startTime, end: profile.endTime }); }, [selected.join(','), profile.startTime, profile.endTime]);
-  useEffect(() => { setSelected(initial()); setSkipped(''); setMessage(''); }, [month]);
+  useEffect(() => { setSelected(initial()); setSkipped(''); setMessage(''); gesture.current = false; picked.current = false; setFrozen(null); }, [month]);
 
   const summary = monthSummary(rows, visits);
   const summaryText = [summary.workHours && `근무 ${summary.workHours}h`, summary.workDays && `출근 ${summary.workDays}일`, summary.leaveDays && `연차 ${summary.leaveDays}일`, summary.offDays && `휴무 ${summary.offDays}일`, summary.issues && `⚠ 확인 필요 ${summary.issues}일`, summary.pending && `미입력 ${summary.pending}일`].filter(Boolean).join(' · ');
@@ -143,8 +149,8 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
       <label className="attendance-board-submit"><input type="checkbox" checked={Boolean(doc.payload.submittedAt)} disabled={busy || !confirmed} onChange={e => onSubmit(e.target.checked ? new Date().toISOString() : null)} />롱텀 제출</label>
     </div>
     <PanelLayout panel={panel}>
-      <div onPointerDownCapture={e => { if (e.isPrimary && e.button === 0) { gesture.current = true; setFrozen(selected); } }}>
-      <CalendarBoard month={month} selected={selected} onSelect={dates => { setSelected(dates); if (!gesture.current) setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = visibleDate && !visibleDate(d) ? undefined : rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length, profile) : null; }} />
+      <div onPointerDownCapture={e => { if (e.isPrimary && e.button === 0) { gesture.current = true; picked.current = false; setFrozen(selected); } }}>
+      <CalendarBoard month={month} selected={selected} onSelect={dates => { setSelected(dates); if (gesture.current) picked.current = true; else setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = visibleDate && !visibleDate(d) ? undefined : rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length, profile) : null; }} />
       </div>
     </PanelLayout>
     <div className="attendance-board-bar">
