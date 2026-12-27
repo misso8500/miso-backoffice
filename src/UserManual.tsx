@@ -60,7 +60,7 @@ const workflows:Omit<Topic,'group'>[]=[
 ];
 const topics:Topic[]=[
   ...workflows.map(item=>({...item,group:'업무별 안내'})),
-  ...navGroups.flatMap(group=>group.views.filter((id):id is Exclude<ViewId,'userManual'|'userChecklist'>=>id!=='userManual'&&id!=='userChecklist').map((id):Topic=>({
+  ...navGroups.flatMap(group=>group.views.filter((id):id is Exclude<ViewId,'userManual'|'userChecklist'|'designGallery'>=>id!=='userManual'&&id!=='userChecklist'&&id!=='designGallery').map((id):Topic=>({
     id,group:group.title,title:viewTitles[id],views:[id],steps:screenGuides[id].steps,note:screenGuides[id].notHere,
   }))),
 ];

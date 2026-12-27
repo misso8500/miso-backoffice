@@ -127,7 +127,7 @@ button.ds-postit { cursor: pointer; width: 100%; }
 .ds-postit[data-selected]:focus-visible { outline-color: var(--brand); box-shadow: 0 0 0 6px var(--focus); }
 
 /* GuideSlide */
-.ds-guide { position: fixed; z-index: 30; right: var(--space-group); bottom: var(--space-group); width: min(320px, 90vw); display: flex; flex-direction: column; gap: var(--space-item); padding: var(--space-group); border: 1px solid var(--brand-line); border-left: 4px solid var(--brand-bar); border-radius: var(--radius-content); background: var(--surface); color: var(--ink); font-size: var(--text-small); box-shadow: 0 6px 16px -8px var(--line-strong); animation: ds-guide-in 220ms ease-out; }
+.ds-guide { position: fixed; z-index: 8; right: var(--space-group); bottom: var(--space-group); width: min(320px, 90vw); display: flex; flex-direction: column; gap: var(--space-item); padding: var(--space-group); border: 1px solid var(--brand-line); border-left: 4px solid var(--brand-bar); border-radius: var(--radius-content); background: var(--surface); color: var(--ink); font-size: var(--text-small); box-shadow: 0 6px 16px -8px var(--line-strong); animation: ds-guide-in 220ms ease-out; }
 .ds-guide-steps { margin: 0; padding-left: 1.4em; }
 .ds-guide-nothere { margin: 0; color: var(--ink-muted); }
 .ds-guide-actions { display: flex; justify-content: space-between; align-items: center; gap: var(--space-item); }
