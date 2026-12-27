@@ -42,3 +42,15 @@ test('print :root restores pre-token values verbatim', () => {
   const got = Object.fromEntries([...block[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
   assert.deepEqual(got, PRINT);
 });
+
+// Shared-skeleton rules whose values moved to tokens on screen: print must keep the pre-token literals.
+const printBlock = file => (readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8').match(/@media print\s*\{(?:[^{}]*\{[^}]*\})*[^{}]*\}/g) ?? []).join('\n');
+const norm = s => s.replace(/\s+/g, ' ');
+test('print overrides pin pre-token values for page heading, buttons and sidebar', () => {
+  const heading = norm(printBlock('PageHeading.css'));
+  for (const v of ['--page-title-color: #39333f', '--page-description-color: #78717f', '--page-heading-border: #e5dfed', 'border: 1px solid #6f5a9f; background: #6f5a9f; color: #ffffff', 'border: 1px solid #e4dced; background: #ffffff; color: #6f5a9f']) assert.ok(heading.includes(v), `PageHeading.css print: ${v}`);
+  const buttons = norm(printBlock('styles.css'));
+  for (const v of ['.primary-button { background: #6f5a9f; color: #ffffff; }', 'border-color: #e2e2e7; background: #ffffff', 'border-color: #d7d7dc; background: #f1f1f3; color: #4b4b52', 'border-color: #d8cee8; background: #f3edf9; color: #554b68', 'border-color: #e5bbbb; background: #fff3f3; color: #8a2d2d']) assert.ok(buttons.includes(v), `styles.css print: ${v}`);
+  const side = norm(printBlock('dev-sidebar.css'));
+  for (const v of ['background: #ffffff', 'color: #796e85', 'color: #877794', 'border-color: #d1c2e3']) assert.ok(side.includes(v), `dev-sidebar.css print: ${v}`);
+});

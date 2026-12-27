@@ -67,7 +67,7 @@
 
 .sidebar-preview .view-tabs button:focus-visible,
 .sidebar-preview .google-account button:focus-visible {
-  outline: 2px solid var(--accent-strong);
+  outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
 
@@ -194,3 +194,11 @@
 .sidebar-preview .view-tabs .sidebar-group.is-heading .sidebar-group-items > button { min-height:44px;font-size:var(--text-body);font-weight: var(--weight-regular);color:var(--text-neutral);word-break:keep-all; }
 .sidebar-preview .view-tabs .sidebar-group.is-heading .sidebar-group-items > button.is-active,
 .sidebar-preview .view-tabs .sidebar-group.is-heading .sidebar-group-items > button.is-active:hover { background:var(--brand);color:var(--on-brand);font-weight: var(--weight-strong);box-shadow:none; }
+
+/* Print keeps the pre-token sidebar values. */
+@media print {
+  .sidebar-preview .app-header { background: #ffffff; }
+  .sidebar-preview .google-account small, .sidebar-preview .runtime-badge { color: #796e85; }
+  .sidebar-preview .sidebar-preview-label { color: #877794; }
+  .sidebar-preview .google-account button { border-color: #d1c2e3; }
+}

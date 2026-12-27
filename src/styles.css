@@ -2253,3 +2253,13 @@ p {
     word-break: keep-all;
   }
 }
+
+/* Print keeps the pre-token button values (print layout is not part of the token change). */
+@media print {
+  .primary-button, .secondary-button, .warning-button, .restore-button, .danger-button { font-weight: 800; }
+  .primary-button { background: #6f5a9f; color: #ffffff; }
+  .secondary-button { border-color: #e2e2e7; background: #ffffff; color: inherit; }
+  .warning-button { border-color: #d7d7dc; background: #f1f1f3; color: #4b4b52; }
+  .restore-button { border-color: #d8cee8; background: #f3edf9; color: #554b68; }
+  .danger-button { border-color: #e5bbbb; background: #fff3f3; color: #8a2d2d; }
+}

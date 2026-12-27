@@ -16,13 +16,15 @@ const rootCss = readdirSync(dir).filter(name => name.endsWith('.css') && !/paper
 const screenCss = [...rootCss, ...designCss];
 
 function countFile(name) {
-  let hexColors = 0, pixelFontSizes = 0, fontWeights = 0, nonTokenWeights = 0, hexInCustomProps = 0;
+  let hexColors = 0, pixelFontSizes = 0, fontWeights = 0, nonTokenWeights = 0, hexInCustomProps = 0, hexInVarFallbacks = 0;
   let css = readFileSync(new URL(name, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   if (name === 'styles.css') css = css.replace(/:root\s*\{[^}]*\}/, '');
   css = css.replace(/@media print\s*\{(?:[^{}]*\{[^}]*\})*[^{}]*\}/g, '');
   for (const [, property, value] of css.matchAll(/(?<![\w-])([a-z-]+)\s*:\s*([^;{}]*)/g)) {
     const hexCount = (value.replace(/var\([^)]*\)/g, '').match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).length;
-    if (property.startsWith('--')) { hexInCustomProps += hexCount; continue; }
+    const hexWithFallbacks = (value.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).length;
+    if (property.startsWith('--')) { hexInCustomProps += hexWithFallbacks; continue; }
+    hexInVarFallbacks += hexWithFallbacks - hexCount;
     hexColors += (value.replace(/var\([^)]*\)/g, '').match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).length;
     if (property === 'font-size' && /^\s*\d+(\.\d+)?px/.test(value)) pixelFontSizes++;
     if (property === 'font-weight') {
@@ -30,7 +32,7 @@ function countFile(name) {
       if (!/^\s*var\(--weight-(regular|strong)\)\s*(!important)?\s*$/.test(value)) nonTokenWeights++;
     }
   }
-  return { hexColors, pixelFontSizes, fontWeights, nonTokenWeights, hexInCustomProps };
+  return { hexColors, pixelFontSizes, fontWeights, nonTokenWeights, hexInCustomProps, hexInVarFallbacks };
 }
 function count() {
   const total = { hexColors: 0, pixelFontSizes: 0, fontWeights: 0 };
@@ -52,7 +54,7 @@ test('screen CSS does not add hard-coded colors or font sizes', () => {
 test('token-only CSS has no hex colors, px font sizes or non-token font weights', () => {
   for (const name of TOKEN_ONLY) {
     const c = countFile(name);
-    assert.equal(c.hexColors + c.hexInCustomProps, 0, `${name}: ${c.hexColors + c.hexInCustomProps} hex colors`);
+    assert.equal(c.hexColors + c.hexInCustomProps + c.hexInVarFallbacks, 0, `${name}: ${c.hexColors + c.hexInCustomProps + c.hexInVarFallbacks} hex colors`);
     assert.equal(c.pixelFontSizes, 0, `${name}: ${c.pixelFontSizes} px font sizes`);
     assert.equal(c.nonTokenWeights, 0, `${name}: ${c.nonTokenWeights} font-weight values not var(--weight-regular|strong)`);
   }
