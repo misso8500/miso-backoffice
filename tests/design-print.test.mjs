@@ -54,3 +54,13 @@ test('print overrides pin pre-token values for page heading, buttons and sidebar
   const side = norm(printBlock('dev-sidebar.css'));
   for (const v of ['background: #ffffff', 'color: #796e85', 'color: #877794', 'border-color: #d1c2e3']) assert.ok(side.includes(v), `dev-sidebar.css print: ${v}`);
 });
+
+// Navigation is not hidden in print (no display:none rule), so its print look keeps the pre-token weights and badge color.
+test('print overrides pin pre-token weights for navigation, tab bar and sidebar', () => {
+  const nav = norm(printBlock('NavigationTabs.css'));
+  for (const v of ['nav.app-navigation-tabs > button[aria-pressed="true"] { font-weight: 700; }', '.location-label strong { font-weight: 800; }']) assert.ok(nav.includes(v), `NavigationTabs.css print: ${v}`);
+  const tab = norm(printBlock('MobileTabBar.css'));
+  for (const v of ['.mobile-sheet-views > button.is-current { font-weight: 700; }', 'background: #eee9f8; font-weight: 650;']) assert.ok(tab.includes(v), `MobileTabBar.css print: ${v}`);
+  const side = norm(printBlock('dev-sidebar.css'));
+  for (const v of ['.sidebar-identity strong { font-weight: 850; }', '.sidebar-preview .view-tabs button { font-weight: 650; }', 'button.is-active:hover { font-weight: 700; }']) assert.ok(side.includes(v), `dev-sidebar.css print: ${v}`);
+});

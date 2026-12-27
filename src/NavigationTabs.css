@@ -101,3 +101,9 @@ nav.app-navigation-tabs > button:disabled {
     padding: 12px;
   }
 }
+
+/* Print keeps the pre-token navigation weights (navigation is not hidden in print). */
+@media print {
+  nav.app-navigation-tabs > button[aria-current="page"], nav.app-navigation-tabs > button[aria-pressed="true"] { font-weight: 700; }
+  .main-content .app-navigation-bar .location-label strong { font-weight: 800; }
+}

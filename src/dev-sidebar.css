@@ -201,4 +201,7 @@
   .sidebar-preview .google-account small, .sidebar-preview .runtime-badge { color: #796e85; }
   .sidebar-preview .sidebar-preview-label { color: #877794; }
   .sidebar-preview .google-account button { border-color: #d1c2e3; }
+  .sidebar-preview .sidebar-identity strong { font-weight: 850; }
+  .sidebar-preview .view-tabs button { font-weight: 650; }
+  .sidebar-preview .view-tabs button.is-active, .sidebar-preview .view-tabs .sidebar-group.is-heading .sidebar-group-items > button.is-active:hover { font-weight: 700; }
 }
