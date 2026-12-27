@@ -1,0 +1,33 @@
+import { useState } from 'react';
+import { screenGuides } from '../lib/screen-guides';
+import type { ViewId } from '../lib/navigation';
+import { dismissGuide, guideKey, isGuideHidden } from './guide-dismiss';
+import './design.css';
+
+function browserStorage(): Storage | null {
+  try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; }
+}
+
+export function GuideSlide({ view, item, userId, onOpenManual }: { view: ViewId; item?: string; userId: string; onOpenManual?: () => void }) {
+  const key = guideKey(userId, view, item);
+  const [closedKey, setClosedKey] = useState<string | null>(null);
+  const guide = screenGuides[view];
+  if (!guide || isGuideHidden(browserStorage(), key, closedKey)) return null;
+  const close = () => {
+    const s = browserStorage();
+    if (s) dismissGuide(s, key);
+    setClosedKey(key);
+  };
+  return (
+    <aside className="ds-guide" aria-label="안내">
+      <ol className="ds-guide-steps">
+        {guide.steps.slice(0, 3).map((s, i) => <li key={i}>{s}</li>)}
+      </ol>
+      {guide.notHere && <p className="ds-guide-nothere">{guide.notHere}</p>}
+      <div className="ds-guide-actions">
+        {onOpenManual && <button type="button" className="ds-guide-link" onClick={onOpenManual}>사용설명서에서 보기</button>}
+        <button type="button" className="ds-guide-close" onClick={close}>닫기</button>
+      </div>
+    </aside>
+  );
+}

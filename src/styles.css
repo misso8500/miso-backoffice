@@ -6,46 +6,43 @@
     "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --border: #e2e2e7;
-  --surface: #ffffff;
-  --surface-blue: #f1f1f3;
-  --surface-blue-strong: #e8e8ec;
-  --surface-yellow: #f1f1f3;
-  --muted: #71717a;
-  --accent: #9585bd;
-  --accent-strong: #6f5a9f;
-  --accent-soft: #eee9f8;
-  --sub-accent: #9585bd;
-  --sub-accent-strong: #554b68;
+  --border: var(--line);
+  --surface-blue: var(--surface-sunken);
+  --surface-blue-strong: var(--surface-sunken-strong);
+  --surface-yellow: var(--surface-sunken);
+  --muted: var(--ink-muted);
+  --accent: var(--brand-line);
+  --accent-strong: var(--brand);
+  --accent-soft: var(--brand-soft);
+  --sub-accent: var(--brand-line);
+  --sub-accent-strong: var(--ink-muted);
   --shadow: 0 18px 45px rgba(48, 45, 58, 0.1);
   /* Color roles (docs/ui-style-conventions.md). Screen CSS uses these instead of hex values. */
-  --text-strong: #45394e;
-  --text-accent: #624477;
-  --text-secondary: #79658b;
-  --text-quiet: #807587;
-  --text-tertiary: #93849e;
-  --text-neutral: #64606c;
-  --on-accent: #ffffff;
-  --accent-deep: #76549b;
-  --line-soft: #eee7f5;
-  --line: #e4dced;
-  --line-strong: #d8c8e8;
-  --line-accent: #b7a0d5;
+  --text-strong: var(--ink);
+  --text-accent: var(--ink);
+  --text-secondary: var(--ink-muted);
+  --text-quiet: var(--ink-muted);
+  --text-tertiary: var(--ink-muted);
+  --text-neutral: var(--ink-muted);
+  --on-accent: var(--on-brand);
+  --accent-deep: var(--brand);
+  --line-soft: var(--line);
+  --line-accent: var(--brand-line);
   /* Ledger-style table: the outer frame and the rule under the header row (inner lines stay --line). */
-  --line-rule: #9a8aae;
-  --surface-tint: #faf7fd;
-  --surface-tint-strong: #f3edf9;
-  --surface-selected: #eee5f5;
-  --success-surface: #def5e9;
+  --line-rule: var(--line-strong);
+  --surface-tint: var(--brand-bar);
+  --surface-tint-strong: var(--brand-soft);
+  --surface-selected: var(--brand-soft);
+  --success-surface: var(--state-success-surface);
   --info-surface: #e0edff;
   --info-text: #18468b;
-  --danger-surface: #fff0eb;
-  --warning-surface: #fff6da;
-  --warning-strong: #714b06;
+  --danger-surface: var(--state-danger-surface);
+  --warning-surface: var(--state-warning-surface);
+  --warning-strong: var(--state-warning);
   --chart-bar: #218579;
-  --success-text: #39734d;
-  --danger-text: #8a2d2d;
-  --warning-text: #9a6700;
+  --success-text: var(--state-success);
+  --danger-text: var(--state-danger);
+  --warning-text: var(--state-warning);
   /* Dimmed page behind a sheet (same as the existing dialog backdrops). */
   --backdrop: #35274438;
   /* Phone bottom tab bar (MobileTabBar); bottom-sticky bars sit above it. */
@@ -65,18 +62,16 @@
 /* Keep paper forms on their original inherited palette and metrics. */
 @media screen {
   :root {
-    --canvas: #f7f7f8;
-    --text-strong: #25262b;
-    --text-secondary: #60636b;
-    --muted: var(--text-secondary);
-    --line: #e5e7eb;
+    --text-strong: var(--ink);
+    --text-secondary: var(--ink-muted);
+    --muted: var(--ink-muted);
     --border: var(--line);
-    --accent-strong: #7056a5;
-    --surface-selected: #f2eefa;
-    --accent-soft: var(--surface-selected);
-    --success-text: #287453;
-    --warning-text: #916000;
-    --danger-text: #b43838;
+    --accent-strong: var(--brand);
+    --surface-selected: var(--brand-soft);
+    --accent-soft: var(--brand-soft);
+    --success-text: var(--state-success);
+    --warning-text: var(--state-warning);
+    --danger-text: var(--state-danger);
     --text-page-title: 24px;
     --space-item: 8px;
     --space-group: 16px;
@@ -90,7 +85,7 @@
   }
 
   .page-heading h1 {
-    font-weight: 650;
+    font-weight: var(--weight-strong);
   }
 }
 
@@ -349,17 +344,23 @@ p {
   gap: 8px;
   border: 1px solid transparent;
   padding: 0 14px;
-  font-weight: 800;
+  font-weight: var(--weight-strong);
   cursor: pointer;
 }
 
 .primary-button {
-  background: var(--accent-strong);
-  color: var(--on-accent);
+  background: var(--brand);
+  color: var(--on-brand);
 }
 
 .primary-button:hover {
-  background: #5f4a8d;
+  background: color-mix(in srgb, var(--brand) 85%, black);
+}
+
+.primary-button:focus-visible {
+  outline: 2px solid var(--on-brand);
+  outline-offset: -4px;
+  box-shadow: 0 0 0 2px var(--focus);
 }
 
 .primary-button:disabled {
@@ -368,18 +369,19 @@ p {
 }
 
 .secondary-button {
-  border-color: var(--border);
+  border-color: var(--line-strong);
   background: var(--surface);
+  color: var(--brand);
 }
 
 .secondary-button:hover {
-  background: #f4f1f8;
+  background: var(--brand-soft);
 }
 
 .warning-button {
-  border-color: #d7d7dc;
-  background: var(--surface-blue);
-  color: #4b4b52;
+  border-color: var(--line-strong);
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
 }
 
 .warning-button:hover {
@@ -392,13 +394,14 @@ p {
 }
 
 .restore-button {
-  border-color: #d8cee8;
-  background: var(--surface-tint-strong);
-  color: #554b68;
+  border-color: var(--line-strong);
+  background: var(--brand-soft);
+  color: var(--ink-muted);
 }
 
 .restore-button:hover {
-  background: var(--surface-blue-strong);
+  border-color: var(--brand-line);
+  background: color-mix(in srgb, var(--brand-soft) 82%, var(--brand-line));
 }
 
 .restore-button:disabled {
@@ -407,13 +410,13 @@ p {
 }
 
 .danger-button {
-  border-color: #e5bbbb;
-  background: #fff3f3;
+  border-color: var(--state-danger);
+  background: var(--state-danger-surface);
   color: var(--danger-text);
 }
 
 .danger-button:hover {
-  background: #ffe8e8;
+  background: color-mix(in srgb, var(--state-danger-surface) 90%, var(--state-danger));
 }
 
 .danger-button:disabled {
@@ -2256,4 +2259,14 @@ p {
     font-variant-numeric: tabular-nums;
     word-break: keep-all;
   }
+}
+
+/* Print keeps the pre-token button values (print layout is not part of the token change). */
+@media print {
+  .primary-button, .secondary-button, .warning-button, .restore-button, .danger-button { font-weight: 800; }
+  .primary-button { background: #6f5a9f; color: #ffffff; }
+  .secondary-button { border-color: #e2e2e7; background: #ffffff; color: inherit; }
+  .warning-button { border-color: #d7d7dc; background: #f1f1f3; color: #4b4b52; }
+  .restore-button { border-color: #d8cee8; background: #f3edf9; color: #554b68; }
+  .danger-button { border-color: #e5bbbb; background: #fff3f3; color: #8a2d2d; }
 }

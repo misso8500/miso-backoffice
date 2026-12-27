@@ -3,7 +3,7 @@
 .rfid-pairs p { margin:12px 0; line-height:1.6; color:var(--text-neutral); }
 .rfid-pair-tools { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
 .rfid-pair-tools button { padding:8px 12px; border-radius:8px; background:var(--surface-tint); color:var(--text-strong); }
-.rfid-pair-tools button[aria-pressed=true] { color:white; background:var(--text-accent); }
+.rfid-pair-tools button[aria-pressed=true] { color:var(--on-brand); background:var(--brand); }
 .rfid-pairs input,.rfid-pairs select { max-width:100%; min-width:0; }
 .rfid-pair-list { max-height:48vh; overflow:auto; }
 .rfid-pair { display:grid; grid-template-columns:1fr 1fr minmax(145px,auto); gap:8px; padding:12px 4px; align-items:center; border-top:1px solid var(--line); overflow-wrap:anywhere; }

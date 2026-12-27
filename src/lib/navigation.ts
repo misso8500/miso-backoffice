@@ -1,4 +1,4 @@
-export type ViewId = 'work'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist';
+export type ViewId = 'work'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery';
 export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'|'dev'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'|'Code'; views: ViewId[] };
 
 export const navGroups: NavGroup[] = [
@@ -7,7 +7,7 @@ export const navGroups: NavGroup[] = [
   { id: 'recipient', title: '수급자', tabLabel: '수급자', icon: 'UserRound', views: ['recipients', 'quickRegister', 'prospects', 'periodicChecks', 'recipientStatus'] },
   { id: 'staff', title: '직원', tabLabel: '직원', icon: 'Users', views: ['staffDirectory', 'employmentContracts', 'records', 'staffCounseling', 'training', 'staffYearRoster', 'payroll'] },
   { id: 'docs', title: '기관 운영', tabLabel: '기관운영', icon: 'FolderOpen', views: ['institution', 'evaluation', 'operationsDashboard', 'documentRegister', 'userManual'] },
-  { id: 'dev', title: '개발자', tabLabel: '개발자', icon: 'Code', views: ['developmentTickets', 'userChecklist'] },
+  { id: 'dev', title: '개발자', tabLabel: '개발자', icon: 'Code', views: ['developmentTickets', 'userChecklist', 'designGallery'] },
 ];
 
 export const viewTitles: Record<ViewId, string> = {
@@ -36,6 +36,7 @@ export const viewTitles: Record<ViewId, string> = {
   userManual: '사용 설명서',
   developmentTickets: '개발 티켓',
   userChecklist: '사용자 점검표',
+  designGallery: '디자인 견본',
   institution: '기관 연락처·공문 서식',
 };
 

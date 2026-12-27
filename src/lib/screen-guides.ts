@@ -177,6 +177,12 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '[편집 모드]에서 받는 경로와 관찰 내용을 고칩니다.',
     ],
   },
+  designGallery: {
+    steps: [
+      '부품을 바꾸면 이 화면과 기준 스크린샷을 함께 확인합니다.',
+      '[패널 열기]로 옆 패널이 열리고 닫히는지 봅니다.',
+    ],
+  },
   developmentTickets: {
     steps: [
       '디자인 개선에서 작업 범위와 완료 기준을 확인합니다.',
