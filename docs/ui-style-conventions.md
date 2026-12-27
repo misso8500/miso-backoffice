@@ -47,7 +47,7 @@
 
 사용자는 방문요양 서비스를 제공하는 사회복지사다. 월초부터 월말까지의 업무를 진행 순서대로 처리하고, 필요할 때 대상자 한 명의 내역을 한꺼번에 본다. 사이드바는 이 두 관점을 함께 담는다.
 
-사이드바의 현재 화면, 상단 탭의 현재 그룹, 모바일 하단의 현재 그룹은 보라색 배경과 흰 글자로 표시한다. 본문 좌우 여백은 PC에서 최소 24px, 휴대폰에서 16px로 둔다. 현재 화면 바는 문서 흐름 안에서 상단에 고정하고, 줄바꿈으로 높이가 달라지면 스크롤 여백도 함께 조정한다.
+사이드바의 현재 화면, 상단 탭의 현재 그룹, 모바일 하단의 현재 그룹은 브랜드 면(`--brand`)과 그 위의 흰 글자(`--on-brand`)로 표시한다. 본문 좌우 여백은 PC에서 최소 24px, 휴대폰에서 16px로 둔다. 현재 화면 바는 문서 흐름 안에서 상단에 고정하고, 줄바꿈으로 높이가 달라지면 스크롤 여백도 함께 조정한다.
 
 PC(621px 이상)에서는 사이드바 아래 `상단 탭으로 보기`로 같은 메뉴를 위쪽 가로 탭으로 바꿀 수 있다. 그룹이 탭이 되고, 누르면 그 그룹의 화면 목록이 드롭다운으로 열린다(한 번에 하나, 바깥 클릭·Esc로 닫힘). 선택은 브라우저별로 기억(`localStorage` `miso.navLayout`)하며, 휴대폰 폭에서는 항상 기존 메뉴를 쓴다. 상단 바는 페이지와 함께 스크롤된다. 화면 안의 고정 바(저장 바·현재 화면 바)가 맨 위를 그대로 쓰도록 하기 위해서다. 구현: `src/TopNavigation.css`, `SidebarGroup`의 `TopNavigationContext`.
 
@@ -73,30 +73,46 @@ PC(621px 이상)에서는 사이드바 아래 `상단 탭으로 보기`로 같�
 
 ## 글자 크기
 
-Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면의 글자 크기는 공통 변수를 사용한다.
+Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면의 글자 크기는 공통 변수를 사용한다. 굵기는 `--weight-regular`(400)와 `--weight-strong`(600) 두 단계만 쓴다.
 
-| 역할 | 현재 변수와 크기 | 개편 목표 |
+| 역할 | 변수와 크기 | 굵기 |
 |---|---|---|
-| 화면 제목 | PageHeading의 PC·모바일 기본값은 `--text-page-title` 24px | 24px, 굵기 650 |
-| 영역 제목 | `--text-subtitle` 18px | 18px, 굵기 600 |
-| 본문·입력 | `--text-body` 16px | 16px, 굵기 400 |
-| 표·버튼 | `--text-small` 15px | 15px, 표 400·버튼 500 |
-| 보조 정보 | `--text-caption` 14px | 최소 14px |
-| 주요 금액·합계 | `--text-body` 16px | 16px, 굵기 600 |
+| 화면 제목 | `--text-page-title` 24px | `--weight-strong` |
+| 영역 제목 | `--text-subtitle` 18px | `--weight-strong` |
+| 본문·입력 | `--text-body` 16px | `--weight-regular` |
+| 표·버튼 | `--text-small` 15px | 표는 `--weight-regular`, 버튼은 `--weight-strong` |
+| 보조 정보 | `--text-caption` 14px | `--weight-regular`. 14px 아래로 내리지 않는다 |
+| 주요 금액·합계 | `--text-body` 16px | `--weight-strong` |
 
 금액과 시간 합계는 오른쪽 정렬하고 숫자는 고정폭 숫자(`tabular-nums`)를 쓴다. 자료 단위와 기간을 함께 표시한다. iframe 등에서 변수가 없을 수 있으면 `var(--text-body, 16px)`처럼 같은 크기의 대체값을 제공한다.
 
 ## 색
 
-| 역할 | 목표 색상 | 사용 기준 |
-|---|---|---|
-| 바탕·콘텐츠 | `#F7F7F8` · `#FFFFFF` | 넓은 면은 중립색으로 유지 |
-| 본문·보조 글자 | `#25262B` · `#60636B` | 장시간 읽는 정보 우선 |
-| 구분선 | `#E5E7EB` | 행과 영역 구분용. 조작 경계는 별도 대비 확인 |
-| 주요 강조·선택 면 | `#7056A5` · `#F2EEFA` | 현재 메뉴·탭, 핵심 동작, 선택 행, 포커스 |
-| 완료·주의·오류 | `#287453` · `#916000` · `#B43838` | 상태 문구와 함께 사용 |
+색 값은 `src/design/tokens.css` 한 곳에만 쓴다. 화면 CSS는 변수 이름만 쓰고 `#RRGGBB`를 직접 쓰지 않는다. 값이 바뀌면 이 표와 [디자인 변경 이력](design-changelog.md)을 함께 고친다.
 
-인쇄물의 기존 설정을 유지하기 위해 화면 전용 변수는 `src/styles.css`의 `@media screen` 안에서 `:root`에 역할별로 정의한다. 화면에서는 `--surface`, `--text-strong`, `--line`, `--accent-strong`, `--surface-selected`, `--warning-text` 등 의미에 맞는 변수를 쓴다. 실제 배경 위에서 읽기 쉬운지 확인한다.
+| 변수 | 값 | 쓰임 |
+|---|---|---|
+| `--ink` | `#1f2328` | 본문 글자 |
+| `--ink-muted` | `#57606a` | 보조 글자. 본문과 보조, 두 가지만 쓴다 |
+| `--surface` | `#ffffff` | 콘텐츠 면 |
+| `--canvas` | `#f7f7f8` | 화면 바탕 |
+| `--surface-sunken` | `#f1f2f4` | 눌린 면·입력 바탕 |
+| `--postit` | `#fff6b0` | 포스트잇 카드 |
+| `--line` · `--line-strong` | `#e5e7eb` · `#d0d4da` | 행·영역 구분선, 조작 경계 |
+| `--brand` | `#6f5a9f` | 버튼·링크 글자, 선택 표시 (흰 바탕 대비 약 5.8:1) |
+| `--brand-soft` · `--brand-bar` | `#f2eefa` · `#f6f3fb` | 선택 면, 사이드바·상단 바의 옅은 면 |
+| `--brand-line` | `#9585bd` | 면과 테두리 전용 (약 3.3:1이라 글자에 쓰지 않는다) |
+| `--on-brand` | `#ffffff` | 브랜드 면 위의 글자 |
+| `--focus` | `#6f5a9f` | 포커스 테두리 |
+| `--state-danger` · `-surface` | `#b42318` · `#fef3f2` | 늦음·오류 |
+| `--state-warning` · `-surface` | `#8a5a00` · `#fff8e6` | 재료 부족·확인 필요 |
+| `--state-success` · `-surface` | `#1a7f37` · `#edf7ef` | 완료 |
+
+**색의 의미는 고정한다.** 빨강은 늦음·오류, 노랑은 재료 부족·확인 필요, 초록은 완료, 보라는 누를 수 있는 것·선택됨·브랜드다. 이 외의 용도로 쓰지 않는다. 색만으로 뜻을 전하지 않고 ● ○ ✓ 같은 기호나 짧은 글자를 함께 붙인다(`StatusChip`이 이 짝을 정한다).
+
+**글자에 보라를 쓰지 않는다.** 예외는 링크와 버튼 글자(`--brand`)뿐이다. 보라는 사이드바와 상단 바의 옅은 면, 선택된 탭·날짜, 포커스 테두리, 오른쪽 패널 머리선, 안내 카드 테두리처럼 면과 선에 쓴다. 화면의 약 90%는 흰색과 회색으로 둔다. 강조는 한 화면에 한 곳만 한다.
+
+인쇄·A4 서식은 토큰 이전 값을 그대로 쓴다. 기존 화면 변수(`--text-strong`, `--accent-strong` 등)는 `src/styles.css`에서 토큰을 가리키고, 인쇄에서만 예전 값으로 되돌린다.
 
 ## 점검
 
@@ -105,3 +121,49 @@ Pretendard를 우선하고 시스템 글꼴에서도 검증한다. 업무 화면
 - [대담의 비교 과제](erp-design-dialogue.md#어떻게-평가할까)에 따라 막힌 지점을 기록한다. 자동 테스트 통과와 사용자 확인은 별도로 기록한다.
 
 `node --test tests/design-tokens.test.mjs`가 화면 CSS의 직접 쓴 색상값과 px 글자 크기 개수를 센다. 개수가 기준보다 늘면 실패한다. 기존 값을 변수로 바꿔 개수가 줄면 테스트의 `LIMITS`도 새 개수로 낮춘다.
+
+## 디자인 v1
+
+토큰과 공통 부품은 `src/design/`에 둔다. 현재 버전은 `--design-version`(tokens.css)이고, 바뀐 내용은 [design-changelog.md](design-changelog.md)에 쓴다.
+
+### TOKEN_ONLY 규칙
+
+`tests/design-tokens.test.mjs`의 `TOKEN_ONLY` 목록에 있는 CSS는 색상 hex 0개, px 글자 크기 0개를 지키고 `font-weight`는 `var(--weight-regular)`나 `var(--weight-strong)`만 쓴다. `var()` 대체값 안의 hex도 센다. `src/design/*.css`는 자동으로 들어가고(`tokens.css`는 정의 파일이라 제외), 그 밖의 새 CSS는 목록에 직접 추가한다. 기존 CSS는 `LIMITS`를 낮추는 방식으로 줄여 가고, 새 파일은 처음부터 목록에 넣는다.
+
+### 공통 부품
+
+화면은 부품 조합으로만 만든다. 새 모양이 필요하면 화면에 CSS를 얹지 말고 부품을 먼저 추가한다.
+
+| 부품 | 쓰임 |
+|---|---|
+| `StatusChip` | 늦음·확인 필요·완료·할 일·준비 중. 기호와 글자를 함께 표시하고 긴 글은 줄여서 `title`에 전체를 둔다 |
+| `MaterialLine` | 빠진 재료, 채우면 열리는 것, 바로 할 행동 한 줄 |
+| `EmptyForm` | 값이 없는 서식의 빈 상태 |
+| `SidePanel`, `PanelLayout` | 오른쪽 패널. 넓은 화면에서는 판을 가리지 않는다 |
+| `GridBoard` | 상태 칸 격자 |
+| `CalendarBoard` | 달력판. 터치로 끌어 날짜를 고른다 |
+| `PostitCard` | 포스트잇 카드. 선택·흐림·배지 |
+| `GuideSlide` | 슬라이드 안내 카드. 닫힘은 화면과 사용자 키별로 기억한다 |
+
+### 견본 화면과 기준 스크린샷
+
+견본 화면은 `tests/fixtures/design-gallery-ui.html`(`?view=designGallery`)이고, 가상 자료만 쓴다. `tests/design-visual-ui.mjs`가 PC(1440px)와 모바일(390px)에서 같은 화면을 찍어 `tests/visual-baseline/`의 기준 이미지와 바이트 단위로 비교한다.
+
+- 기준 이미지는 **디자인 버전을 올리는 변경에서만** 바꾼다. 부품을 건드렸다는 이유만으로는 바꾸지 않는다. 차이가 나면 `tmp/visual-diff/`에 새 이미지가 저장되니 의도한 변경인지 눈으로 확인한다.
+- 갱신: `UPDATE_VISUAL=1 node tests/design-visual-ui.mjs`. 갱신한 이미지와 `design-changelog.md` 항목을 한 커밋에 넣는다.
+- 실행에는 환경변수 `WORK_UI_PLAYWRIGHT_MODULE`(playwright-core 경로)와 `WORK_UI_CHROME_PATH`(Chrome 실행 파일)가 필요하다. 시계는 2026-12-27로 고정하고, Chrome은 `--disable-gpu --font-render-hinting=none --disable-lcd-text --force-color-profile=srgb`로 띄운다.
+
+알려진 한계: 바이트 비교는 글꼴과 렌더러에 따라 달라지므로 **기준 이미지를 만든 같은 컴퓨터에서만** 믿을 수 있다. 다른 컴퓨터에서 실패하면 기준을 덮어쓰기 전에 차이를 먼저 본다. 또 `tests/screen-guides.test.mjs`는 R0 이전부터 `userChecklist`를 소스에서 찾지 못해 실패한다. 디자인 변경과 무관하다.
+
+### 단계별 스킬
+
+| 단계 | 스킬 |
+|---|---|
+| 토큰과 부품의 시각 방향(보라 브랜드 미감 포함) | `frontend-design:frontend-design` |
+| 격자, 진행표, 상태 색, 대시보드 | `dataviz` |
+| 화면 비교 검사, 설명서 캡처, 실제 화면 확인 | `playwright` 플러그인, `run` |
+| 기준 페이지 | Artifact quickstart → Design System 타입, `artifact-design` |
+| 안내 문구 | `unslop:unslop` |
+| 구현 절차 | `superpowers:writing-plans` → `test-driven-development` → `requesting-code-review` → `verification-before-completion` |
+
+외부 디자인 서비스(Figma, Superdesign 등)는 쓰지 않는다. 저장소에 개인정보 파일이 있어 코드나 화면이 외부로 나가는 경로를 만들지 않기 위해서다.
