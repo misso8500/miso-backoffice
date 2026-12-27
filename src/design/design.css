@@ -59,13 +59,16 @@
 .ds-material-action:focus-visible, .ds-empty-form-source:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* SidePanel */
+.ds-panel-layout { display: flex; align-items: flex-start; gap: var(--space-group); }
+.ds-panel-layout-main { flex: 1; min-width: 0; }
+.ds-panel-slot { flex: none; width: min(440px, 40vw); }
+.ds-panel-slot:empty { display: none; }
 .ds-panel {
-  position: fixed;
+  position: sticky;
   top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 40;
-  width: min(440px, 40vw);
+  max-block-size: 100dvh;
+  overflow: auto;
+  width: 100%;
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -84,7 +87,8 @@
 .ds-panel-close { padding: 0.25em var(--space-item); min-height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius-button); background: var(--surface); font-size: var(--text-small); }
 .ds-panel-scrim { position: fixed; inset: 0; z-index: 39; background: var(--ink); opacity: 0.4; }
 @media (max-width: 767px) {
-  .ds-panel { top: auto; left: 0; width: auto; max-height: 85vh; border-left: 0; border-top: 1px solid var(--line-strong); border-radius: var(--radius-dialog) var(--radius-dialog) 0 0; }
+  .ds-panel-slot { display: contents; }
+  .ds-panel { position: fixed; z-index: 40; top: auto; right: 0; bottom: 0; left: 0; overflow: auto; width: auto; max-height: 85vh; border-left: 0; border-top: 1px solid var(--line-strong); border-radius: var(--radius-dialog) var(--radius-dialog) 0 0; }
 }
 
 /* GridBoard */

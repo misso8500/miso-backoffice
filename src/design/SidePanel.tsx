@@ -25,13 +25,22 @@ export function SidePanel({ open, title, onClose, children }: { open: boolean; t
     if (!open) return;
     returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     panelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab' || !mobile || !panelRef.current) return;
+      const items = [...panelRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+      if (!items.length) { e.preventDefault(); return; }
+      const first = items[0], last = items[items.length - 1], cur = document.activeElement;
+      if (e.shiftKey && (cur === first || cur === panelRef.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && cur === last) { e.preventDefault(); first.focus(); }
+      else if (!panelRef.current.contains(cur)) { e.preventDefault(); first.focus(); }
+    };
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
       returnTo.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open, onClose, mobile]);
 
   if (!open) return null;
   return (
@@ -52,5 +61,15 @@ export function SidePanel({ open, title, onClose, children }: { open: boolean; t
         <div className="ds-panel-body">{children}</div>
       </aside>
     </>
+  );
+}
+
+/** 넓은 화면에서 판은 줄어들고 패널은 오른쪽 열에 놓인다. 패널이 닫히면 열도 사라진다. */
+export function PanelLayout({ panel, children }: { panel: ReactNode; children: ReactNode }) {
+  return (
+    <div className="ds-panel-layout">
+      <div className="ds-panel-layout-main">{children}</div>
+      <div className="ds-panel-slot">{panel}</div>
+    </div>
   );
 }
