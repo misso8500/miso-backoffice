@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 // docs/ui-style-conventions.md: screen CSS uses color and type tokens from styles.css :root.
 // Older hard-coded values are being retired; this keeps their number from growing.
 // When you replace some, lower the limits below to the new counts.
-const LIMITS = { hexColors: 631, pixelFontSizes: 28, fontWeights: 253 };
+const LIMITS = { hexColors: 631, pixelFontSizes: 28, fontWeights: 235 };
 
 const dir = new URL('../src/', import.meta.url);
 const designDir = new URL('design/', dir);
@@ -38,7 +38,7 @@ function count() {
   const total = { hexColors: 0, pixelFontSizes: 0, fontWeights: 0 };
   for (const name of screenCss) {
     const c = countFile(name);
-    total.hexColors += c.hexColors; total.pixelFontSizes += c.pixelFontSizes; total.fontWeights += c.fontWeights;
+    total.hexColors += c.hexColors; total.pixelFontSizes += c.pixelFontSizes; total.fontWeights += c.nonTokenWeights;
   }
   return total;
 }
@@ -47,7 +47,7 @@ test('screen CSS does not add hard-coded colors or font sizes', () => {
   const now = count();
   assert.ok(now.hexColors <= LIMITS.hexColors, `hex colors ${now.hexColors} > ${LIMITS.hexColors}: use tokens such as var(--text-secondary), var(--line), var(--surface-tint)`);
   assert.ok(now.pixelFontSizes <= LIMITS.pixelFontSizes, `px font sizes ${now.pixelFontSizes} > ${LIMITS.pixelFontSizes}: use var(--text-caption|small|body|emphasis)`);
-  assert.ok(now.fontWeights <= LIMITS.fontWeights, `font-weight declarations ${now.fontWeights} > ${LIMITS.fontWeights}: use var(--weight-regular|strong)`);
+  assert.ok(now.fontWeights <= LIMITS.fontWeights, `non-token font-weight declarations ${now.fontWeights} > ${LIMITS.fontWeights}: use var(--weight-regular|strong)`);
   console.log(JSON.stringify(now));
 });
 
