@@ -210,3 +210,42 @@ test('transferred journal memo keeps stamp assignee in closed list', async t => 
   const closed = (await store.quickMemos(true, null, null, a.me.id)).items;
   assert.equal(closed[0].stampAssigneeId, a.assignees[0].id);
 });
+
+// ---- routes ----
+import { handleWorkTasks } from '../server/work-tasks.mjs';
+
+async function call(store, method, url, body, user = userA) {
+  const raw = body === undefined ? [] : [Buffer.from(JSON.stringify(body))];
+  const request = { method, url, async *[Symbol.asyncIterator]() { yield* raw; } };
+  let out = null;
+  const prev = process.env.AUTH_ALLOWED_EMAILS; process.env.AUTH_ALLOWED_EMAILS = emails.join(',');
+  try {
+    await handleWorkTasks(request, {}, (_r, status, payload) => { out = { status, payload }; }, store, user)
+      .catch(error => { out = { status: error.status, payload: { error: error.message } }; });
+  } finally { process.env.AUTH_ALLOWED_EMAILS = prev; }
+  return out;
+}
+
+test('transfer routes: transfer, recent list, undo are 200', async t => {
+  const { store, a, memo } = await setup(t);
+  const r = await call(store, 'POST', `/api/work/quick-memos/${memo.id}/transfer`, { destination: 'task', assigneeId: a.assignees[0].id });
+  assert.equal(r.status, 200);
+  assert.ok(r.payload.transfer.id);
+  const list = await call(store, 'GET', '/api/work/memo-transfers');
+  assert.equal(list.status, 200);
+  assert.equal(list.payload.items.length, 1);
+  const undo = await call(store, 'POST', `/api/work/memo-transfers/${r.payload.transfer.id}/undo`, {});
+  assert.equal(undo.status, 200);
+  assert.ok(undo.payload.transfer.undoneAt);
+});
+
+test('transfer routes: wrong method is 405, anonymous is 401, complete route still works', async t => {
+  const { store, a, memo } = await setup(t);
+  assert.equal((await call(store, 'GET', `/api/work/quick-memos/${memo.id}/transfer`)).status, 405);
+  assert.equal((await call(store, 'POST', '/api/work/memo-transfers', {})).status, 405);
+  assert.equal((await call(store, 'GET', '/api/work/memo-transfers/x/undo')).status, 405);
+  assert.equal((await call(store, 'POST', `/api/work/quick-memos/${memo.id}/transfer`, { destination: 'task' }, null)).status, 401);
+  assert.equal((await call(store, 'GET', '/api/work/memo-transfers', undefined, {})).status, 401);
+  const done = await call(store, 'POST', `/api/work/quick-memos/${memo.id}/complete`, {});
+  assert.notEqual(done.status, 405);
+});
