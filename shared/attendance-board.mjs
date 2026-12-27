@@ -13,8 +13,9 @@ export function applyPreset(row, preset, profile) {
   const base = { ...row, reviewed: false };
   const start = toMin(profile.startTime), end = toMin(profile.endTime), half = Math.round((end - start) / 2);
   if (preset === 'full') return { ...base, kind: 'work', start: profile.startTime, end: profile.endTime, hours: profile.hours, leaveDays: 1 };
-  if (preset === 'amHalf') return { ...base, kind: 'work', start: toTime(start + half), end: profile.endTime, hours: profile.hours / 2, leaveDays: 0.5 };
-  if (preset === 'pmHalf') return { ...base, kind: 'work', start: profile.startTime, end: toTime(end - half), hours: profile.hours / 2, leaveDays: 0.5 };
+  // A half day is stored like staff-imports does: kind 'leave', leaveDays 0.5, the worked times kept.
+  if (preset === 'amHalf') return { ...base, kind: 'leave', start: toTime(start + half), end: profile.endTime, hours: profile.hours / 2, leaveDays: 0.5 };
+  if (preset === 'pmHalf') return { ...base, kind: 'leave', start: profile.startTime, end: toTime(end - half), hours: profile.hours / 2, leaveDays: 0.5 };
   if (preset === 'leave') return { ...base, kind: 'leave', start: '', end: '', hours: 0, leaveDays: 1 };
   if (preset === 'off') return { ...base, kind: 'off', start: '', end: '', hours: 0, leaveDays: 1 };
   if (preset && typeof preset === 'object' && preset.custom) {
@@ -39,8 +40,8 @@ export function applyPresetToDates(rows, dates, preset, { profile, today, leaveD
 export function monthSummary(rows, visits = []) {
   const sum = { workHours: 0, workDays: 0, leaveDays: 0, offDays: 0, pending: 0, issues: 0 };
   for (const row of rows) {
-    if (row.kind === 'work') { sum.workDays += 1; sum.workHours += row.hours; if (row.leaveDays === 0.5) sum.leaveDays += 0.5; } // a half day off; 1 is the stored default on work days
-    else if (row.kind === 'leave') sum.leaveDays += row.leaveDays;
+    if (row.kind === 'work') { sum.workDays += 1; sum.workHours += row.hours; } // leaveDays 1 is only the stored default on work days
+    else if (row.kind === 'leave') { sum.leaveDays += row.leaveDays; if (row.hours > 0) { sum.workDays += 1; sum.workHours += row.hours; } } // a half day also worked
     else if (row.kind === 'off') sum.offDays += 1;
     else if (row.kind === 'pending') sum.pending += 1;
     if (visitTagIssues(row, visits).length) sum.issues += 1;
@@ -58,7 +59,7 @@ export function dayEvidence(date, { visits = [], executions = [] }) {
 }
 
 export function fitToVisits(row, visits, profile) {
-  if (row.kind !== 'work') return null;
+  if (row.kind !== 'work' && !(row.kind === 'leave' && row.leaveDays === 0.5 && row.start && row.end)) return null;
   const evidence = dayEvidence(row.date, { visits });
   if (!evidence.visits.length || evidence.openTag) return null;
   const tagged = evidence.visits.filter(visit => visit.start && visit.end);

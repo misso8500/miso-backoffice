@@ -48,7 +48,8 @@ export function attendanceDraft(rows, { profile, visits = [], leaveDates = [], t
 export function visitTagIssues(row, visits = []) {
   const issues = [];
   for (const visit of visits.filter(item => item.date === row.date)) {
-    if (!['work', 'other'].includes(row.kind)) issues.push(`${visit.recipient} 방문이 있는데 근태가 출근이 아닙니다.`);
+    const halfDay = row.kind === 'leave' && row.leaveDays === 0.5 && row.start && row.end; // worked the other half
+    if (!['work', 'other'].includes(row.kind) && !halfDay) issues.push(`${visit.recipient} 방문이 있는데 근태가 출근이 아닙니다.`);
     else if (visit.start && (row.start && visit.start < row.start || row.end && visit.end > row.end)) issues.push(`${visit.recipient} 태그 ${visit.start}–${visit.end}이 출퇴근 시간 밖입니다.`);
   }
   return issues;

@@ -7,11 +7,11 @@ const blank = date => ({ date, reviewed: true, kind: 'pending', start: '', end: 
 
 test('amHalf starts after half of the span, hours/2, leaveDays 0.5', () => {
   const row = applyPreset(blank('2026-12-01'), 'amHalf', profile);
-  assert.deepEqual({ kind: row.kind, start: row.start, end: row.end, hours: row.hours, leaveDays: row.leaveDays, reviewed: row.reviewed }, { kind: 'work', start: '13:30', end: '18:00', hours: 4, leaveDays: 0.5, reviewed: false });
+  assert.deepEqual({ kind: row.kind, start: row.start, end: row.end, hours: row.hours, leaveDays: row.leaveDays, reviewed: row.reviewed }, { kind: 'leave', start: '13:30', end: '18:00', hours: 4, leaveDays: 0.5, reviewed: false });
 });
 test('pmHalf ends before half of the span', () => {
   const row = applyPreset(blank('2026-12-01'), 'pmHalf', profile);
-  assert.equal(row.end, '13:30'); assert.equal(row.start, '09:00'); assert.equal(row.hours, 4);
+  assert.equal(row.end, '13:30'); assert.equal(row.start, '09:00'); assert.equal(row.hours, 4); assert.equal(row.kind, 'leave'); assert.equal(row.leaveDays, 0.5);
 });
 test('full, leave, off presets', () => {
   assert.deepEqual(applyPreset(blank('d'), 'full', profile), { ...blank('d'), reviewed: false, kind: 'work', start: '09:00', end: '18:00', hours: 8, leaveDays: 1 });
@@ -88,4 +88,15 @@ test('every preset keeps leaveDays server-valid, and full work days add no leave
   for (const k of ['full', 'amHalf', 'pmHalf', 'leave', 'off', { custom: { start: '09:00', end: '17:00' } }]) assert.ok([0.5, 1].includes(applyPreset(blank('d'), k, profile).leaveDays), JSON.stringify(k));
   const imported = { ...blank('2026-12-01'), kind: 'work', start: '09:00', end: '18:00', hours: 8, leaveDays: 1 };
   assert.equal(monthSummary([imported], []).leaveDays, 0);
+});
+
+// Ruling K: half days are kind 'leave' with leaveDays 0.5 and the worked times kept (as staff-imports does).
+test('a half day counts its worked hours and day, and 0.5 leave', () => {
+  const half = applyPreset(blank('2026-12-03'), 'amHalf', profile);
+  assert.deepEqual(monthSummary([half], []), { workHours: 4, workDays: 1, leaveDays: 0.5, offDays: 0, pending: 0, issues: 0 });
+});
+test('fitToVisits works on a half day with times', () => {
+  const half = applyPreset(blank('d'), 'pmHalf', profile);
+  const fit = fitToVisits(half, [{ date: 'd', recipient: 'A', start: '13:00', end: '14:00' }], profile);
+  assert.equal(fit.end, '14:00'); assert.equal(fit.kind, 'leave'); assert.equal(fit.leaveDays, 0.5);
 });

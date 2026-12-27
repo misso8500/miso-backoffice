@@ -37,8 +37,6 @@ try{
  // The board's calendar: each day is a button named '9월 1일 화요일 · 09–18'.
  const day=(page,d)=>page.getByRole('button',{name:new RegExp(`^9월 ${d}일 .요일( ·|$)`)});
  const dayText=async(page,d)=>(await day(page,d).getAttribute('aria-label')).split(' · ')[1]??'';
- // The floating guide covers the board's bottom bar until it is closed (closing is remembered per user).
- const closeGuide=async page=>{const guide=page.getByRole('complementary',{name:'안내'});if(await guide.count())await guide.getByRole('button',{name:'닫기',exact:true}).click();};
  // On a phone the day panel is a modal sheet; close it to reach the rest of the screen.
  const closePanel=async page=>{if(page.viewportSize().width<768)await page.locator('aside.ds-panel').getByRole('button',{name:'닫기',exact:true}).click();};
  for(const [index,viewport]of[{width:1400,height:900},{width:390,height:844}].entries()){
@@ -56,7 +54,8 @@ try{
   await call(token,'work/executions','POST',{requestId:randomUUID(),date:'2026-09-01',assigneeId:staff.id,period:'unknown',content:longText,category:'operations',related:[]});
   if(index===0){
     await page.getByRole('button',{name:'출근부',exact:true}).click();
-    await page.getByLabel('작성 월',{exact:true}).fill('2026-09');await day(page,1).waitFor();await closeGuide(page);
+    await page.getByLabel('작성 월',{exact:true}).fill('2026-09');await day(page,1).waitFor();// The guide stays open: every action below must stay clickable beside it.
+    await page.getByRole('complementary',{name:'안내'}).waitFor();
     await page.getByLabel('롱텀케어 근무내역 불러오기',{exact:true}).setInputFiles({name:'근무내역 조회_202609.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await longtermSheet(`테스트 직원 ${token}`)});
     await page.getByText('롱텀케어 근무내역으로 저장했습니다. 출근 21일 165시간, 연차 0일. 롱텀케어 근무시간 합계와 같습니다.',{exact:true}).waitFor();await guideShot(page,null,'worklog/done',[page.locator('label,div').filter({hasText:/^작성 대상 직원/}).locator('select')]);
     assert.deepEqual([await dayText(page,3),await dayText(page,4)],['12–18','휴무']);
@@ -71,7 +70,7 @@ try{
     await page.getByRole('button',{name:'기본정보 저장',exact:true}).click();
     await page.getByRole('button',{name:'출근부',exact:true}).click();
     await page.getByLabel('작성 월',{exact:true}).fill('2026-09');
-    await day(page,1).waitFor();await closeGuide(page);
+    await day(page,1).waitFor();await page.getByRole('complementary',{name:'안내'}).waitFor();
     await page.getByRole('button',{name:'사무원',exact:true}).click();
     assert.equal(await dayText(page,2),'');assert.notEqual(await dayText(page,1),'');
     await page.getByRole('button',{name:'사회복지사',exact:true}).click();

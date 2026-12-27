@@ -31,8 +31,9 @@ export function skippedLine(skipped: { reason: 'future' | 'plannedLeave' }[]) {
   return `${skipped.length}일은 건너뛰었습니다(${parts}).`;
 }
 
-function dayCell(row: StaffRow, issues: number): { text?: string; tone?: StatusTone } {
-  const text = row.kind === 'work' ? `${row.start.slice(0, 2)}–${row.end.slice(0, 2)}` : row.kind === 'leave' ? '연차' : row.kind === 'off' ? '휴무' : row.kind === 'pending' ? '미입력' : row.kind === 'absent' ? '결근' : '기타';
+function dayCell(row: StaffRow, issues: number, profile: Pick<StaffProfile, 'startTime'>): { text?: string; tone?: StatusTone } {
+  const half = row.kind === 'leave' && row.leaveDays === 0.5 && row.start && row.end;
+  const text = half ? `${row.start > profile.startTime ? '오전' : '오후'} 반차 ${row.start}–${row.end.slice(0, 2)}` : row.kind === 'work' ? `${row.start.slice(0, 2)}–${row.end.slice(0, 2)}` : row.kind === 'leave' ? '연차' : row.kind === 'off' ? '휴무' : row.kind === 'pending' ? '미입력' : row.kind === 'absent' ? '결근' : '기타';
   const tone: StatusTone | undefined = issues ? 'warn' : row.kind === 'absent' ? 'late' : row.kind === 'pending' ? 'todo' : undefined;
   return { text, tone };
 }
@@ -49,6 +50,8 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
   const [skipped, setSkipped] = useState(''), [message, setMessage] = useState('');
   const [custom, setCustom] = useState({ start: profile.startTime, end: profile.endTime });
   const [reason, setReason] = useState('');
+  // A new selection starts with empty notes and the profile's times, not the last day's leftovers.
+  useEffect(() => { setReason(''); setCustom({ start: profile.startTime, end: profile.endTime }); }, [selected.join(','), profile.startTime, profile.endTime]);
   useEffect(() => { setSelected(initial()); setSkipped(''); setMessage(''); }, [month]);
 
   const summary = monthSummary(rows, visits);
@@ -130,7 +133,7 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
       <label className="attendance-board-submit"><input type="checkbox" checked={Boolean(doc.payload.submittedAt)} disabled={busy || !confirmed} onChange={e => onSubmit(e.target.checked ? new Date().toISOString() : null)} />롱텀 제출</label>
     </div>
     <PanelLayout panel={panel}>
-      <CalendarBoard month={month} selected={selected} onSelect={dates => { setSelected(dates); setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = visibleDate && !visibleDate(d) ? undefined : rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length) : null; }} />
+      <CalendarBoard month={month} selected={selected} onSelect={dates => { setSelected(dates); setOpen(true); setSkipped(''); setMessage(''); }} day={d => { const r = visibleDate && !visibleDate(d) ? undefined : rows.find(x => x.date === d); return r ? dayCell(r, visitTagIssues(r, visits).length, profile) : null; }} />
     </PanelLayout>
     <div className="attendance-board-bar">
       <button type="button" className="secondary-button" disabled={busy} onClick={onSave}>저장</button>
