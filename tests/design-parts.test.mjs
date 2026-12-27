@@ -42,3 +42,20 @@ test('dimmed postit keeps the badge at full contrast', () => {
   for (const [, body] of own) assert.ok(!/opacity/.test(body), 'opacity on the card itself');
   assert.ok(rules.some(([sel, body]) => sel.includes('.ds-postit[data-dimmed]') && sel.includes(':not(.ds-postit-badge)') && /opacity:\s*0?\.45/.test(body)));
 });
+
+import { guideKey, isGuideDismissed, dismissGuide } from '../src/design/guide-dismiss.ts';
+
+test('guide dismissal is per user and view', () => {
+  const m = new Map();
+  const s = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+  dismissGuide(s, guideKey('u1', 'work'));
+  assert.equal(isGuideDismissed(s, guideKey('u1', 'work')), true);
+  assert.equal(isGuideDismissed(s, guideKey('u2', 'work')), false);
+  assert.equal(guideKey('u1', 'work', 'postit'), 'miso:guide-dismissed:u1:work:postit');
+});
+
+test('guide dismissal survives throwing storage', () => {
+  const s = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } };
+  assert.equal(isGuideDismissed(s, 'k'), false);
+  assert.doesNotThrow(() => dismissGuide(s, 'k'));
+});
