@@ -33,3 +33,12 @@ test('monthWeeks handles Sunday start and leap February', () => {
   assert.deepEqual(monthWeeks('2026-11')[0].slice(0, 7), [null, null, null, null, null, null, '2026-11-01']);
   assert.equal(monthWeeks('2028-02').flat().filter(Boolean).length, 29);
 });
+
+test('dimmed postit keeps the badge at full contrast', () => {
+  const css = readFileSync(new URL('../src/design/design.css', import.meta.url), 'utf8');
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
+  const own = rules.filter(([sel]) => /^\.ds-postit\[data-dimmed\]$/.test(sel));
+  assert.ok(own.length > 0);
+  for (const [, body] of own) assert.ok(!/opacity/.test(body), 'opacity on the card itself');
+  assert.ok(rules.some(([sel, body]) => sel.includes('.ds-postit[data-dimmed]') && sel.includes(':not(.ds-postit-badge)') && /opacity:\s*0?\.45/.test(body)));
+});

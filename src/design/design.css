@@ -121,5 +121,7 @@ button.ds-postit { cursor: pointer; width: 100%; }
 .ds-postit-meta { font-size: var(--text-small); color: var(--ink); }
 .ds-postit-badge { font-size: var(--text-caption); font-weight: var(--weight-strong); }
 .ds-postit[data-selected] { outline: 3px solid var(--brand); outline-offset: 0; }
-.ds-postit[data-dimmed] { opacity: 0.45; }
+.ds-postit[data-dimmed] { background: var(--surface-sunken); }
+.ds-postit[data-dimmed] > :not(.ds-postit-badge) { opacity: 0.45; }
 .ds-postit:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ds-postit[data-selected]:focus-visible { outline-color: var(--brand); box-shadow: 0 0 0 6px var(--focus); }
