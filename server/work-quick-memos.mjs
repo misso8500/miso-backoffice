@@ -7,7 +7,7 @@ import { seoulToday } from '../shared/inbox-deadlines.mjs';
 const pageSize = 30;
 const selection = `SELECT m.id,m.author_id,m.title,m.related_name,m.category,m.author_name,m.created_at,m.closed_at,m.closed_by_name,m.task_id,m.due_date,m.due_kind,m.assignee_id,m.inbox_item_id,
   e.assignee_id AS stamp_assignee_id,i.label AS source_label,s.kind AS service_change FROM work_quick_memos m LEFT JOIN service_change_memos s ON s.memo_id=m.id LEFT JOIN work_executions e ON e.id=m.id LEFT JOIN inbox_items i ON i.id=m.inbox_item_id`;
-const publicMemo = (row, viewerId) => ({
+export const publicMemo = (row, viewerId) => ({
   id: row.id, title: row.title, relatedName: row.related_name, category: row.category || 'unclassified', authorName: row.author_name, createdAt: row.created_at,
   closedAt: row.closed_at, closedByName: row.closed_by_name, taskId: row.task_id, dueDate: row.due_date ?? null, dueKind: row.due_kind ?? null,
   assigneeId: row.assignee_id ?? null, inboxItemId: row.inbox_item_id ?? null, sourceLabel: row.source_label ?? null, stampAssigneeId: row.stamp_assignee_id ?? null,
@@ -44,6 +44,30 @@ export async function insertQuickMemo(q, fields, current) {
   const existing = (await q('SELECT * FROM work_quick_memos WHERE id=$1', [fields.id])).rows[0];
   if (!existing) throw workError(404, '메모를 찾을 수 없습니다.');
   return existing;
+}
+
+// 포스트잇을 할 일로 만든다. 담당자 또는 기한이 있어야 한다.
+export async function memoTask(q, row, body, current, createTask) {
+  const input = normalizeWorkTask({ title: row.title, assigneeId: body.assigneeId, dueDate: body.dueDate,
+    category: row.category, related: [], requestId: row.id }, [row.category]);
+  if (!input.assigneeId && !input.dueDate) throw workError(400, '담당자 또는 기한을 지정해 주세요.');
+  return createTask(q, input, current);
+}
+
+// 포스트잇을 오늘 업무일지 한 줄(완료된 할 일 + 계획 + 수행 기록)로 남긴다. id는 모두 포스트잇 id다.
+export async function recordExecution(q, row, assignee, current, now, createTask) {
+  const id = row.id, date = seoulDate.format(now), iso = now.toISOString(), actor = current.me.id;
+  const input = normalizeWorkTask({ title: row.title, assigneeId: assignee.id, category: row.category, related: [], requestId: id }, [row.category]);
+  const task = await createTask(q, input, current, iso);
+  const snapshot = JSON.stringify({ title: row.title, category: row.category, related: [], sourceMemoId: id });
+  const planned = (await q(`INSERT INTO work_plans(id,task_id,assignee_id,work_date,period,snapshot,status,version,created_by,updated_by,created_at,updated_at)
+    VALUES($1,$1,$2,$3,'unknown',$4,'planned',1,$5,$5,$6,$6) RETURNING *`, [id, assignee.id, date, snapshot, actor, iso])).rows[0];
+  const performed = (await q(`INSERT INTO work_executions(id,task_id,plan_id,assignee_id,work_date,period,content,snapshot,status,version,created_by,updated_by,created_at,updated_at)
+    VALUES($1,$1,$1,$2,$3,$4,$5,$6,'recorded',1,$7,$7,$8,$8) RETURNING *`,
+    [id, assignee.id, date, Number(seoulHour.format(now)) < 12 ? 'morning' : 'afternoon', row.title, snapshot, actor, iso])).rows[0];
+  await journalEvent(q, 'plan', planned, 'created', actor);
+  await journalEvent(q, 'execution', performed, 'created', actor);
+  return { task, plan: planFromRow(planned), execution: executionFromRow(performed) };
 }
 
 export function createQuickMemoStore(transaction, createTask) {
@@ -153,24 +177,9 @@ export function createQuickMemoStore(transaction, createTask) {
         let task, plan, execution;
         const now = new Date();
         if (convert) {
-          const input = normalizeWorkTask({ title: row.title, assigneeId: body.assigneeId, dueDate: body.dueDate,
-            category: row.category, related: [], requestId: id }, [row.category]);
-          if (!input.assigneeId && !input.dueDate) throw workError(400, '담당자 또는 기한을 지정해 주세요.');
-          task = await createTask(q, input, current);
+          task = await memoTask(q, row, body, current, createTask);
         } else {
-          const date = seoulDate.format(now), iso = now.toISOString(), actor = current.me.id;
-          const input = normalizeWorkTask({ title: row.title, assigneeId: assignee.id, category: row.category, related: [], requestId: id }, [row.category]);
-          task = await createTask(q, input, current, iso);
-          const snapshot = JSON.stringify({ title: row.title, category: row.category, related: [], sourceMemoId: id });
-          const planned = (await q(`INSERT INTO work_plans(id,task_id,assignee_id,work_date,period,snapshot,status,version,created_by,updated_by,created_at,updated_at)
-            VALUES($1,$1,$2,$3,'unknown',$4,'planned',1,$5,$5,$6,$6) RETURNING *`, [id, assignee.id, date, snapshot, actor, iso])).rows[0];
-          const performed = (await q(`INSERT INTO work_executions(id,task_id,plan_id,assignee_id,work_date,period,content,snapshot,status,version,created_by,updated_by,created_at,updated_at)
-            VALUES($1,$1,$1,$2,$3,$4,$5,$6,'recorded',1,$7,$7,$8,$8) RETURNING *`,
-            [id, assignee.id, date, Number(seoulHour.format(now)) < 12 ? 'morning' : 'afternoon', row.title, snapshot, actor, iso])).rows[0];
-          await journalEvent(q, 'plan', planned, 'created', actor);
-          await journalEvent(q, 'execution', performed, 'created', actor);
-          plan = planFromRow(planned);
-          execution = executionFromRow(performed);
+          ({ task, plan, execution } = await recordExecution(q, row, assignee, current, now, createTask));
         }
         const saved = (await q(`UPDATE work_quick_memos SET closed_at=$1,closed_by_name=$2,task_id=$3
           WHERE id=$4 RETURNING *`, [now.toISOString(), convert ? current.me.name : assignee.name, convert ? task.id : null, id])).rows[0];

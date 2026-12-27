@@ -5,6 +5,7 @@ import {createCalendarReviewStore} from './calendar-exceptions.mjs';
 import { createTransferStore } from './rfid-import.mjs';
 import { snapshotReader } from './read-snapshot.mjs';
 import { createQuickMemoStore } from './work-quick-memos.mjs';
+import { createMemoTransferStore } from './work-memo-transfers.mjs';
 import {createCarePlanImportStore} from './care-plan-import.mjs';
 import {createRecipientBasicInfoStore} from './recipient-basic-info.mjs';
 import {createStaffCounselingStore} from './staff-counseling.mjs';
@@ -158,6 +159,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
     ...createInstitutionStore(transaction),
     ...createProspectStore(transaction),
     ...createQuickMemoStore(transaction, createTask),
+    ...createMemoTransferStore(transaction, createTask),
     ...createInboxStore(transaction),
     ...createTransferStore(transaction),
     ...createCalendarReviewStore(transaction),
@@ -345,6 +347,7 @@ export function createSqliteWorkStore(db, canEdit, options = {}) {
   if (!db.prepare('PRAGMA table_info(work_tasks)').all().some(column => column.name === 'roster_assignee_id')) db.exec('ALTER TABLE work_tasks ADD COLUMN roster_assignee_id TEXT REFERENCES work_assignees(id)');
   if (!db.prepare('PRAGMA table_info(work_tasks)').all().some(column => column.name === 'completed_at')) db.exec('ALTER TABLE work_tasks ADD COLUMN completed_at TEXT');
   db.exec(readFileSync(new URL('./work-journal-schema.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./work-memo-transfer-schema.sql', import.meta.url), 'utf8'));
   if (!db.prepare('PRAGMA table_info(staff_record_events)').all().some(column => column.name === 'actor_id')) db.exec('ALTER TABLE staff_record_events ADD COLUMN actor_id TEXT REFERENCES work_members(id)');
   db.exec('UPDATE staff_record_events SET actor_id=owner_id WHERE actor_id IS NULL');
   let pending = Promise.resolve();
