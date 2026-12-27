@@ -8,7 +8,7 @@
   text-rendering: optimizeLegibility;
   --border: var(--line);
   --surface-blue: var(--surface-sunken);
-  --surface-blue-strong: var(--surface-sunken);
+  --surface-blue-strong: var(--surface-sunken-strong);
   --surface-yellow: var(--surface-sunken);
   --muted: var(--ink-muted);
   --accent: var(--brand-line);
@@ -394,7 +394,8 @@ p {
 }
 
 .restore-button:hover {
-  background: var(--surface-blue-strong);
+  border-color: var(--brand-line);
+  background: color-mix(in srgb, var(--brand-soft) 82%, var(--brand-line));
 }
 
 .restore-button:disabled {

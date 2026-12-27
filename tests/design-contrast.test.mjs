@@ -10,7 +10,7 @@ test('text tokens reach 4.5:1 on their surfaces', () => {
   const pairs = [['--ink','--surface'],['--ink','--canvas'],['--ink-muted','--surface'],['--ink-muted','--canvas'],
     ['--brand','--surface'],['--brand','--brand-soft'],['--on-brand','--brand'],
     ['--state-danger','--state-danger-surface'],['--state-warning','--state-warning-surface'],['--state-success','--state-success-surface'],
-    ['--ink','--brand-bar'],['--ink','--postit']];
+    ['--ink','--brand-bar'],['--ink','--postit'],['--ink','--surface-sunken-strong'],['--ink-muted','--surface-sunken-strong']];
   for (const [fg,bg] of pairs) assert.ok(contrastRatio(t[fg], t[bg]) >= 4.5, `${fg} on ${bg}`);
 });
 test('tokens carry a design version and two weights', () => {
