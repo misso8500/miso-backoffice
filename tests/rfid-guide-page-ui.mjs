@@ -1,0 +1,55 @@
+// RFID 확인 점검용 설명서(docs/guides/rfid-check/index.html) 동작 확인.
+// 실행: WORK_UI_PLAYWRIGHT_MODULE=… node tests/rfid-guide-page-ui.mjs
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+const { chromium } = await import(process.env.WORK_UI_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href : 'playwright-core');
+const url = pathToFileURL(resolve('docs/guides/rfid-check/index.html')).href;
+const browser = await chromium.launch({ executablePath: process.env.WORK_UI_CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
+const results = [];
+async function check(name, fn) {
+  try { await fn(); results.push('PASS ' + name); } catch (e) { results.push('FAIL ' + name + ': ' + e.message); }
+}
+try {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto(url);
+  const card = id => page.locator(`[data-step="${id}"]`);
+
+  await check('persists verdict', async () => {
+    await card('prepare').getByRole('radio', { name: '막힘' }).check();
+    await card('prepare').getByLabel('메모').fill('어느 메뉴인지 몰랐음');
+    await card('prepare').getByLabel('메모').blur();
+    await page.reload();
+    assert.equal(await card('prepare').getByRole('radio', { name: '막힘' }).isChecked(), true);
+    assert.equal(await card('prepare').getByLabel('메모').inputValue(), '어느 메뉴인지 몰랐음');
+  });
+
+  await check('summary lists blockers', async () => {
+    await card('upload').getByRole('radio', { name: '통과' }).check();
+    const summary = page.locator('#summary');
+    assert.match(await summary.textContent(), /준비/);
+    assert.doesNotMatch(await summary.textContent(), /올리기/);
+    await card('upload').getByRole('radio', { name: '안내 필요' }).check();
+    assert.match(await summary.textContent(), /올리기/);
+  });
+
+  await check('missing image fallback', async () => {
+    const p2 = await context.newPage();
+    await p2.route('**/shots/monthly-wrong-file.png', r => r.abort());
+    await p2.goto(url);
+    await p2.locator('[data-step="failure"]').getByText('미리보기 없음').waitFor({ timeout: 3000 });
+    await p2.close();
+  });
+
+  await check('no horizontal overflow at 390px', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+  });
+
+  await check('no script errors', async () => assert.deepEqual(errors, []));
+} finally { await browser.close(); }
+console.log(results.join('\n'));
+if (results.some(r => r.startsWith('FAIL'))) process.exit(1);
