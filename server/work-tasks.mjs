@@ -263,6 +263,10 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       if(request.method!=='POST')throw workError(405,'지원하지 않는 요청입니다.');
       sendJson(response,200,await store.importPayrollHistory(await readWorkBody(request,3000000),current));return true;
     }
+    if(path==='/api/work/payroll/reconcile') {
+      if(request.method!=='GET')throw workError(405,'지원하지 않는 요청입니다.');
+      sendJson(response,200,await store.payrollReconcile(new URL(request.url,'http://localhost').searchParams.get('year')));return true;
+    }
     if(path==='/api/work/payroll/settings') {
       const year=new URL(request.url,'http://localhost').searchParams.get('year');
       if(request.method==='GET')sendJson(response,200,await store.payrollSettings(year));

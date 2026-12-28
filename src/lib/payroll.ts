@@ -265,3 +265,5 @@ export const addPayrollCorrection = (month: string, version: number, input: { wo
   api<PayrollMonthV2>('/api/work/payroll/corrections' + monthQuery(month), 'POST', { version, ...input });
 export const advancePayrollCorrection = (month: string, version: number, id: string, status: 'done' | 'checked', transferDate?: string) =>
   api<PayrollMonthV2>('/api/work/payroll/corrections/' + encodeURIComponent(id) + monthQuery(month), 'PUT', { version, status, ...(transferDate ? { transferDate } : {}) });
+export type PayrollReconcileResult = { year: number; taxTable: boolean; months: (import('../../shared/payroll-reconcile.mjs').ReconcileMonth & { month: string })[] };
+export const loadPayrollReconcile = (year: number) => api<PayrollReconcileResult>('/api/work/payroll/reconcile?year=' + year, 'GET', undefined, true);

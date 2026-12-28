@@ -34,6 +34,7 @@ const sources = {
   developmentTickets: ['src/DevelopmentTickets.tsx'],
   userChecklist: ['src/UserChecklist.tsx'],
   designGallery: ['src/DesignGallery.tsx'],
+  payrollReconcile: ['src/PayrollReconcile.tsx'],
   careSettings: ['src/CareSettings.tsx'],
   institution: ['src/InstitutionResources.tsx'],
 };

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { workError } from './work-tasks.mjs';
 import { defaultPayrollSettings, workerLedger } from '../shared/payroll-rules.mjs';
 import { parsePayrollLedgerWorkbook } from './payroll-history-import.mjs';
+import { reconcileMonth } from '../shared/payroll-reconcile.mjs';
 
 // 급여 월 저장 구조 2: 근무시간 행·덮어쓰기를 저장하고, 확정 시 서버가 다시 계산해 스냅샷으로 잠근다.
 // 옛 payload(entries/workRows/reviews 또는 배열)는 legacy로 그대로 보존한다.
@@ -420,6 +421,21 @@ export function createPayrollStore(transaction, read, postgres) {
           .map(c => ({ month: c.month, workerName: c.workerName, reason: '이 달을 이번에 가져오지 않아 정정 기록을 붙이지 않았습니다.' }));
         return { ...result, imported, skipped, correctionsSkipped, taxTableFilled };
       });
+    },
+    // 급여 계산 대조(개발자 화면): 그 해 가져온 달을 현재 연도 설정·근로자 급여 정보로 다시 계산해 맞춰 본다. 쓰지 않는다.
+    // 응답에 생년월일·근로자 키를 넣지 않는다.
+    async payrollReconcile(year) {
+      const y = checkYear(year);
+      const [monthRows, [settingsRow], profileRows] = await read([
+        'SELECT month,version,payload,updated_at FROM payroll_months WHERE month LIKE $1 ORDER BY month',
+        'SELECT version,payload FROM payroll_settings WHERE year=$2',
+        'SELECT worker_key,payload FROM payroll_worker_profiles'
+      ], [`${y}-%`, y]);
+      const { settings } = settingsEntry(settingsRow, y);
+      const profiles = Object.fromEntries(profileRows.map(r => [r.worker_key, JSON.parse(r.payload)]));
+      const months = monthRows.map(row => ({ month: row.month, ...unpackMonth(row) })).filter(m => m.status === 'imported' && m.snapshot?.lines)
+        .map(m => ({ month: m.month, ...reconcileMonth(m.snapshot.lines, settings, profiles) }));
+      return { year: y, taxTable: settings.taxTable.length > 0, months };
     },
     async payrollSettings(year) {
       const y = checkYear(year);
