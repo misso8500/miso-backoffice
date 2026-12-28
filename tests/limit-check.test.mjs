@@ -26,8 +26,8 @@ test('구간은 이하 중 가장 큰 구간, 30분 미만은 제외',()=>{
 });
 test('방문요양이 아닌 항목은 빼고 빈 구분은 방문요양으로 본다',()=>{
   assert.equal(isVisitCare('방문'),true);assert.equal(isVisitCare('방문요양'),true);assert.equal(isVisitCare(''),true);
-  assert.equal(isVisitCare('가족'),false);assert.equal(isVisitCare('방문목욕'),false);assert.equal(isVisitCare('방문간호'),false);
-  assert.equal(planAmount(days(3,'09:00','12:00','가족'),r26).visits,0);
+  assert.equal(isVisitCare('가족'),true);assert.equal(isVisitCare('방문목욕'),false);assert.equal(isVisitCare('방문간호'),false);
+  assert.deepEqual(planAmount(days(3,'09:00','12:00','가족'),r26),{amount:57020*3,visits:3,under30:0,invalid:0,family:3,unknownBands:[]});
 });
 test('등급 없음은 막지 않고 한도 확인 불가로 표시',()=>{
   const s=limitStatus({grade:'',entries:days(30),year:2026,rates:r26});
@@ -42,10 +42,10 @@ test('2027 미확인 구간은 금액을 확정하지 않는다',()=>{
   assert.equal(ok.amount,59190*2);assert.ok(ok.notes.includes('2027 수가표 확인 필요'));
 });
 
-test('잘못된 시간과 가족요양은 따로 표시한다',()=>{
-  const s=limitStatus({grade:'3등급',entries:[...days(1,'12:00','09:00'),...days(1,'aa','09:00').map(e=>({...e,date:'2026-03-02'})),...days(2,'09:00','12:00','가족').map((e,i)=>({...e,date:`2026-03-1${i}`}))],year:2026,rates:r26});
-  assert.ok(s.notes.includes('시간 확인 필요 2회'));assert.ok(s.notes.includes('가족요양 제외 2회'));
-  assert.ok(!s.notes.some(n=>n.startsWith('30분 미만')));assert.equal(s.amount,0);
+test('잘못된 시간은 따로 표시하고 가족요양은 같은 구간 수가로 더한다',()=>{
+  const s=limitStatus({grade:'3등급',entries:[...days(1,'12:00','09:00'),...days(1,'aa','09:00').map(e=>({...e,date:'2026-03-02'})),...days(1,'09:00','24:00').map(e=>({...e,date:'2026-03-03'})),...days(1,'09:60','12:00').map(e=>({...e,date:'2026-03-04'})),...days(2,'09:00','12:00','가족').map((e,i)=>({...e,date:`2026-03-1${i}`}))],year:2026,rates:r26});
+  assert.ok(s.notes.includes('시간 확인 필요 4회'));assert.ok(s.notes.includes('가족요양 2회 포함'));
+  assert.ok(!s.notes.some(n=>n.startsWith('30분 미만')));assert.equal(s.amount,57020*2);
 });
 test('미확인 구간이 있어도 아는 부분만으로 넘으면 초과, 최소 금액을 보인다',async()=>{
   const {limitChip}=await import('../src/lib/limit-chip.ts');
