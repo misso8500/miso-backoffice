@@ -26,12 +26,15 @@ export default function RecipientOverviewPanel({identityLabel,embedded=false,rec
  const dialog=useDirectoryDialog(embedded),scroll=useRef<HTMLDivElement>(null);
  const [footerTarget,setFooterTarget]=useState<HTMLDivElement|null>(null);
  const [claim,setClaim]=useState<ClaimPrep|null>(null);
+ const [related,setRelated]=useState<{memos:{id:string;title:string;createdAt:string}[];tasks:{id:string;title:string;due:string|null}[]}>({memos:[],tasks:[]});
  const modified=dirty,locked=busy||externalBusy,today=workToday();
  useEffect(()=>{onDirty?.(dirty);return()=>onDirty?.(false);},[dirty,onDirty]);
  useEffect(()=>{onBusy?.(busy);return()=>onBusy?.(false);},[busy,onBusy]);
  useEffect(()=>{const warn=(event:BeforeUnloadEvent)=>{if(modified||locked){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[modified,locked]);
  // 요약판의 이번 달 숫자와 담당 요양요원은 청구 밑작업과 같은 대조 자료에서 읽는다.
  useEffect(()=>{let live=true;requestJson<ClaimPrep>('/api/work/claim-prep?month='+today.slice(0,7),{cache:'no-store'}).then(v=>{if(live)setClaim(v);}).catch(()=>{});return()=>{live=false;};},[today]);
+ // 카드 아래: 이 수급자 이름과 연결된 열린 포스트잇·할 일.
+ useEffect(()=>{let live=true;requestJson<typeof related>('/api/work/person-related?name='+encodeURIComponent(recipient.name),{cache:'no-store'}).then(v=>{if(live)setRelated(v);}).catch(()=>{});return()=>{live=false;};},[recipient.name]);
  function canLeave(){return !locked&&(!modified||window.confirm('저장하지 않은 수급자 입력을 닫고 이동할까요?'));}
  function change(next:Area|null){if(next===area||!canLeave())return;setDirty(false);setBusy(false);setArea(next);onSectionChange();}
  function close(){if(canLeave()){onClose();}}
@@ -85,5 +88,9 @@ export default function RecipientOverviewPanel({identityLabel,embedded=false,rec
  </div>
  <div ref={scroll} className="recipient-overview-body">
  {AREAS.map(([id,label])=>section(id,label,content[id]))}
+ {(related.memos.length>0||related.tasks.length>0)&&<section className="person-related" role="region" aria-label="관련 포스트잇·할 일"><h3>관련 포스트잇·할 일</h3><ul>
+  {related.memos.map(m=><li key={'m'+m.id}><span className="person-related-kind">포스트잇</span>{m.title}</li>)}
+  {related.tasks.map(t=><li key={'t'+t.id}><span className="person-related-kind">할 일</span>{t.title}{t.due&&<small> · {t.due.slice(5)}까지</small>}</li>)}
+ </ul></section>}
  </div><div ref={setFooterTarget} className="recipient-overview-save-host" hidden={area!=='visit'}/></dialog>;
 }

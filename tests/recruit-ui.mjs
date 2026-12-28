@@ -15,7 +15,7 @@ try{
   for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
     const context=await browser.newContext({viewport,permissions:['clipboard-read','clipboard-write']});
     const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-    let profile=null,version=0,history=[],hired=null,copies=0,saves=0;
+    let profile=null,version=0,history=[],hired=null,copies=0,saves=0,related={memos:[],tasks:[]};
     await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";'}));
     await page.route('**/api/**',async route=>{
       const url=new URL(route.request().url()),p=url.pathname,m=route.request().method();
@@ -27,7 +27,7 @@ try{
         return route.fulfill({json:{profile,version,defaults:{days:'월·수·금',hours:'09:00–12:00',requirements:'여성 선호'},history,hired}});
       }
       if(p==='/api/work/claim-prep')return route.fulfill({json:{month:url.searchParams.get('month'),through:'',rfidVersion:0,recipients:[]}});
-      if(p==='/api/work/person-related')return route.fulfill({json:{memos:[],tasks:[]}});
+      if(p==='/api/work/person-related'){assert.equal(url.searchParams.get('name'),'가상가');return route.fulfill({json:related});}
       if(p.endsWith('/inbox/summary'))return route.fulfill({json:{unreviewed:0,failures:[],lastSuccessAt:{mail:null,notices:null,digest:null}}});
       if(p.endsWith('/context'))return route.fulfill({json:{me:{id:'u',name:'담당자'},assignees:[],members:[],references:[]}});
       if(p.endsWith('/today'))return route.fulfill({json:{todo:[],duties:[],rfidUnchecked:0}});
@@ -40,6 +40,9 @@ try{
     const full=page.getByRole('button',{name:'명단 전체 보기',exact:true});if(await full.isVisible())await full.click();
     await page.getByRole('button',{name:'가상가 수급자 상세',exact:true}).first().click();
     const card=page.getByRole('dialog',{name:'가상가 상세 정보',exact:true});
+    // 관련 항목이 없으면 영역을 그리지 않는다.
+    await card.getByRole('region',{name:'수급자 요약'}).waitFor();
+    assert.equal(await card.getByRole('region',{name:'관련 포스트잇·할 일'}).count(),0);
     await card.getByRole('button',{name:'구인 조건',exact:true}).click();
     const area=card.getByRole('region',{name:'구인 조건'});
     // 기본값: 달력의 요일·시간, 구인조건 메모.
@@ -72,6 +75,12 @@ try{
     await card.getByRole('button',{name:'구인 조건',exact:true}).click();
     await area.getByText('채용됨 · 새요양 · 2026-12-30').waitFor();
     assert.equal(await area.getByRole('list',{name:'구인 이력'}).isVisible(),false);
+    // 관련 포스트잇·할 일은 카드를 다시 열면 아래에 붙는다.
+    related={memos:[{id:'q1',title:'약 바뀜',createdAt:'2026-12-01'}],tasks:[{id:'t1',title:'보호자 통화',due:'2026-12-30'}]};
+    await card.getByRole('button',{name:'수급자 상세 닫기',exact:true}).click();
+    await page.getByRole('button',{name:'가상가 수급자 상세',exact:true}).first().click();
+    const rel=card.getByRole('region',{name:'관련 포스트잇·할 일'});
+    await rel.getByText('약 바뀜').waitFor();await rel.getByText(/보호자 통화/).waitFor();
     assert.deepEqual(errors,[]);await context.close();
   }
   console.log('PASS: recruit area defaults, save, goyong24 field copy, daangn copy, history, hired fold (1440, 390)');
