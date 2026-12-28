@@ -55,8 +55,8 @@ try {
       await item.locator('summary').click();
       await item.getByText('통과 기준',{exact:true}).waitFor();
     }
-    assert.equal(await dev.count(),31);
-    assert.equal(await dev.locator('button').count(),30);
+    assert.equal(await dev.count(),32);
+    assert.equal(await dev.locator('button').count(),31);
     await dev.filter({hasText:'공단 청구 원본과 지급자료 연동'}).getByRole('button',{name:'급여대장 열기'}).waitFor();
     assert.equal(await qa.last().locator('button').count(),5);
     await page.locator('#QA-14 button').click();
