@@ -151,6 +151,8 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   const noTaxTable = !yearSettings.taxTable.length;
   // 작성 중이면 브라우저에서 바로 계산하고, 확정·가져온 달은 스냅샷의 줄을 보여 준다.
   const snapshot = data && data.status !== 'draft' ? data.snapshot : null;
+  const adjustCount = data?.corrections?.filter(isAdjustCorrection).length ?? 0;
+  const openCorrections = data?.corrections?.filter(item => isAdjustCorrection(item) && item.status !== 'checked').length ?? 0;
   const profileOf = (key: string): WorkerProfile => (snapshot ? snapshot.profiles[key] : undefined) ?? profiles[key]?.profile ?? defaultWorkerProfile();
   // 서버 확정과 같은 검사: 한 가족요양 수급자가 여러 근로자에 걸리면 본인부담금이 중복 공제된다.
   const familyWorkers = new Map<string, Set<string>>();
@@ -250,8 +252,8 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
       }} /></label>
       <span>지급일 {payDay(month)}</span>
       {data && <span className={`payroll-state is-${data.status}`}>상태 {statusLabels[data.status]}</span>}
-      {data && !!data.corrections?.length && <span className="payroll-state is-warning"
-        title={`처리 전 ${data.corrections.filter(item => isAdjustCorrection(item) && item.status !== 'checked').length}건`}>정정 {data.corrections.length}건</span>}
+      {data && !!adjustCount && <span className="payroll-state is-warning"
+        title={`확인 전 ${openCorrections}건`}>정정 {adjustCount}건</span>}
       {data && !!issueWorkers.length && <span className="payroll-state is-warning"
         title={[...new Set(issueWorkers.flatMap(line => line.issues))].join(', ')}>확인 필요 {issueWorkers.length}명</span>}
       {data && noTaxTable && !loadFailures.settings && <span className="payroll-state is-warning">간이세액표가 비어 있습니다 — 연도 설정에서 채워 주세요</span>}
@@ -283,7 +285,8 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
         settings={snapshot?.settings ?? yearSettings} copays={snapshot?.copays ?? copays} profileOf={profileOf} missingProfile={key => !profiles[key]}
         canFix={(key, field) => { const saved = profiles[key]?.profile; return Boolean(saved && (field === 'care' ? saved.insured.health : saved.insured[field])); }}
         editable={!locked && !busy} busy={busy} confirmBlock={confirmBlock} confirmWarn={confirmWarn} onOverride={setOverride} onFixed={setFixed}
-        onProfile={key => setDialog({ kind: 'profile', key })} onConfirm={() => void confirmMonth()} onReopen={reopenMonth} />}
+        onProfile={key => setDialog({ kind: 'profile', key })} onConfirm={() => void confirmMonth()} onReopen={reopenMonth}
+        reopenBlock={openCorrections ? '정정 처리 중인 건이 있습니다.' : ''} />}
       {step === 'slips' && snapshot && <PayrollCorrections month={month} data={data} lines={snapshot.lines} busy={busy}
         onSaved={next => { setData(old => ({ ...next, institution: old?.institution ?? next.institution })); setError(''); setNotice('정정을 저장했습니다.'); }}
         onError={text => { setError(text); setNotice(''); }} />}

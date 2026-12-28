@@ -3,14 +3,14 @@ import companySeal from '../docs/prototypes/assets/copay-company-seal.png?url';
 import type { LedgerLine } from '../shared/payroll-rules.mjs';
 import { downloadBlob } from './lib/payroll-export';
 import { correctionSlipData, correctionSlipFileName, loadImage, renderSlipPng, slipData, slipFileName, type SlipData } from './lib/payroll-slip';
-import { correctionOrder, isAdjustCorrection } from './lib/payroll';
+import { correctionOrder, isAdjustCorrection, type PayrollCorrection } from './lib/payroll';
 
 const won = (value: number) => value.toLocaleString('ko-KR');
 
 /** 3단계: 확정·가져온 달의 사람별 명세서 이미지. 브라우저에서 그려 내려받기만 하고 어디에도 남기지 않는다. */
 /** institution: null이면 기관명을 불러오지 못한 것(빈 칸 안내 대신 불러오기 오류를 보인다). */
 export default function PayrollSlips({ month, lines, payDate, institution, notes, corrections = [] }: {
-  month: string; lines: LedgerLine[]; payDate: string; institution: string | null; notes: string; corrections?: unknown[];
+  month: string; lines: LedgerLine[]; payDate: string; institution: string | null; notes: string; corrections?: PayrollCorrection[];
 }) {
   const [working, setWorking] = useState('');
   const [progress, setProgress] = useState('');
@@ -25,7 +25,7 @@ export default function PayrollSlips({ month, lines, payDate, institution, notes
   const fixes = corrections.filter(isAdjustCorrection).map(item => {
     const n = correctionOrder(corrections, item.id), line = lines.find(l => l.workerKey === item.workerKey);
     return { item, n, name: correctionSlipFileName(month, item.workerName, n),
-      data: () => correctionSlipData(month, n, item, line, item.transferDate ?? payDate, institution ?? '') };
+      data: () => correctionSlipData(month, n, item, line, item.transferDate ?? '이체 전', institution ?? '') };
   });
   function draw(data: SlipData) {
     seal.current ??= loadImage(companySeal).catch(cause => { seal.current = null; throw cause; });

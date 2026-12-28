@@ -76,11 +76,11 @@ type Props = {
   confirmWarn?: string;
   onOverride: (key: string, path: string, value: number | null) => void;
   onFixed: (key: string, field: FixedKey, value: number | null) => Promise<boolean>;
-  onProfile: (key: string) => void; onConfirm: () => void; onReopen: (reason: string) => Promise<boolean>;
+  onProfile: (key: string) => void; onConfirm: () => void; onReopen: (reason: string) => Promise<boolean>; reopenBlock?: string;
 };
 
 export default function PayrollLedger({ month, status, lines, rows, settings, copays, profileOf, missingProfile, canFix, editable, busy, confirmBlock, confirmWarn,
-  onOverride, onFixed, onProfile, onConfirm, onReopen }: Props) {
+  onOverride, onFixed, onProfile, onConfirm, onReopen, reopenBlock = '' }: Props) {
   const [open, setOpen] = useState<string[]>([]);
   const [cell, setCell] = useState<{ key: string; path: string } | null>(null);
   const [reopening, setReopening] = useState(false);
@@ -112,7 +112,8 @@ export default function PayrollLedger({ month, status, lines, rows, settings, co
     <div className="payroll-list-tools">
       <button type="button" className="secondary-button" disabled={exporting || !sorted.length} onClick={() => void download()}>엑셀 내려받기</button>
       {status === 'draft' && <button type="button" className="primary-button" disabled={busy || Boolean(confirmBlock)} onClick={onConfirm}>확정</button>}
-      {status === 'confirmed' && <button type="button" className="secondary-button" disabled={busy} onClick={() => setReopening(true)}>확정 해제</button>}
+      {status === 'confirmed' && <button type="button" className="secondary-button" disabled={busy || Boolean(reopenBlock)} onClick={() => setReopening(true)}>확정 해제</button>}
+      {status === 'confirmed' && reopenBlock && <span className="is-warning">{reopenBlock}</span>}
       {status === 'imported' && <span>가져온 지난 지급 기록입니다. 송금한 금액 그대로이며 확정 해제할 수 없습니다.</span>}
       {status === 'draft' && <span>금액 칸을 누르면 계산 근거를 보고 고칠 수 있습니다.</span>}
     </div>

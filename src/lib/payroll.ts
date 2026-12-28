@@ -19,7 +19,7 @@ export type PayrollSnapshot = {
 export type PayrollHistoryEntry = { at: string; by: string; action: string; reason?: string; [key: string]: unknown };
 export type PayrollMonthV2 = {
   version: number; status: PayrollStatus; rows: HourRow[]; overrides: PayrollOverrides; dayAdjust?: DayAdjust; dayAdjustBase?: DayBase; snapshot: PayrollSnapshot | null;
-  corrections: unknown[]; history: PayrollHistoryEntry[]; legacy: unknown; updatedAt: string | null;
+  corrections: PayrollCorrection[]; history: PayrollHistoryEntry[]; legacy: unknown; updatedAt: string | null;
   /** 월 조회(GET)에만 온다: 명세서에 쓰는 기관명 */
   institution?: { name: string };
 };
@@ -245,10 +245,18 @@ export type PayrollAdjustCorrection = {
   id: string; kind: 'adjust'; workerKey: string; workerName: string; original: number; corrected: number; diff: number;
   direction: 'pay' | 'recover'; reason: string; evidence: string; transferDate: string | null; status: 'requested' | 'done' | 'checked'; by: string; at: string;
 };
-export const isAdjustCorrection = (value: unknown): value is PayrollAdjustCorrection =>
-  Boolean(value) && typeof value === 'object' && (value as { kind?: unknown }).kind === 'adjust';
+/** 지난 급여 가져오기에서 붙은 착오분(kind 없음) */
+export type PayrollImportedCorrection = { kind?: undefined; month: string; workerName: string; birth?: string;
+  before: { gross: number; net: number }; after: { gross: number; net: number }; paid: number | null };
+export type PayrollCorrection = PayrollAdjustCorrection | PayrollImportedCorrection;
+export const isAdjustCorrection = (value: PayrollCorrection | null | undefined): value is PayrollAdjustCorrection => value?.kind === 'adjust';
+/** 새 정정의 원래 금액: 마지막 정정 금액, 없으면 확정 실지급액 */
+export function correctionBase(corrections: PayrollCorrection[], workerKey: string, net: number) {
+  const last = corrections.filter(isAdjustCorrection).filter(item => item.workerKey === workerKey).at(-1);
+  return last ? last.corrected : Math.round(net);
+}
 /** 근로자별 정정 차수(1부터, 남긴 순서) */
-export function correctionOrder(corrections: unknown[], id: string) {
+export function correctionOrder(corrections: PayrollCorrection[], id: string) {
   const adjust = corrections.filter(isAdjustCorrection);
   const target = adjust.find(item => item.id === id);
   return target ? adjust.filter(item => item.workerKey === target.workerKey).findIndex(item => item.id === id) + 1 : 0;

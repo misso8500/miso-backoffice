@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import type { LedgerLine } from '../shared/payroll-rules.mjs';
 import { StatusChip } from './design/StatusChip';
-import { addPayrollCorrection, advancePayrollCorrection, correctionOrder, isAdjustCorrection, type PayrollMonthV2 } from './lib/payroll';
+import { addPayrollCorrection, advancePayrollCorrection, correctionBase, correctionOrder, isAdjustCorrection, type PayrollImportedCorrection, type PayrollMonthV2 } from './lib/payroll';
 import './design/payroll-corrections.css';
 
 const won = (value: number) => (Number(value) || 0).toLocaleString('ko-KR') + '원';
-type Imported = { workerName?: string; before?: { net?: number }; after?: { net?: number }; paid?: number };
 
 /** 확정 후 정정: 확정 스냅샷은 그대로 두고 정정 기록만 덧붙인다. */
 export default function PayrollCorrections({ month, data, lines, busy, onSaved, onError }: {
@@ -19,13 +18,15 @@ export default function PayrollCorrections({ month, data, lines, busy, onSaved, 
   const [evidence, setEvidence] = useState('');
   const [saving, setSaving] = useState(false);
   const adjust = data.corrections.filter(isAdjustCorrection);
-  const imported = data.corrections.filter(item => !isAdjustCorrection(item)) as Imported[];
+  const imported = data.corrections.filter((item): item is PayrollImportedCorrection => !isAdjustCorrection(item));
+  const today = new Date().toLocaleDateString('sv-SE');
+  const [dates, setDates] = useState<Record<string, string>>({});
   const disabled = busy || saving;
 
   function pick(key: string) {
     setWorkerKey(key);
     const line = lines.find(item => item.workerKey === key);
-    setOriginal(line ? String(Math.round(line.net)) : '');
+    setOriginal(line ? String(correctionBase(data.corrections, key, line.net)) : '');
   }
   async function run(job: () => Promise<PayrollMonthV2>) {
     setSaving(true);
@@ -44,7 +45,7 @@ export default function PayrollCorrections({ month, data, lines, busy, onSaved, 
     <form className="payroll-corrections-form" onSubmit={event => { event.preventDefault(); if (ready) void submit(); }}>
       <label>직원<select value={workerKey} disabled={disabled} onChange={event => pick(event.target.value)}>
         <option value="">선택</option>{sorted.map(line => <option key={line.workerKey} value={line.workerKey}>{line.workerName}</option>)}</select></label>
-      <label>원래 금액<input inputMode="numeric" value={original} disabled={disabled} onChange={event => setOriginal(event.target.value.replace(/[^\d]/g, ''))} /></label>
+      <label>원래 금액<input inputMode="numeric" value={original} readOnly disabled={disabled} /></label>
       <label>정정 금액<input inputMode="numeric" value={corrected} disabled={disabled} onChange={event => setCorrected(event.target.value.replace(/[^\d]/g, ''))} /></label>
       <label>사유<input value={reason} maxLength={500} disabled={disabled} onChange={event => setReason(event.target.value)} /></label>
       <label>근거 메모<input value={evidence} maxLength={1000} disabled={disabled} onChange={event => setEvidence(event.target.value)} /></label>
@@ -56,15 +57,17 @@ export default function PayrollCorrections({ month, data, lines, busy, onSaved, 
           {' '}{won(item.original)} → {won(item.corrected)} · {item.direction === 'pay' ? '추가 지급' : '반환'} {won(item.diff)}
           <small>{item.reason}{item.evidence ? ` · ${item.evidence}` : ''}{item.transferDate ? ` · ${item.transferDate}` : ''}</small></span>
         {item.status === 'requested' && <><StatusChip tone="warn" label="처리 전" />
-          <button type="button" className="secondary-button" disabled={disabled} onClick={() => void run(() => advancePayrollCorrection(month, data.version, item.id, 'done'))}>
+          <label className="payroll-corrections-date">{item.direction === 'pay' ? '이체일' : '반환일'}<input type="date" value={dates[item.id] ?? today} disabled={disabled}
+            onChange={event => setDates(old => ({ ...old, [item.id]: event.target.value }))} /></label>
+          <button type="button" className="secondary-button" disabled={disabled || !(dates[item.id] ?? today)} onClick={() => void run(() => advancePayrollCorrection(month, data.version, item.id, 'done', dates[item.id] ?? today))}>
             {item.direction === 'pay' ? '이체 완료' : '반환 완료'}</button></>}
         {item.status === 'done' && <><StatusChip tone="todo" label={item.direction === 'pay' ? '이체 완료' : '반환 완료'} />
           <button type="button" className="secondary-button" disabled={disabled} onClick={() => void run(() => advancePayrollCorrection(month, data.version, item.id, 'checked'))}>확인</button></>}
         {item.status === 'checked' && <StatusChip tone="done" label="확인" />}
       </li>)}
       {imported.map((item, index) => <li key={'imported-' + index} data-correction>
-        <span className="payroll-corrections-text"><strong>{item.workerName ?? ''} 착오분</strong>
-          {' '}{won(item.before?.net ?? 0)} → {won(item.after?.net ?? 0)}{item.paid != null ? ` · 정산 ${won(item.paid)}` : ''}</span>
+        <span className="payroll-corrections-text"><strong>{item.workerName} 착오분</strong>
+          {' '}{won(item.before.net)} → {won(item.after.net)}{item.paid != null ? ` · 정산 ${won(item.paid)}` : ''}</span>
         <StatusChip tone="done" label="가져옴" />
       </li>)}
     </ul>}

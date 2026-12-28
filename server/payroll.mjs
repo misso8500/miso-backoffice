@@ -314,6 +314,7 @@ export function createPayrollStore(transaction, read, postgres) {
         if (old.status === 'draft') conflict('확정하지 않은 달입니다.');
         // 가져온 지난 급여는 스냅샷이 지급 내역의 유일한 기록이다.
         if (old.status === 'imported') conflict('가져온 지난 급여는 확정 해제할 수 없습니다.');
+        if (old.corrections.some(item => item?.kind === 'adjust' && item.status !== 'checked')) conflict('정정 처리 중인 건이 있습니다.');
         return { ...old, status: 'draft', snapshot: null,
           history: [...old.history, { at: new Date().toISOString(), by: current.me.id, action: 'reopen', reason, previousSnapshot: old.snapshot }] };
       }));
@@ -331,7 +332,10 @@ export function createPayrollStore(transaction, read, postgres) {
         if (old.status !== 'confirmed' && old.status !== 'imported') conflict('확정한 달에만 정정을 남길 수 있습니다.');
         const line = old.snapshot?.lines?.find(item => item.workerKey === workerKey);
         if (!line) invalid('확정 급여대장에 없는 근로자입니다.');
-        const original = body.original === undefined ? Math.round(Number(line.net) || 0) : Math.round(amount(body.original, '원래 금액을 확인해 주세요.'));
+        // 원래 금액은 그 근로자의 마지막 정정 금액, 없으면 확정 실지급액이다.
+        const last = old.corrections.filter(item => item?.kind === 'adjust' && item.workerKey === workerKey).at(-1);
+        const original = last ? last.corrected : Math.round(Number(line.net) || 0);
+        if (body.original !== undefined && body.original !== original) invalid('원래 금액이 최신 지급액과 다릅니다.');
         const diff = corrected - original;
         if (!diff) invalid('원래 금액과 정정 금액이 같습니다.');
         const entry = { id: randomUUID(), kind: 'adjust', workerKey, workerName: line.workerName ?? '', original, corrected, diff: Math.abs(diff),
@@ -345,7 +349,8 @@ export function createPayrollStore(transaction, read, postgres) {
       const next = body.status;
       if (next !== 'done' && next !== 'checked') invalid('바꿀 상태를 확인해 주세요.');
       const transferDate = body.transferDate == null || body.transferDate === '' ? null : body.transferDate;
-      if (transferDate !== null && (typeof transferDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(transferDate))) invalid('이체일을 확인해 주세요.');
+      if (transferDate !== null && (typeof transferDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(transferDate)
+        || new Date(transferDate + 'T00:00:00Z').toISOString().slice(0, 10) !== transferDate)) invalid('이체일을 확인해 주세요.');
       return transaction(q => writeMonth(q, month, version, current, old => {
         if (old.status !== 'confirmed' && old.status !== 'imported') conflict('확정한 달에만 정정을 바꿀 수 있습니다.');
         const index = old.corrections.findIndex(item => item?.kind === 'adjust' && item.id === id);
