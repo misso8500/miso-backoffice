@@ -1,0 +1,4 @@
+/* R6b 서비스 관리 달력 등록: 찾기 쉬운 상자 머리, 달력판 미리보기. Tokens only. */
+.service-calendar-import > summary { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--brand-line); border-radius: 8px; background: var(--brand-soft); color: var(--brand); font-weight: var(--weight-strong); cursor: pointer; }
+.calendar-plan-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.calendar-plan-pair b { display: block; margin: 0 0 4px; color: var(--ink); }

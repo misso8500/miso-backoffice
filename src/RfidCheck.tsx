@@ -1,5 +1,4 @@
 import {useState,useEffect,useMemo,useRef} from 'react'
-import {GuideSlide} from './design/GuideSlide'
 import {MaterialLine} from './design/MaterialLine'
 import {compareRfid,day,difference,parseRfid,time,tagLabel,type Entry} from './lib/rfid-check'
 
@@ -13,12 +12,12 @@ import {requestJson} from './storage'
 import type {RfidDocument,RfidRecipient} from '../shared/work-rfid.mjs'
 import {checkRfid,sameTransfer,type Snapshot} from '../shared/rfid-review.mjs'
 
-type Props={onPlanned?:(value:boolean)=>void;userId?:string;onOpenManual?:()=>void;onRows:(rows:ReturnType<typeof compareRfid>)=>void;month:string;people:RfidRecipient[];locked:boolean;onSaving:(value:boolean)=>void;onSaved:(id:string,doc:RfidDocument)=>void}
+type Props={onPlanned?:(value:boolean)=>void;onRows:(rows:ReturnType<typeof compareRfid>)=>void;month:string;people:RfidRecipient[];locked:boolean;onSaving:(value:boolean)=>void;onSaved:(id:string,doc:RfidDocument)=>void}
 function describe(r:Snapshot,edited=false){
   return [day(r.from),r.worker,r.kind,'계획 '+time(r.from)+'–'+stampLabel(r.to,r.from),'실제 '+stampLabel(r.start,r.from)+'–'+stampLabel(r.end,r.from),checkRfid(r)==='정상'?(edited?'전송수정':tagLabel(r)):checkRfid(r),r.file+' '+r.line+'행'].join(' · ')
 }
 const normalize=(s?:string)=>s?.replace(/\s/g,'').toUpperCase()
-export default function RfidCheck({month,people,locked,onSaving,onSaved,onRows,userId='',onOpenManual,onPlanned}:Props){
+export default function RfidCheck({month,people,locked,onSaving,onSaved,onRows,onPlanned}:Props){
   const planInput=useRef<HTMLInputElement>(null)
   const [saving,setSaving]=useState(false),[message,setMessage]=useState('')
   const [recheck,setRecheck]=useState(false)
@@ -90,7 +89,6 @@ export default function RfidCheck({month,people,locked,onSaving,onSaved,onRows,u
       {(plan?plans:source)?.file}</label>)}
       {plans&&<button className="secondary-button" disabled={busy||saving} onClick={()=>setPlans(undefined)}>계획표 해제</button>}
     </div>
-    {userId&&<GuideSlide view="rfid" item="check" userId={userId} onOpenManual={onOpenManual}/>}
     {source&&!plans&&<MaterialLine missing="계획표" enables="시각 차이 확인" action={{label:'계획표 올리기',onClick:()=>planInput.current?.click()}}/>}
     {busy&&<p role="status">읽는 중…</p>}{error&&<p role="alert">{error}</p>}
     {[source,plans].map((s,i)=>s&&s.errors.length>0&&<details key={i} open><summary>{s.file} · 판정 제외 {s.errors.length}건</summary>{s.errors.join(', ')}</details>)}
