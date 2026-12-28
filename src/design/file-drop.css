@@ -1,0 +1,30 @@
+.ds-file-drop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 8px 12px;
+}
+.ds-file-drop-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.ds-file-drop b { font-weight: var(--weight-strong); }
+.ds-file-drop small { color: var(--ink-muted); font-size: var(--text-small); }
+.ds-file-drop-pick {
+  margin-left: auto;
+  flex: none;
+  border: 1px solid var(--brand);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--brand);
+  font: inherit;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.ds-file-drop[data-done] { border-style: solid; border-color: var(--state-success); background: var(--state-success-surface); }
+.ds-file-drop[data-over] { border-color: var(--brand); background: var(--brand-soft); }
+.ds-file-drop[data-disabled] { opacity: 0.6; }
+.ds-file-drop-pick:disabled { border-color: var(--line-strong); color: var(--ink-muted); cursor: not-allowed; }
+.ds-file-drop-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
