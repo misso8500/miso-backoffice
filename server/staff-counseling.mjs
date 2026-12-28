@@ -1,15 +1,10 @@
 import {workError} from './work-tasks.mjs';
 import {workDate,workRequestId} from './work-journal.mjs';
+import {groupedWorkers} from '../shared/counseling-grid.mjs';
 import {counselingServiceTypes,counselingMethods,counselingQuarter} from '../shared/staff-counseling.mjs';
 const text=(value,max=200)=>{if(typeof value!=='string'||value.length>max)throw workError(400,'상담일지 입력 내용과 길이를 확인해 주세요.');return value.trim();};
 const parsed=row=>({id:row.id,...JSON.parse(row.payload),version:Number(row.version),createdAt:row.created_at,updatedAt:row.updated_at});
 const checkVersion=(row,value)=>{if(!Number.isInteger(value)||Number(row?.version??0)!==value)throw workError(409,'다른 화면에서 상담일지가 변경되었습니다. 입력은 유지됩니다. 최신 기록을 다시 확인해 주세요.');};
-const contract=row=>({id:row.id,name:row.worker_name,birthDate:row.worker_birth_date||'',jobTitle:row.job_title||'',contractStartDate:row.contract_start_date||'',contractEndDate:row.contract_end_date||'',enabled:Boolean(row.enabled),isDraft:Boolean(row.is_draft)});
-function groupedWorkers(rows){
- const groups=new Map();
- for(const row of rows){const digits=(row.resident_registration_number||'').replace(/\D/g,''),key=digits.length===13?'person:'+digits:'contract:'+row.id;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(contract(row));}
- return [...groups.values()].map(contracts=>{contracts.sort((a,b)=>b.contractStartDate.localeCompare(a.contractStartDate)||a.id.localeCompare(b.id));return {id:contracts.map(row=>row.id).sort()[0],name:contracts[0].name,birthDate:contracts[0].birthDate,contracts};}).sort((a,b)=>a.name.localeCompare(b.name,'ko')||a.id.localeCompare(b.id));
-}
 function normalize(body,previous){
  const employeeContractId=text(body.employeeContractId,100);if(!employeeContractId)throw workError(400,'직원 명부에서 상담대상을 선택해 주세요.');
  const date=workDate(body.date),startTime=text(body.startTime??'',5),endTime=text(body.endTime??'',5);
