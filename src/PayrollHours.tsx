@@ -1,6 +1,6 @@
 import PayrollRfidHours from "./PayrollRfidHours";
 import PayrollDayCalendar from './PayrollDayCalendar';
-import type { DayAdjust } from '../shared/payroll-days.mjs';
+import type { DayAdjust, DayBase } from '../shared/payroll-days.mjs';
 import { useRef, useState } from 'react';
 import { hourRowKey, resolveTerms, workerKeyOf } from './lib/payroll';
 import { coversWorkPeriod, payrollBirth } from './lib/payroll-work';
@@ -31,7 +31,7 @@ const byRecipient = (a: HourRow, b: HourRow) => Number(a.fixed) - Number(b.fixed
 
 type Props = {
   month: string; rows: HourRow[]; previous: Map<string, number | null>; locked: boolean;
-  dayAdjust: DayAdjust; onDayAdjust: (next: DayAdjust) => void;
+  dayAdjust: DayAdjust; dayBase: DayBase; onDayAdjust: (next: DayAdjust, base: DayBase) => void;
   contracts: EmploymentContract[]; recipients: Recipient[];
   onChange: (rows: HourRow[]) => void; onRefresh?: () => void;
   /** 확정·가져온 달의 안내. 저장 중처럼 잠시 잠긴 때는 비워 둔다. */
@@ -40,7 +40,7 @@ type Props = {
   onRekey?: (oldKey: string, newKey: string) => void;
 };
 
-export default function PayrollHours({ month, rows, previous, locked, dayAdjust, onDayAdjust, contracts, recipients, onChange, onRefresh, lockMessage, onRekey }: Props) {
+export default function PayrollHours({ month, rows, previous, locked, dayAdjust, dayBase, onDayAdjust, contracts, recipients, onChange, onRefresh, lockMessage, onRekey }: Props) {
   const [sort, setSort] = useState<'worker' | 'recipient'>('worker');
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [byDay, setByDay] = useState(false);
@@ -86,7 +86,7 @@ export default function PayrollHours({ month, rows, previous, locked, dayAdjust,
         {!!pending && <span className="is-warning">확인 필요 {pending}행</span>}
       </div>
     </header>
-    <PayrollRfidHours month={month} rows={rows} contracts={contracts} recipients={recipients} locked={locked} onChange={onChange} />
+    <PayrollRfidHours dayAdjust={dayAdjust} month={month} rows={rows} contracts={contracts} recipients={recipients} locked={locked} onChange={onChange} />
     <div className="payroll-list-tools">
       <label className="payroll-inline"><input type="checkbox" checked={onlyIssues}
         onChange={event => { setOnlyIssues(event.target.checked); setPage(0); }} />확인 필요만</label>
@@ -97,7 +97,7 @@ export default function PayrollHours({ month, rows, previous, locked, dayAdjust,
       {lockMessage && <span>{lockMessage}</span>}
     </div>
     {byDay && <PayrollDayCalendar month={month} rows={rows} contracts={contracts} recipients={recipients} locked={locked}
-      dayAdjust={dayAdjust} onDayAdjust={onDayAdjust} onChange={onChange} />}
+      dayAdjust={dayAdjust} dayBase={dayBase} onDayAdjust={onDayAdjust} onChange={onChange} />}
     {!byDay && <div className="payroll-table payroll-compact"><table ref={table}>
       <caption className="payroll-visually-hidden">{month} 근무시간</caption>
       <thead><tr>{['요양보호사', '수급자', '구분', '근무시간', '지난달', '더보기'].map(name => <th scope="col" key={name}>{name}</th>)}</tr></thead>

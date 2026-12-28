@@ -11,7 +11,7 @@ import {
 import { defaultPayrollSettings, defaultWorkerProfile, workerLedger, type HourRow, type PayrollSettings, type WorkerProfile } from '../shared/payroll-rules.mjs';
 import type { EmploymentContract, Recipient } from './types';
 import PayrollHours from './PayrollHours';
-import type { DayAdjust } from '../shared/payroll-days.mjs';
+import type { DayAdjust, DayBase } from '../shared/payroll-days.mjs';
 import PayrollLedger, { type FixedKey } from './PayrollLedger';
 import PayrollWorkerProfile from './PayrollWorkerProfile';
 import PayrollSettingsDialog from './PayrollSettings';
@@ -73,6 +73,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   const [rows, setRows] = useState<HourRow[]>([]);
   const [overrides, setOverrides] = useState<PayrollOverrides>({});
   const [dayAdjust, setDayAdjust] = useState<DayAdjust>({});
+  const [dayBase, setDayBase] = useState<DayBase>({});
   const [profiles, setProfiles] = useState<Record<string, PayrollProfileEntry>>({});
   const [settingsEntry, setSettingsEntry] = useState<{ version: number; settings: PayrollSettings } | null>(null);
   const settings = settingsEntry?.settings ?? null;
@@ -92,14 +93,14 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   // 불러올 때 준비한 행(자동 준비·옛 자료 옮김·계약 값 갱신)이 기준이다. 준비만 한 것은 "저장 안 한 입력"이 아니다.
-  const [baseline, setBaseline] = useState<{ rows: HourRow[]; overrides: PayrollOverrides; dayAdjust: DayAdjust }>({ rows: [], overrides: {}, dayAdjust: {} });
+  const [baseline, setBaseline] = useState<{ rows: HourRow[]; overrides: PayrollOverrides; dayAdjust: DayAdjust; dayBase: DayBase }>({ rows: [], overrides: {}, dayAdjust: {}, dayBase: {} });
   const locked = data !== null && data.status !== 'draft';
   const lockMessage = data?.status === 'confirmed' ? '확정한 달이라 고칠 수 없습니다.'
     : data?.status === 'imported' ? '지난 지급 기록(가져옴)이라 고칠 수 없습니다.' : '';
-  const dirty = data !== null && (stable(rows) !== stable(baseline.rows) || stable(overrides) !== stable(baseline.overrides) || stable(dayAdjust) !== stable(baseline.dayAdjust));
+  const dirty = data !== null && (stable(rows) !== stable(baseline.rows) || stable(overrides) !== stable(baseline.overrides) || stable(dayAdjust) !== stable(baseline.dayAdjust) || stable(dayBase) !== stable(baseline.dayBase));
   // 준비한 행이 서버 자료와 다르면(처음 연 달, 계약 값이 바뀐 달) 저장은 할 수 있다.
   const savable = data !== null && !locked && (dirty || stable(baseline.rows) !== stable(data.rows) ||
-    stable(baseline.overrides) !== stable(data.overrides ?? {}) || stable(baseline.dayAdjust) !== stable(data.dayAdjust ?? {}));
+    stable(baseline.overrides) !== stable(data.overrides ?? {}) || stable(baseline.dayAdjust) !== stable(data.dayAdjust ?? {}) || stable(baseline.dayBase) !== stable(data.dayAdjustBase ?? {}));
 
   useEffect(() => {
     let ignore = false;
@@ -118,8 +119,8 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
         setContracts(contracts); setRecipients(recipients); setRoster(roster); setPrevious(previousHours(last));
         setProfiles(profiles ?? {}); setSettingsEntry(settings); setCopays(copays ?? {});
         setLoadFailures({ copay: copays === null, settings: settings === null, profiles: profiles === null });
-        const prepared = prepareRows(saved, month, roster, contracts, recipients), savedOverrides = saved.overrides ?? {}, savedDays = saved.dayAdjust ?? {};
-        setRows(prepared); setOverrides(savedOverrides); setDayAdjust(savedDays); setBaseline({ rows: prepared, overrides: savedOverrides, dayAdjust: savedDays }); setData(saved);
+        const prepared = prepareRows(saved, month, roster, contracts, recipients), savedOverrides = saved.overrides ?? {}, savedDays = saved.dayAdjust ?? {}, savedBase = saved.dayAdjustBase ?? {};
+        setRows(prepared); setOverrides(savedOverrides); setDayAdjust(savedDays); setDayBase(savedBase); setBaseline({ rows: prepared, overrides: savedOverrides, dayAdjust: savedDays, dayBase: savedBase }); setData(saved);
         setInstitution(typeof saved.institution?.name === 'string' ? saved.institution.name : null);
         if (saved.status === 'draft' && !saved.rows.length && hasLegacyRows(saved) && prepared.length)
           setNotice('옛 급여 자료에서 행을 옮겼습니다. 이 달 서비스 대상의 행은 [서비스 대상 다시 확인]으로 더할 수 있습니다.');
@@ -164,15 +165,15 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   }
 
   function accept(saved: PayrollMonthV2) {
-    const prepared = prepareRows(saved, month, roster, contracts, recipients), savedOverrides = saved.overrides ?? {}, savedDays = saved.dayAdjust ?? {};
-    setData(saved); setRows(prepared); setOverrides(savedOverrides); setDayAdjust(savedDays); setBaseline({ rows: prepared, overrides: savedOverrides, dayAdjust: savedDays });
+    const prepared = prepareRows(saved, month, roster, contracts, recipients), savedOverrides = saved.overrides ?? {}, savedDays = saved.dayAdjust ?? {}, savedBase = saved.dayAdjustBase ?? {};
+    setData(saved); setRows(prepared); setOverrides(savedOverrides); setDayAdjust(savedDays); setDayBase(savedBase); setBaseline({ rows: prepared, overrides: savedOverrides, dayAdjust: savedDays, dayBase: savedBase });
   }
   async function persist() {
     const clean = rows.map(row => ({ ...row, hours: row.hours == null ? null : half(row.hours),
       holidayHours: half(row.holidayHours || 0), laborDayHours: half(row.laborDayHours || 0) }));
-    const saved = await savePayrollMonth(month, data!.version, clean, overrides, dayAdjust);
-    setData(saved); setRows(saved.rows); setOverrides(saved.overrides ?? {}); setDayAdjust(saved.dayAdjust ?? {});
-    setBaseline({ rows: saved.rows, overrides: saved.overrides ?? {}, dayAdjust: saved.dayAdjust ?? {} });
+    const saved = await savePayrollMonth(month, data!.version, clean, overrides, dayAdjust, dayBase);
+    setData(saved); setRows(saved.rows); setOverrides(saved.overrides ?? {}); setDayAdjust(saved.dayAdjust ?? {}); setDayBase(saved.dayAdjustBase ?? {});
+    setBaseline({ rows: saved.rows, overrides: saved.overrides ?? {}, dayAdjust: saved.dayAdjust ?? {}, dayBase: saved.dayAdjustBase ?? {} });
     return saved;
   }
   async function save() {
@@ -259,7 +260,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
           onClick={() => setStep(key)}>{name}</button>)}
       </nav>
       {step === 'audit' && <PayrollAudit saved={data} key={month} month={month} rows={rows} lines={lines} contracts={contracts} people={recipients} draft={!locked} />}
-      {step === 'hours' && <PayrollHours key={month} month={month} rows={rows} previous={previous} dayAdjust={dayAdjust} onDayAdjust={setDayAdjust} locked={locked || busy} lockMessage={lockMessage} onRekey={rekey}
+      {step === 'hours' && <PayrollHours key={month} month={month} rows={rows} previous={previous} dayAdjust={dayAdjust} dayBase={dayBase} onDayAdjust={(next, base) => { setDayAdjust(next); setDayBase(base); }} locked={locked || busy} lockMessage={lockMessage} onRekey={rekey}
         contracts={contracts} recipients={recipients} onChange={next => { setRows(next); setNotice(''); }}
         onRefresh={data.status === 'draft' ? refreshFromRoster : undefined} />}
       {step === 'ledger' && <PayrollLedger month={month} status={data.status} lines={lines} rows={rows}

@@ -123,6 +123,20 @@ function normalizeDayAdjust(value, rows, month, old, by) {
   return result;
 }
 
+// 조정 전 월 시간: 첫 조정 전의 값을 보관해 마지막 조정을 지우면 되돌린다. 조정이 있는 행만 둔다.
+function normalizeDayBase(value, dayAdjust, old) {
+  const message = '날짜별 조정 전 시간을 확인해 주세요.';
+  const source = value === undefined ? old : value;
+  if (!isObject(source)) invalid(message);
+  const result = {};
+  for (const [rowId, hours] of Object.entries(source)) {
+    if (!dayAdjust[rowId]) continue;
+    if (hours !== null) halfHours(hours, message);
+    result[rowId] = hours;
+  }
+  return result;
+}
+
 function normalizeSettings(year, settings) {
   if (!isObject(settings)) invalid('연도 설정을 확인해 주세요.');
   const rate = key => {
@@ -169,7 +183,7 @@ function normalizeProfile(profile) {
   };
 }
 
-const emptyMonth = () => ({ status: 'draft', rows: [], overrides: {}, dayAdjust: {}, snapshot: null, corrections: [], history: [], legacy: null });
+const emptyMonth = () => ({ status: 'draft', rows: [], overrides: {}, dayAdjust: {}, dayAdjustBase: {}, snapshot: null, corrections: [], history: [], legacy: null });
 function unpackMonth(row) {
   if (!row) return { version: 0, ...emptyMonth(), updatedAt: null };
   const payload = JSON.parse(row.payload);
@@ -245,7 +259,13 @@ export function createPayrollStore(transaction, read, postgres) {
         return writeMonth(q, month, version, current, old => {
           if (old.status !== 'draft') conflict('확정한 달은 수정할 수 없습니다. 확정을 해제한 뒤 수정해 주세요.');
           const dayAdjust = normalizeDayAdjust(body.dayAdjust, rows, month, old.dayAdjust ?? {}, current.me.id);
-          return { ...old, rows, overrides, dayAdjust };
+          for (const row of rows) {
+            const days = dayAdjust[row.id];
+            if (!days) continue;
+            const total = Object.values(days).reduce((sum, entry) => sum + entry.hours, 0);
+            if (row.fixed || row.hours == null || row.hours < total - 0.01) invalid('날짜별 조정과 월 시간이 맞지 않습니다.');
+          }
+          return { ...old, rows, overrides, dayAdjust, dayAdjustBase: normalizeDayBase(body.dayAdjustBase, dayAdjust, old.dayAdjustBase ?? {}) };
         });
       });
     },

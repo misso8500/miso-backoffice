@@ -1,6 +1,6 @@
 import type { WorkRow } from './payroll-work';
 import { careGroup, coversWorkPeriod, payrollBirth, sameWorkType } from './payroll-work.ts';
-import type { DayAdjust } from '../../shared/payroll-days.mjs';
+import type { DayAdjust, DayBase } from '../../shared/payroll-days.mjs';
 import type { HourRow, LedgerLine, PayrollSettings, RowTerms, TaxRow, WorkerProfile } from '../../shared/payroll-rules.mjs';
 import type { EmploymentContract, EmploymentContractTerm, EmploymentWorkCondition, Recipient } from '../types';
 
@@ -18,7 +18,7 @@ export type PayrollSnapshot = {
 };
 export type PayrollHistoryEntry = { at: string; by: string; action: string; reason?: string; [key: string]: unknown };
 export type PayrollMonthV2 = {
-  version: number; status: PayrollStatus; rows: HourRow[]; overrides: PayrollOverrides; dayAdjust?: DayAdjust; snapshot: PayrollSnapshot | null;
+  version: number; status: PayrollStatus; rows: HourRow[]; overrides: PayrollOverrides; dayAdjust?: DayAdjust; dayAdjustBase?: DayBase; snapshot: PayrollSnapshot | null;
   corrections: unknown[]; history: PayrollHistoryEntry[]; legacy: unknown; updatedAt: string | null;
   /** 월 조회(GET)에만 온다: 명세서에 쓰는 기관명 */
   institution?: { name: string };
@@ -201,8 +201,8 @@ const monthQuery = (month: string) => '?month=' + encodeURIComponent(month);
 
 export const loadPreviousHours = (month: string) => api<{rows: PreviousHoursRow[]}>('/api/work/payroll' + monthQuery(month) + '&view=hours');
 export const loadPayrollMonth = (month: string) => api<PayrollMonthV2>('/api/work/payroll' + monthQuery(month));
-export const savePayrollMonth = (month: string, version: number, rows: HourRow[], overrides: PayrollOverrides, dayAdjust?: DayAdjust) =>
-  api<PayrollMonthV2>('/api/work/payroll' + monthQuery(month), 'PUT', { version, rows, overrides, ...(dayAdjust ? { dayAdjust } : {}) });
+export const savePayrollMonth = (month: string, version: number, rows: HourRow[], overrides: PayrollOverrides, dayAdjust?: DayAdjust, dayAdjustBase?: DayBase) =>
+  api<PayrollMonthV2>('/api/work/payroll' + monthQuery(month), 'PUT', { version, rows, overrides, ...(dayAdjust ? { dayAdjust, dayAdjustBase: dayAdjustBase ?? {} } : {}) });
 export const confirmPayrollMonth = (month: string, version: number) =>
   api<PayrollMonthV2>('/api/work/payroll/confirm' + monthQuery(month), 'POST', { version });
 export const reopenPayrollMonth = (month: string, version: number, reason: string) =>

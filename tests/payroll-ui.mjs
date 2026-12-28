@@ -660,10 +660,23 @@ const scenarios=[
   await call('work/payroll?month=2026-06','PUT',{version:0,overrides:{},rows:[
     hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:'pay-r-a',recipientName:'가명수급 가',hours:null})]});
   const source={rfidVersion:1,through:'',records:['02','03'].map((d,i)=>({name:'가명수급 가',number:'L1234567891',worker:'가명보호',date:'2026-06-'+d,care:'방문',service:'방문요양',minutes:i?60:90,flag:''}))};
-  await page.route('**/api/work/payroll-audit?month=2026-06&hours=1',route=>route.fulfill({json:source}));
+  const audit='**/api/work/payroll-audit?month=2026-06&hours=1';
+  await page.route(audit,route=>route.fulfill({status:500,json:{error:'가명 조회 실패'}}));
   await openMonth(page,'2026-06');
   await page.getByRole('button',{name:'날짜별 보기',exact:true}).click();
   const grid=page.getByRole('grid');await grid.waitFor();
+  await grid.getByRole('button',{name:/^가명보호 · 가명수급 가 5일/}).click();
+  const early=page.getByRole('dialog',{name:/5일$/});
+  await early.getByText('전송내역 불러오지 못함').waitFor();
+  await early.getByLabel('사유',{exact:true}).fill('가명 사유');
+  assert.equal(await early.getByRole('button',{name:'저장',exact:true}).isDisabled(),true,'전송내역이 없으면 저장 비활성');
+  await early.getByRole('button',{name:'닫기',exact:true}).click();
+  await page.unroute(audit);await page.route(audit,route=>route.fulfill({json:source}));
+  await page.getByRole('button',{name:'다시 조회',exact:true}).click();
+  await page.getByRole('table',{name:'2026-06 근무시간'}).waitFor();
+  const toggle=page.getByRole('button',{name:'날짜별 보기',exact:true});
+  if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();
+  await grid.waitFor();
   const cell=day=>grid.getByRole('button',{name:new RegExp('^가명보호 · 가명수급 가 '+day+'일')});
   await cell(2).getByText('1.5시간').waitFor();
   assert.equal(await cell(2).locator('[data-tone]').getAttribute('data-tone'),'done','조정 전에는 전송 시간 그대로');
@@ -686,13 +699,28 @@ const scenarios=[
   assert.equal(await table.getByLabel('가명보호 가명수급 가 근무시간',{exact:true}).inputValue(),'4','월 합계 = 3 + 1(전송)');
   await page.getByRole('button',{name:'저장',exact:true}).click();await page.getByText('저장했습니다.').waitFor();
   const saved=await call('work/payroll?month=2026-06');
-  assert.equal(saved.rows[0].hours,4);assert.equal(saved.dayAdjust[saved.rows[0].id]['2026-06-02'].reason,'가명 사유');
+  assert.equal(saved.rows[0].hours,4);assert.equal(saved.dayAdjustBase[saved.rows[0].id],null);assert.equal(saved.dayAdjust[saved.rows[0].id]['2026-06-02'].reason,'가명 사유');
+  // RFID 초안은 날짜별 조정이 있는 행을 건너뛴다.
+  const rfid=page.locator('.payroll-rfid');
+  await rfid.locator('summary').first().click();
+  await rfid.getByText('RFID 실적 조회').click();
+  await rfid.getByText(/날짜별 조정 있음/).first().waitFor();
+  assert.equal(await rfid.getByRole('checkbox').isDisabled(),true);
   await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
   const ledger=page.getByRole('table',{name:'2026-06 급여대장'});await ledger.waitFor();
   assert.match(await ledger.locator('tbody tr[data-worker]').filter({hasText:'가명보호'}).innerText(),/52,000/,'4시간 × 13,000원');
   await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
-  await page.setViewportSize({width:390,height:900});
   await page.getByRole('button',{name:'날짜별 보기',exact:true}).click();
+  await page.getByRole('grid').waitFor();
+  // 마지막 조정을 지우면 조정 전 시간(비어 있음)으로 돌아간다.
+  await cell(2).click();
+  await page.getByRole('dialog',{name:/2일$/}).getByRole('button',{name:'조정 지우기',exact:true}).click();
+  await cell(2).getByText('1.5시간').waitFor();
+  assert.equal(await cell(2).locator('[data-tone]').getAttribute('data-tone'),'done');
+  await page.getByRole('button',{name:'날짜별 보기',exact:true}).click();
+  assert.equal(await page.getByLabel('가명보호 가명수급 가 근무시간',{exact:true}).inputValue(),'','조정 전(비어 있음)으로 복원');
+  await page.getByRole('button',{name:'날짜별 보기',exact:true}).click();
+  await page.setViewportSize({width:390,height:900});
   await page.getByRole('grid').waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'390px에서 가로 넘침 없음');
  },

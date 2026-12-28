@@ -1,7 +1,9 @@
 import type { HourRow } from './payroll-rules.mjs';
 
-export type DayAdjustEntry = { hours: number; reason: string; by: string; at: string };
+export type DayAdjustEntry = { hours: number; reason: string; by?: string; at?: string };
 export type DayAdjust = Record<string, Record<string, DayAdjustEntry>>;
+/** rowId → 첫 조정 전 월 시간 */
+export type DayBase = Record<string, number | null>;
 export type DayVisit = { minutes: number | null; flag?: string; service?: string };
 export type DayEvidenceMap = Record<string, Record<string, DayVisit[]>>;
 export function dayTotals(dayAdjust: DayAdjust | undefined, rowId: string): number;

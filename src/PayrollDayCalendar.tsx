@@ -6,13 +6,13 @@ import { MaterialLine } from './design/MaterialLine';
 import './design/payroll-days.css';
 import { requestJson } from './storage';
 import { proposeHours, type HourEvidence } from './lib/payroll-rfid';
-import { adjustTone, applyDayAdjust, dayEvidence, type DayAdjust, type DayEvidenceMap } from '../shared/payroll-days.mjs';
+import { adjustTone, dayEvidence, type DayAdjust, type DayBase, type DayEvidenceMap } from '../shared/payroll-days.mjs';
 import type { HourRow } from '../shared/payroll-rules.mjs';
 import type { EmploymentContract, Recipient } from './types';
 
 type Props = {
   month: string; rows: HourRow[]; contracts: EmploymentContract[]; recipients: Recipient[]; locked: boolean;
-  dayAdjust: DayAdjust; onDayAdjust: (next: DayAdjust) => void; onChange: (rows: HourRow[]) => void;
+  dayAdjust: DayAdjust; dayBase: DayBase; onDayAdjust: (next: DayAdjust, base: DayBase) => void; onChange: (rows: HourRow[]) => void;
 };
 const hoursText = (value: number) => `${Math.round(value * 100) / 100}시간`;
 const daysOf = (month: string) => {
@@ -21,7 +21,7 @@ const daysOf = (month: string) => {
 };
 
 /** 요양보호사 × 날짜 칸. 전송(RFID) 시간을 바탕으로 하루 지급 시간을 사유와 함께 조정한다. */
-export default function PayrollDayCalendar({ month, rows, contracts, recipients, locked, dayAdjust, onDayAdjust, onChange }: Props) {
+export default function PayrollDayCalendar({ month, rows, contracts, recipients, locked, dayAdjust, dayBase, onDayAdjust, onChange }: Props) {
   const [source, setSource] = useState<HourEvidence>();
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<{ rowId: string; colId: string } | null>(null);
@@ -59,31 +59,30 @@ export default function PayrollDayCalendar({ month, rows, contracts, recipients,
     return { tone, text: hoursText(paid ?? transfer), title: paid == null ? '전송 시간' : `전송 ${hoursText(transfer)} · 지급 ${hoursText(paid)}` };
   };
 
-  function commit(rowId: string, next: DayAdjust) {
-    onDayAdjust(next);
-    const updated = applyDayAdjust(rows, next, base);
-    onChange(rows.map((row, i) => {
-      if (row.id !== rowId) return row;
-      // 마지막 조정을 지우면 월 직접 입력으로 돌아가는 것이므로 시간은 그대로 둔다.
-      return Object.keys(next[rowId] ?? {}).length ? updated[i] : row;
-    }));
+  // 월 시간은 바뀐 날만 더하고 뺀다: 새 값 - (옛 조정값, 없으면 그날 전송 시간). 다른 날의 시간은 그대로다.
+  const half = (value: number) => Math.round(value * 100) / 100;
+  function commit(row: HourRow, date: string, entry: { hours: number; reason: string } | null) {
+    const days = dayAdjust[row.id] ?? {};
+    const baseTotal = Object.values(base[row.id] ?? {}).reduce((sum, value) => sum + value, 0);
+    const current = row.hours ?? half(baseTotal);
+    const before = days[date]?.hours ?? base[row.id]?.[date] ?? 0;
+    const { [date]: _old, ...rest } = days;
+    const nextDays = entry ? { ...rest, [date]: entry } : rest;
+    const { [row.id]: _row, ...others } = dayAdjust;
+    const { [row.id]: savedBase, ...otherBase } = dayBase;
+    const hadAny = Object.keys(days).length > 0, hasAny = Object.keys(nextDays).length > 0;
+    onDayAdjust(hasAny ? { ...others, [row.id]: nextDays } : others, hasAny ? { ...otherBase, [row.id]: hadAny ? savedBase ?? null : row.hours } : otherBase);
+    const hours = hasAny ? half(current - before + (entry?.hours ?? base[row.id]?.[date] ?? 0)) : (hadAny ? savedBase ?? null : row.hours);
+    onChange(rows.map(item => item.id === row.id ? { ...item, hours } : item));
   }
 
   const row = hourly.find(item => item.id === selected?.rowId);
+  const ready = Boolean(source);
   const panel = <SidePanel open={Boolean(selected && row)} title={row && selected ? `${label(row)} · ${selected.colId.slice(8)}일` : '날짜'} onClose={() => setSelected(null)}>
-    {row && selected && <DayPanel key={row.id + selected.colId} locked={locked}
+    {row && selected && <DayPanel key={row.id + selected.colId} locked={locked} ready={ready} failed={Boolean(error)}
       entry={dayAdjust[row.id]?.[selected.colId]} evidence={dayEvidence(evidence, row.id, selected.colId)} monthTotal={row.hours}
-      onSave={(hours, reason) => {
-        const prior = dayAdjust[row.id]?.[selected.colId];
-        commit(row.id, { ...dayAdjust, [row.id]: { ...dayAdjust[row.id], [selected.colId]: { hours, reason, by: prior?.by ?? '', at: prior?.at ?? '' } } });
-        setSelected(null);
-      }}
-      onClear={() => {
-        const { [selected.colId]: _removed, ...rest } = dayAdjust[row.id] ?? {};
-        const { [row.id]: _row, ...others } = dayAdjust;
-        commit(row.id, Object.keys(rest).length ? { ...others, [row.id]: rest } : others);
-        setSelected(null);
-      }} />}
+      onSave={(hours, reason) => { commit(row, selected.colId, { hours, reason }); setSelected(null); }}
+      onClear={() => { commit(row, selected.colId, null); setSelected(null); }} />}
   </SidePanel>;
 
   return <section className="payroll-days" aria-label={`${month} 날짜별 근로시간`}>
@@ -99,8 +98,8 @@ export default function PayrollDayCalendar({ month, rows, contracts, recipients,
   </section>;
 }
 
-function DayPanel({ locked, entry, evidence, monthTotal, onSave, onClear }: {
-  locked: boolean; entry?: { hours: number; reason: string };
+function DayPanel({ locked, ready, failed, entry, evidence, monthTotal, onSave, onClear }: {
+  locked: boolean; ready: boolean; failed: boolean; entry?: { hours: number; reason: string };
   evidence: { transferMinutes: number; visits: { minutes: number | null; flag?: string; service?: string }[] };
   monthTotal: number | null; onSave: (hours: number, reason: string) => void; onClear: () => void;
 }) {
@@ -121,11 +120,12 @@ function DayPanel({ locked, entry, evidence, monthTotal, onSave, onClear }: {
     <label>지급 시간(시간)<input type="number" min={0} max={24} step={0.5} disabled={locked} value={hours} aria-label="지급 시간"
       onChange={event => setHours(event.target.value)} /></label>
     <label>사유<textarea maxLength={200} disabled={locked} value={reason} aria-label="사유" onChange={event => setReason(event.target.value)} /></label>
+    {!ready && <StatusChip tone={failed ? 'warn' : 'pending'} label={failed ? '전송내역 불러오지 못함' : '전송내역 불러오는 중'} />}
     {valid && tone && <StatusChip tone={tone} label={tone === 'warn' ? '전송과 다름' : '전송과 같음'} />}
     <p>월 합계 {monthTotal == null ? '미입력' : hoursText(monthTotal)}</p>
     <div className="payroll-days-actions">
-      <button type="button" className="primary-button" disabled={locked || !valid || !reason.trim()} onClick={() => onSave(value, reason.trim())}>저장</button>
-      {entry && <button type="button" className="secondary-button" disabled={locked} onClick={onClear}>조정 지우기</button>}
+      <button type="button" className="primary-button" disabled={locked || !ready || !valid || !reason.trim()} onClick={() => onSave(value, reason.trim())}>저장</button>
+      {entry && <button type="button" className="secondary-button" disabled={locked || !ready} onClick={onClear}>조정 지우기</button>}
     </div>
   </div>;
 }
