@@ -26,7 +26,7 @@ export default function RecipientOverviewPanel({identityLabel,embedded=false,rec
  const dialog=useDirectoryDialog(embedded),scroll=useRef<HTMLDivElement>(null);
  const [footerTarget,setFooterTarget]=useState<HTMLDivElement|null>(null);
  const [claim,setClaim]=useState<ClaimPrep|null>(null);
- const [related,setRelated]=useState<{memos:{id:string;title:string;createdAt:string}[];tasks:{id:string;title:string;due:string|null}[]}>({memos:[],tasks:[]});
+ const [related,setRelated]=useState<{memos:{id:string;title:string;createdAt:string}[];tasks:{id:string;title:string;due:string|null}[];requests?:{id:string;month:string;item:string;amount:number|null}[]}>({memos:[],tasks:[]});
  const modified=dirty,locked=busy||externalBusy,today=workToday();
  useEffect(()=>{onDirty?.(dirty);return()=>onDirty?.(false);},[dirty,onDirty]);
  useEffect(()=>{onBusy?.(busy);return()=>onBusy?.(false);},[busy,onBusy]);
