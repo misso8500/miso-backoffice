@@ -58,3 +58,16 @@ test('sameBirth compares YYMMDD regardless of format', () => {
   assert.equal(sameBirth('1966-03-01','1970-07-07'),false);
   assert.equal(sameBirth('',''),false);
 });
+test('corrections are counted by the matched line workerKey, not by name', () => {
+  const payroll=[{month:'2026-11',status:'confirmed',snapshot:{lines:[{workerKey:'k-me',workerName:'김요양',birth:'660301',net:100},{workerKey:'k-other',workerName:'김요양',birth:'700707',net:9}]},
+    corrections:[{workerKey:'k-other',workerName:'김요양'},{workerKey:'k-me',workerName:'김요양'},{workerKey:'k-other',workerName:'김요양'}]}];
+  assert.deepEqual(buildStaffCard({...base,payroll}).payroll,[{month:'2026-11',net:100,corrections:1}]);
+});
+test('payroll uses the resolved identity when the profile has no birth date', () => {
+  const c=buildStaffCard({...base,profile:{...profile,birth:''},identity:{name:'김요양',birth:'1966-03-01'}});
+  assert.equal(c.payroll.length,1);
+});
+test('duty dates that are not strings do not break the card', () => {
+  const c=buildStaffCard({...base,duties:[{duty:'insuranceAcq',ref:'김요양',done_at:new Date('2026-01-02T00:00:00Z')}]});
+  assert.equal(c.insurance.acq,'2026-01-02');
+});

@@ -8,7 +8,8 @@ const yymmdd = v => { const d = digits(v); return d.length >= 8 ? d.slice(2, 8) 
 export const sameBirth = (a, b) => Boolean(yymmdd(a)) && yymmdd(a) === yymmdd(b);
 const compact = v => String(v ?? '').normalize('NFC').replace(/\s/g, '');
 
-export function buildStaffCard({ profile, contractIds, today, training, counseling, services, recipientNames, payroll, duties }) {
+export function buildStaffCard({ profile, identity, contractIds, today, training, counseling, services, recipientNames, payroll, duties }) {
+  const who = { name: identity?.name || profile.name, birth: identity?.birth || profile.birth };
   const year = today.slice(0, 4), ids = new Set(contractIds);
   const workerIds = new Set([...contractIds, `staff:${profile.id}`]);
   const trainingKeys = new Set([`profile:${profile.id}`, ...contractIds.map(id => `contract:${id}`)]);
@@ -20,12 +21,12 @@ export function buildStaffCard({ profile, contractIds, today, training, counseli
   const thisYear = mine.filter(c => c.date?.startsWith(year)).sort((a, b) => b.date.localeCompare(a.date)).map(c => ({ date: c.date, quarter: c.quarter, counselorName: c.counselorName }));
   const latest = mine.map(c => c.date).sort().at(-1) ?? null;
   const recipients = [...new Set(services.filter(s => (s.payload ?? []).some(i => workerIds.has(i?.workerId))).map(s => recipientNames[s.recipientId]).filter(Boolean))];
-  const isMe = line => compact(line.workerName) === compact(profile.name) && sameBirth(line.birth, profile.birth);
+  const isMe = line => compact(line.workerName) === compact(who.name) && sameBirth(line.birth, who.birth);
   const pay = payroll.filter(m => ['confirmed', 'imported'].includes(m.status) && m.snapshot?.lines)
     .map(m => { const line = m.snapshot.lines.find(isMe); return line ? { month: m.month, net: Number.isFinite(line.net) ? line.net : null,
-      corrections: (m.corrections ?? []).filter(c => compact(c.workerName) === compact(profile.name)).length } : null; })
+      corrections: (m.corrections ?? []).filter(c => line.workerKey ? c.workerKey === line.workerKey : compact(c.workerName) === compact(who.name)).length } : null; })
     .filter(Boolean).sort((a, b) => b.month.localeCompare(a.month)).slice(0, 6);
-  const duty = kind => duties.filter(d => d.duty === kind && compact(d.ref) === compact(profile.name)).map(d => d.done_at.slice(0, 10)).sort().at(-1) ?? null;
+  const duty = kind => duties.filter(d => d.duty === kind && compact(d.ref) === compact(profile.name)).map(d => (d.done_at instanceof Date ? d.done_at.toISOString() : String(d.done_at ?? '')).slice(0, 10)).sort().at(-1) ?? null;
   const insurance = { acq: duty('insuranceAcq'), loss: duty('insuranceLoss') };
   const health = (profile.documents ?? []).filter(d => d.type === 'health').map(d => String(d.year ?? '')).sort().at(-1) ?? null;
   return {
@@ -57,7 +58,7 @@ export function createStaffCardStore(transaction) {
         const recipientNames = Object.fromEntries((await q('SELECT id,name FROM recipients', [])).rows.map(r => [r.id, r.name]));
         const payroll = (await q('SELECT month,payload FROM payroll_months WHERE month<=$1 ORDER BY month DESC LIMIT 12', [month])).rows.map(r => ({ month: r.month, ...JSON.parse(r.payload) }));
         const duties = (await q("SELECT duty,ref,done_at FROM work_duty_checks WHERE duty IN ('insuranceAcq','insuranceLoss')", [])).rows;
-        return { profile, contractIds, services, recipientNames, payroll, duties };
+        return { profile, identity: { name: anchor?.worker_name ?? profile.name, birth }, contractIds, services, recipientNames, payroll, duties };
       });
       const training = await this.staffTrainingYear(year).catch(() => ({ year, items: [], workers: [] }));
       const counseling = (await this.staffCounselingList().catch(() => ({ records: [] }))).records ?? [];
