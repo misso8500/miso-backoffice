@@ -66,7 +66,22 @@ try{
     stage='full';
     await page.getByRole('button',{name:'새로고침'}).first().click();
     await flow.getByText('미해결 1건').waitFor();
-    //@@TASK2@@
+    // Task 2: 수급자 줄 칩과 펼친 달력의 칸 표시, 날짜 패널의 그날 대조.
+    const rowA=page.locator('.rfid-recipient').filter({hasText:'가상가'});
+    await rowA.locator('.rfid-recipient-toggle').getByText('미해결 1').waitFor();
+    await rowA.locator('.rfid-recipient-toggle').getByText('전송 1일').waitFor();
+    await page.locator('.rfid-recipient').filter({hasText:'가상나'}).locator('.rfid-recipient-toggle').getByText('사유 1').waitFor();
+    await rowA.locator('.rfid-recipient-toggle').click();
+    const cell=n=>rowA.locator('.rfid-date').filter({has:page.locator(`.rfid-mark[data-date="${M}-${n}"]`)});
+    assert.equal(await rowA.locator(`.rfid-mark[data-date="${M}-02"]`).getAttribute('data-tone'),'done');
+    assert.equal(await rowA.locator(`.rfid-mark[data-date="${M}-03"]`).getAttribute('data-tone'),'late','open beats done on the same day');
+    assert.equal(await rowA.locator(`.rfid-mark[data-date="${M}-25"]`).getAttribute('data-tone'),'todo');
+    await cell('03').click();
+    const evidence=page.getByRole('region',{name:'그날 대조'});
+    await evidence.getByText('09:00–10:00').first().waitFor();
+    await evidence.getByText('종료 미전송').waitFor();
+    assert.equal(await evidence.locator('li').count(),2,'both visits of the day are listed');
+    //@@TASK3@@
     stage='transfers';
     await page.getByRole('button',{name:'새로고침'}).first().click();
     await page.getByRole('button',{name:'서비스 관리에서 달력 올리기',exact:true}).click();

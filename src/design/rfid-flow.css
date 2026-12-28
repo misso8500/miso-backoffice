@@ -6,3 +6,14 @@
 .rfid-flow-label { color: var(--ink); font-weight: var(--weight-strong); }
 .rfid-bulk-fold { margin: 16px 0 0; border-top: 1px solid var(--line); padding-top: 12px; }
 .rfid-bulk-fold > summary { cursor: pointer; color: var(--ink); font-weight: var(--weight-strong); }
+.rfid-mark { display: block; font-size: var(--text-caption); font-weight: var(--weight-strong); }
+.rfid-mark[data-tone="late"] { color: var(--state-danger); }
+.rfid-mark[data-tone="warn"] { color: var(--state-warning); }
+.rfid-mark[data-tone="done"] { color: var(--state-success); }
+.rfid-mark[data-tone="todo"] { color: var(--ink-muted); }
+.rfid-recipient-count { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rfid-day-compare { margin: 8px 0 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-sunken); }
+.rfid-day-compare h4 { margin: 0 0 6px; font-weight: var(--weight-strong); }
+.rfid-day-compare ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.rfid-day-compare li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.rfid-day-compare li[data-tone="late"] { color: var(--state-danger); }
