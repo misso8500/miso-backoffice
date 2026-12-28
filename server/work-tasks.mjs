@@ -155,6 +155,14 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       if(request.method!=='GET')throw workError(405,'파일 목록 조회만 지원합니다.');
       sendJson(response,200,await store.prospectDocumentFiles(new URL(request.url,'http://localhost').searchParams.get('folderId')));return true;
     }
+    const prospectRecipient=/^\/api\/work\/prospects\/([^/]+)\/recipient$/.exec(path);
+    if(prospectRecipient){
+      const id=decodeURIComponent(prospectRecipient[1]);
+      if(request.method==='GET')sendJson(response,200,await store.prospectRecipients(id,new URL(request.url,'http://localhost').searchParams.get('query')??''));
+      else if(request.method==='POST')sendJson(response,200,await store.connectProspectRecipient(id,await readWorkBody(request),current));
+      else throw workError(405,'지원하지 않는 수급자 연결 요청입니다.');
+      return true;
+    }
     const prospectRoute=/^\/api\/work\/prospects(?:\/([^/]+))?(\/activities)?$/.exec(path);
     if(prospectRoute){
       const id=prospectRoute[1]?decodeURIComponent(prospectRoute[1]):null;
