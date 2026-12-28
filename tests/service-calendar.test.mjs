@@ -14,3 +14,8 @@ test('달력 병합 셀은 한 번 읽고 같은 날 여러 일정과 서비스 
   assert.throws(()=>normalizeSchedule([{...plan.entries[0],date:'2026-11-31'}],'2026-11'),/예정일/);
   assert.throws(()=>normalizeSchedule([...plan.entries,...plan.entries],'2026-11'),/중복/);
 });
+
+test('공휴일 이름이 붙은 날짜 칸도 날짜로 읽는다',async()=>{
+  const plan=await parseCalendar((await calendarFile({day1:'1  성탄절 (일반)'})).buffer,'2026-11');
+  assert.equal(plan.entries[0].date,'2026-11-01');
+});

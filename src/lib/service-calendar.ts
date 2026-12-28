@@ -38,7 +38,7 @@ export async function parseCalendar(buffer:ArrayBuffer,month:string):Promise<Cal
     row.eachCell((cell,c)=>{
       if(cell.master!==cell)return;
       const value=cell.text.trim();
-      const day=value.match(/^(\d{1,2})\s*\([^)]*\)$/);
+      const day=value.match(/^(\d{1,2})(?:\s+[^\s()[\]][^()[\]]*?)?\s*\([^)]*\)$/); // '25  성탄절 (일반)' 같은 공휴일 칸 포함
       if(day){dates.set(c,month+'-'+day[1].padStart(2,'0'));return;}
       if(!value)return;
       const date=dates.get(c);
