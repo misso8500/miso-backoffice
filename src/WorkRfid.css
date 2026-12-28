@@ -133,3 +133,6 @@
 .exception-editor input,.exception-editor select { width:100%; min-width:0; }
 .exception-editor label:last-child { flex:1 1 230px; }
 .comparison-list .review-entry { padding:10px; border-radius:8px; background:var(--surface); }
+.rfid-bulk { display: grid; gap: 12px; margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.rfid-bulk .rfid-actions { align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 0; }
+.rf-criteria ul { margin: 8px 0 0; padding-left: 20px; }

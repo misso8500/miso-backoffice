@@ -166,3 +166,47 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly s
   assert.equal((await store.rfidMonth('2000-02')).rows.find(r => r.id === 'a').document.version, 4);
   assert.match(readFileSync(new URL('../server/postgres/schema.sql', import.meta.url), 'utf8'), /ALTER TABLE work_rfid_months ENABLE ROW LEVEL SECURITY/);
 });
+
+for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID bulkCheck checks every recipient on clean weekdays and skips days with open issues`, async t => {
+  const db = new DatabaseSync(':memory:'); t.after(() => db.close());
+  db.exec("CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT DEFAULT 'L1',is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT ''); INSERT INTO recipients(id,name,operational_name,enabled) VALUES('a','A','',1),('b','B','',1),('c','C','',1); CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
+  const bridge = { async connect() { return { async query(sql, params = []) {
+    if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) { db.exec(sql); return { rows: [] }; }
+    const values = [], converted = sql.replace(/ FOR UPDATE$/, '').replace(/\$(\d+)/g, (_, n) => { values.push(params[Number(n) - 1]); return '?'; });
+    const rows = db.prepare(converted).all(...values); return { rows, rowCount: rows.length };
+  }, release() {} }; } };
+  if (mode === 'postgres-adapter') db.exec(readFileSync(new URL('../server/work-task-schema.sql', import.meta.url), 'utf8') + readFileSync(new URL('../server/work-journal-schema.sql', import.meta.url), 'utf8')+readFileSync(new URL('../server/care-settings-schema.sql',import.meta.url),'utf8')+'CREATE TABLE staff_directory_profiles(id TEXT PRIMARY KEY,anchor_contract_id TEXT,payload TEXT);');
+  const store = mode === 'sqlite' ? createSqliteWorkStore(db, () => true) : createPostgresWorkStore(bridge, () => true);
+  const current = { me: { id: 'tester' } };
+  const save = body => store.saveRfid('2000-02', body, current);
+  const at = (d, h) => Date.parse(`2000-02-${d}T${h}:00:00Z`) / 1000;
+  const ok = d => ({ from: at(d, '09'), to: at(d, '10'), start: at(d, '09'), end: at(d, '10'), worker: 'W', kind: '자동전송', line: 3 });
+  // a: 1일 정상, 2일 종료미전송(이상) / b: 1일 기록만 / c: 기록 없음
+  await save({ recipientId: 'a', version: 0, kind: 'days', days: [{ date: '2000-02-01', checked: false, note: '메모', tags: [ok('01')] }, { date: '2000-02-02', checked: false, note: '', tags: [{ ...ok('02'), end: null, kind: '시작전송' }] }] });
+  await save({ recipientId: 'b', version: 0, kind: 'day', date: '2000-02-01', checked: false, note: '' });
+  const versions = async () => Object.fromEntries((await store.rfidMonth('2000-02')).rows.map(r => [r.id, r.document.version]));
+  const before = await versions();
+  // 3일: 파일에서 올라온 c의 정상 태그로 기록이 생긴다. 4일: 아무 기록도 없는 날.
+  const body = { kind: 'bulkCheck', dates: ['2000-02-01', '2000-02-02', '2000-02-03', '2000-02-04'], versions: before, tags: { c: { '2000-02-03': [ok('03')] } } };
+  await assert.rejects(save({ ...body, versions: { ...before, a: 0 } }), { status: 409 });
+  assert.deepEqual(await versions(), before, 'conflict changes nothing');
+  for (const dates of [[], ['2000-02-05'], ['2000-02-30'], 'x']) await assert.rejects(save({ ...body, dates }), { status: 400 });
+  await assert.rejects(store.saveRfid('2999-02', { ...body, dates: ['2999-02-01'], tags: {} }, current), { status: 400 });
+  const result = await save(body);
+  assert.deepEqual(result.checked, ['2000-02-01', '2000-02-03']);
+  assert.deepEqual(result.skipped, { issue: ['2000-02-02'], empty: ['2000-02-04'] });
+  const after = Object.fromEntries((await store.rfidMonth('2000-02')).rows.map(r => [r.id, r.document]));
+  assert.equal(after.a.records['2000-02-01'].checked, true);
+  assert.equal(after.a.records['2000-02-01'].note, '메모');
+  assert.equal(after.a.records['2000-02-02'].checked, false);
+  assert.equal(after.b.records['2000-02-01'].checked, true);
+  assert.equal(after.c.records['2000-02-03'].checked, true);
+  assert.equal(after.c.records['2000-02-03'].tags.length, 1);
+  assert.deepEqual([after.a.version, after.b.version, after.c.version], [before.a + 1, before.b + 1, 1]);
+  assert.equal(result.documents.a.version, after.a.version);
+  // 수정 근거가 대기 중인 날은 태그가 정상으로 바뀌어 있어도 건너뛴다.
+  const entry = { ...ok('07'), end: null, kind: '시작전송', number: 'L1', file: 'f.xlsx' };
+  await save({ recipientId: 'b', version: after.b.version, kind: 'review', entry, note: '근거' });
+  const again = await save({ kind: 'bulkCheck', dates: ['2000-02-07'], versions: await versions(), tags: { b: { '2000-02-07': [ok('07')] } } });
+  assert.deepEqual(again.skipped.issue, ['2000-02-07']);
+});

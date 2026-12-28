@@ -33,6 +33,78 @@ function document(row) {
   const value = row ? JSON.parse(row.payload) : { settings: emptyRfidSettings(), records: {} };
   return { version: Number(row?.version ?? 0), settings: value.settings, records: value.records, reviews: value.reviews ?? [] };
 }
+function cleanTags(list, date) {
+  const invalid = () => { throw workError(400, 'RFID 전송 내역을 확인해 주세요.'); };
+  if (!Array.isArray(list) || !list.length || list.length > 100) invalid();
+  const valid = n => Number.isSafeInteger(n) && Math.abs(n) < 253402300800;
+  return list.map(tag => {
+    if (!tag || !valid(tag.from) || !valid(tag.to) || tag.from >= tag.to || new Date(tag.from * 1000).toISOString().slice(0, 10) !== date ||
+      [tag.start, tag.end].some(n => n !== null && !valid(n)) || [tag.worker, tag.kind].some(v => typeof v !== 'string' || v.length > 300) ||
+      !Number.isSafeInteger(tag.line) || tag.line < 3) invalid();
+    const { from, to, start, end, worker, kind, line } = tag;
+    return { from, to, start, end, worker, kind, line, edited: tag.edited === true };
+  });
+}
+const seoulDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+// 이상 건: 정상이 아닌 전송 중 완료된 수정 기록이 없는 것, 또는 그 날짜에 수정 대기 중인 근거.
+function openIssue(doc, date, tags) {
+  const day = n => new Date(n * 1000).toISOString().slice(0, 10);
+  if (doc.reviews.some(r => !r.completion && day(r.before.from) === date)) return true;
+  return (tags ?? []).some(tag => checkRfid(tag) !== '정상' &&
+    !doc.reviews.some(r => r.completion && r.before.from === tag.from && r.before.to === tag.to));
+}
+// 날짜 묶음 점검: R3 "RFID 점검 안 한 날"과 같은 기준(평일, 그날 기록이 있는 수급자 전원 체크).
+async function bulkCheck(transaction, month, body, current) {
+  const dates = rfidMonthDates(month), today = seoulDate();
+  const weekday = d => ![0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay());
+  const picked = body.dates, versions = body.versions, incoming = body.tags ?? {};
+  if (!Array.isArray(picked) || !picked.length || picked.length > dates.length || new Set(picked).size !== picked.length ||
+    picked.some(d => !dates.includes(d) || !weekday(d)) || !versions || typeof versions !== 'object' || Array.isArray(versions) ||
+    Object.values(versions).some(v => !Number.isInteger(v) || v < 0) || typeof incoming !== 'object' || Array.isArray(incoming))
+    throw workError(400, '점검할 평일 날짜를 확인해 주세요.');
+  if (picked.some(d => d > today)) throw workError(400, '미래 날짜는 확인 완료로 저장할 수 없습니다.');
+  const tags = {};
+  for (const [id, byDate] of Object.entries(incoming)) {
+    if (!byDate || typeof byDate !== 'object') throw workError(400, 'RFID 전송 내역을 확인해 주세요.');
+    for (const [d, list] of Object.entries(byDate)) if (picked.includes(d)) (tags[id] ??= {})[d] = cleanTags(list, d);
+  }
+  return transaction(async q => {
+    const now = new Date().toISOString();
+    const people = (await q(`SELECT id FROM recipients WHERE ${recipientNotDeleted()} ORDER BY id`, [])).rows.map(r => r.id);
+    const alive = new Set(people);
+    if (Object.keys(tags).some(id => !alive.has(id))) throw workError(404, '수급자를 찾을 수 없습니다.');
+    const existing = new Set((await q('SELECT recipient_id FROM work_rfid_months WHERE month=$1', [month])).rows.map(r => r.recipient_id));
+    // 행 잠금 순서를 id 순으로 고정한다.
+    const docs = new Map();
+    for (const id of people) {
+      if (!existing.has(id) && !tags[id]) continue;
+      if (!existing.has(id)) await q('INSERT INTO work_rfid_months(month,recipient_id,payload,version,updated_by,updated_at) VALUES($1,$2,$3,0,$4,$5) ON CONFLICT(month,recipient_id) DO NOTHING RETURNING month', [month, id, JSON.stringify({ settings: emptyRfidSettings(), records: {} }), current.me.id, now]);
+      const row = (await q(`SELECT * FROM work_rfid_months WHERE month=$1 AND recipient_id=$2${q.forUpdate ?? ''}`, [month, id])).rows[0];
+      docs.set(id, document(row));
+    }
+    const checked = [], skipped = { issue: [], empty: [] }, touched = new Set();
+    for (const d of [...picked].sort()) {
+      const targets = [...docs].filter(([id, doc]) => doc.records[d] || tags[id]?.[d]);
+      if (!targets.length) { skipped.empty.push(d); continue; }
+      if (targets.some(([id, doc]) => openIssue(doc, d, tags[id]?.[d] ?? doc.records[d]?.tags))) { skipped.issue.push(d); continue; }
+      checked.push(d);
+      for (const [id, doc] of targets) {
+        const old = doc.records[d];
+        doc.records[d] = { checked: true, note: old?.note ?? '', updatedBy: current.me.id, updatedAt: now, tags: tags[id]?.[d] ?? old?.tags };
+        touched.add(id);
+      }
+    }
+    const documents = {};
+    for (const id of touched) {
+      const doc = docs.get(id);
+      if ((versions[id] ?? 0) !== doc.version) throw workError(409, '다른 화면에서 RFID 내역이 변경되었습니다. 최신 내역을 불러온 뒤 다시 점검해 주세요.');
+      const saved = (await q('UPDATE work_rfid_months SET payload=$1,version=version+1,updated_by=$2,updated_at=$3 WHERE month=$4 AND recipient_id=$5 AND version=$6 RETURNING *', [JSON.stringify({ settings: doc.settings, records: doc.records, reviews: doc.reviews }), current.me.id, now, month, id, doc.version])).rows[0];
+      if (!saved) throw workError(409, 'RFID 내역이 변경되었습니다. 최신 내역을 불러와 주세요.');
+      documents[id] = document(saved);
+    }
+    return { month, checked, skipped, documents };
+  });
+}
 export function createRfidStore(transaction, read) {
   return {
     rfidMonth(month) {
@@ -55,6 +127,7 @@ export function createRfidStore(transaction, read) {
       });
     },
     saveRfid(month, body, current) {
+      if (monthValid(month) && body?.kind === 'bulkCheck') return bulkCheck(transaction, month, body, current);
       if (!monthValid(month) || !body || typeof body.recipientId !== 'string' || !Number.isInteger(body.version) || body.version < 0 || !['settings', 'day', 'days','review','resolve'].includes(body.kind)) throw workError(400, 'RFID 저장 내용을 확인해 주세요.');
       const dates = rfidMonthDates(month);
       if (body.kind === 'settings') {

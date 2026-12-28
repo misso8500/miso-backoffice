@@ -157,6 +157,18 @@ try {
     const line = (await store.today('2026-12-05', a)).todo.find(i => i.kind === 'limit');
     assert.equal(line.title, '한도 초과 예상 1명');
   });
+  await step('R4 RFID 날짜 묶음 점검 (bulkCheck)', async () => {
+    const at = (d, h) => Date.parse(`2026-12-${d}T${h}:00:00Z`) / 1000;
+    const ok = d => ({ from: at(d, '09'), to: at(d, '10'), start: at(d, '09'), end: at(d, '10'), worker: 'W', kind: '자동전송', line: 3 });
+    const versions = async () => Object.fromEntries((await store.rfidMonth('2026-12')).rows.map(r => [r.id, r.document.version]));
+    const body = { kind: 'bulkCheck', dates: ['2026-12-14', '2026-12-15'], tags: { r1: { '2026-12-14': [ok('14')], '2026-12-15': [{ ...ok('15'), end: null, kind: '시작전송' }] } } };
+    const before = await versions();
+    await assert.rejects(store.saveRfid('2026-12', { ...body, versions: { ...before, r1: (before.r1 ?? 0) + 5 } }, a), { status: 409 });
+    const result = await store.saveRfid('2026-12', { ...body, versions: before }, a);
+    assert.deepEqual(result.checked, ['2026-12-14']); assert.deepEqual(result.skipped.issue, ['2026-12-15']);
+    assert.equal(result.documents.r1.version, (before.r1 ?? 0) + 1);
+    assert.equal(result.documents.r1.records['2026-12-14'].checked, true);
+  });
 } catch (error) { failed = true; console.log('FAIL setup'); console.log(error); }
 finally {
   await pool.end();

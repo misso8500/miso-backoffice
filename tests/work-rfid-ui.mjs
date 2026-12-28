@@ -14,7 +14,7 @@ try {
     const page = await browser.newPage({ viewport }), errors = [], documents = new Map();
     let batch={version:0,rows:[]};
     const events=[];let record,revision=2;
-    let failNext = false, saves = 0, reads = 0;
+    let failNext = false, saves = 0, reads = 0, bulk = null;
     await page.clock.install({ time: new Date('2026-11-02T03:00:00Z') });
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/src/auth.ts', r => r.fulfill({ contentType: 'application/javascript', body: 'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";' }));
@@ -61,6 +61,12 @@ try {
           identityLabel: '', enabled: true, selected: true, serviceStartDate: '2026-01-01', serviceEndDate: '2026-12-31', document: documents.get(month) ?? blank() }] } });
         if (failNext) { failNext = false; return route.fulfill({ status: 409, json: { error: '다른 화면에서 내역이 변경되었습니다.' } }); }
         const body = route.request().postDataJSON(), doc = structuredClone(documents.get(month) ?? blank());
+        if (body.kind === 'bulkCheck') {
+          bulk = body; const checked = body.dates.filter(d => doc.records[d]);
+          for (const d of checked) doc.records[d] = { ...doc.records[d], checked: true };
+          doc.version++; documents.set(month, doc);
+          return route.fulfill({ json: { month, checked, skipped: { issue: [], empty: body.dates.filter(d => !checked.includes(d)) }, documents: { a: doc } } });
+        }
         assert.equal(body.version, doc.version); saves++;
         if(body.kind==='review') doc.reviews=[{before:body.entry,reason:body.note,createdAt:new Date().toISOString(),createdBy:'tester'}]
         else if(body.kind==='resolve') doc.reviews[body.index].completion={after:body.entry,note:body.note,updatedBy:'tester',updatedAt:new Date().toISOString()}
@@ -303,6 +309,17 @@ try {
     await page.locator('.rfid-date .rfid-tag').filter({hasText:'전송수정'}).click()
     await editor.getByText('실제 09:01:00 – 10:01:00').waitFor()
     await page.getByRole('button',{name:'전송수정 1',exact:true}).waitFor()
+    // 계획표 없이 파일 하나로 검사: 계획 비교 칸은 자료 줄로 안내하고, 판정 기준은 접혀 있다.
+    await page.getByText('계획표 없음 → 시각 차이 확인').waitFor()
+    assert.equal(await page.locator('.rf-criteria').evaluate(el=>el.open),false)
+    // 날짜 묶음 점검: 달력에서 고르고 [이 날짜 점검 완료], 주말·기록 없는 날은 한 줄로 알린다.
+    const board=page.getByRole('region',{name:'날짜 묶음 점검'})
+    await board.locator('[data-date$="-02"]').click()
+    await board.locator('[data-date$="-03"]').click({modifiers:['Shift']})
+    await board.getByRole('button',{name:'이 날짜 점검 완료'}).click()
+    await board.getByRole('status').filter({hasText:'점검 완료'}).waitFor()
+    assert.deepEqual(bulk.dates.length,bulk.dates.filter(d=>![0,6].includes(new Date(d+'T00:00:00Z').getUTCDay())).length)
+    assert.equal(typeof bulk.versions.a,'number')
     assert.deepEqual(errors,[])
     await page.close();
   }

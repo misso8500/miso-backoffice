@@ -12,7 +12,7 @@ const sources = {
   recipientServices: ['src/RecipientServiceMonth.tsx', 'src/RecipientRoundingCells.tsx'],
   staffServiceConnections: ['src/StaffServiceConnections.tsx', 'src/RecipientServiceMonth.tsx', 'src/ServiceWorkerMatching.tsx'],
   visits: ['src/WorkVisits.tsx'],
-  rfid: ['src/WorkRfid.tsx'],
+  rfid: ['src/WorkRfid.tsx', 'src/RfidCheck.tsx', 'src/RfidBulkCheck.tsx'],
   // 본인부담금 runs in an iframe built from the reviewed prototype and its runtime.
   copay: ['docs/prototypes/copay-review.html', 'src/copay-runtime.js'],
   recipients: ['src/App.tsx'],
