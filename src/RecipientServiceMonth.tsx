@@ -16,8 +16,11 @@ import type {EmploymentContract,Recipient} from './types';
 import {workToday} from './lib/work-tasks';
 import {useWorkCacheUpdates} from './lib/use-work-cache';
 import './RecipientServiceMonth.css';
+import LimitChip from './LimitChip';
+import BasicsChips from './BasicsChips';
+import type {LimitStatus} from '../shared/limit-check.mjs';
 import RecipientRoundingCells,{emptyRounding,type Rounding} from './RecipientRoundingCells';
-type Row={servicePaused?:boolean;schedule?:ScheduleEntry[];id:string;name:string;identityLabel:string;careGrade?:string;serviceStartDate:string;serviceEndDate:string;enabled:boolean;isDraft:boolean;checked:boolean;workers?:WorkerMatch[];rounding?:Rounding};
+type Row={limit?:LimitStatus;servicePaused?:boolean;schedule?:ScheduleEntry[];id:string;name:string;identityLabel:string;careGrade?:string;serviceStartDate:string;serviceEndDate:string;enabled:boolean;isDraft:boolean;basics?:string[];checked:boolean;workers?:WorkerMatch[];rounding?:Rounding};
 type Data={month:string;version:number;updatedAt:string|null;rows:Row[];assignees?:{id:string;name:string}[]};
 export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,connectionContracts,connectionRecipients,directoryLoading,onManageStaff}:{connectionRecipients?:Recipient[];directoryLoading?:boolean;connectionContracts?:EmploymentContract[];onManageStaff?:()=>void;initialRecipient?:{id:string;name:string};onDirty:(value:boolean)=>void;onBusy:(value:boolean)=>void}) {
  const compact=connectionContracts!==undefined;
@@ -63,7 +66,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
  if(!compact)visible.sort((a,b)=>servicePriority(a,scheduled(a))-servicePriority(b,scheduled(b))||
    (a.serviceEndDate||'9999').localeCompare(b.serviceEndDate||'9999'));
  const proposals = new Map<string, WorkerMatch[]>();
- const eligible = new Map(rows.filter(r => !r.isDraft && (r.enabled || month < workToday().slice(0,7))).map(r => [r.id, r]));
+ const eligible = new Map(rows.filter(r => (r.enabled || month < workToday().slice(0,7))).map(r => [r.id, r]));
  for (const contract of connectionContracts ?? []) {
    for (const condition of contract.workConditions?.conditions ?? []) {
      const supported = condition.familyCare || ['가족','가족요양','방문','방문요양'].includes(condition.serviceType.trim());
@@ -195,7 +198,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
     <tbody>{visible.map(row => <tr key={row.id} className={[(draft.has(row.id)?'is-checked':''),(!compact&&row.servicePaused?'is-paused':'')].join(' ')}>
      {compact&&<td><input type="checkbox" aria-label={`${row.name} 이 달의 수급자`} checked={draft.has(row.id)} disabled={busy}
       onChange={event=>toggle(row.id,event.target.checked)}/></td>}
-     <th scope="row">{row.name}{!compact&&!!row.schedule?.length&&<small style={{display:"block"}}>예정 {row.schedule.length}회</small>}</th>
+     <th scope="row">{row.name}{!compact&&!!row.schedule?.length&&<small style={{display:"block"}}>예정 {row.schedule.length}회</small>}{!!row.schedule?.length&&<LimitChip limit={row.limit}/>}<BasicsChips markers={row.basics}/></th>
      <td className={compact ? 'service-assignment-identifier' : undefined}>{row.identityLabel || '—'}</td>
      {compact ? <>
       <td>{row.careGrade || '—'}</td>

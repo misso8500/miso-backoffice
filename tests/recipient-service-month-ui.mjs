@@ -14,6 +14,7 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   let failOverview=true;
   await page.route('**/api/work/month-overview?*',r=>failOverview?r.fulfill({status:503,json:{error:'조회 실패'}}):r.fulfill({json:{version:0,through:'',manual:0,open:0,provided:0,payroll:null}}));
   await page.route('**/api/work/calendar-directory?*',route=>route.fulfill({json:['A','B'].map((id,i)=>({id,name:id,number:'L123456789'+i,previous:true}))}));
+  await page.route('**/api/work/care-settings/*',r=>r.fulfill({json:{year:2026,rates:{verified:true,visit:{60:1000000},limits:{'1등급':1500000}}}}));
   await page.route('**/api/work/service-month?*',async route=>{
     const month=new URL(route.request().url()).searchParams.get('month');
     if(route.request().method()==='PUT'){
@@ -30,7 +31,7 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
     }
     assert.equal(route.request().method(),'GET');
     const data=months.get(month)||{month,assignees,version:0,updatedAt:null,rows:['A','B','C'].map(id=>({
-      id,name:id,operationalName:'',serviceStartDate:'',serviceEndDate:'',enabled:true,isDraft:false,
+      id,name:id,careGrade:id==='A'?'1등급':'',operationalName:'',serviceStartDate:'',serviceEndDate:'',enabled:true,isDraft:false,
       servicePaused:month==='2026-11'&&id==='A',
       checked:month==='2026-10'&&id!=='C',workers:id==='B'?[]:[{workerId:'worker',serviceType:'방문'}],rounding:{...empty}
     }))};
@@ -90,7 +91,8 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   const input=box.locator('input[type=file]').first();
   const a=await calendarFile(),b=await calendarFile({name:'B',number:'L1234567891'});
   await input.setInputFiles([a,b,await calendarFile({name:'제외',total:4})]);
-  await box.getByText(/확인 필요 1건/).waitFor();await guideShot(page,box,'calendar/preview');
+  await box.getByText(/확인 필요 1건/).waitFor();
+  await box.getByText('한도 초과 예상',{exact:true}).waitFor();await box.getByText('한도 확인 필요',{exact:true}).waitFor();await guideShot(page,box,'calendar/preview');
   await box.getByRole('button',{name:'달력 2명 등록'}).click();
   await box.getByText(/4건 등록 완료/).waitFor();await guideShot(page,box,'calendar/done');
   await flow.getByRole('button',{name:'전체 전송내용 등록'}).waitFor();

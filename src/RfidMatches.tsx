@@ -8,6 +8,8 @@ import type {Recipient,EmploymentContract} from './types';
 import type {ServiceWorker,WorkerMatch} from './ServiceWorkerMatching';
 import {matchTransfers,type Pair} from './lib/rfid-matching';
 import {requestJson} from './storage';
+import BasicsChips from './BasicsChips';
+import {basicsMarkers} from '../shared/recipient-basics.mjs';
 import './RfidMatches.css';
 
 type Props={
@@ -59,7 +61,7 @@ export default function RfidMatches(props:Props) {
     if(!state&&existing&&id&&!draft.has(id)&&decision?.reason)state=decision.reason;
     if(!state && existing && serviceType && existing.serviceType!==serviceType)state='배정 구분 확인';
     if(!state && existing && id && draft.has(id))state='배정됨';
-    if(!state && (!person?.enabled||person.isDraft||person.servicePaused))state='수급자 상태 확인';
+    if(!state && (!person?.enabled||person.servicePaused))state='수급자 상태 확인';
     if(!state && pair.incomplete===pair.visits.length)state='제공 기록 확인';
     if(!state && id && employee) {
       const current=links.get(id)??assignments[id];
@@ -121,8 +123,11 @@ export default function RfidMatches(props:Props) {
         const {action,basis}=matchingGuidance(reason,decision?.classification);
         const recipient=p.name+' · '+p.number.slice(-4);
         const worker=p.worker+(p.employee?.birthDate?' ('+p.employee.birthDate.slice(0,4)+')':'');
+        const person=p.recipientId?people.get(p.recipientId):undefined;
         return <div className="rfid-pair" key={p.key}>
           <div><strong>{reverse?worker:recipient}</strong> → {reverse?recipient:worker}
+            {person&&<BasicsChips markers={basicsMarkers(person)}/>}
+            {p.employee&&(!p.employee.contractStartDate||!p.employee.contractEndDate)&&<BasicsChips markers={['근로계약 기간 미등록']}/>}
             <small>{['배정 미연결','전송 차이','하루 근무'].filter(label=>flags[label]).join(' · ')}</small>
             {decision?.classification&&<div>{decision.classification}{decision.automatic?' · 자동 반영':''}</div>}
             {decision?.detail&&<small>{decision.detail}</small>}

@@ -24,8 +24,9 @@ async function setup(t) {
   const a = await store.members(user, [user.email]);
   return { db, store, a };
 }
-const person = (db, id, start, extra = {}) => db.prepare(`INSERT INTO recipients(id,name,birth_date,long_term_care_number,care_grade,service_start_date,service_end_date,enabled,is_draft,created_at,updated_at)
-  VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(id, extra.name ?? '가상수급', '1940-01-01', 'L' + id, '3', start, '2027-12-31', 1, 0, now, now);
+const person = (db, id, start, extra = {}) => db.prepare(`INSERT INTO recipients(id,name,birth_date,long_term_care_number,care_grade,service_start_date,service_end_date,enabled,is_draft,created_at,updated_at,phone,representative_phone,assigned_backoffice_user_id)
+  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, extra.name ?? '가상수급', '1940-01-01', 'L' + id, '3', start, extra.end ?? '2027-12-31', extra.enabled ?? 1, 0, now, now,
+  extra.phone ?? '010-0000-0000', extra.representativePhone ?? '', extra.owner === undefined ? 'staff-x' : extra.owner);
 
 test('todo order, tone, targets', async t => {
   const { db, store, a } = await setup(t);
@@ -199,4 +200,49 @@ test('postgres-adapter: today, check, dismiss', async t => {
   const second = await store.today(today, a);
   assert.equal(second.duties.find(d => d.id === 'hireReport').source, 'manual');
   assert.ok(!second.todo.some(i => i.kind === 'service'));
+});
+
+test('한도 초과 예상 줄은 초과자가 있을 때만 recipientServices로 보낸다', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r3', '2026-01-01'); person(db, 'r4', '2026-01-01', { name: '나' });
+  const cal = (id, n) => db.prepare('INSERT INTO recipient_service_calendars(month,recipient_id,version,payload,updated_by,updated_at) VALUES(?,?,?,?,?,?)')
+    .run('2026-12', id, 1, JSON.stringify(Array.from({ length: n }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, start: '09:00', end: '12:00', worker: '김', kind: '방문' }))), 'x', now);
+  cal('r3', 22);
+  assert.equal((await store.today(date, a)).todo.some(i => i.kind === 'limit'), false);
+  cal('r4', 27);
+  const line = (await store.today(date, a)).todo.find(i => i.kind === 'limit');
+  assert.equal(line.title, '한도 초과 예상 1명'); assert.equal(line.target, 'recipientServices'); assert.equal(line.tone, 'late');
+  const month = await store.recipientServiceMonth('2026-12');
+  const row = month.rows.find(r => r.id === 'r4');
+  assert.equal(row.limit.over, true); assert.equal(row.limit.amount, 57020 * 27); assert.equal(row.limit.limit, 1528200);
+  assert.equal(month.rows.find(r => r.id === 'r3').limit.over, false);
+  db.prepare('UPDATE recipients SET enabled=0 WHERE id=?').run('r4');
+  assert.equal((await store.today(date, a)).todo.some(i => i.kind === 'limit'), false);
+});
+
+test('rfidUnchecked treats bulk-marked empty days and holidays as done', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r2', '2026-01-01');
+  rfid(db, 'r2', { '01': true, '02': true, '03': true, '04': true, '07': true });
+  // 21~24일은 기록 없음: 21·22일은 묶음 점검 표시, 23일은 공휴일로 지정, 24일만 남는다. 25일은 기본 공휴일.
+  for (const d of ['21', '22']) db.prepare('INSERT INTO work_rfid_checked_days VALUES(?,?,?,?)').run('2026-12', `2026-12-${d}`, 'x', now);
+  await store.saveCareSettings('2026', { version: 0, holidays: { added: ['2026-12-23'] } }, a);
+  const days = ['08', '09', '10', '11', '14', '15', '16', '17', '18'];
+  db.prepare("UPDATE work_rfid_months SET payload=? WHERE recipient_id='r2'").run(JSON.stringify({ settings: {}, records: Object.fromEntries(['01', '02', '03', '04', '07', ...days].map(d => [`2026-12-${d}`, { checked: true, note: '' }])) }));
+  const result = await store.today('2026-12-28', a);
+  assert.equal(result.rfidUnchecked, 1);
+  assert.equal(result.todo.find(i => i.kind === 'rfid').due, '2026-12-24');
+});
+
+test('기초정보 보완 줄은 계약기간·담당·연락처가 빈 활성 수급자 수를 recipients로 보낸다', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'b1', '2026-01-01');
+  assert.equal((await store.today(date, a)).todo.some(i => i.kind === 'basics'), false);
+  person(db, 'b2', '2026-01-01', { end: '' });
+  person(db, 'b3', '2026-01-01', { owner: null });
+  person(db, 'b4', '2026-01-01', { phone: '', representativePhone: '' });
+  person(db, 'b5', '2026-01-01', { phone: '', representativePhone: '010-1111-2222' });
+  person(db, 'b6', '', { owner: '', phone: '', enabled: 0 });
+  const line = (await store.today(date, a)).todo.find(i => i.kind === 'basics');
+  assert.equal(line.title, '기초정보 보완 3명'); assert.equal(line.tone, 'warn'); assert.equal(line.target, 'recipients'); assert.equal(line.due, null);
 });

@@ -31,7 +31,7 @@ async function visibleGuide(page,title){
  const boxes=page.locator(`section[aria-label="${NAME}"]:visible`);
  // 포스트잇 정리 uses the design-v1 GuideSlide card instead of the PageHeading box; every other view stays strict.
  const slides=page.locator('.ds-guide:visible');
- const slideView=title===viewTitles.memoSort;
+ const slideView=[viewTitles.memoSort,viewTitles.rfid,viewTitles.records].includes(title);
  for(let i=0;i<150&&await boxes.count()!==1&&!(slideView&&await slides.count()===1);i++)await page.waitForTimeout(100);
  if(slideView&&await boxes.count()===0){assert.equal(await slides.count(),1,`${title}: exactly one visible GuideSlide`);return slides.first();}
  assert.equal(await boxes.count(),1,`${title}: exactly one visible '${NAME}' box`);
@@ -89,7 +89,7 @@ try{
   for(const [index,title] of titles.entries()){
    await openScreen(page,title);
    const box=await visibleGuide(page,title);
-   if(title===viewTitles.memoSort){await page.evaluate(()=>window.scrollTo(0,0));await shot(page,`${S}/${label}-${String(index+1).padStart(2,'0')}-${title.replace(/[^\p{L}\p{N}]+/gu,'_')}.png`);continue;}
+   if([viewTitles.memoSort,viewTitles.rfid,viewTitles.records].includes(title)){await page.evaluate(()=>window.scrollTo(0,0));await shot(page,`${S}/${label}-${String(index+1).padStart(2,'0')}-${title.replace(/[^\p{L}\p{N}]+/gu,'_')}.png`);continue;}
    if(['수급자 기초정보','직원 기초정보','서비스 관리','서비스 매칭','사용 설명서','개발 티켓','사용자 점검표'].includes(title)){
     const show=box.getByRole('button',{name:NAME+' 보기',exact:true});
     await show.waitFor({timeout:5000});

@@ -519,6 +519,15 @@ CREATE TABLE IF NOT EXISTS work_rfid_months (
 );
 ALTER TABLE work_rfid_months ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON work_rfid_months FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS work_rfid_checked_days (
+  month TEXT NOT NULL,
+  date TEXT NOT NULL,
+  checked_by TEXT NOT NULL,
+  checked_at TEXT NOT NULL,
+  PRIMARY KEY(month,date)
+);
+ALTER TABLE work_rfid_checked_days ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_rfid_checked_days FROM PUBLIC, anon, authenticated;
 CREATE TABLE IF NOT EXISTS recipient_deletions (
   recipient_id TEXT PRIMARY KEY REFERENCES recipients(id),
   deleted_at TEXT NOT NULL
@@ -907,3 +916,13 @@ CREATE TABLE IF NOT EXISTS work_quick_memo_dismissals (
 );
 ALTER TABLE work_quick_memo_dismissals ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON work_quick_memo_dismissals FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS care_year_settings (
+  year TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE care_year_settings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON care_year_settings FROM PUBLIC, anon, authenticated;

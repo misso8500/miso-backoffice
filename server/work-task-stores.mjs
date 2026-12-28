@@ -6,6 +6,7 @@ import { createTransferStore } from './rfid-import.mjs';
 import { snapshotReader } from './read-snapshot.mjs';
 import { createQuickMemoStore } from './work-quick-memos.mjs';
 import { createTodayStore } from './work-today.mjs';
+import { createCareSettingsStore } from './care-settings.mjs';
 import { createMemoTransferStore } from './work-memo-transfers.mjs';
 import {createCarePlanImportStore} from './care-plan-import.mjs';
 import {createRecipientBasicInfoStore} from './recipient-basic-info.mjs';
@@ -161,6 +162,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
     ...createProspectStore(transaction),
     ...createQuickMemoStore(transaction, createTask),
     ...createTodayStore(transaction),
+    ...createCareSettingsStore(transaction),
     ...createMemoTransferStore(transaction, createTask, event),
     ...createInboxStore(transaction),
     ...createTransferStore(transaction),
@@ -351,6 +353,7 @@ export function createSqliteWorkStore(db, canEdit, options = {}) {
   db.exec(readFileSync(new URL('./work-journal-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./work-memo-transfer-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./work-duty-schema.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./care-settings-schema.sql', import.meta.url), 'utf8'));
   if (!db.prepare('PRAGMA table_info(staff_record_events)').all().some(column => column.name === 'actor_id')) db.exec('ALTER TABLE staff_record_events ADD COLUMN actor_id TEXT REFERENCES work_members(id)');
   db.exec('UPDATE staff_record_events SET actor_id=owner_id WHERE actor_id IS NULL');
   let pending = Promise.resolve();

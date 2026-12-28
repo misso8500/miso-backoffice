@@ -139,6 +139,52 @@ try {
     assert.ok(!second.todo.some(i => i.kind === 'service'));
     await store.checkDuty(today.slice(0, 7), 'insurance', { done: false }, a);
   });
+  await step('R4 care_year_settings / 설정 공휴일', async () => {
+    const first = await store.careSettings('2027');
+    assert.equal(first.version, 0); assert.equal(first.verified, false);
+    const saved = await store.saveCareSettings('2027', { version: 0, rates: { visit: { 60: 31000 } }, holidays: { added: ['2027-02-10'] } }, a);
+    assert.equal(saved.version, 1); assert.equal(saved.rates.visit[60], 31000);
+    await assert.rejects(store.saveCareSettings('2027', { version: 0 }, a), { status: 409 });
+    await store.saveCareSettings('2026', { version: 0, holidays: { removed: ['2026-12-25'] } }, a);
+    assert.equal((await store.today('2026-12-05', a)).duties.find(d => d.id === 'payroll').due, '2026-12-23');
+  });
+  await step('R4 한도 상태 (service month / today)', async () => {
+    await insert('recipients', { id: 'r-limit', name: '한도', long_term_care_number: 'L-smoke-limit', care_grade: '3등급', service_start_date: '2026-01-01', service_end_date: '2099-12-31', enabled: true });
+    const entries = Array.from({ length: 27 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, start: '09:00', end: '12:00', worker: '김', kind: '방문' }));
+    await insert('recipient_service_calendars', { month: '2026-12', recipient_id: 'r-limit', version: 1, payload: JSON.stringify(entries), updated_by: 'x', updated_at: new Date().toISOString() });
+    const row = (await store.recipientServiceMonth('2026-12')).rows.find(r => r.id === 'r-limit');
+    assert.equal(row.limit.over, true); assert.equal(row.limit.amount, 57020 * 27);
+    const line = (await store.today('2026-12-05', a)).todo.find(i => i.kind === 'limit');
+    assert.equal(line.title, '한도 초과 예상 1명');
+  });
+  await step('R4 기초정보 보완 줄 (today / service month)', async () => {
+    const count = async () => Number(((await store.today('2026-12-05', a)).todo.find(i => i.kind === 'basics')?.title ?? '0').match(/\d+/)[0]);
+    const before = await count();
+    await insert('recipients', { id: 'r-basics', name: '보완', long_term_care_number: 'L-smoke-basics', care_grade: '3등급', service_start_date: '', service_end_date: '', representative_phone: '', enabled: true });
+    assert.equal(await count(), before + 1);
+    const row = (await store.recipientServiceMonth('2026-12')).rows.find(r => r.id === 'r-basics');
+    assert.deepEqual(row.basics, ['계약기간 미등록', '담당 미배정', '연락처 없음']);
+  });
+  await step('R4 RFID 날짜 묶음 점검 (bulkCheck)', async () => {
+    const at = (d, h) => Date.parse(`2026-12-${d}T${h}:00:00Z`) / 1000;
+    const ok = d => ({ from: at(d, '09'), to: at(d, '10'), start: at(d, '09'), end: at(d, '10'), worker: 'W', kind: '자동전송', line: 3 });
+    const versions = async () => Object.fromEntries((await store.rfidMonth('2026-12')).rows.map(r => [r.id, r.document.version]));
+    const body = { kind: 'bulkCheck', dates: ['2026-12-14', '2026-12-15'], tags: { r1: { '2026-12-14': [ok('14')], '2026-12-15': [{ ...ok('15'), end: null, kind: '시작전송' }] } } };
+    const before = await versions();
+    await assert.rejects(store.saveRfid('2026-12', { ...body, versions: { ...before, r1: (before.r1 ?? 0) + 5 } }, a), { status: 409 });
+    const result = await store.saveRfid('2026-12', { ...body, versions: before }, a);
+    assert.deepEqual(result.checked, ['2026-12-14']); assert.deepEqual(result.skipped.issue, ['2026-12-15']);
+    assert.equal(result.documents.r1.version, (before.r1 ?? 0) + 1);
+    assert.equal(result.documents.r1.records['2026-12-14'].checked, true);
+    // 기록 없는 평일은 월 단위 표시로 점검, 설정 공휴일은 제외. 오늘 탭도 같은 기준.
+    const settings = await store.careSettings('2026');
+    await store.saveCareSettings('2026', { version: settings.version, holidays: { added: ['2026-12-18'], removed: ['2026-12-25'] } }, a);
+    const empty = await store.saveRfid('2026-12', { kind: 'bulkCheck', dates: ['2026-12-16', '2026-12-18'], versions: await versions(), tags: {} }, a);
+    assert.deepEqual([empty.checkedEmpty, empty.skipped.holiday], [['2026-12-16'], ['2026-12-18']]);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM work_rfid_checked_days WHERE month='2026-12'")).rows[0].n, 1);
+    const due = (await store.today('2026-12-17', a)).todo.find(i => i.kind === 'rfid');
+    assert.ok(due && due.due !== '2026-12-16');
+  });
 } catch (error) { failed = true; console.log('FAIL setup'); console.log(error); }
 finally {
   await pool.end();

@@ -122,10 +122,11 @@ try{
   await page.waitForTimeout(150);
   assert(asked.includes('법정의무교육'),`asked before leaving (${asked})`);
   assert.equal(await location(page),'내 기록·서류철 › 법정의무교육','blocked move keeps the location');
-  assert(await monthSheet.isVisible(),'blocked move keeps the sheet open');
+  await monthSheet.waitFor({state:'hidden'});/* Ruling G: a cancelled move also closes the menu sheet */
   assert.equal(await tabs.getByRole('button',{name:'서류철',exact:true}).getAttribute('aria-current'),'true','blocked move keeps the current tab');
   await page.getByRole('region',{name:'저장하지 않은 수료 내역'}).waitFor();
   page.once('dialog',d=>void d.accept());
+  await tabs.getByRole('button',{name:'마감',exact:true}).click();await monthSheet.waitFor();
   await monthSheet.getByRole('button',{name:'서비스 매칭',exact:true}).click();
   await monthSheet.waitFor({state:'hidden'});
   assert.equal(await location(page),'이번 달 마감 › 서비스 매칭');
@@ -145,7 +146,7 @@ try{
   await tabs.getByRole('button',{name:'마감',exact:true}).click();
   await monthSheet.getByRole('button',{name:'서비스 관리',exact:true}).click();await monthSheet.waitFor({state:'hidden'});
   const roster=page.locator('.service-month-table tbody');
-  await roster.getByRole('rowheader',{name:'스크롤 확인 18',exact:true}).waitFor();
+  await roster.getByRole('rowheader',{name:/^스크롤 확인 18/}).waitFor();
   await page.getByRole('button',{name:'스크롤 확인 01 일정조율',exact:true}).click();
   const bar=page.getByRole('region',{name:'적용하지 않은 변경'});await bar.getByText('1명 변경됨',{exact:true}).waitFor();
   const tabTop=(await tabs.boundingBox()).y;

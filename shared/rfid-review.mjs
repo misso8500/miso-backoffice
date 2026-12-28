@@ -13,6 +13,12 @@ export function checkRfid(row){
   return near&&b!==null&&Math.abs(b)<=tolerance?'정상':'계획 불일치'
 }
 
+// 막는 이상 건인지. '계획 불일치'는 계획표와 실제로 대조된 태그(planned)에서만 막는다(Ruling D·I).
+export function blockingRfid(row){
+  const result=checkRfid(row)
+  return result!=='정상'&&!(result==='계획 불일치'&&row.planned!==true)
+}
+
 export function sameTransfer(a,b){
   return ['from','to','start','end','kind','worker'].every(key=>a[key]===b[key])
 }

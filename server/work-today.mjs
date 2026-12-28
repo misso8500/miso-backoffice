@@ -6,6 +6,11 @@ import { insertQuickMemo } from './work-quick-memos.mjs';
 import { recipientNotDeleted } from './recipient-deletions.mjs';
 import { workError } from './work-tasks.mjs';
 import { workRequestId } from './work-journal.mjs';
+import { resolveHolidays } from '../shared/care-rates.mjs';
+import { loadCareOverrides } from './care-settings.mjs';
+import { limitStatus } from '../shared/limit-check.mjs';
+import { resolveRates } from '../shared/care-rates.mjs';
+import { currentCalendars } from './service-calendars.mjs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
 const dutyIds = ['payroll', 'visits', 'insurance', 'copayDocs', 'monitoring', 'hireReport', 'staffCounsel'];
@@ -70,12 +75,35 @@ async function rfidUnchecked(q, date) {
   for (const row of (await q(`SELECT w.payload FROM work_rfid_months w JOIN recipients r ON r.id=w.recipient_id WHERE w.month=$1 AND ${recipientNotDeleted('r')}`, [month])).rows) {
     for (const [day, record] of Object.entries(json(row.payload, {}).records ?? {})) if (record) state.set(day, (state.get(day) ?? true) && record.checked === true);
   }
+  // 기록 없는 날은 날짜 묶음 점검이 남긴 월 단위 표시가 있으면 점검한 날로 본다. 공휴일은 주말처럼 뺀다.
+  const marked = new Set((await q('SELECT date FROM work_rfid_checked_days WHERE month=$1', [month])).rows.map(r => r.date));
+  const holidays = new Set(resolveHolidays(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored));
   const missing = [];
   for (let day = month + '-01'; day < date; day = addDays(day, 1)) {
     const weekday = new Date(day + 'T00:00:00Z').getUTCDay();
-    if (weekday !== 0 && weekday !== 6 && state.get(day) !== true) missing.push(day);
+    const done = state.has(day) ? state.get(day) === true : marked.has(day);
+    if (weekday !== 0 && weekday !== 6 && !holidays.has(day) && !done) missing.push(day);
   }
   return missing;
+}
+
+// 이달 급여제공 달력 기준 방문요양 예상액이 등급 한도액을 넘는 수급자 수(가산 제외).
+async function limitOver(q, month) {
+  const calendars = (await q(currentCalendars, [month])).rows;
+  if (!calendars.length) return 0;
+  const grades = new Map((await q(`SELECT id,care_grade FROM recipients WHERE enabled IS NOT FALSE AND ${recipientNotDeleted()}`, [])).rows.map(r => [r.id, r.care_grade]));
+  const rates = resolveRates(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored);
+  return calendars.filter(c => grades.has(c.recipient_id) &&
+    limitStatus({ grade: grades.get(c.recipient_id), entries: json(c.payload, []), year: month.slice(0, 4), rates }).over === true).length;
+}
+
+// 계약기간·담당 사회복지사·연락처 중 하나라도 빈 활성 수급자 수(shared/recipient-basics.mjs와 같은 기준). 매칭은 막지 않고 여기서 보완을 알린다.
+const blank = column => `TRIM(COALESCE(${column},''))=''`;
+export const basicsMissingSql = `SELECT COUNT(*) AS n FROM recipients WHERE enabled IS NOT FALSE AND ${recipientNotDeleted()}
+  AND (${blank('service_start_date')} OR ${blank('service_end_date')} OR ${blank('assigned_backoffice_user_id')}
+    OR (${blank('phone')} AND ${blank('representative_phone')}))`;
+async function basicsMissing(q) {
+  return Number((await q(basicsMissingSql, [])).rows[0]?.n ?? 0);
 }
 
 export function createTodayStore(transaction) {
@@ -97,7 +125,7 @@ export function createTodayStore(transaction) {
           ...(row.related_name ? { related: row.related_name } : {}), target: row.service ? 'recipients' : 'memoSort' }));
         const auto = await autoSignals(q, month);
         const manual = new Map((await q('SELECT duty,ref,done_at FROM work_duty_checks WHERE month=$1', [month])).rows.map(r => [`${r.duty}:${r.ref}`, r.done_at]));
-        const duties = dutiesFor(month, { holidays: [], hires: await hires(q, month) }).map(duty => {
+        const duties = dutiesFor(month, { holidays: resolveHolidays(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored), hires: await hires(q, month) }).map(duty => {
           const key = `${duty.id}:${duty.ref ?? ''}`;
           const autoAt = duty.kind === 'event' ? undefined : auto.get(duty.id);
           const doneAt = autoAt ?? manual.get(key) ?? null;
@@ -108,6 +136,10 @@ export function createTodayStore(transaction) {
           tone: duty.tone, mine: false, ...(duty.ref ? { related: duty.ref } : {}), target: dutyTargets[duty.id] });
         const missing = await rfidUnchecked(q, date);
         if (missing.length) todo.push({ kind: 'rfid', id: 'rfid', title: `RFID 점검 안 한 날 ${missing.length}일`, due: missing[0], tone: 'warn', mine: false, target: 'rfid' });
+        const over = await limitOver(q, month);
+        if (over) todo.push({ kind: 'limit', id: 'limit', title: `한도 초과 예상 ${over}명`, due: null, tone: 'late', mine: false, target: 'recipientServices' });
+        const basics = await basicsMissing(q);
+        if (basics) todo.push({ kind: 'basics', id: 'basics', title: `기초정보 보완 ${basics}명`, due: null, tone: 'warn', mine: false, target: 'recipients' });
         return { todo: sortTodo(todo, date), duties, rfidUnchecked: missing.length };
       });
     },
