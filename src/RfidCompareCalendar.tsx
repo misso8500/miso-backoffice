@@ -6,6 +6,8 @@ import './design/rfid-compare.css';
 
 export type CompareFilter = 'all' | 'ok' | 'edit' | 'miss';
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
+// 좁은 칸에서는 대시 앞에서 줄을 바꾼다.
+const split = (t: string) => { const i = t.indexOf('–'); return i < 0 ? t : <>{t.slice(0, i)}<wbr/>{t.slice(i)}</>; };
 const hm = (stamp?: string | null) => stamp ? stamp.slice(11, 16) : '';
 
 export function planText(entry: ReviewCase) {
@@ -21,15 +23,15 @@ export function sentText(entry: ReviewCase, short = false) {
 // 결과 칩. calendar=true면 달력 칸용 짧은 글.
 export function ResultChip({ entry, calendar = false }: { entry: ReviewCase; calendar?: boolean }) {
   const r = visitResult(entry);
-  const progress = r.progress ? <span className="rfid-cmp-prog"> · 처리 중</span> : '';
+  const progress = !r.progress ? '' : calendar ? <b className="rfid-cmp-prog" role="img" aria-label="처리 중" title="처리 중"/> : ' · 처리 중';
   if (r.kind === 'wait') return <span className="rfid-cmp-chip" data-tone="wait">예정</span>;
   if (r.resolved && r.kind !== 'ok') return <span className="rfid-cmp-chip" data-tone="resolved"><i>✓</i>조치함</span>;
   if (r.kind === 'ok') return <span className="rfid-cmp-chip" data-tone="ok"><i>✓</i>정상</span>;
   if (r.kind === 'edit') return r.check
-    ? <span className="rfid-cmp-chip" data-tone="wait"><i>●</i>확인 필요{progress}</span>
-    : <span className="rfid-cmp-chip" data-tone="edit"><i>●</i>일정 수정{progress}</span>;
+    ? <span className="rfid-cmp-chip" data-tone="wait"><i>●</i>{calendar && progress}확인 필요{!calendar && progress}</span>
+    : <span className="rfid-cmp-chip" data-tone="edit"><i>●</i>{calendar && progress}일정 수정{!calendar && progress}</span>;
   const what = r.miss === 'end' ? '종료' : '태그';
-  return <span className="rfid-cmp-chip" data-tone="miss"><i>●</i>{calendar ? `${what} 누락` : `미전송 · ${what}`}{progress}</span>;
+  return <span className="rfid-cmp-chip" data-tone="miss"><i>●</i>{calendar && progress}{calendar ? `${what} 누락` : `미전송 · ${what}`}{!calendar && progress}</span>;
 }
 
 export const matchesFilter = (entry: ReviewCase, filter: CompareFilter) => {
@@ -61,8 +63,8 @@ export default function RfidCompareCalendar({ month, cells, selected, onSelect, 
         const first = own.find(v => { const r = visitResult(v); return tone === 'resolved' ? r.resolved : r.kind === tone && !r.resolved; }) ?? own[0];
         return <button type="button" key={date} className="rfid-cmp-cell" data-date={date} data-tone={tone} aria-pressed={selected === date} onClick={() => onSelect(selected === date ? '' : date)}>
           <span className="rfid-cmp-n">{n}</span>
-          <span className="rfid-cmp-plan">{planText(first)}</span>
-          <span className="rfid-cmp-sent">{sentText(first, true)}</span>
+          <span className="rfid-cmp-plan">{split(planText(first))}</span>
+          <span className="rfid-cmp-sent">{split(sentText(first, true))}</span>
           <ResultChip entry={first} calendar/>
           {shown.extra > 0 && <small className="rfid-cmp-extra">외 {shown.extra}건</small>}
         </button>;

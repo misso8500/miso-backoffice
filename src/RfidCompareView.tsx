@@ -163,7 +163,12 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     });
   }
   const renderActions = (entry: ReviewCase): ReactNode => <RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onDirty={draftFor(caseKey(entry))}/>;
-  const selectDate = (date: string) => { if (leaveDraft()) setOpenDate(date); };
+  const selectDate = (date: string) => {
+    if (!leaveDraft()) return;
+    setOpenDate(date);
+    // 휴대폰 폭에서는 패널이 달력 아래라 보이도록 내린다.
+    if (date && window.matchMedia('(max-width: 760px)').matches) requestAnimationFrame(() => document.querySelector('.rfid-cmp-side')?.scrollIntoView({ block: 'nearest' }));
+  };
   const toggleRow = (key: string) => { if (leaveDraft()) setOpenKey(key); };
   const dayVisits = openDate ? cells.get(openDate)?.visits ?? [] : [];
   const summary = current?.summary;

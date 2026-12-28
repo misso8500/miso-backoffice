@@ -177,7 +177,8 @@ try{
     await cell('05').click();
     await side.getByLabel('사유').selectOption('대체 근무');
     await side.getByRole('button',{name:'처리 중으로 저장'}).click();
-    await page.waitForFunction(()=>document.querySelector('[data-date="2026-12-05"] .rfid-cmp-chip')?.textContent.includes('일정 수정 · 처리 중'));
+    await cell('05').getByRole('img',{name:'처리 중'}).waitFor();
+    await cell('05').getByText('일정 수정').waitFor();
     assert.equal(await cell('05').getAttribute('data-tone'),'edit');
     assert.equal(await badge('가상둘'),'1');
     await log(side).filter({hasText:'대체 근무'}).waitFor();
@@ -190,6 +191,10 @@ try{
     assert.deepEqual(clipped,[],`clipped times at ${viewport.width}`);
     const tall=await cal.evaluate(el=>[...el.querySelectorAll('.rfid-cmp-cell .rfid-cmp-chip')].filter(c=>c.offsetParent&&c.getBoundingClientRect().height>parseFloat(getComputedStyle(c).lineHeight)*1.5+6).map(c=>c.textContent));
     assert.deepEqual(tall,[],`multi-line chips at ${viewport.width}`);
+    if(viewport.width===1400){
+      const [calRight,sideLeft]=await Promise.all([cal.evaluate(e=>e.getBoundingClientRect().right),side.evaluate(e=>e.getBoundingClientRect().left)]);
+      assert.ok(sideLeft>=calRight,`day panel beside calendar (${sideLeft} vs ${calRight})`);
+    }
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
     assert.ok(overflow<=1,`horizontal overflow ${overflow}px at ${viewport.width}`);
     await page.screenshot({path:`/private/tmp/miso-rfid-compare-${viewport.width}.png`,fullPage:true});
