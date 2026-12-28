@@ -96,7 +96,7 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await overview.getByRole('button',{name:/RFID 최종 등록.*미등록/}).waitFor();
   const input=box.locator('input[type=file]').first();
   const a=await calendarFile(),b=await calendarFile({name:'B',number:'L1234567891'});
-  await input.setInputFiles([a,b,await calendarFile({name:'제외',total:4})]);
+  await input.setInputFiles([a,b,await calendarFile({name:'제외',schedule:'메모만 있음'})]);
   await box.getByText(/확인 필요 1건/).waitFor();
   // 미리보기는 목록이 아니라 달력판이다.
   const board=box.locator('.calendar-plan-list .ds-cal[aria-label="2026-11 달력"]').first();
