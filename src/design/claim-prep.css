@@ -1,0 +1,22 @@
+/* 청구 밑작업 화면과 수급자별 인쇄 한 장. Tokens only. */
+.claim-prep-month { display: flex; align-items: center; gap: 8px; }
+.claim-prep-summary, .claim-prep-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.claim-prep-tools label { display: inline-flex; align-items: center; gap: 6px; }
+.claim-prep-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.claim-prep-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.claim-prep-name { min-width: 96px; color: var(--ink); }
+
+.cp-page { color: var(--ink); }
+.cp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4pt 12pt; margin: 0 0 8pt; }
+.cp-head h2 { margin: 0; font-size: 16pt; font-weight: var(--weight-strong); }
+.cp-legend { margin-left: auto; color: var(--ink-muted); }
+.cp-grid { display: grid; grid-template-columns: repeat(7, 1fr); border-top: 1px solid var(--line-strong); border-left: 1px solid var(--line-strong); }
+.cp-week, .cp-day, .cp-blank { border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); padding: 2pt 3pt; }
+.cp-week { text-align: center; color: var(--ink-muted); }
+.cp-day { min-height: 44pt; display: flex; flex-direction: column; gap: 1pt; font-size: 8pt; }
+.cp-date { color: var(--ink-muted); }
+.cp-open { outline: 2px solid var(--state-danger); outline-offset: -2px; font-weight: var(--weight-strong); }
+.cp-reason { outline: 1px dashed var(--state-warning); outline-offset: -2px; }
+.cp-table { width: 100%; border-collapse: collapse; margin-top: 10pt; font-size: 9pt; }
+.cp-table th, .cp-table td { border: 1px solid var(--line-strong); padding: 3pt 4pt; text-align: left; }
+.cp-none { color: var(--state-success); }

@@ -35,6 +35,7 @@ const sources = {
   userChecklist: ['src/UserChecklist.tsx'],
   designGallery: ['src/DesignGallery.tsx'],
   payrollReconcile: ['src/PayrollReconcile.tsx'],
+  claimPrep: ['src/ClaimPrep.tsx'],
   careSettings: ['src/CareSettings.tsx'],
   institution: ['src/InstitutionResources.tsx'],
 };
@@ -89,6 +90,7 @@ function visibleLabels(src) {
   }
   for (const [, label] of src.matchAll(/\[\s*'[\w-]+'\s*,\s*'([^']+)'\s*\]/g)) labels.push(label);
   for (const [, label] of src.matchAll(/label\s*:\s*'([^']+)'/g)) labels.push(label);
+  for (const [, label] of src.matchAll(/<PrintBundleButton\s+label="([^"]+)"/g)) labels.push(label);
   return labels;
 }
 const clean = text => text.replace(/\$\{[^}]*\}/g, ' ').replace(/^[^\p{L}\p{N}]+/u, '').replace(/\s+/g, ' ').trim();

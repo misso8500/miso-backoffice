@@ -11,7 +11,7 @@ const closeups={
   fix:'셀 오류 목록',
   duplicate:'중복 번호 확인',
 };
-type Screen=Exclude<ViewId,'userManual'|'userChecklist'|'designGallery'|'careSettings'|'memoSort'|'payrollReconcile'>|keyof typeof closeups;
+type Screen=Exclude<ViewId,'userManual'|'userChecklist'|'designGallery'|'careSettings'|'memoSort'|'payrollReconcile'|'claimPrep'>|keyof typeof closeups;
 const captions:Record<Screen,string>={
   monthly:'상단에서 다음 업무를 읽고 아래 건수를 눌러 해당 목록을 엽니다.',
   tag:'자료 기준 시각과 점검 항목 아래에서 날짜별 누락 기록을 확인합니다.',
