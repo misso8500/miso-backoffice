@@ -72,12 +72,14 @@ type Props = {
   canFix: (key: string, field: FixedKey) => boolean;
   /** 작성 중이고 저장 중이 아니면 칸을 고칠 수 있다. */
   editable: boolean; busy: boolean; confirmBlock: string;
+  /** 확정은 막지 않고 알리기만 한다(반영 안 한 급여 적용 요청 등). */
+  confirmWarn?: string;
   onOverride: (key: string, path: string, value: number | null) => void;
   onFixed: (key: string, field: FixedKey, value: number | null) => Promise<boolean>;
   onProfile: (key: string) => void; onConfirm: () => void; onReopen: (reason: string) => Promise<boolean>;
 };
 
-export default function PayrollLedger({ month, status, lines, rows, settings, copays, profileOf, missingProfile, canFix, editable, busy, confirmBlock,
+export default function PayrollLedger({ month, status, lines, rows, settings, copays, profileOf, missingProfile, canFix, editable, busy, confirmBlock, confirmWarn,
   onOverride, onFixed, onProfile, onConfirm, onReopen }: Props) {
   const [open, setOpen] = useState<string[]>([]);
   const [cell, setCell] = useState<{ key: string; path: string } | null>(null);
@@ -104,6 +106,7 @@ export default function PayrollLedger({ month, status, lines, rows, settings, co
       <div className="payroll-hours-counts" aria-live="polite">
         <span>{sorted.length}명 · 실지급 합계 {won(total)}원</span>
         {status === 'draft' && confirmBlock && <span className="is-warning">{confirmBlock}</span>}
+        {status === 'draft' && confirmWarn && <span className="is-warning">{confirmWarn}</span>}
       </div>
     </header>
     <div className="payroll-list-tools">

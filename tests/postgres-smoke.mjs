@@ -97,6 +97,29 @@ try {
     assert.ok(closed.items.some(i => i.id === m1.id));
   });
 
+  await step('R5 payroll request: transfer, forward status, undo 409, today line', async () => {
+    const key = '["가명일","1970-01-01"]';
+    await pool.query("INSERT INTO payroll_months(month,version,payload,updated_by,updated_at) VALUES('2026-11',1,$1,'google-a','x')",
+      [JSON.stringify({ schema: 2, status: 'draft', rows: [{ id: 'h1', workerKey: key, workerName: '가명일' }] })]);
+    const m = await memo('가명일 차량동행 2회');
+    const body = { destination: 'payroll', month: '2026-11', workerKey: key, item: '차량동행', amount: 12000, assigneeId: assignee };
+    const first = await store.transferQuickMemo(m.id, body, a);
+    assert.equal((await store.payrollRequests('2026-11')).requests.length, 1);
+    await store.undoMemoTransfer(first.transfer.id, a);
+    assert.equal((await store.payrollRequests('2026-11')).requests.length, 0);
+    const again = await store.transferQuickMemo(m.id, body, a);
+    const listed = await store.payrollRequests('2026-11');
+    assert.deepEqual(listed.workers, [{ key, name: '가명일' }]);
+    const request = listed.requests[0];
+    assert.equal(request.amount, 12000); assert.equal(request.version, 1);
+    assert.ok((await store.today(today, a)).todo.some(i => i.kind === 'payroll' && i.title === '급여 적용 요청 1건'));
+    const applied = await store.updatePayrollRequest(request.id, { status: 'applied', version: 1 }, a);
+    await assert.rejects(store.updatePayrollRequest(request.id, { status: 'checked', version: 1 }, a), { status: 409 });
+    await assert.rejects(store.undoMemoTransfer(again.transfer.id, a), { status: 409 });
+    assert.equal((await store.updatePayrollRequest(request.id, { status: 'checked', version: applied.version }, a)).status, 'checked');
+    assert.ok(!(await store.today(today, a)).todo.some(i => i.kind === 'payroll'));
+  });
+
   await step('R2 attendance save/confirm/submit/reopen + journal sourceChanged', async () => {
     const profile = { staffId: assignee, name: '가나다', organization: '가상 기관', jobTitle: '사회복지사', startTime: '09:00', endTime: '18:00', hours: 8, version: 0 };
     await store.saveRecordProfile(profile, a);

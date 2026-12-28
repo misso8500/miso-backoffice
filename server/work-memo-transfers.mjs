@@ -4,10 +4,11 @@ import { cancelTaskPlans, journalEvent, workDate, workRequestId } from './work-j
 import { memoTask, publicMemo, recordExecution } from './work-quick-memos.mjs';
 import { recipientNotDeleted } from './recipient-deletions.mjs';
 import { emptyRfidSettings } from '../shared/work-rfid.mjs';
+import { deleteRequestedPayrollRequest, insertPayrollRequest, payrollRequestInput } from './payroll-requests.mjs';
 
 const handled = () => workError(409, '이미 처리되어 되돌릴 수 없습니다.');
 const conflict = () => workError(409, '동료가 이미 옮긴 포스트잇입니다.');
-const destinations = ['task', 'journal', 'rfid'];
+const destinations = ['task', 'journal', 'rfid', 'payroll'];
 
 export const publicTransfer = (row, memoTitle) => ({
   id: row.id, memoId: row.memo_id, memoTitle, destination: row.destination, target: JSON.parse(row.target),
@@ -20,6 +21,7 @@ function transferInput(body, current) {
   const assignee = current.assignees.find(person => person.id === body.assigneeId);
   if (!assignee) throw workError(400, '수행한 담당자의 이름 도장을 선택해 주세요.');
   if (body.destination === 'journal') return { destination: 'journal', assignee };
+  if (body.destination === 'payroll') return { destination: 'payroll', assignee, request: payrollRequestInput(body) };
   if (typeof body.recipientId !== 'string' || !body.recipientId) throw workError(400, '수급자를 선택해 주세요.');
   return { destination: 'rfid', assignee, recipientId: body.recipientId, date: workDate(body.date) };
 }
@@ -98,6 +100,7 @@ export function createMemoTransferStore(transaction, createTask, taskEvent) {
         if (row.destination === 'task') await cancelTask(q, target.taskId, actor, now, true);
         else {
           if (row.destination === 'rfid') await removeRfidLine(q, target, current, now);
+          if (row.destination === 'payroll') await deleteRequestedPayrollRequest(q, target.requestId);
           await voidJournal(q, row.id, actor, now);
           await cancelTask(q, row.id, actor, now, false);
         }
@@ -126,6 +129,7 @@ export function createMemoTransferStore(transaction, createTask, taskEvent) {
           target = { taskId };
         } else {
           if (input.destination === 'rfid') target = await appendRfidLine(q, input, `[포스트잇] ${row.title}`, current, iso);
+          if (input.destination === 'payroll') target = { requestId: (await insertPayrollRequest(q, { ...input.request, note: input.request.note || row.title }, current, iso, row.id)).id };
           const { plan, execution } = await recordExecution(q, row, input.assignee, current, now, createTask, transferId);
           if (input.destination === 'journal') target = { planId: plan.id, executionId: execution.id };
         }

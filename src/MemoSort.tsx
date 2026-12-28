@@ -8,6 +8,7 @@ import PageHeading from './PageHeading';
 import { viewTitles, type ViewId } from './lib/navigation';
 import { listRecentTransfers, transferMemo, undoTransfer, type MemoDestination, type PublicTransfer, type TransferBody } from './lib/memo-transfer';
 import { loadRecipients, requestJson } from './storage';
+import { loadPayrollRequests, type PayrollRequestWorker } from './lib/payroll';
 import { EmptyForm, type EmptyFormField } from './design/EmptyForm';
 import { GuideSlide } from './design/GuideSlide';
 import { PostitCard } from './design/PostitCard';
@@ -19,11 +20,12 @@ type Memo = { id: string; title: string; relatedName: string; createdAt: string;
 type Person = { id: string; name: string };
 
 const destinations: { id: MemoDestination; label: string }[] = [
-  { id: 'task', label: '할 일' }, { id: 'journal', label: '업무일지' }, { id: 'rfid', label: 'RFID 사유' },
+  { id: 'task', label: '할 일' }, { id: 'journal', label: '업무일지' }, { id: 'rfid', label: 'RFID 사유' }, { id: 'payroll', label: '급여 적용 요청' },
 ];
+const payrollItems = ['차량동행', '수당', '공제', '기타'];
 // 아직 만들지 않은 보낼 곳. 추천되면 "★ 추천"만 붙이고 고를 수는 없다.
 const pendingDestinations: { id: SuggestedDestination | 'inquiry' | 'counseling'; label: string }[] = [
-  { id: 'payroll', label: '급여 적용 요청' }, { id: 'visitPrep', label: '라운딩 준비물' }, { id: 'inquiry', label: '신규 문의' }, { id: 'counseling', label: '직원 상담' },
+  { id: 'visitPrep', label: '라운딩 준비물' }, { id: 'inquiry', label: '신규 문의' }, { id: 'counseling', label: '직원 상담' },
 ];
 const destinationLabel = (id: MemoDestination) => destinations.find(item => item.id === id)?.label ?? id;
 const FADE_MS = 1200;
@@ -52,6 +54,11 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
   const [dueDate, setDueDate] = useState('');
   const [recipientId, setRecipientId] = useState('');
   const [rfidDate, setRfidDate] = useState('');
+  const [payMonth, setPayMonth] = useState(today.slice(0, 7));
+  const [workerKey, setWorkerKey] = useState('');
+  const [payItem, setPayItem] = useState('');
+  const [payAmount, setPayAmount] = useState('');
+  const [workers, setWorkers] = useState<PayrollRequestWorker[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const timers = useRef(new Map<string, number>());
@@ -99,7 +106,8 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
     recipientTouched.current = false;
     if (!memo || !suggestion) return;
     const pick = suggestion.destination;
-    setDestination(pick === 'task' || pick === 'journal' || pick === 'rfid' ? pick : '');
+    setDestination(pick === 'task' || pick === 'journal' || pick === 'rfid' || pick === 'payroll' ? pick : '');
+    setPayMonth((suggestion.date ?? today).slice(0, 7)); setWorkerKey(''); setPayItem(''); setPayAmount('');
     setAssigneeId(pick === 'task' ? memo.assigneeId ?? '' : me);
     setDueDate(suggestion.date ?? memo.dueDate ?? '');
     setRfidDate(suggestion.date ?? '');
@@ -113,6 +121,18 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
     setRecipientId(old => old || (recipients.find(person => suggestion.names.includes(person.name))?.id ?? ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recipients]);
+  // 급여 적용 요청의 직원은 그 귀속월 급여대장 인원에서 고른다.
+  useEffect(() => {
+    if (destination !== 'payroll' || !/^\d{4}-\d{2}$/.test(payMonth)) return;
+    let ignore = false;
+    setWorkers(null);
+    loadPayrollRequests(payMonth).then(value => { if (!ignore) setWorkers(value.workers ?? []); })
+      .catch(error => { if (!ignore) { setWorkers([]); setMessage(errorText(error)); } });
+    return () => { ignore = true; };
+  }, [destination, payMonth]);
+  const worker = workers?.find(person => person.key === workerKey);
+  const amountValue = payAmount.trim() === '' ? undefined : Number(payAmount);
+  const amountOk = amountValue === undefined || (Number.isSafeInteger(amountValue) && amountValue >= 0);
   const pickAssignee = (id: string) => {
     setAssigneeId(id);
     if (id) try { window.localStorage.setItem(assigneeKey, id); } catch { /* 저장 못 해도 화면은 그대로 쓴다 */ }
@@ -122,6 +142,8 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
   const body: TransferBody | null = destination === 'task' ? { destination, ...(assigneeId ? { assigneeId } : {}), ...(dueDate ? { dueDate } : {}) }
     : destination === 'journal' ? (assigneeId ? { destination, assigneeId } : null)
     : destination === 'rfid' ? (recipientId && rfidDate && assigneeId ? { destination, recipientId, date: rfidDate, assigneeId } : null)
+    : destination === 'payroll' ? (worker && payItem.trim() && amountOk && assigneeId
+      ? { destination, month: payMonth, workerKey: worker.key, item: payItem.trim(), ...(amountValue !== undefined ? { amount: amountValue } : {}), assigneeId } : null)
     : null;
 
   const removeLater = (id: string) => {
@@ -164,10 +186,12 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
   const fields: EmptyFormField[] = destination === 'task' ? [{ label: '담당자', value: nameOf(people, assigneeId) }, { label: '기한', value: dueDate }]
     : destination === 'journal' ? [{ label: '담당자', value: nameOf(people, assigneeId) }]
     : destination === 'rfid' ? [{ label: '수급자', value: nameOf(recipients, recipientId) }, { label: '날짜', value: rfidDate }, { label: '담당자', value: nameOf(people, assigneeId) }]
+    : destination === 'payroll' ? [{ label: '직원', value: worker?.name ?? '' }, { label: '귀속월', value: payMonth }, { label: '항목', value: payItem.trim() }, { label: '금액', value: payAmount.trim() }]
     : [];
   const effects = destination === 'task' ? ['할 일 목록에 1건']
     : destination === 'journal' ? ['오늘 업무일지에 1줄']
     : destination === 'rfid' ? [`${nameOf(recipients, recipientId) || '수급자'} ${rfidDate ? shortDate(rfidDate) : '날짜'} RFID 비고에 1줄 · 오늘 업무일지에 1줄`]
+    : destination === 'payroll' ? ['급여 적용 요청 1건 · 오늘 업무일지에 1줄']
     : [];
   const recommended = suggestion?.destination;
 
@@ -192,6 +216,14 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
             {orderedRecipients.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
           </select></label>}
           {destination === 'rfid' && <label>날짜<DateInput value={rfidDate} onChange={event => setRfidDate(event.target.value)}/></label>}
+          {destination === 'payroll' && <label>귀속월<input type="month" value={payMonth} onChange={event => { setPayMonth(event.target.value); setWorkerKey(''); }}/></label>}
+          {destination === 'payroll' && <label>직원<select value={workerKey} disabled={!workers?.length} onChange={event => setWorkerKey(event.target.value)}>
+            <option value="">{workers === null ? '불러오는 중' : workers.length ? '고르기' : '급여대장 인원 없음'}</option>
+            {workers?.map(person => <option key={person.key} value={person.key}>{person.name}</option>)}
+          </select></label>}
+          {destination === 'payroll' && <label>항목<input list="memo-sort-payroll-items" value={payItem} maxLength={50} onChange={event => setPayItem(event.target.value)}/>
+            <datalist id="memo-sort-payroll-items">{payrollItems.map(item => <option key={item} value={item}/>)}</datalist></label>}
+          {destination === 'payroll' && <label>금액<input type="number" inputMode="numeric" min={0} step={1} value={payAmount} onChange={event => setPayAmount(event.target.value)}/></label>}
           <label>담당자<select value={assigneeId} onChange={event => pickAssignee(event.target.value)}>
             <option value="">{destination === 'task' ? '정하지 않음' : '고르기'}</option>
             {people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
@@ -208,7 +240,7 @@ export default function MemoSort({ authUser, navigate }: { authUser: AuthUser; n
   </SidePanel>;
 
   return <section className="memo-sort">
-    <PageHeading title={viewTitles.memoSort} description="포스트잇을 할 일·업무일지·RFID 사유로 옮깁니다."/>
+    <PageHeading title={viewTitles.memoSort} description="포스트잇을 할 일·업무일지·RFID 사유·급여 적용 요청으로 옮깁니다."/>
     <GuideSlide view="memoSort" userId={authUser.id} onOpenManual={() => navigate('userManual')}/>
     {message && <p className="memo-sort-message" role="alert">{message}</p>}
     {memos && <p className="memo-sort-count">열린 포스트잇 <strong>{memos.length - Object.keys(leaving).length}장</strong></p>}

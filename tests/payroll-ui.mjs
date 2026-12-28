@@ -655,6 +655,38 @@ const scenarios=[
   assert.equal(download.suggestedFilename(),'2026-10_가명갑_급여명세서.png');
  },
  // 날짜별 근로시간 달력: 하루 조정 → 월 합계와 2단계 금액이 바뀐다. 사유가 없으면 저장 비활성.
+ // 급여 적용 요청: 급여대장 위 목록, [반영함]→[점검함], 반영 전 요청이 있으면 확정 옆 경고(막지는 않음).
+ async function payrollRequests({page}){
+  const key=workerKeyOf('가명요청','1971-02-02');
+  await call('work/payroll?month=2025-06','PUT',{version:0,overrides:{},rows:[
+    hourRow({workerKey:key,workerName:'가명요청',birth:'1971-02-02',contractId:'',recipientId:'pay-r-a',recipientName:'가명수급 가',hours:10})]});
+  const listed=await call('work/payroll/requests?month=2025-06');
+  assert.deepEqual(listed.workers,[{key,name:'가명요청'}]);
+  assert.equal(JSON.stringify(listed).includes('700101'),false,'주민번호 없음');
+  await call('work/payroll/requests','POST',{month:'2025-06',workerKey:key,item:'차량동행',amount:12000,note:'가명 메모'});
+  await call('work/payroll/requests','POST',{month:'2025-06',workerKey:key,item:'공제'});
+  await openMonth(page,'2025-06');
+  await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
+  const box=page.getByRole('region',{name:'급여 적용 요청'});
+  await box.getByText('적용 요청 2건').waitFor();
+  await box.getByText('차량동행 12,000원').waitFor();
+  await page.getByText('반영 안 한 급여 적용 요청 2건',{exact:true}).waitFor();
+  await box.getByRole('button',{name:'반영함'}).first().click();
+  await page.getByText('반영 안 한 급여 적용 요청 1건',{exact:true}).waitFor();
+  await box.getByRole('button',{name:'점검함'}).click();
+  await box.getByRole('button',{name:'점검함'}).waitFor({state:'detached'});
+  await box.getByText('점검함',{exact:true}).waitFor();
+  const saved=(await call('work/payroll/requests?month=2025-06')).requests;
+  assert.deepEqual(saved.map(r=>r.status).sort(),['checked','requested']);
+  // 다른 사람이 먼저 넘긴 경우: 409 문장을 보이고 목록을 다시 읽는다.
+  const left=saved.find(r=>r.status==='requested');
+  await call(`work/payroll/requests/${left.id}`,'PUT',{status:'applied',version:left.version});
+  await box.getByRole('button',{name:'반영함'}).click();
+  await page.getByRole('alert').getByText(/먼저 바꿨습니다/).waitFor();
+  await box.getByRole('button',{name:'점검함'}).waitFor();
+  await page.setViewportSize({width:390,height:900});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'390px에서 가로 넘침 없음');
+ },
  async function dayCalendar({page}){
   const key=workerKeyOf('가명보호','1970-01-01');
   await call('work/payroll?month=2026-06','PUT',{version:0,overrides:{},rows:[

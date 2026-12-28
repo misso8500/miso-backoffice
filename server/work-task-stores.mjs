@@ -37,6 +37,7 @@ import { createRecurrenceStore, validateWorkCategory } from './work-recurrence.m
 import { createStaffRecordStore } from './staff-records.mjs';
 import { createStaffDirectoryStore } from './staff-directory.mjs';
 import { createPayrollStore } from './payroll.mjs';
+import { createPayrollRequestStore } from './payroll-requests.mjs';
 import { createCopayStore } from './copay-store.mjs';
 import { createInboxStore } from './inbox-store.mjs';
 
@@ -170,6 +171,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
     ...createRfidStore(transaction, read),
     ...createCopayStore(transaction, read),
     ...createPayrollStore(transaction, read, Boolean(pool?.query)),
+    ...createPayrollRequestStore(transaction),
     ...staffDirectory(),
     ...createPeriodicCheckStore(transaction),
     ...createStaffTrainingStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
@@ -322,6 +324,22 @@ function migrateInboxItems(db, inboxSchema) {
   } finally { if (foreignKeys) db.exec('PRAGMA foreign_keys=ON'); }
 }
 
+// 옛 SQLite 파일: destination CHECK에 'payroll'이 없으면 표를 다시 만든다.
+function migrateMemoTransfers(db, schema) {
+  if (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='work_memo_transfers'").get().sql.includes("'payroll'")) return;
+  const definition = /CREATE TABLE IF NOT EXISTS work_memo_transfers \(([\s\S]*?)\r?\n\);/.exec(schema)[1];
+  const index = /CREATE UNIQUE INDEX IF NOT EXISTS work_memo_transfers_live[^;]*;/.exec(schema)[0];
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.exec(`CREATE TABLE work_memo_transfers_new (${definition}\n);
+      INSERT INTO work_memo_transfers_new SELECT * FROM work_memo_transfers;
+      DROP TABLE work_memo_transfers;
+      ALTER TABLE work_memo_transfers_new RENAME TO work_memo_transfers;
+      ${index}`);
+    db.exec('COMMIT');
+  } catch (error) { db.exec('ROLLBACK'); throw error; }
+}
+
 // options: { driveReaderFor } — see createStaffDirectoryStore.
 export function createSqliteWorkStore(db, canEdit, options = {}) {
   db.exec(readFileSync(new URL('./care-plan-import-schema.sql', import.meta.url), 'utf8'));
@@ -351,7 +369,9 @@ export function createSqliteWorkStore(db, canEdit, options = {}) {
   if (!db.prepare('PRAGMA table_info(work_tasks)').all().some(column => column.name === 'roster_assignee_id')) db.exec('ALTER TABLE work_tasks ADD COLUMN roster_assignee_id TEXT REFERENCES work_assignees(id)');
   if (!db.prepare('PRAGMA table_info(work_tasks)').all().some(column => column.name === 'completed_at')) db.exec('ALTER TABLE work_tasks ADD COLUMN completed_at TEXT');
   db.exec(readFileSync(new URL('./work-journal-schema.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./work-memo-transfer-schema.sql', import.meta.url), 'utf8'));
+  const memoTransferSchema = readFileSync(new URL('./work-memo-transfer-schema.sql', import.meta.url), 'utf8');
+  db.exec(memoTransferSchema);
+  migrateMemoTransfers(db, memoTransferSchema);
   db.exec(readFileSync(new URL('./work-duty-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./care-settings-schema.sql', import.meta.url), 'utf8'));
   if (!db.prepare('PRAGMA table_info(staff_record_events)').all().some(column => column.name === 'actor_id')) db.exec('ALTER TABLE staff_record_events ADD COLUMN actor_id TEXT REFERENCES work_members(id)');

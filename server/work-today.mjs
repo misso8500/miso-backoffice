@@ -12,6 +12,7 @@ import { limitStatus } from '../shared/limit-check.mjs';
 import { resolveRates } from '../shared/care-rates.mjs';
 import { currentCalendars } from './service-calendars.mjs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
+import { unappliedPayrollRequests } from './payroll-requests.mjs';
 
 const dutyIds = ['payroll', 'visits', 'insurance', 'copayDocs', 'monitoring', 'hireReport', 'staffCounsel'];
 const dutyTargets = { payroll: 'payroll', visits: 'visits', insurance: 'employmentContracts', copayDocs: 'copay',
@@ -140,6 +141,8 @@ export function createTodayStore(transaction) {
         if (over) todo.push({ kind: 'limit', id: 'limit', title: `한도 초과 예상 ${over}명`, due: null, tone: 'late', mine: false, target: 'recipientServices' });
         const basics = await basicsMissing(q);
         if (basics) todo.push({ kind: 'basics', id: 'basics', title: `기초정보 보완 ${basics}명`, due: null, tone: 'warn', mine: false, target: 'recipients' });
+        const requests = await unappliedPayrollRequests(q);
+        if (requests) todo.push({ kind: 'payroll', id: 'payroll-requests', title: `급여 적용 요청 ${requests}건`, due: null, tone: 'warn', mine: false, target: 'payroll' });
         return { todo: sortTodo(todo, date), duties, rfidUnchecked: missing.length };
       });
     },

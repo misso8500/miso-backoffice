@@ -226,3 +226,16 @@ export type HistoryImportResult = {
 };
 export const importPayrollHistory = (input: { file: string; filename: string; upTo?: string; apply?: boolean; acknowledged?: boolean }) =>
   api<HistoryImportResult>('/api/work/payroll/history-import', 'POST', input);
+
+// ---- 급여 적용 요청 ----
+export type PayrollRequestStatus = 'requested' | 'applied' | 'checked';
+export type PayrollRequest = {
+  id: string; month: string; workerKey: string; workerName: string; item: string; amount: number | null; note: string;
+  sourceMemoId: string | null; status: PayrollRequestStatus; requestedBy: string; requestedAt: string;
+  appliedBy: string | null; appliedAt: string | null; checkedBy: string | null; checkedAt: string | null; version: number;
+};
+export type PayrollRequestWorker = { key: string; name: string };
+export const loadPayrollRequests = (month: string) =>
+  api<{ requests: PayrollRequest[]; workers: PayrollRequestWorker[] }>('/api/work/payroll/requests?month=' + month, 'GET', undefined, true);
+export const advancePayrollRequest = (request: PayrollRequest, status: 'applied' | 'checked') =>
+  api<PayrollRequest>('/api/work/payroll/requests/' + encodeURIComponent(request.id), 'PUT', { status, version: request.version });

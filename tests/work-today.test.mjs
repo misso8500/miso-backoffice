@@ -246,3 +246,18 @@ test('기초정보 보완 줄은 계약기간·담당·연락처가 빈 활성 �
   const line = (await store.today(date, a)).todo.find(i => i.kind === 'basics');
   assert.equal(line.title, '기초정보 보완 3명'); assert.equal(line.tone, 'warn'); assert.equal(line.target, 'recipients'); assert.equal(line.due, null);
 });
+
+test('unapplied payroll requests add one todo line', async t => {
+  const { db, store, a } = await setup(t);
+  const key = '["가명일","1970-01-01"]';
+  db.prepare("INSERT INTO payroll_months(month,version,payload,updated_by,updated_at) VALUES('2026-11',1,?,'google-a','x')")
+    .run(JSON.stringify({ schema: 2, status: 'draft', rows: [{ id: 'h1', workerKey: key, workerName: '가명일' }] }));
+  assert.ok(!(await store.today(date, a)).todo.some(i => i.kind === 'payroll'));
+  const first = await store.createPayrollRequest({ month: '2026-11', workerKey: key, item: '수당' }, a);
+  await store.createPayrollRequest({ month: '2026-11', workerKey: key, item: '공제' }, a);
+  let line = (await store.today(date, a)).todo.find(i => i.kind === 'payroll');
+  assert.equal(line.title, '급여 적용 요청 2건'); assert.equal(line.target, 'payroll'); assert.equal(line.tone, 'warn');
+  await store.updatePayrollRequest(first.id, { status: 'applied', version: 1 }, a);
+  line = (await store.today(date, a)).todo.find(i => i.kind === 'payroll');
+  assert.equal(line.title, '급여 적용 요청 1건');
+});

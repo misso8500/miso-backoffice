@@ -17,6 +17,8 @@ import PayrollWorkerProfile from './PayrollWorkerProfile';
 import PayrollSettingsDialog from './PayrollSettings';
 import PayrollSlips from './PayrollSlips';
 import PayrollHistoryImport from './PayrollHistoryImport';
+import PayrollRequests from './PayrollRequests';
+import { loadPayrollRequests, type PayrollRequest } from './lib/payroll';
 import { slipPayDate } from './lib/payroll-slip';
 import './Payroll.css';
 import PageHeading from './PageHeading';
@@ -88,6 +90,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   const [roster, setRoster] = useState<ServiceRosterRow[] | null>(null);
   const [previous, setPrevious] = useState(() => previousHours([]));
   const [retry, setRetry] = useState(0);
+  const [requests, setRequests] = useState<PayrollRequest[]>([]);
   const lastRetry = useRef(retry);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -128,6 +131,14 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
       }).catch(cause => { if (!ignore) setError(cause instanceof Error ? cause.message : '급여 자료를 불러오지 못했습니다.'); });
     return () => { ignore = true; };
   }, [month, retry]);
+  useEffect(() => {
+    let ignore = false;
+    setRequests([]);
+    loadPayrollRequests(month).then(value => { if (!ignore) setRequests(value.requests ?? []); }).catch(() => { /* 목록이 없어도 급여 작성은 이어 간다 */ });
+    return () => { ignore = true; };
+  }, [month, retry]);
+  const unapplied = requests.filter(item => item.status === 'requested').length;
+  const confirmWarn = unapplied ? `반영 안 한 급여 적용 요청 ${unapplied}건` : '';
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   useEffect(() => { onBusy(busy); return () => onBusy(false); }, [busy, onBusy]);
 
@@ -184,7 +195,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
     finally { setBusy(false); }
   }
   async function confirmMonth() {
-    if (!data || !window.confirm(`${month} 급여를 확정할까요? 확정하면 근무시간과 금액을 고칠 수 없습니다.`)) return;
+    if (!data || !window.confirm(`${confirmWarn ? confirmWarn + ' — ' : ''}${month} 급여를 확정할까요? 확정하면 근무시간과 금액을 고칠 수 없습니다.`)) return;
     setBusy(true); setError(''); setNotice('');
     try {
       // 서버는 저장된 행으로 다시 계산하므로 저장 안 한 입력이 있으면 먼저 저장한다.
@@ -263,10 +274,12 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
       {step === 'hours' && <PayrollHours key={month} month={month} rows={rows} previous={previous} dayAdjust={dayAdjust} dayBase={dayBase} onDayAdjust={(next, base) => { setDayAdjust(next); setDayBase(base); }} locked={locked || busy} lockMessage={lockMessage} onRekey={rekey}
         contracts={contracts} recipients={recipients} onChange={next => { setRows(next); setNotice(''); }}
         onRefresh={data.status === 'draft' ? refreshFromRoster : undefined} />}
+      {step === 'ledger' && <PayrollRequests requests={requests} busy={busy} onError={text => { setError(text); loadPayrollRequests(month).then(value => setRequests(value.requests ?? [])).catch(() => {}); }}
+        onChange={next => setRequests(old => old.map(item => item.id === next.id ? next : item))} />}
       {step === 'ledger' && <PayrollLedger month={month} status={data.status} lines={lines} rows={rows}
         settings={snapshot?.settings ?? yearSettings} copays={snapshot?.copays ?? copays} profileOf={profileOf} missingProfile={key => !profiles[key]}
         canFix={(key, field) => { const saved = profiles[key]?.profile; return Boolean(saved && (field === 'care' ? saved.insured.health : saved.insured[field])); }}
-        editable={!locked && !busy} busy={busy} confirmBlock={confirmBlock} onOverride={setOverride} onFixed={setFixed}
+        editable={!locked && !busy} busy={busy} confirmBlock={confirmBlock} confirmWarn={confirmWarn} onOverride={setOverride} onFixed={setFixed}
         onProfile={key => setDialog({ kind: 'profile', key })} onConfirm={() => void confirmMonth()} onReopen={reopenMonth} />}
       {step === 'slips' && (snapshot
         ? <PayrollSlips month={month} lines={snapshot.lines} payDate={payDay(month)} institution={institution}
