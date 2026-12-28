@@ -295,11 +295,17 @@ try{
   await call('recipients/'+ids[0]+'/contact','PUT',{phone:saved.phone,address:saved.address+' 최신',representativeName:saved.representativeName,representativeRelation:saved.representativeRelation,representativePhone:saved.representativePhone,updatedAt:saved.updatedAt});
   await panel.getByRole('button',{name:'변경사항 함께 저장',exact:true}).click();await panel.getByRole('alert').waitFor();assert.equal(await panel.getByLabel('수급자 연락처',{exact:true}).inputValue(),'010-9999-9999');
   await panel.getByRole('button',{name:'최신 기초정보 불러오기',exact:true}).click();await panel.getByText('최신 정보를 불러왔습니다. 다시 수정해 주세요.',{exact:true}).waitFor();assert.equal(await panel.getByLabel('수급자 연락처',{exact:true}).inputValue(),nextPhone);
+  // R7a 카드: 요약판, 영역 여섯 개, 설명 문단과 '미등록' 없음.
+  await panel.getByRole('region',{name:'수급자 요약'}).getByText(/계약/).first().waitFor();
+  for(const name of ['방문','계약·계획','건강·등급','구인 조건','제공내역','이력·관리'])await panel.getByRole('button',{name,exact:true}).waitFor();
+  for(const gone of ['확인할 서류만 펼쳐서 조회합니다','병력·구인조건·가족사항과 제공계획을 확인하고 작성합니다'])assert.equal(await panel.getByText(gone).count(),0);
+  assert.equal(await panel.locator('dd').filter({hasText:/^미등록$/}).count(),0);
+  await panel.getByRole('button',{name:'계약·계획',exact:true}).click();
   await panel.getByRole('button',{name:'관련 서류',exact:true}).click();await panel.getByText('수급자 서류',{exact:true}).waitFor();assert(documentReads>0);
-  await panel.getByRole('button',{name:'돌봄·계획',exact:true}).click();await panel.getByRole('button',{name:'계획 작성·변경',exact:true}).waitFor();assert(planReads>0);
+  await panel.getByRole('button',{name:'계획 작성·변경',exact:true}).waitFor();assert(planReads>0);
   await panel.getByRole('button',{name:'계획 작성·변경',exact:true}).click();if(errors.length)throw new Error(errors.join(' / '));await panel.getByLabel('병력 · 건강 메모',{exact:true}).fill('저장하지 않은 계획 메모');
-  confirm=false;await panel.getByRole('button',{name:'연락·요약',exact:true}).click();assert.equal(await panel.getByLabel('병력 · 건강 메모',{exact:true}).inputValue(),'저장하지 않은 계획 메모');
-  confirm=true;await panel.getByRole('button',{name:'연락·요약',exact:true}).click();await panel.getByLabel('수급자 연락처',{exact:true}).waitFor();assert(confirms>=2);
+  confirm=false;await panel.getByRole('button',{name:'방문',exact:true}).click();assert.equal(await panel.getByLabel('병력 · 건강 메모',{exact:true}).inputValue(),'저장하지 않은 계획 메모');
+  confirm=true;await panel.getByRole('button',{name:'방문',exact:true}).click();await panel.getByLabel('수급자 연락처',{exact:true}).waitFor();assert(confirms>=2);
   await panel.getByRole('button',{name:'이력·관리',exact:true}).click();await panel.getByRole('button',{name:'기초정보·계약 함께 수정',exact:true}).waitFor();
   await panel.getByRole('button',{name:'수급자 상세 닫기',exact:true}).click();
   await page.evaluate(()=>window.scrollTo(0,0));

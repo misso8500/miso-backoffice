@@ -388,6 +388,20 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.manualRecord(month,await readWorkBody(request),current,request.method==='PUT'));
       return true;
     }
+    const recruitRoute=/^\/api\/work\/recruit\/([^/]+)(\/copies)?$/.exec(path);
+    if(recruitRoute){
+      const id=decodeURIComponent(recruitRoute[1]);
+      if(recruitRoute[2]){if(request.method!=='POST')throw workError(405,'지원하지 않는 요청입니다.');sendJson(response,200,await store.recruitCopy(id,await readWorkBody(request),current));}
+      else if(request.method==='GET')sendJson(response,200,await store.recruit(id));
+      else if(request.method==='PUT')sendJson(response,200,await store.saveRecruit(id,await readWorkBody(request),current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
+    if(path==='/api/work/person-related'){
+      if(request.method!=='GET')throw workError(405,'지원하지 않는 요청입니다.');
+      sendJson(response,200,await store.personRelated(new URL(request.url,'http://localhost').searchParams.get('name')));
+      return true;
+    }
     if(path==='/api/work/claim-prep') {
       if(request.method!=='GET')throw workError(405,'지원하지 않는 요청입니다.');
       sendJson(response,200,await store.claimPrep(new URL(request.url,'http://localhost').searchParams.get('month')));

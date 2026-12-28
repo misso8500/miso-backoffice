@@ -18,6 +18,10 @@
 
 - **인쇄 묶음 부품 추가.** `PrintBundleButton`과 `bundleMarkup`(표지·목차·섹션마다 새 쪽). 견본 화면에 "인쇄 묶음" 칸을 넣어 기준 스크린샷(PC·모바일)을 다시 찍었다. 토큰 값은 바뀌지 않았다.
 
+## v1 보강 · R7a (2026-12-28)
+
+- **복사 버튼 부품 추가.** `CopyButton`(누르면 클립보드에 쓰고 "✓ 복사됨", 이력 기록은 `onCopied`). 견본 화면에 칸을 넣어 기준 스크린샷(PC·모바일)을 다시 찍었다. 토큰 값은 바뀌지 않았다.
+
 ## R0 이후로 미룬 과제 (R1 착수 전 확인)
 
 - Task 2: minor (deferred): font shorthand not scanned for weight; fontWeights counts all decls not only non-token; dev-sidebar.css:418/421 spacing.

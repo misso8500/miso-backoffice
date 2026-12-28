@@ -225,6 +225,18 @@ try {
     for (const r of d.recipients) assert.ok(Number.isInteger(r.open) && Array.isArray(r.days));
     await assert.rejects(store.claimPrep('2026-13'), { status: 400 });
   });
+  await step('R7a 구인 조건·복사 이력·관련 항목', async () => {
+    const id = (await pool.query('SELECT id FROM recipients LIMIT 1')).rows[0]?.id ?? 'r1';
+    const first = await store.recruit(id, '2026-12-28');
+    const saved = await store.saveRecruit(id, { version: first.version, profile: { days: '월~금', hours: '09:00–12:00', wage: 12500, transport: '', requirements: '', contact: '', note: '' } }, a);
+    await assert.rejects(store.saveRecruit(id, { version: first.version, profile: { days: '', hours: '', wage: null, transport: '', requirements: '', contact: '', note: '' } }, a), { status: 409 });
+    await store.recruitCopy(id, { site: 'goyong24' }, a, '2026-12-10T01:00:00Z');
+    await store.recruitCopy(id, { site: 'goyong24' }, a, '2026-12-10T03:00:00Z');
+    const d = await store.recruit(id, '2026-12-28');
+    assert.equal(d.version, saved.version); assert.equal(d.history.length, 1);
+    const rel = await store.personRelated('가');
+    assert.ok(Array.isArray(rel.memos) && Array.isArray(rel.tasks));
+  });
 } catch (error) { failed = true; console.log('FAIL setup'); console.log(error); }
 finally {
   await pool.end();

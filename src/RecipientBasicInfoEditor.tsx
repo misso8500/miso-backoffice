@@ -1,3 +1,4 @@
+import './design/design.css';
 import {visitAssigneeIds} from '../shared/work-visits.mjs';
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
@@ -43,7 +44,7 @@ export default function RecipientBasicInfoEditor({compact=false,recipient,users,
      <header><h3>{title}</h3><button type="button" aria-label={title+' 수정'} onClick={()=>{setNotice('');setEditing(group);}}>수정</button></header>
      <dl>{rows.map(([label,value])=><div key={label}>
        <dt>{label}</dt>
-       <dd>{value||'미등록'}
+       <dd>{value||<><span className="ds-empty-form-blank" aria-hidden="true"/><button type="button" className="ds-empty-form-source" onClick={()=>{setNotice('');setEditing(group);}}>입력</button></>}
          {value&&label==='방문 주소'&&<CopyAddressButton name={base.name} address={value}/>}
          {value&&label.endsWith('연락처')&&/[0-9]/.test(value)&&<a href={'tel:'+value} aria-label={label+' 전화'}>전화</a>}
        </dd>
