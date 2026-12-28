@@ -1,4 +1,5 @@
 import {StatusChip} from './design/StatusChip';
+import './BasicsChips.css';
 
 // 기초정보 빈 항목 표시. 매칭·검사는 막지 않고 보완할 곳만 알린다(Ruling F).
 export default function BasicsChips({markers}:{markers?:string[]}) {

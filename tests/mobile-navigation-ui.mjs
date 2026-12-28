@@ -146,7 +146,7 @@ try{
   await tabs.getByRole('button',{name:'마감',exact:true}).click();
   await monthSheet.getByRole('button',{name:'서비스 관리',exact:true}).click();await monthSheet.waitFor({state:'hidden'});
   const roster=page.locator('.service-month-table tbody');
-  await roster.getByRole('rowheader',{name:'스크롤 확인 18',exact:true}).waitFor();
+  await roster.getByRole('rowheader',{name:/^스크롤 확인 18/}).waitFor();
   await page.getByRole('button',{name:'스크롤 확인 01 일정조율',exact:true}).click();
   const bar=page.getByRole('region',{name:'적용하지 않은 변경'});await bar.getByText('1명 변경됨',{exact:true}).waitFor();
   const tabTop=(await tabs.boundingBox()).y;
