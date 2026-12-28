@@ -24,3 +24,10 @@ test('visit tags outside the hours or on a non-work day are flagged', () => {
   assert.equal(visitTagIssues({ date: '2026-11-02', kind: 'work', start: '08:00', end: '18:00' }, visits).length, 0);
   assert.equal(visitTagIssues({ date: '2026-11-02', kind: 'off', start: '', end: '' }, visits).length, 2);
 });
+
+test('visitTagIssues treats a half day with times like a worked day', () => {
+  const half = { date: '2026-11-02', kind: 'leave', start: '09:00', end: '13:30', leaveDays: 0.5 };
+  assert.deepEqual(visitTagIssues(half, [{ date: '2026-11-02', recipient: 'A', start: '10:00', end: '11:00' }]), []);
+  assert.equal(visitTagIssues(half, [{ date: '2026-11-02', recipient: 'A', start: '15:00', end: '16:00' }]).length, 1);
+  assert.equal(visitTagIssues({ ...half, start: '', end: '', leaveDays: 1 }, [{ date: '2026-11-02', recipient: 'A', start: '10:00', end: '11:00' }]).length, 1);
+});

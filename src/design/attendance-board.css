@@ -1,0 +1,20 @@
+.attendance-board { display: grid; gap: var(--space-item); padding-bottom: calc(var(--space-group) * 3); }
+.attendance-board-summary { margin: 0; color: var(--ink); font-weight: var(--weight-strong); }
+.attendance-board-steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-item); }
+.attendance-board-submit { display: inline-flex; align-items: center; gap: 0.4em; color: var(--ink); }
+.attendance-board-panel { display: grid; gap: var(--space-group); }
+.attendance-board-panel section { display: grid; gap: var(--space-item); }
+.attendance-board-panel h3 { margin: 0; color: var(--ink-muted); font-size: var(--text-caption); font-weight: var(--weight-strong); }
+.attendance-board-panel label { display: grid; gap: 0.25em; color: var(--ink-muted); font-size: var(--text-caption); }
+.attendance-board-panel textarea { min-height: 4.5em; }
+.attendance-board-presets, .attendance-board-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-item); }
+.attendance-board-custom { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-item); }
+.attendance-board-skipped { margin: 0; padding: var(--space-item); border-radius: var(--radius-button); background: var(--state-warning-surface); color: var(--ink); }
+.attendance-board-error { margin: 0; color: var(--state-danger); }
+.attendance-board-issues { padding: var(--space-item); border: 1px solid var(--state-warning); border-radius: var(--radius-button); }
+.attendance-board-issues ul, .attendance-board-evidence { margin: 0; padding-left: 1.2em; color: var(--ink); }
+.attendance-board-empty { margin: 0; color: var(--ink-muted); }
+.attendance-board-memo { display: inline-block; margin-right: 0.4em; padding: 0 0.4em; border-radius: var(--radius-button); background: var(--postit); color: var(--ink); font-size: var(--text-caption); font-weight: var(--weight-strong); }
+.attendance-board-bar { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; gap: var(--space-item); padding: var(--space-item) 0; border-top: 1px solid var(--line); background: var(--surface); }
+/* The floating guide sits bottom-right on a wide screen: keep the actions clear of it. */
+.attendance-board-bar { justify-content: flex-start; }

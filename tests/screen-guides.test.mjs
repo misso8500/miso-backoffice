@@ -20,7 +20,7 @@ const sources = {
   periodicChecks: ['src/RecipientPeriodicChecks.tsx'],
   staffDirectory: ['src/StaffDirectory.tsx'],
   employmentContracts: ['src/App.tsx'],
-  records: ['src/StaffRecords.tsx', 'src/StaffAttendanceTable.tsx'],
+  records: ['src/StaffRecords.tsx', 'src/StaffAttendanceBoard.tsx'],
   staffCounseling: ['src/StaffCounseling.tsx', 'src/StaffCounselingPaper.tsx'],
   training: ['src/StaffTraining.tsx'],
   staffYearRoster: ['src/StaffYearRoster.tsx'],
@@ -37,6 +37,10 @@ const sources = {
   institution: ['src/InstitutionResources.tsx'],
 };
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+test('records guide walks the attendance board', () => {
+  assert.deepEqual(screenGuides.records.steps, ['날짜를 누르거나 끌어서 고릅니다.', '근무 형태 버튼을 누릅니다.', '⚠ 날은 오른쪽 근거를 보고 고칩니다.']);
+});
 
 test('every screen has 2 to 4 short steps', () => {
   assert.deepEqual(Object.keys(screenGuides).sort(), Object.keys(viewTitles).sort());

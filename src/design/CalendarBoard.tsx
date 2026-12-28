@@ -15,6 +15,7 @@ export function CalendarBoard({ month, day, selected = [], onSelect }: {
   const weeks = monthWeeks(month);
   const all = weeks.flat().filter((d): d is string => !!d);
   const anchor = useRef<string | null>(null);
+  const last = useRef<string | null>(null); // 끌기 중 마지막으로 처리한 칸
   const [dragging, setDragging] = useState(false);
 
   const range = (a: string, b: string) => {
@@ -30,11 +31,18 @@ export function CalendarBoard({ month, day, selected = [], onSelect }: {
       return;
     }
     anchor.current = date;
+    last.current = date;
     setDragging(true);
     onSelect([date]);
   };
   const enter = (date: string) => {
-    if (dragging && anchor.current) onSelect(range(anchor.current, date));
+    if (dragging && anchor.current && date !== last.current) { last.current = date; onSelect(range(anchor.current, date)); }
+  };
+  // 터치 끌기: pointerenter가 오지 않으므로 손가락 아래의 칸을 직접 찾는다.
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    if (!dragging || !anchor.current) return;
+    const date = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-date]')?.dataset.date;
+    if (date && date !== last.current) { last.current = date; onSelect(range(anchor.current, date)); }
   };
   const click = (e: MouseEvent<HTMLButtonElement>, date: string) => {
     if (e.detail === 0) { anchor.current = date; onSelect([date]); } // 키보드 활성화
@@ -47,7 +55,7 @@ export function CalendarBoard({ month, day, selected = [], onSelect }: {
   };
 
   return (
-    <div className="ds-cal" role="group" aria-label={`${month} 달력`} onPointerUp={() => setDragging(false)} onPointerCancel={() => setDragging(false)} onPointerLeave={() => setDragging(false)}>
+    <div className="ds-cal" role="group" aria-label={`${month} 달력`} onPointerMove={move} onPointerUp={() => setDragging(false)} onPointerCancel={() => setDragging(false)} onPointerLeave={() => setDragging(false)}>
       <div className="ds-cal-row ds-cal-head" aria-hidden="true">
         {WEEKDAYS.map(w => <span key={w} className="ds-cal-weekday">{w}</span>)}
       </div>
@@ -62,6 +70,7 @@ export function CalendarBoard({ month, day, selected = [], onSelect }: {
                 key={date}
                 type="button"
                 className="ds-cal-day"
+                data-date={date}
                 aria-pressed={on}
                 aria-label={dayLabel(date, v ? v.text ?? (v.tone ? statusMeta(v.tone).defaultLabel : '') : undefined)}
                 onPointerDown={e => down(e, date)}

@@ -6,9 +6,9 @@ export function roleOn(employment: StaffEmployment, date: string) {
 export type StaffProfile = { staffId: string; name: string; organization: string; jobTitle: string; startTime: string; endTime: string; hours: number; employment?: StaffEmployment; version: number };
 export type AttendanceKind = 'pending' | 'work' | 'off' | 'leave' | 'absent' | 'other';
 export type StaffRow = { date: string; reviewed: boolean; kind: AttendanceKind; start: string; end: string; hours: number; leaveDays: number; note: string; signature: string; morning: string; afternoon: string; unknown: string; morningNote: string; afternoonNote: string; other: string };
-export type StaffPayload = { profile: Omit<StaffProfile,'staffId'|'version'|'employment'>; rows: StaffRow[]; imported: string[]; attendance?: Pick<StaffRow,'date'|'kind'|'hours'|'leaveDays'>[] };
+export type StaffPayload = { profile: Omit<StaffProfile,'staffId'|'version'|'employment'>; rows: StaffRow[]; imported: string[]; submittedAt?: string | null; attendance?: Pick<StaffRow,'date'|'kind'|'hours'|'leaveDays'>[] };
 export type StaffDocument = { kind: 'attendance'|'journal'; period: string; payload: StaffPayload; version: number; status: 'draft'|'confirmed'; sourceHash: string; confirmedAt: string | null };
-export type RecordSource = { id: string; version: number; date: string; period: 'morning'|'afternoon'|'unknown'; content: string };
+export type RecordSource = { id: string; version: number; date: string; period: 'morning'|'afternoon'|'unknown'; content: string; stamped?: boolean };
 export type VisitEvidence = { date: string; recipient: string; start: string; end: string };
 export type StaffMonth = { document: StaffDocument; executions: RecordSource[]; visits?: VisitEvidence[]; journalCandidates?: RecordSource[]; leaveDates?: {date:string;days:number}[]; attendance: StaffDocument | null; sourceHash: string; sourceChanged: boolean };
 export type LeavePlan = { id?: string; dates: {date: string; days: number}[]; leaveReason: string; contact: string; substitute: string; applicationDate: string; status: 'draft'|'confirmed'|'used'|'cancelled'; version: number; profile?: Pick<StaffProfile,'name'|'organization'|'jobTitle'>; reason?: string; signedFile?: {name:string;mime:string;previous?:boolean} };
