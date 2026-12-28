@@ -8,6 +8,8 @@ import { GridBoard, type GridCell } from './design/GridBoard';
 import { CalendarBoard } from './design/CalendarBoard';
 import { PostitCard } from './design/PostitCard';
 import { GuideSlide } from './design/GuideSlide';
+import { PrintBundleButton } from './design/PrintBundle';
+import { bundleMarkup } from './lib/print-bundle';
 import type { StatusTone } from './design/status';
 import PageHeading from './PageHeading';
 import './DesignGallery.css';
@@ -74,6 +76,11 @@ export default function DesignGallery({ userId, navigate }: { userId: string; na
           <section className="dg-section" aria-labelledby="dg-material">
             <h2 id="dg-material">재료 줄</h2>
             <MaterialLine missing="가나다 근로계약서" enables="급여 계산" action={{ label: '올리기', onClick: () => setLastCell('올리기') }} />
+          </section>
+
+          <section className="dg-section" aria-labelledby="dg-bundle">
+            <h2 id="dg-bundle">인쇄 묶음</h2>
+            <PrintBundleButton label="견본 인쇄" build={async () => ({ title: '견본 묶음', css: '', markup: bundleMarkup({ title: '견본 묶음', month: '2026-12', createdAt: '2026-12-28', sections: [{ id: 'a', title: '가나다 명세서', html: '<p>견본</p>' }], excluded: ['라마바(명부 미연결)'] }) })} />
           </section>
 
           <section className="dg-section" aria-labelledby="dg-form">
