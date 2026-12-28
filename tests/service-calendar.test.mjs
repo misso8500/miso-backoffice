@@ -19,3 +19,9 @@ test('공휴일 이름이 붙은 날짜 칸도 날짜로 읽는다',async()=>{
   const plan=await parseCalendar((await calendarFile({day1:'1  성탄절 (일반)'})).buffer,'2026-11');
   assert.equal(plan.entries[0].date,'2026-11-01');
 });
+
+test('급여 구분 없이 요양요원만 적힌 칸은 방문으로 읽는다',async()=>{
+  const {buffer}=await calendarFile({total:1,schedule:'[담당자]\n12:00~14:30'});
+  const plan=await parseCalendar(buffer,'2026-11');
+  assert.deepEqual(plan.entries.map(v=>[v.kind,v.worker,v.start,v.end]),[['방문','담당자','12:00','14:30']]);
+});
