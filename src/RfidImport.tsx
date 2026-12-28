@@ -62,7 +62,7 @@ export default function RfidImport({people,month,locked,onSaving}:Props) {
     <p>등록 시 제공일의 계약과 확정 근무조건이 일치하는 요양보호사를 월별 배정에 자동 추가합니다. 기존 배정과 직접 해제한 연결은 유지합니다.</p>
     <p>공단의 월별 실시간전송내용 엑셀을 선택하세요. 서비스 관리에서 등록한 달력과 저장된 최신 전송내용을 대조합니다.</p>
     <div className="transfer-line">
-      <label>월 전체 파일 <input type="file" accept=".xlsx" disabled={!batch||!!history||pending||locked}
+      <label>월 전체 파일 <input id="rfid-month-file" type="file" accept=".xlsx" disabled={!batch||!!history||pending||locked}
         onChange={e=>{
           const source=e.target.files?.[0]; e.target.value='';
           if(source) void run(async()=>{

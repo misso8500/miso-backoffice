@@ -1,0 +1,77 @@
+// R6b RFID 흐름: 진행 줄, 재료 줄, 저장된 대조 결과로 칠한 수급자 달력, 날짜에서 대조 결과로 이동.
+// 모든 API는 가상 응답(가상 이름)이다.
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+import {pathToFileURL} from 'node:url';
+import {openScreen} from './ui-navigation.mjs';
+import {emptyRfidSettings} from '../shared/work-rfid.mjs';
+
+if(!process.env.WORK_UI_CHROME_PATH){console.log('SKIP rfid-flow ui: WORK_UI_CHROME_PATH not set');process.exit(0);}
+const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
+const server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();
+const M='2026-11';
+const sched=(days)=>days.map(d=>({date:`${M}-${d}`,start:'09:00',end:'10:00',kind:'방문',worker:'직원'}));
+const person=(id,name,number,days)=>({id,name,careNumber:number,schedule:sched(days),identityLabel:'',enabled:true,selected:true,serviceStartDate:'2026-01-01',serviceEndDate:'2026-12-31',document:{version:0,settings:emptyRfidSettings(),records:{}}});
+const day=(date,o={})=>({date:`${M}-${date}`,plan:{start:'09:00',end:'10:00'},actual:{start:'09:00',end:'10:00',minutes:60,worker:'직원'},mark:null,flags:[],reason:'',...o});
+let browser;
+try{
+  browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PATH,headless:true});
+  for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
+    const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.clock.install({time:new Date('2026-11-20T03:00:00Z')});
+    let stage='empty',claimReads=0;
+    const claim=()=>({month:M,through:'',rfidVersion:stage==='empty'?0:1,recipients:stage==='full'?[
+      {key:'L1',name:'가상가',careNumber:'L1',hasCalendar:true,open:1,reasoned:0,days:[day('02'),day('03',{mark:'open',flags:['종료 미전송'],actual:{start:'09:00',end:'',minutes:null,worker:'직원'}}),day('03',{plan:{start:'14:00',end:'15:00'},actual:{start:'14:00',end:'15:00',minutes:60,worker:'직원'}}),day('25',{actual:null})]},
+      {key:'L2',name:'가상나',careNumber:'L2',hasCalendar:true,open:0,reasoned:1,days:[day('04',{mark:'reason',flags:['시각 차이'],reason:'일정 변경'})]}]
+      :stage==='transfers'?[{key:'L1',name:'가상가',careNumber:'L1',hasCalendar:false,open:1,reasoned:0,days:[day('02',{plan:null,mark:'open',flags:['계획 없음']})]}]:[]});
+    await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";'}));
+    await page.route('**/api/recipients',r=>r.fulfill({json:[]}));
+    await page.route('**/api/employment-contracts',r=>r.fulfill({json:[]}));
+    await page.route('**/api/backoffice-users',r=>r.fulfill({json:{users:[]}}));
+    await page.route('**/api/work/**',async route=>{
+      const url=new URL(route.request().url()),p=url.pathname;
+      if(p.endsWith('/claim-prep')){claimReads++;return route.fulfill({json:claim()});}
+      if(p.endsWith('/rfid'))return route.fulfill({json:{month:url.searchParams.get('month'),rows:stage==='full'?[person('a','가상가','L1',['02','03','25']),person('b','가상나','L2',['04'])]:[person('a','가상가','L1',[])]}});
+      if(p.endsWith('/rfid-imports'))return route.fulfill({json:{version:stage==='empty'?0:1,rows:[],through:''}});
+      if(p.endsWith('/calendar-reviews'))return route.fulfill({json:[]});
+      if(p.endsWith('/inbox/summary'))return route.fulfill({json:{unreviewed:0,failures:[],lastSuccessAt:{mail:null,notices:null,digest:null}}});
+      if(p.endsWith('/context'))return route.fulfill({json:{me:{id:'u',name:'담당자'},assignees:[],members:[],references:[]}});
+      if(p.endsWith('/today'))return route.fulfill({json:{todo:[],duties:[],rfidUnchecked:0}});
+      if(p.endsWith('/quick-memos'))return route.fulfill({json:{items:[],next:null}});
+      if(p.endsWith('/task-maps'))return route.fulfill({json:{templates:[],runs:[],nodes:[],today:'2026-11-20'}});
+      if(p.endsWith('/day'))return route.fulfill({json:{date:url.searchParams.get('date'),assignee:'all',plans:[],executions:[]}});
+      return route.fulfill({json:p.endsWith('/tasks')||p.endsWith('/scheduled-recipients')||p.endsWith('/recipient-document-register')?[]:{rows:[]}});
+    });
+    await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
+    await openScreen(page,'RFID 확인');
+    const flow=page.getByRole('list',{name:'RFID 진행'});
+    // Task 1: 아무것도 없는 달 → 진행 줄 세 칸과 전송 쪽 재료 줄 하나. 설명 문단과 파일 하나 검사는 보이지 않는다.
+    await flow.getByText('올리지 않음').waitFor();
+    await flow.getByText('등록 0명').waitFor();
+    await flow.getByText('앞 단계 필요').waitFor();
+    await page.getByText('RFID 전송내역 없음 → 대조 시작').waitFor();
+    assert.equal(await page.getByText('급여제공 달력 없음 → 전송내역과 대조').count(),0);
+    assert.equal(await page.locator('.rfid-guidance').count(),0);
+    assert.equal(await page.getByLabel('수급자 전송파일 (.xlsx)').isVisible(),false,'file-only check is folded away');
+    const chooser=page.waitForEvent('filechooser');
+    await page.getByRole('button',{name:'월 전체 파일 올리기',exact:true}).click();
+    await chooser;
+    // 전송만 있는 달 → 달력 쪽 재료 줄, 누르면 서비스 관리로.
+    stage='transfers';
+    await page.getByRole('button',{name:'새로고침'}).first().click();
+    await flow.getByText('등록됨').waitFor();
+    await page.getByText('급여제공 달력 없음 → 전송내역과 대조').waitFor();
+    assert.equal(await page.getByText('RFID 전송내역 없음 → 대조 시작').count(),0);
+    // Task 2·3 단계는 아래에 이어 붙인다.
+    stage='full';
+    await page.getByRole('button',{name:'새로고침'}).first().click();
+    await flow.getByText('미해결 1건').waitFor();
+    //@@TASK2@@
+    stage='transfers';
+    await page.getByRole('button',{name:'새로고침'}).first().click();
+    await page.getByRole('button',{name:'서비스 관리에서 달력 올리기',exact:true}).click();
+    await page.waitForURL(/view=recipientServices/);
+    assert.deepEqual(errors,[]);await page.close();
+  }
+  console.log('PASS: rfid flow steps, material lines, painted recipient calendar, date → comparison (1440, 390)');
+}finally{await browser?.close();await server.close();}

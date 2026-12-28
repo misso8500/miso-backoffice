@@ -1,0 +1,8 @@
+/* R6b RFID 흐름: 진행 줄, 접힌 날짜 묶음 점검. Tokens only. */
+.rfid-flow { margin: 0 0 16px; }
+.rfid-flow-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; padding: 0; }
+.rfid-flow-steps li { display: flex; flex: 1 1 180px; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.rfid-flow-steps li[data-tone="late"] { border-color: var(--state-danger); }
+.rfid-flow-label { color: var(--ink); font-weight: var(--weight-strong); }
+.rfid-bulk-fold { margin: 16px 0 0; border-top: 1px solid var(--line); padding-top: 12px; }
+.rfid-bulk-fold > summary { cursor: pointer; color: var(--ink); font-weight: var(--weight-strong); }
