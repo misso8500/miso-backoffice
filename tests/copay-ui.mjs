@@ -116,7 +116,7 @@ try{
   await f.locator('[data-tab="overview"]').click();
   await f.locator('.copay-person-button').filter({hasText:personName}).click();
   // The recipient's monthly history starts from the month being worked on and shows this month's copay record.
-  await page.getByRole('button',{name:'월별 현황',exact:true}).click();
+  await page.getByRole('button',{name:'제공내역',exact:true}).click();
   const history=page.getByRole('region',{name:'월별 서비스 현황'});
   await history.getByRole('rowheader',{name:month,exact:true}).waitFor();
   assert.doesNotMatch(await history.getByRole('button',{name:new RegExp(`^${month} 본인부담금`)}).innerText(),/자료 없음/);
