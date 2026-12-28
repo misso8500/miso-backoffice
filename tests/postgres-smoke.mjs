@@ -157,6 +157,14 @@ try {
     const line = (await store.today('2026-12-05', a)).todo.find(i => i.kind === 'limit');
     assert.equal(line.title, '한도 초과 예상 1명');
   });
+  await step('R4 기초정보 보완 줄 (today / service month)', async () => {
+    const count = async () => Number(((await store.today('2026-12-05', a)).todo.find(i => i.kind === 'basics')?.title ?? '0').match(/\d+/)[0]);
+    const before = await count();
+    await insert('recipients', { id: 'r-basics', name: '보완', long_term_care_number: 'L-smoke-basics', care_grade: '3등급', service_start_date: '', service_end_date: '', representative_phone: '', enabled: true });
+    assert.equal(await count(), before + 1);
+    const row = (await store.recipientServiceMonth('2026-12')).rows.find(r => r.id === 'r-basics');
+    assert.deepEqual(row.basics, ['계약기간 미등록', '담당 미배정', '연락처 없음']);
+  });
   await step('R4 RFID 날짜 묶음 점검 (bulkCheck)', async () => {
     const at = (d, h) => Date.parse(`2026-12-${d}T${h}:00:00Z`) / 1000;
     const ok = d => ({ from: at(d, '09'), to: at(d, '10'), start: at(d, '09'), end: at(d, '10'), worker: 'W', kind: '자동전송', line: 3 });

@@ -23,7 +23,7 @@ export function transferPairs(rows,people,workers) {
       (!w.contractStartDate||w.contractStartDate<=day) && (!w.contractEndDate||day<=w.contractEndDate));
     const employee=candidates.length===1 ? candidates[0] : undefined;
     const issue=!person?'수급자 확인':!candidates.length?'직원·계약기간 확인':!employee?'동명이인·계약 확인':
-      employee.isDraft||!employee.jobTitle.includes('요양보호사')?'직원 정보 확인':
+      employee.jobTitle&&!employee.jobTitle.includes('요양보호사')?'직원 정보 확인':
       !['방문요양','가족요양'].includes(visit.service)?'급여종류 확인':'';
     const key=JSON.stringify([visit.number,clean(visit.name),clean(visit.worker),employee?.id,issue]);
     let pair=pairs.get(key);

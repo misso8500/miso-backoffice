@@ -24,8 +24,9 @@ async function setup(t) {
   const a = await store.members(user, [user.email]);
   return { db, store, a };
 }
-const person = (db, id, start, extra = {}) => db.prepare(`INSERT INTO recipients(id,name,birth_date,long_term_care_number,care_grade,service_start_date,service_end_date,enabled,is_draft,created_at,updated_at)
-  VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(id, extra.name ?? '가상수급', '1940-01-01', 'L' + id, '3', start, '2027-12-31', 1, 0, now, now);
+const person = (db, id, start, extra = {}) => db.prepare(`INSERT INTO recipients(id,name,birth_date,long_term_care_number,care_grade,service_start_date,service_end_date,enabled,is_draft,created_at,updated_at,phone,representative_phone,assigned_backoffice_user_id)
+  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, extra.name ?? '가상수급', '1940-01-01', 'L' + id, '3', start, extra.end ?? '2027-12-31', extra.enabled ?? 1, 0, now, now,
+  extra.phone ?? '010-0000-0000', extra.representativePhone ?? '', extra.owner === undefined ? 'staff-x' : extra.owner);
 
 test('todo order, tone, targets', async t => {
   const { db, store, a } = await setup(t);
@@ -229,4 +230,17 @@ test('rfidUnchecked treats bulk-marked empty days and holidays as done', async t
   const result = await store.today('2026-12-28', a);
   assert.equal(result.rfidUnchecked, 1);
   assert.equal(result.todo.find(i => i.kind === 'rfid').due, '2026-12-24');
+});
+
+test('기초정보 보완 줄은 계약기간·담당·연락처가 빈 활성 수급자 수를 recipients로 보낸다', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'b1', '2026-01-01');
+  assert.equal((await store.today(date, a)).todo.some(i => i.kind === 'basics'), false);
+  person(db, 'b2', '2026-01-01', { end: '' });
+  person(db, 'b3', '2026-01-01', { owner: null });
+  person(db, 'b4', '2026-01-01', { phone: '', representativePhone: '' });
+  person(db, 'b5', '2026-01-01', { phone: '', representativePhone: '010-1111-2222' });
+  person(db, 'b6', '', { owner: '', phone: '', enabled: 0 });
+  const line = (await store.today(date, a)).todo.find(i => i.kind === 'basics');
+  assert.equal(line.title, '기초정보 보완 3명'); assert.equal(line.tone, 'warn'); assert.equal(line.target, 'recipients'); assert.equal(line.due, null);
 });

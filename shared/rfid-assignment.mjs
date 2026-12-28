@@ -46,13 +46,14 @@ export function assignmentDecision(pair,person,contract,removed) {
     return {existing:true};
   }
   if(removed||existing)return {reason:'직접 해제한 배정'};
-  if(!person.enabled||person.isDraft||person.servicePaused)return {reason:'수급자 상태 확인'};
-  if(!worker.enabled||worker.profileOnly||!worker.contractStartDate||!worker.contractEndDate)return {reason:'근로계약 확인'};
+  // 정보 입력 중·계약기간 미등록은 표시만 한다(Ruling F). 해지·일시정지와 퇴사·명부 전용은 그대로 확인한다.
+  if(!person.enabled||person.servicePaused)return {reason:'수급자 상태 확인'};
+  if(!worker.enabled||worker.profileOnly)return {reason:'근로계약 확인'};
+  if(pair.days.some(day=>worker.contractStartDate&&day<worker.contractStartDate||worker.contractEndDate&&day>worker.contractEndDate))return {reason:'근로계약 확인'};
   if(pair.incomplete)return {reason:'제공 기록 확인'};
   if(!type)return {reason:'확정 근무조건 확인',detail};
   if(pair.visits.some(v=>v.service==='가족요양'&&type!=='가족'))return {reason:'급여종류 확인'};
-  const outside=pair.days.find(day=>!person.serviceStartDate||!person.serviceEndDate||
-    day<person.serviceStartDate||day>person.serviceEndDate);
+  const outside=pair.days.find(day=>person.serviceStartDate&&day<person.serviceStartDate||person.serviceEndDate&&day>person.serviceEndDate);
   if(outside)return {reason:'이용계약 기간 확인',detail:outside+'에 유효한 이용계약 기간을 확인할 수 없습니다.'};
   for(const day of pair.days) {
     const plans=person.schedule.filter(item=>item.date===day);

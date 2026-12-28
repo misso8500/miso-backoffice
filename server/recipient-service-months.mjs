@@ -1,3 +1,4 @@
+import {rowBasicsMarkers} from '../shared/recipient-basics.mjs';
 import {recipientLabels} from '../shared/recipient-labels.mjs';
 import {currentCalendars,calendarDirectory,importCalendars} from './service-calendars.mjs';
 import {readRows, snapshotReader} from './read-snapshot.mjs';
@@ -30,7 +31,7 @@ export async function loadServiceWorkers(q, lockProfiles = false) {
   return [...contractWorkers,...profileWorkers].sort((a,b)=>a.name.localeCompare(b.name,'ko')||a.birthDate.localeCompare(b.birthDate)||a.id.localeCompare(b.id));
 }
 export function createRecipientServiceMonthStore(transaction, read = snapshotReader(transaction)) {
-  const peopleSql = `SELECT id,name,birth_date,care_grade,service_start_date,service_end_date,enabled,is_draft,EXISTS (SELECT 1 FROM recipient_service_pauses p WHERE p.recipient_id=recipients.id AND p.returned_date IS NULL) AS paused FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`;
+  const peopleSql = `SELECT *,EXISTS (SELECT 1 FROM recipient_service_pauses p WHERE p.recipient_id=recipients.id AND p.returned_date IS NULL) AS paused FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`;
   const people = async q => (await q(peopleSql, [])).rows;
   const details = [
     'SELECT recipient_id,payload FROM recipient_service_workers WHERE month=$1',
@@ -49,7 +50,7 @@ export function createRecipientServiceMonthStore(transaction, read = snapshotRea
     const byRecipient = new Map(rounding.map(item => [item.recipient_id,item]));
     const visitTasks = new Map(tasks.map(item => [item.recipient_id,item]));
     const assignees = staff.filter(a => visitAssigneeIds.includes(a.id));
-    return {month,assignees,version:Number(row?.version ?? 0),updatedAt:row?.updated_at ?? null,rows:rows.map(r=>({id:r.id,name:r.name,identityLabel:labels.get(r.id)||'',careGrade:r.care_grade||'',serviceStartDate:r.service_start_date||'',serviceEndDate:r.service_end_date||'',enabled:Boolean(r.enabled),servicePaused:Boolean(r.paused),isDraft:Boolean(r.is_draft),checked:ids.has(r.id),schedule:schedules.get(r.id)??[],workers:workerMap.get(r.id)||[],limit:limitStatus({grade:r.care_grade,entries:schedules.get(r.id)??[],year:month.slice(0,4),rates}),rounding:roundingValue(byRecipient.get(r.id),visitTasks.get(r.id))}))};
+    return {month,assignees,version:Number(row?.version ?? 0),updatedAt:row?.updated_at ?? null,rows:rows.map(r=>({id:r.id,name:r.name,identityLabel:labels.get(r.id)||'',careGrade:r.care_grade||'',serviceStartDate:r.service_start_date||'',serviceEndDate:r.service_end_date||'',enabled:Boolean(r.enabled),servicePaused:Boolean(r.paused),isDraft:Boolean(r.is_draft),basics:rowBasicsMarkers(r),checked:ids.has(r.id),schedule:schedules.get(r.id)??[],workers:workerMap.get(r.id)||[],limit:limitStatus({grade:r.care_grade,entries:schedules.get(r.id)??[],year:month.slice(0,4),rates}),rounding:roundingValue(byRecipient.get(r.id),visitTasks.get(r.id))}))};
   }
   const serviceWorkers=loadServiceWorkers;
 

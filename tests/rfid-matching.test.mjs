@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {matchTransfers} from '../src/lib/rfid-matching.ts';
+import {basicsMarkers} from '../shared/recipient-basics.mjs';
 
 const person={id:'p',name:'수급자',longTermCareNumber:'L1234567890'};
 const worker={id:'w',name:'직원',jobTitle:'요양보호사',enabled:true,isDraft:false};
@@ -71,4 +72,19 @@ test('달력 충돌, 중지, 불완전한 실적과 중복 근무조건은 자�
   conditions.push({...condition});
   assert.match(decide().detail,/2026-01-01.*2건이 겹칩니다/);
   assert.equal(decide().reason,'확정 근무조건 확인');
+});
+
+test('기초정보가 비어도 매칭을 막지 않고 표시만 붙인다',()=>{
+  const draft=match([visit],[{...worker,isDraft:true,jobTitle:''}]);
+  assert.equal(draft[0].issue,'');assert.equal(draft[0].employee.id,'w');
+  assert.equal(match([visit],[{...worker,jobTitle:'사회복지사'}])[0].issue,'직원 정보 확인');
+  const day='2026-01-01';
+  const pair={employee:{id:'a',enabled:true,contractStartDate:'',contractEndDate:''},worker:'갑',days:[day],visits:[{service:'방문요양'}]};
+  const person={id:'b',enabled:true,isDraft:true,serviceStartDate:'',serviceEndDate:'',workers:[],schedule:[]};
+  const conditions=[{recipientId:'b',matchingStatus:'active',documentStatus:'confirmed',effectiveStartDate:day,effectiveEndDate:day,serviceType:'방문'}];
+  assert.equal(assignmentDecision(pair,person,{workConditions:{conditions}},false).type,'방문');
+  assert.equal(assignmentDecision(pair,{...person,serviceStartDate:'2026-02-01',serviceEndDate:'2026-12-31'},{workConditions:{conditions}},false).reason,'이용계약 기간 확인');
+  assert.equal(assignmentDecision(pair,{...person,servicePaused:true},{workConditions:{conditions}},false).reason,'수급자 상태 확인');
+  assert.deepEqual(basicsMarkers({serviceStartDate:'',serviceEndDate:'',phone:'',representativePhone:''}),['계약기간 미등록','담당 미배정','연락처 없음']);
+  assert.deepEqual(basicsMarkers({serviceStartDate:'2026-01-01',serviceEndDate:'2026-12-31',assignedBackofficeUserId:'u',phone:'',representativePhone:'010'}),[]);
 });

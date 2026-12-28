@@ -199,6 +199,8 @@ try{
    await box.getByLabel('RFID 매칭 검색').fill('기존');
    await box.getByText('1일 · 2회 · 120분').click();
    assert.equal(await box.locator('.rfid-pair').count(),1);
+   // 기초정보(계약기간·담당·연락처)가 비어 있어도 조합은 나타나고 표시만 붙는다.
+   for(const label of ['계약기간 미등록','담당 미배정','연락처 없음'])await box.locator('.rfid-pair').getByText(label,{exact:true}).waitFor();
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    if(width===1400){
      await box.locator('.rfid-pair select').selectOption('가족');
@@ -207,6 +209,8 @@ try{
      await page.getByRole('status').filter({hasText:'선택과 요양보호사 매칭을 적용'}).waitFor();
      const result=await call('work/service-month?month='+month);
      assert.equal(result.rows.find(row=>row.id===ids[0]).workers[0].workerId,workerId);
+     assert.deepEqual(result.rows.find(row=>row.id===ids[0]).basics,['계약기간 미등록','담당 미배정','연락처 없음']);
+     await page.getByRole('row').filter({hasText:'서비스매칭 A'}).getByText('담당 미배정',{exact:true}).waitFor();
    }else await box.getByText('가족 · 배정됨').waitFor();
    if(width===390){
      const roster=await call('work/service-month?month='+month);

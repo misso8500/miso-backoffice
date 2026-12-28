@@ -10,6 +10,7 @@ import { resolveHolidays } from '../shared/care-rates.mjs';
 import { loadCareOverrides } from './care-settings.mjs';
 import { limitStatus } from '../shared/limit-check.mjs';
 import { resolveRates } from '../shared/care-rates.mjs';
+import { rowBasicsMarkers } from '../shared/recipient-basics.mjs';
 import { currentCalendars } from './service-calendars.mjs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
@@ -97,6 +98,13 @@ async function limitOver(q, month) {
     limitStatus({ grade: grades.get(c.recipient_id), entries: json(c.payload, []), year: month.slice(0, 4), rates }).over === true).length;
 }
 
+// 계약기간·담당 사회복지사·연락처 중 하나라도 빈 활성 수급자 수. 매칭은 막지 않고 여기서 보완을 알린다.
+// SELECT *: 열 이름이 다른 축약 스키마에서도 같은 기준(shared/recipient-basics.mjs)으로 본다.
+async function basicsMissing(q) {
+  return (await q(`SELECT * FROM recipients WHERE enabled IS NOT FALSE AND ${recipientNotDeleted()}`, [])).rows
+    .filter(row => rowBasicsMarkers(row).length).length;
+}
+
 export function createTodayStore(transaction) {
   return {
     async today(dateValue, current) {
@@ -129,6 +137,8 @@ export function createTodayStore(transaction) {
         if (missing.length) todo.push({ kind: 'rfid', id: 'rfid', title: `RFID 점검 안 한 날 ${missing.length}일`, due: missing[0], tone: 'warn', mine: false, target: 'rfid' });
         const over = await limitOver(q, month);
         if (over) todo.push({ kind: 'limit', id: 'limit', title: `한도 초과 예상 ${over}명`, due: null, tone: 'late', mine: false, target: 'recipientServices' });
+        const basics = await basicsMissing(q);
+        if (basics) todo.push({ kind: 'basics', id: 'basics', title: `기초정보 보완 ${basics}명`, due: null, tone: 'warn', mine: false, target: 'recipients' });
         return { todo: sortTodo(todo, date), duties, rfidUnchecked: missing.length };
       });
     },

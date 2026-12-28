@@ -47,9 +47,10 @@ export function staffDirectoryEntries(profiles: StaffProfile[], contracts: Emplo
 
 export function conditionOverlapsMonth(contract: EmploymentContract, condition: EmploymentWorkCondition, month: string,
   service?: { serviceStartDate: string; serviceEndDate: string }) {
-  if (!contract.enabled || contract.isDraft || !condition.recipientId || condition.matchingStatus === 'pending') return false;
-  if (!contract.contractStartDate || !condition.effectiveStartDate || !condition.effectiveEndDate) return false;
-  const start = [month + '-01', contract.contractStartDate, condition.effectiveStartDate, service?.serviceStartDate || ''].sort().at(-1)!;
+  // 정보 입력 중 계약과 계약 시작일 미등록은 막지 않는다(Ruling F). 근무조건 기간은 조건 자체의 값이라 그대로 본다.
+  if (!contract.enabled || !condition.recipientId || condition.matchingStatus === 'pending') return false;
+  if (!condition.effectiveStartDate || !condition.effectiveEndDate) return false;
+  const start = [month + '-01', contract.contractStartDate || '', condition.effectiveStartDate, service?.serviceStartDate || ''].sort().at(-1)!;
   const end = [month + '-31', contract.contractEndDate, condition.effectiveEndDate, service?.serviceEndDate].filter(Boolean).sort()[0]!;
   return start <= end && (condition.matchingStatus === 'active' || condition.statusDate > start);
 }
