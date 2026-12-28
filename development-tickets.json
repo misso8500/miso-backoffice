@@ -454,5 +454,14 @@
     "acceptance": "월말 순서(달력 검토, 출근부 확정, 업무일지 확정, 인쇄, 롱텀 확정, 제출 체크)대로 작성이 끝나고, 반차는 연차대장에 0.5일로 반영됩니다. 확정 전에는 제출 체크를 할 수 없습니다.",
     "verification": "자동 시험과 화면 검사를 통과했습니다. 배포 직후 확정된 일지에 원본 변경 알림이 한 번 보일 수 있습니다. 반차 인쇄 출근 횟수 등 뒤로 미룬 과제는 docs/staff-records.md에 있습니다.",
     "view": "records"
+  },
+  {
+    "ticketId": "R3",
+    "title": "오늘 탭(R3)",
+    "status": "진행 중",
+    "description": "센터 업무 화면을 해야 할 것(급한 순)과 이번 달 진행표로 바꾸고, 기한 지난 포스트잇과 서비스 변동은 사유를 달아 닫습니다. 메뉴는 5탭으로 줄입니다.",
+    "acceptance": "기한 지남, 오늘, 3일 이내, 이후, 기한 없음 순으로 정렬되고 자동 신호가 있는 분장 업무는 저절로 완료됩니다. 사유 달고 닫은 서비스 변동은 다시 만들어지지 않습니다.",
+    "verification": "자동 시험과 화면 검사, 실제 Postgres 스모크 시험을 통과했습니다. Postgres 운영 DB에는 work_duty_checks, work_quick_memo_dismissals, service_change_memos 테이블 적용이 남아 있습니다(npm run supabase:init). 공휴일 데이터 등 뒤로 미룬 과제는 docs/today-tab.md에 있습니다.",
+    "view": "work"
   }
 ]
