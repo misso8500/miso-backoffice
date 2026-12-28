@@ -14,6 +14,7 @@ import { resolveRates } from '../shared/care-rates.mjs';
 import { currentCalendars } from './service-calendars.mjs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
 import { unappliedPayrollRequests } from './payroll-requests.mjs';
+import { counselingGrid, groupedWorkers } from '../shared/counseling-grid.mjs';
 
 const dutyIds = ['payroll', 'visits', 'insurance', 'copayDocs', 'monitoring', 'hireReport', 'staffCounsel', 'insuranceAcq', 'insuranceLoss', 'severance'];
 const dutyTargets = { payroll: 'payroll', visits: 'visits', insurance: 'employmentContracts', copayDocs: 'copay',
@@ -61,9 +62,13 @@ async function autoSignals(q, month) {
   const meeting = (await q('SELECT payload,updated_at FROM recipient_periodic_meetings WHERE year=$1 AND half=$2', [year, m <= 6 ? 1 : 2])).rows[0];
   if (meeting && json(meeting.payload, {}).meetingDate) done.set('monitoring', meeting.updated_at);
   const start = `${year}-${String(Math.floor((m - 1) / 3) * 3 + 1).padStart(2, '0')}-01`;
-  for (const row of (await q('SELECT payload,updated_at FROM work_staff_counseling WHERE consultation_date BETWEEN $1 AND $2 ORDER BY updated_at DESC', [start, lastDay(month)])).rows) {
-    if (!json(row.payload, {}).archived) { done.set('staffCounsel', row.updated_at); break; }
-  }
+  // 그 분기에 계약이 걸친 직원 전원에게 일지가 있어야 완료다. 대상이 없으면 수동 체크로 둔다.
+  const end = lastDay(month), counselRows = (await q('SELECT id,employee_contract_id,consultation_date,payload,updated_at FROM work_staff_counseling WHERE consultation_date BETWEEN $1 AND $2', [start, end])).rows;
+  const records = counselRows.map(row => ({ id: row.id, employeeContractId: row.employee_contract_id, date: row.consultation_date, archived: Boolean(json(row.payload, {}).archived) }));
+  const grid = counselingGrid({ workers: groupedWorkers((await q('SELECT * FROM employment_contracts', [])).rows), records, year, today: end });
+  const quarter = Math.ceil(m / 3), counselTargets = grid.rows.filter(r => grid.cells[r.workerId][String(quarter)]);
+  done.counselRemaining = grid.remaining(quarter).map(r => r.name);
+  if (counselTargets.length && !done.counselRemaining.length) done.set('staffCounsel', counselRows.filter(r => !json(r.payload, {}).archived).map(r => r.updated_at).sort().at(-1));
   return done;
 }
 
@@ -141,7 +146,8 @@ export function createTodayStore(transaction) {
           const autoAt = duty.kind === 'event' ? undefined : auto.get(duty.id);
           const doneAt = autoAt ?? manual.get(key) ?? null;
           const source = autoAt ? 'auto' : manual.has(key) ? 'manual' : null;
-          return { ...duty, doneAt, source, tone: dueTone(duty.due, doneAt, date) };
+          const extra = duty.id === 'staffCounsel' ? { remaining: auto.counselRemaining ?? [] } : {};
+          return { ...duty, ...extra, doneAt, source, tone: dueTone(duty.due, doneAt, date) };
         });
         // 이전 달에 기한이 든 신고 점검은 체크할 때까지 남긴다. 체크는 기한이 든 달에 저장되므로 month를 함께 보낸다.
         for (const past of monthsBefore(month, carryMonths)) {
@@ -152,7 +158,7 @@ export function createTodayStore(transaction) {
             duties.push({ ...duty, month: past, doneAt, source: doneAt ? 'manual' : null, tone: dueTone(duty.due, doneAt, date) });
           }
         }
-        for (const duty of duties) if (!duty.doneAt) todo.push({ kind: 'duty', id: `duty:${duty.id}:${duty.ref ?? ''}${duty.month ? ':' + duty.month : ''}`, title: duty.title, due: duty.due,
+        for (const duty of duties) if (!duty.doneAt) todo.push({ kind: 'duty', id: `duty:${duty.id}:${duty.ref ?? ''}${duty.month ? ':' + duty.month : ''}`, title: duty.remaining?.length ? `${duty.title} · 남은 ${duty.remaining.length}명` : duty.title, due: duty.due,
           tone: duty.tone, mine: false, ...(duty.ref ? { related: duty.ref } : {}), target: dutyTargets[duty.id] });
         const missing = await rfidUnchecked(q, date);
         if (missing.length) todo.push({ kind: 'rfid', id: 'rfid', title: `RFID 점검 안 한 날 ${missing.length}일`, due: missing[0], tone: 'warn', mine: false, target: 'rfid' });
