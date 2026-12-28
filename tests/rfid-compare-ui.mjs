@@ -95,7 +95,8 @@ try{
     await page.screenshot({path:`/private/tmp/miso-rfid-compare-${viewport.width}.png`,fullPage:true});
     // 달력 없는 수급자
     await items.nth(2).click();
-    await screen.getByText('이 수급자의 12월 달력이 없습니다.',{exact:false}).waitFor();
+    await screen.locator('.rfid-cmp-main .rfid-cmp-empty').waitFor();
+    assert.equal((await screen.locator('.rfid-cmp-main .rfid-cmp-empty').textContent()).trim(),'이 수급자의 12월 달력이 없습니다.');
     // 자료 없는 달
     await screen.getByRole('button',{name:'다음 달'}).click();
     await transferDrop.getByText(/등록 전/).waitFor();

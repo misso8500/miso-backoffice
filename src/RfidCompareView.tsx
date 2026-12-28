@@ -65,7 +65,7 @@ export default function RfidCompareView({ onBusy, navigate: _navigate, userId: _
       requestJson<ReviewEvent[]>(`/api/work/calendar-reviews?month=${month}`, opt),
     ]).then(([rfid, imported, reviews]) => { if (live) { setData(rfid); setBatch(imported); setEvents(reviews); setTimeInput(imported.through ?? ''); } })
       .catch(e => { if (live) setError(failure(e)); });
-    requestJson<ServiceMonth>(`/api/work/service-month?month=${month}`, opt).then(v => { if (live) setService(v); }).catch(() => { if (live) setService(undefined); });
+    requestJson<ServiceMonth>(`/api/work/service-month?month=${month}`, opt).then(v => { if (live) setService(v); }).catch(e => { if (live) { setService(undefined); setError(failure(e)); } });
     return () => { live = false; };
   }, [month, revision]);
 
@@ -147,7 +147,7 @@ export default function RfidCompareView({ onBusy, navigate: _navigate, userId: _
         done={!!batch && batch.version > 0}
         status={batch && batch.version > 0 ? `${batch.updatedAt ? shortDate(batch.updatedAt) + ' ' : ''}등록 · ${batch.rows.length}건` : '등록 전 · 여기로 끌어 놓기'}
         onFiles={readTransfers}/>
-      <FileDrop label="급여제공 달력" accept=".xlsx" multiple disabled={!service || busy}
+      <FileDrop label="급여제공 달력" accept=".xlsx" multiple disabled={service?.month !== month || busy}
         done={roster.length > 0 && withCalendar === roster.length}
         status={`${roster.length}명 중 ${withCalendar}명 등록${withCalendar < roster.length ? ' · 여기로 끌어 놓기' : ''}`}
         onFiles={files => void calendar.preview(files)}/>
@@ -205,7 +205,7 @@ export default function RfidCompareView({ onBusy, navigate: _navigate, userId: _
             </div>}
           </div>
         </div>
-        {!current.hasCalendar ? <p className="rfid-cmp-empty">이 수급자의 {m}월 달력이 없습니다. 왼쪽 아래에서 달력을 올려 주세요.</p>
+        {!current.hasCalendar ? <p className="rfid-cmp-empty">이 수급자의 {m}월 달력이 없습니다.</p>
           : tab === 'calendar' ? <RfidCompareCalendar month={month} cells={cells} selected={openDate} onSelect={setOpenDate} filter={filter}>
             <aside className="rfid-cmp-side" aria-label="그날 패널">
               <h3>{m}월 {Number(openDate.slice(-2))}일</h3>
