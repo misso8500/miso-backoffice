@@ -42,7 +42,7 @@ export default function MobileTabBar({ active, sheetGroup, onOpenSheet, onGo, ac
   function choose(group: NavGroup, button: HTMLButtonElement) {
     // Focus returns to the pressed tab when the sheet closes, also for a single-screen tab pressed over an open sheet.
     opener.current = button;
-    if (group.views.length === 1) { if (onGo(group.views[0])) onOpenSheet(null); return; }
+    if (group.views.length === 1) { onGo(group.views[0]); onOpenSheet(null); return; }
     onOpenSheet(sheetGroup === group.id ? null : group.id);
   }
 
@@ -52,7 +52,7 @@ export default function MobileTabBar({ active, sheetGroup, onOpenSheet, onGo, ac
       <h2>{sheet.title}</h2>
       <div className="mobile-sheet-views">
         {sheet.views.map(view => <button key={view} type="button" className={view === active ? 'is-current' : ''}
-          aria-current={view === active ? 'page' : undefined} onClick={() => { if (onGo(view)) onOpenSheet(null); }}>
+          aria-current={view === active ? 'page' : undefined} onClick={() => { onGo(view); onOpenSheet(null); }}>
           {view === active ? `✓ ${viewTitles[view]} (지금 화면)` : viewTitles[view]}{badges?.[view] && <span className="nav-badge">{badges[view]}</span>}
         </button>)}
       </div>

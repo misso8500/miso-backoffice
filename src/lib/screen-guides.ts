@@ -185,6 +185,13 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '[편집 모드]에서 받는 경로와 관찰 내용을 고칩니다.',
     ],
   },
+  careSettings: {
+    steps: [
+      '연도를 고르고 확인 필요 칸을 공식 자료와 맞춰 고칩니다.',
+      '공휴일은 날짜를 고르고 [공휴일 추가]를 누르거나 [삭제]를 누릅니다.',
+      '[저장]을 누르면 마감 화면의 계산에 반영됩니다.',
+    ],
+  },
   designGallery: {
     steps: [
       '부품을 바꾸면 이 화면과 기준 스크린샷을 함께 확인합니다.',

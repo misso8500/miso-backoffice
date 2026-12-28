@@ -34,6 +34,7 @@ const sources = {
   developmentTickets: ['src/DevelopmentTickets.tsx'],
   userChecklist: ['src/UserChecklist.tsx'],
   designGallery: ['src/DesignGallery.tsx'],
+  careSettings: ['src/CareSettings.tsx'],
   institution: ['src/InstitutionResources.tsx'],
 };
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');

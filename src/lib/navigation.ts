@@ -1,4 +1,4 @@
-export type ViewId = 'work'|'memoSort'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery';
+export type ViewId = 'work'|'memoSort'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery'|'careSettings';
 export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'|'dev'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'|'Code'; views: ViewId[] };
 
 export const navGroups: NavGroup[] = [
@@ -6,7 +6,7 @@ export const navGroups: NavGroup[] = [
   { id: 'month', title: '이번 달 마감', tabLabel: '마감', icon: 'CalendarDays', views: ['recipientServices', 'staffServiceConnections', 'rfid', 'copay', 'payroll'] },
   { id: 'recipient', title: '방문·상담', tabLabel: '방문·상담', icon: 'UserRound', views: ['visits', 'prospects', 'periodicChecks', 'staffCounseling'] },
   { id: 'staff', title: '사람', tabLabel: '사람', icon: 'Users', views: ['recipients', 'quickRegister', 'recipientStatus', 'staffDirectory', 'employmentContracts', 'staffYearRoster'] },
-  { id: 'docs', title: '내 기록·서류철', tabLabel: '서류철', icon: 'FolderOpen', views: ['records', 'training', 'evaluation', 'institution', 'operationsDashboard', 'documentRegister', 'userManual'] },
+  { id: 'docs', title: '내 기록·서류철', tabLabel: '서류철', icon: 'FolderOpen', views: ['records', 'training', 'evaluation', 'institution', 'operationsDashboard', 'documentRegister', 'userManual', 'careSettings'] },
   { id: 'dev', title: '개발자', tabLabel: '개발자', icon: 'Code', views: ['developmentTickets', 'userChecklist', 'designGallery'] },
 ];
 
@@ -38,6 +38,7 @@ export const viewTitles: Record<ViewId, string> = {
   developmentTickets: '개발 티켓',
   userChecklist: '사용자 점검표',
   designGallery: '디자인 견본',
+  careSettings: '수가·공휴일 설정',
   institution: '기관 연락처·공문 서식',
 };
 
