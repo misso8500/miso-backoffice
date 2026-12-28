@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import companySeal from '../docs/prototypes/assets/copay-company-seal.png?url';
 import type { LedgerLine } from '../shared/payroll-rules.mjs';
 import { downloadBlob } from './lib/payroll-export';
-import { loadImage, renderSlipPng, slipData, slipFileName } from './lib/payroll-slip';
+import { correctionSlipData, correctionSlipFileName, loadImage, renderSlipPng, slipData, slipFileName, type SlipData } from './lib/payroll-slip';
+import { correctionOrder, isAdjustCorrection, type PayrollCorrection } from './lib/payroll';
 
 const won = (value: number) => value.toLocaleString('ko-KR');
 
 /** 3단계: 확정·가져온 달의 사람별 명세서 이미지. 브라우저에서 그려 내려받기만 하고 어디에도 남기지 않는다. */
 /** institution: null이면 기관명을 불러오지 못한 것(빈 칸 안내 대신 불러오기 오류를 보인다). */
-export default function PayrollSlips({ month, lines, payDate, institution, notes }: {
-  month: string; lines: LedgerLine[]; payDate: string; institution: string | null; notes: string;
+export default function PayrollSlips({ month, lines, payDate, institution, notes, corrections = [] }: {
+  month: string; lines: LedgerLine[]; payDate: string; institution: string | null; notes: string; corrections?: PayrollCorrection[];
 }) {
   const [working, setWorking] = useState('');
   const [progress, setProgress] = useState('');
@@ -21,10 +22,16 @@ export default function PayrollSlips({ month, lines, payDate, institution, notes
   const noInstitution = institution === null;
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
 
-  function render(line: LedgerLine) {
+  const fixes = corrections.filter(isAdjustCorrection).map(item => {
+    const n = correctionOrder(corrections, item.id), line = lines.find(l => l.workerKey === item.workerKey);
+    return { item, n, name: correctionSlipFileName(month, item.workerName, n),
+      data: () => correctionSlipData(month, n, item, line, item.transferDate ?? '이체 전', institution ?? '') };
+  });
+  function draw(data: SlipData) {
     seal.current ??= loadImage(companySeal).catch(cause => { seal.current = null; throw cause; });
-    return seal.current.then(image => renderSlipPng(slipData(month, line, payDate, institution ?? '', notes), image));
+    return seal.current.then(image => renderSlipPng(data, image));
   }
+  const render = (line: LedgerLine) => draw(slipData(month, line, payDate, institution ?? '', notes));
   async function run(label: string, job: () => Promise<void>) {
     setWorking(label); setError('');
     try { await job(); }
@@ -47,6 +54,7 @@ export default function PayrollSlips({ month, lines, payDate, institution, notes
       used.add(name);
       zip.file(name, await render(line));
     }
+    for (const fix of fixes) { let name = fix.name; for (let n = 2; used.has(name); n++) name = fix.name.replace(/\.png$/, `_${n}.png`); used.add(name); zip.file(name, await draw(fix.data())); }
     setProgress('zip 묶는 중…');
     downloadBlob(await zip.generateAsync({ type: 'blob' }), `급여명세서-${month}.zip`);
   }).finally(() => setProgress(''));
@@ -76,6 +84,18 @@ export default function PayrollSlips({ month, lines, payDate, institution, notes
         </div></td>
       </tr>)}</tbody>
     </table></div>
+    {!!fixes.length && <div className="payroll-table payroll-compact"><table>
+      <caption className="payroll-visually-hidden">{month} 정정 명세서</caption>
+      <thead><tr><th scope="col">정정</th><th scope="col">차액</th><th scope="col">명세서</th></tr></thead>
+      <tbody>{fixes.map(fix => <tr key={fix.item.id} data-correction-slip>
+        <th scope="row">{fix.item.workerName} {fix.n}차</th>
+        <td>{fix.item.direction === 'pay' ? '' : '-'}{won(fix.item.diff)}원</td>
+        <td><div className="payroll-slip-actions">
+          <button type="button" className="secondary-button" disabled={Boolean(working) || noInstitution}
+            onClick={() => void run(fix.item.id, async () => downloadBlob(await draw(fix.data()), fix.name))}>이미지 내려받기</button>
+        </div></td>
+      </tr>)}</tbody>
+    </table></div>}
     {preview && <dialog className="payroll-detail-dialog payroll-slip-preview" ref={node => { if (node && !node.open) node.showModal(); }}
       aria-labelledby="payroll-slip-preview-title" onCancel={() => setPreview(null)}>
       <div className="payroll-stage-heading"><h3 id="payroll-slip-preview-title">{preview.name} 명세서</h3>

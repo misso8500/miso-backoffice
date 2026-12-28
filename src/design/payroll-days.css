@@ -1,0 +1,9 @@
+.payroll-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-item); min-width: 0; }
+.payroll-days-panel { display: grid; gap: var(--space-item); }
+.payroll-days-panel section { display: grid; gap: var(--space-item); }
+.payroll-days-panel h3, .payroll-days-panel p { margin: 0; }
+.payroll-days-panel h3 { color: var(--ink-muted); font-size: var(--text-caption); font-weight: var(--weight-strong); }
+.payroll-days-panel ul { margin: 0; padding-left: 1.2em; color: var(--ink); }
+.payroll-days-panel label { display: grid; gap: 0.25em; color: var(--ink-muted); font-size: var(--text-caption); }
+.payroll-days-panel textarea { min-height: 4.5em; }
+.payroll-days-actions { display: flex; flex-wrap: wrap; gap: var(--space-item); }

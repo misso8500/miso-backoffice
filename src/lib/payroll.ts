@@ -1,5 +1,6 @@
 import type { WorkRow } from './payroll-work';
 import { careGroup, coversWorkPeriod, payrollBirth, sameWorkType } from './payroll-work.ts';
+import type { DayAdjust, DayBase } from '../../shared/payroll-days.mjs';
 import type { HourRow, LedgerLine, PayrollSettings, RowTerms, TaxRow, WorkerProfile } from '../../shared/payroll-rules.mjs';
 import type { EmploymentContract, EmploymentContractTerm, EmploymentWorkCondition, Recipient } from '../types';
 
@@ -17,8 +18,8 @@ export type PayrollSnapshot = {
 };
 export type PayrollHistoryEntry = { at: string; by: string; action: string; reason?: string; [key: string]: unknown };
 export type PayrollMonthV2 = {
-  version: number; status: PayrollStatus; rows: HourRow[]; overrides: PayrollOverrides; snapshot: PayrollSnapshot | null;
-  corrections: unknown[]; history: PayrollHistoryEntry[]; legacy: unknown; updatedAt: string | null;
+  version: number; status: PayrollStatus; rows: HourRow[]; overrides: PayrollOverrides; dayAdjust?: DayAdjust; dayAdjustBase?: DayBase; snapshot: PayrollSnapshot | null;
+  corrections: PayrollCorrection[]; history: PayrollHistoryEntry[]; legacy: unknown; updatedAt: string | null;
   /** 월 조회(GET)에만 온다: 명세서에 쓰는 기관명 */
   institution?: { name: string };
 };
@@ -200,8 +201,8 @@ const monthQuery = (month: string) => '?month=' + encodeURIComponent(month);
 
 export const loadPreviousHours = (month: string) => api<{rows: PreviousHoursRow[]}>('/api/work/payroll' + monthQuery(month) + '&view=hours');
 export const loadPayrollMonth = (month: string) => api<PayrollMonthV2>('/api/work/payroll' + monthQuery(month));
-export const savePayrollMonth = (month: string, version: number, rows: HourRow[], overrides: PayrollOverrides) =>
-  api<PayrollMonthV2>('/api/work/payroll' + monthQuery(month), 'PUT', { version, rows, overrides });
+export const savePayrollMonth = (month: string, version: number, rows: HourRow[], overrides: PayrollOverrides, dayAdjust?: DayAdjust, dayAdjustBase?: DayBase) =>
+  api<PayrollMonthV2>('/api/work/payroll' + monthQuery(month), 'PUT', { version, rows, overrides, ...(dayAdjust ? { dayAdjust, dayAdjustBase: dayAdjustBase ?? {} } : {}) });
 export const confirmPayrollMonth = (month: string, version: number) =>
   api<PayrollMonthV2>('/api/work/payroll/confirm' + monthQuery(month), 'POST', { version });
 export const reopenPayrollMonth = (month: string, version: number, reason: string) =>
@@ -225,3 +226,44 @@ export type HistoryImportResult = {
 };
 export const importPayrollHistory = (input: { file: string; filename: string; upTo?: string; apply?: boolean; acknowledged?: boolean }) =>
   api<HistoryImportResult>('/api/work/payroll/history-import', 'POST', input);
+
+// ---- 급여 적용 요청 ----
+export type PayrollRequestStatus = 'requested' | 'applied' | 'checked';
+export type PayrollRequest = {
+  id: string; month: string; workerKey: string; workerName: string; item: string; amount: number | null; note: string;
+  sourceMemoId: string | null; status: PayrollRequestStatus; requestedBy: string; requestedAt: string;
+  appliedBy: string | null; appliedAt: string | null; checkedBy: string | null; checkedAt: string | null; version: number;
+};
+export type PayrollRequestWorker = { key: string; name: string };
+export const loadPayrollRequests = (month: string) =>
+  api<{ requests: PayrollRequest[]; workers: PayrollRequestWorker[] }>('/api/work/payroll/requests?month=' + month, 'GET', undefined, true);
+export const advancePayrollRequest = (request: PayrollRequest, status: 'applied' | 'checked') =>
+  api<PayrollRequest>('/api/work/payroll/requests/' + encodeURIComponent(request.id), 'PUT', { status, version: request.version });
+
+// ---- 확정 후 급여 정정 ----
+export type PayrollAdjustCorrection = {
+  id: string; kind: 'adjust'; workerKey: string; workerName: string; original: number; corrected: number; diff: number;
+  direction: 'pay' | 'recover'; reason: string; evidence: string; transferDate: string | null; status: 'requested' | 'done' | 'checked'; by: string; at: string;
+};
+/** 지난 급여 가져오기에서 붙은 착오분(kind 없음) */
+export type PayrollImportedCorrection = { kind?: undefined; month: string; workerName: string; birth?: string;
+  before: { gross: number; net: number }; after: { gross: number; net: number }; paid: number | null };
+export type PayrollCorrection = PayrollAdjustCorrection | PayrollImportedCorrection;
+export const isAdjustCorrection = (value: PayrollCorrection | null | undefined): value is PayrollAdjustCorrection => value?.kind === 'adjust';
+/** 새 정정의 원래 금액: 마지막 정정 금액, 없으면 확정 실지급액 */
+export function correctionBase(corrections: PayrollCorrection[], workerKey: string, net: number) {
+  const last = corrections.filter(isAdjustCorrection).filter(item => item.workerKey === workerKey).at(-1);
+  return last ? last.corrected : Math.round(net);
+}
+/** 근로자별 정정 차수(1부터, 남긴 순서) */
+export function correctionOrder(corrections: PayrollCorrection[], id: string) {
+  const adjust = corrections.filter(isAdjustCorrection);
+  const target = adjust.find(item => item.id === id);
+  return target ? adjust.filter(item => item.workerKey === target.workerKey).findIndex(item => item.id === id) + 1 : 0;
+}
+export const addPayrollCorrection = (month: string, version: number, input: { workerKey: string; original: number; corrected: number; reason: string; evidence: string }) =>
+  api<PayrollMonthV2>('/api/work/payroll/corrections' + monthQuery(month), 'POST', { version, ...input });
+export const advancePayrollCorrection = (month: string, version: number, id: string, status: 'done' | 'checked', transferDate?: string) =>
+  api<PayrollMonthV2>('/api/work/payroll/corrections/' + encodeURIComponent(id) + monthQuery(month), 'PUT', { version, status, ...(transferDate ? { transferDate } : {}) });
+export type PayrollReconcileResult = { year: number; taxTable: boolean; months: (import('../../shared/payroll-reconcile.mjs').ReconcileMonth & { month: string })[] };
+export const loadPayrollReconcile = (year: number) => api<PayrollReconcileResult>('/api/work/payroll/reconcile?year=' + year, 'GET', undefined, true);

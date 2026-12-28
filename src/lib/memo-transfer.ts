@@ -1,11 +1,12 @@
 import { requestJson } from '../storage';
 
-export type MemoDestination = 'task' | 'journal' | 'rfid';
+export type MemoDestination = 'task' | 'journal' | 'rfid' | 'payroll';
 
 export type TransferBody =
   | { destination: 'task'; assigneeId?: string; dueDate?: string }
   | { destination: 'journal'; assigneeId: string }
-  | { destination: 'rfid'; recipientId: string; date: string; assigneeId: string };
+  | { destination: 'rfid'; recipientId: string; date: string; assigneeId: string }
+  | { destination: 'payroll'; month: string; workerKey: string; item: string; amount?: number; assigneeId: string };
 
 export type PublicTransfer = {
   id: string;

@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS work_memo_transfers (
   id TEXT PRIMARY KEY,
   memo_id TEXT NOT NULL REFERENCES work_quick_memos(id),
-  destination TEXT NOT NULL CHECK(destination IN ('task','journal','rfid')),
+  destination TEXT NOT NULL CHECK(destination IN ('task','journal','rfid','payroll')),
   target TEXT NOT NULL,
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL,

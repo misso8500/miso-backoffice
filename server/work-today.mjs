@@ -1,4 +1,5 @@
 // 오늘 탭: 해야 할 것(포스트잇·서비스 변동·분장 업무·RFID 미점검)과 업무 체크, 사유 달고 닫기.
+import { employmentEvents } from '../shared/employment-events.mjs';
 import { dutiesFor, dueTone, sortTodo, addDays } from '../shared/duty-rules.mjs';
 import { validBasicDate } from '../shared/recipient-basic-info.mjs';
 import { syncServiceMemos } from './service-change-memos.mjs';
@@ -12,10 +13,16 @@ import { limitStatus } from '../shared/limit-check.mjs';
 import { resolveRates } from '../shared/care-rates.mjs';
 import { currentCalendars } from './service-calendars.mjs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
+import { unappliedPayrollRequests } from './payroll-requests.mjs';
 
-const dutyIds = ['payroll', 'visits', 'insurance', 'copayDocs', 'monitoring', 'hireReport', 'staffCounsel'];
+const dutyIds = ['payroll', 'visits', 'insurance', 'copayDocs', 'monitoring', 'hireReport', 'staffCounsel', 'insuranceAcq', 'insuranceLoss', 'severance'];
 const dutyTargets = { payroll: 'payroll', visits: 'visits', insurance: 'employmentContracts', copayDocs: 'copay',
-  monitoring: 'periodicChecks', hireReport: 'employmentContracts', staffCounsel: 'staffCounseling' };
+  monitoring: 'periodicChecks', hireReport: 'employmentContracts', staffCounsel: 'staffCounseling',
+  insuranceAcq: 'employmentContracts', insuranceLoss: 'employmentContracts', severance: 'employmentContracts' };
+const staffDutyIds = ['insuranceAcq', 'insuranceLoss', 'severance'];
+const carryMonths = 3;
+// 이 달 이전에 쌓인 지난 신고는 따라가지 않는다(출시 달부터만 점검).
+export const RELEASE_MONTH = '2026-12';
 // Open memos shown in 오늘: every due-dated one plus undated ones from the last 60 days, at most 200.
 const memoWindowDays = 60, memoLimit = 200;
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -60,12 +67,14 @@ async function autoSignals(q, month) {
   return done;
 }
 
-// is_draft/enabled are INTEGER in SQLite and BOOLEAN in Postgres; IS NOT TRUE/FALSE works on both.
-export const hireSql = 'SELECT worker_name,contract_start_date FROM employment_contracts WHERE contract_start_date LIKE $1 AND is_draft IS NOT TRUE AND enabled IS NOT FALSE ORDER BY contract_start_date,id';
-async function hires(q, month) {
-  return (await q(hireSql, [month + '-%'])).rows
-    .filter(row => validBasicDate(row.contract_start_date) && row.worker_name)
-    .map(row => ({ name: row.worker_name, contractDate: row.contract_start_date }));
+export const staffContractsSql = 'SELECT worker_name,worker_birth_date,contract_start_date,contract_end_date FROM employment_contracts WHERE is_draft IS NOT TRUE AND enabled IS NOT FALSE ORDER BY contract_start_date,id';
+async function staffEvents(q) {
+  return employmentEvents((await q(staffContractsSql, [])).rows.map(row => ({ name: row.worker_name, birth: row.worker_birth_date ?? '',
+    start: row.contract_start_date, end: row.contract_end_date })));
+}
+function monthsBefore(month, count) {
+  const [y, m] = month.split('-').map(Number);
+  return Array.from({ length: count }, (_, i) => new Date(Date.UTC(y, m - 2 - i, 1)).toISOString().slice(0, 7)).filter(past => past >= RELEASE_MONTH);
 }
 
 async function rfidUnchecked(q, date) {
@@ -125,14 +134,25 @@ export function createTodayStore(transaction) {
           ...(row.related_name ? { related: row.related_name } : {}), target: row.service ? 'recipients' : 'memoSort' }));
         const auto = await autoSignals(q, month);
         const manual = new Map((await q('SELECT duty,ref,done_at FROM work_duty_checks WHERE month=$1', [month])).rows.map(r => [`${r.duty}:${r.ref}`, r.done_at]));
-        const duties = dutiesFor(month, { holidays: resolveHolidays(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored), hires: await hires(q, month) }).map(duty => {
+        const events = await staffEvents(q);
+        const holidays = resolveHolidays(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored);
+        const duties = dutiesFor(month, { holidays, hires: events.filter(e => e.kind === 'hire' && e.date.startsWith(month + '-')).map(e => ({ name: e.name, birth: e.birth, contractDate: e.date })), staffEvents: events }).map(duty => {
           const key = `${duty.id}:${duty.ref ?? ''}`;
           const autoAt = duty.kind === 'event' ? undefined : auto.get(duty.id);
           const doneAt = autoAt ?? manual.get(key) ?? null;
           const source = autoAt ? 'auto' : manual.has(key) ? 'manual' : null;
           return { ...duty, doneAt, source, tone: dueTone(duty.due, doneAt, date) };
         });
-        for (const duty of duties) if (!duty.doneAt) todo.push({ kind: 'duty', id: `duty:${duty.id}:${duty.ref ?? ''}`, title: duty.title, due: duty.due,
+        // 이전 달에 기한이 든 신고 점검은 체크할 때까지 남긴다. 체크는 기한이 든 달에 저장되므로 month를 함께 보낸다.
+        for (const past of monthsBefore(month, carryMonths)) {
+          const checked = new Map((await q('SELECT duty,ref,done_at FROM work_duty_checks WHERE month=$1', [past])).rows.map(r => [`${r.duty}:${r.ref}`, r.done_at]));
+          for (const duty of dutiesFor(past, { staffEvents: events })) {
+            if (!staffDutyIds.includes(duty.id)) continue;
+            const key = `${duty.id}:${duty.ref}`, doneAt = checked.get(key) ?? null;
+            duties.push({ ...duty, month: past, doneAt, source: doneAt ? 'manual' : null, tone: dueTone(duty.due, doneAt, date) });
+          }
+        }
+        for (const duty of duties) if (!duty.doneAt) todo.push({ kind: 'duty', id: `duty:${duty.id}:${duty.ref ?? ''}${duty.month ? ':' + duty.month : ''}`, title: duty.title, due: duty.due,
           tone: duty.tone, mine: false, ...(duty.ref ? { related: duty.ref } : {}), target: dutyTargets[duty.id] });
         const missing = await rfidUnchecked(q, date);
         if (missing.length) todo.push({ kind: 'rfid', id: 'rfid', title: `RFID 점검 안 한 날 ${missing.length}일`, due: missing[0], tone: 'warn', mine: false, target: 'rfid' });
@@ -140,6 +160,8 @@ export function createTodayStore(transaction) {
         if (over) todo.push({ kind: 'limit', id: 'limit', title: `한도 초과 예상 ${over}명`, due: null, tone: 'late', mine: false, target: 'recipientServices' });
         const basics = await basicsMissing(q);
         if (basics) todo.push({ kind: 'basics', id: 'basics', title: `기초정보 보완 ${basics}명`, due: null, tone: 'warn', mine: false, target: 'recipients' });
+        const requests = await unappliedPayrollRequests(q);
+        if (requests) todo.push({ kind: 'payroll', id: 'payroll-requests', title: `급여 적용 요청 ${requests}건`, due: null, tone: 'warn', mine: false, target: 'payroll' });
         return { todo: sortTodo(todo, date), duties, rfidUnchecked: missing.length };
       });
     },

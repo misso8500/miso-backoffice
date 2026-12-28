@@ -35,13 +35,11 @@ test('fixed dues and seasonal duties', () => {
   assert.equal(find(dutiesFor('2028-02'), 'copayDocs').due, '2028-02-29');
 });
 
-test('hires create event items', () => {
+test('hires create one hireReport event item (no per-hire 가입확인)', () => {
   const list = dutiesFor('2026-12', { hires: [{ name: '가나다', contractDate: '2026-12-08' }] });
   const events = list.filter((d) => d.kind === 'event');
-  assert.equal(events.length, 2);
-  assert.deepEqual(events.map((d) => d.id).sort(), ['hireReport', 'insurance']);
-  for (const e of events) { assert.equal(e.due, '2026-12-09'); assert.equal(e.ref, '가나다'); }
-  assert.equal(list.filter((d) => d.id === 'insurance' && d.kind === 'monthly').length, 1);
+  assert.deepEqual(events.map((d) => [d.id, d.due, d.ref]), [['hireReport', '2026-12-09', '가나다']]);
+  assert.equal(list.filter((d) => d.id === 'insurance').length, 1);
   assert.equal(dutiesFor('2026-12', { hires: [{ name: '라마바', contractDate: '2026-12-31' }] }).find((d) => d.id === 'hireReport').due, '2027-01-01');
 });
 

@@ -110,11 +110,11 @@ try{
    const action=page.locator('.workspace-page-heading-actions:visible').first();
    if(label==='phone'&&await action.count()){
     // Measure both after the scroll above; the taller 오늘 board can leave the page scrolled.
-    const first=await action.locator('button,a').first().boundingBox(),now=await box.boundingBox();
+    const first=await action.locator('button,a,select').first().boundingBox(),now=await box.boundingBox();
     if(first)assert(now.y+now.height<=first.y,`${title}: box (${Math.round(now.y)}) comes before the heading buttons (${Math.round(first.y)}) at 390`);
    }
    if(label==='pc'&&await action.count()){
-    const first=await action.locator('button,a').first().boundingBox();
+    const first=await action.locator('button,a,select').first().boundingBox();
     if(first)assert(first.y<rect.y,`${title}: on PC the heading buttons stay beside the title, above the box`);
    }
    // 본인부담금 draws its title inside its frame, below the box.

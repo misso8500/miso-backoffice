@@ -1,0 +1,13 @@
+.payroll-reconcile { display: grid; gap: var(--space-item); min-width: 0; }
+.payroll-reconcile-year { display: inline-flex; align-items: center; gap: 0.5em; }
+.payroll-reconcile-months { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-item); }
+.payroll-reconcile-months button { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25em; }
+.payroll-reconcile-scroll { overflow-x: auto; max-width: 100%; min-width: 0; }
+.payroll-reconcile-table { border-collapse: collapse; font-size: var(--text-small); }
+.payroll-reconcile-table th, .payroll-reconcile-table td { border-bottom: 1px solid var(--line); padding: 0.4em 0.6em; text-align: right; vertical-align: top; white-space: nowrap; }
+.payroll-reconcile-table th[scope="row"] { text-align: left; white-space: normal; min-width: 7em; }
+.payroll-reconcile-table th[scope="row"] .ds-chip { display: flex; }
+.payroll-reconcile-table td .ds-chip { display: flex; justify-content: flex-end; }
+.payroll-reconcile-table tfoot th, .payroll-reconcile-table tfoot td { border-top: 1px solid var(--line-strong); font-weight: var(--weight-strong); }
+.payroll-reconcile-amount { display: block; }
+.payroll-reconcile-none { display: block; color: var(--ink-muted); }

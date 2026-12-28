@@ -7,6 +7,8 @@ export type SlipData = {
   worker: { name: string; position: string; recipients: string[]; hours: number };
   pay: [string, number][]; deduct: [string, number][];
   payTotal: number; deductTotal: number; net: number; notes: string; payDate: string;
+  /** 정정 명세서: 공제 칸과 합계 줄 대신 정정 전·후·차액만 그린다. */
+  correction?: { netLabel: string };
 };
 
 const amount = (value: unknown) => Number(value) || 0;
@@ -35,6 +37,21 @@ export function slipData(month: string, line: LedgerLine, payDate: string, insti
   };
 }
 
+/** 정정 명세서: 같은 그림틀에 원래·정정·차액을 적는다. n은 그 근로자의 정정 차수. */
+export function correctionSlipData(month: string, n: number, correction: { original: number; corrected: number; diff: number; direction: 'pay' | 'recover'; reason: string; evidence: string },
+  line: LedgerLine | undefined, payDate: string, institution: string): SlipData {
+  const [year, number] = month.split('-').map(Number);
+  const signed = correction.direction === 'pay' ? correction.diff : -correction.diff;
+  const notes = ['세금 정산 기준 확인 필요', `사유: ${correction.reason}`, ...(correction.evidence ? [`근거: ${correction.evidence}`] : [])].join('\n');
+  return {
+    title: `${year}년 ${number}월분 급여 정정 ${n}차`, institution,
+    worker: { name: line?.workerName ?? '', position: line?.position ?? '', recipients: Array.isArray(line?.recipients) ? line.recipients.map(String) : [], hours: amount(line?.hours) },
+    pay: [['정정 전', correction.original], ['정정 후', correction.corrected], ['차액', signed]],
+    deduct: [], payTotal: correction.corrected, deductTotal: 0, net: correction.diff, notes, payDate,
+    correction: { netLabel: correction.direction === 'pay' ? '추가 지급액' : '반환액' }
+  };
+}
+export const correctionSlipFileName = (month: string, name: string, n: number) => `${month}_${name}_급여정정_${n}차.png`;
 export const slipFileName = (month: string, name: string) => `${month}_${name}_급여명세서.png`;
 
 /** 귀속월 급여는 다음 달 25일에 지급한다(12월분은 다음 해 1월). */
@@ -106,10 +123,11 @@ export async function renderSlipPng(data: SlipData, seal: HTMLImageElement): Pro
   const footer = [['위의 금액을 지급하였음을 증명함'], [slipDateText(data.payDate)], ['귀하의 노고에 진심으로 감사드립니다'],
     linesOf(`${data.institution} (인)`.trim(), INNER - 320, footerSize)];
   const footerRows = footer.reduce((sum, lines) => sum + lines.length, 0);
-  const itemRows = Math.max(data.pay.length, 8);
+  const fix = data.correction;
+  const itemRows = fix ? data.pay.length : Math.max(data.pay.length, 8);
   const infoRows = [ROW, Math.max(ROW, recipientLines.length * 34 + 12), ROW];
   const heights = { title: 96, institution: Math.max(72, institutionLines.length * 46 + 26), band: 62, info: infoRows.reduce((a, b) => a + b, 0), spacer: 36,
-    section: 56, items: itemRows * ROW, total: 58, netBand: 62, net: 74,
+    section: 56, items: itemRows * ROW, total: fix ? 0 : 58, netBand: 62, net: 74,
     notes: notes.length ? notes.length * noteLine + notePad * 2 : 40, footer: footerRows * footerLine + 68 };
   const height = MARGIN * 2 + Object.values(heights).reduce((sum, value) => sum + value, 0);
   canvas.width = WIDTH; canvas.height = height;
@@ -162,10 +180,20 @@ export async function renderSlipPng(data: SlipData, seal: HTMLImageElement): Pro
   });
   box(x0, y, INNER, heights.spacer); y += heights.spacer;
   // 지급·공제 2열
-  for (const [index, label] of ['급여 제공 내역', '공제 내역'].entries()) {
+  if (fix) {
+    fill(x0, y, INNER, heights.section, colors.label); box(x0, y, INNER, heights.section);
+    text('정정 내역', x0, y, INNER, heights.section, 32); y += heights.section;
+    data.pay.forEach(([label, value], row) => {
+      const ry = y + row * ROW;
+      fill(x0, ry, half, ROW, colors.label); box(x0, ry, half, ROW); box(x0 + half, ry, half, ROW);
+      text(label, x0, ry, half, ROW, 26); text(won(value), x0 + half, ry, half, ROW, 26, 'right');
+    });
+    y += heights.items;
+  } else for (const [index, label] of ['급여 제공 내역', '공제 내역'].entries()) {
     fill(x0 + half * index, y, half, heights.section, colors.label); box(x0 + half * index, y, half, heights.section);
     text(label, x0 + half * index, y, half, heights.section, 32);
   }
+  if (!fix) {
   y += heights.section;
   // 공제는 고용보험 다음 한 줄을 비우고 본인부담금(예시와 같은 배치)
   const deductAt = (row: number) => row < 6 ? data.deduct[row] : row === 7 ? data.deduct[6] : undefined;
@@ -185,8 +213,9 @@ export async function renderSlipPng(data: SlipData, seal: HTMLImageElement): Pro
     text(label, cx, y, quarter, heights.total, 32, 'center', true); text(won(value), cx + quarter, y, quarter, heights.total, 30, 'right', true);
   }
   y += heights.total;
+  }
   // 실제 지급액
-  fill(x0, y, INNER, heights.netBand, colors.net); box(x0, y, INNER, heights.netBand); text('실제 지급액', x0, y, INNER, heights.netBand, 36); y += heights.netBand;
+  fill(x0, y, INNER, heights.netBand, colors.net); box(x0, y, INNER, heights.netBand); text(fix?.netLabel ?? '실제 지급액', x0, y, INNER, heights.netBand, 36); y += heights.netBand;
   box(x0, y, INNER, heights.net); text(`${won(data.net)} 원`, x0, y, INNER, heights.net, 40, 'center', true); y += heights.net;
   // 안내문
   box(x0, y, INNER, heights.notes);

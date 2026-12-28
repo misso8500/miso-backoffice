@@ -249,3 +249,42 @@ test('transfer routes: wrong method is 405, anonymous is 401, complete route sti
   const done = await call(store, 'POST', `/api/work/quick-memos/${memo.id}/complete`, {});
   assert.notEqual(done.status, 405);
 });
+
+const seedPayroll = db => db.prepare("INSERT INTO payroll_months(month,version,payload,updated_by,updated_at) VALUES('2026-12',1,?,'google-a','2026-12-01')")
+  .run(JSON.stringify({ schema: 2, status: 'draft', rows: [{ id: 'h1', workerKey: '["가명일","1970-01-01"]', workerName: '가명일' }] }));
+
+test('payroll transfer creates a request and journal line; undo removes it only while requested', async t => {
+  const { db, store, a, memo } = await setup(t);
+  seedPayroll(db);
+  const body = { destination: 'payroll', month: '2026-12', workerKey: '["가명일","1970-01-01"]', item: '차량동행', amount: 12000, assigneeId: a.assignees[0].id };
+  await assert.rejects(store.transferQuickMemo(memo.id, { ...body, workerKey: '["없는사람","1970-01-01"]' }, a), { status: 400 });
+  const { transfer } = await store.transferQuickMemo(memo.id, body, a);
+  const request = db.prepare('SELECT * FROM payroll_requests WHERE id=?').get(transfer.target.requestId);
+  assert.equal(request.status, 'requested'); assert.equal(request.worker_name, '가명일'); assert.equal(request.note, memo.title); assert.equal(request.source_memo_id, memo.id);
+  assert.equal(count(db, "SELECT count(*) n FROM work_executions WHERE status='recorded'"), 1);
+  await store.undoMemoTransfer(transfer.id, a);
+  assert.equal(count(db, 'SELECT count(*) n FROM payroll_requests'), 0);
+  assert.equal(count(db, "SELECT count(*) n FROM work_executions WHERE status='recorded'"), 0);
+
+  const again = await store.transferQuickMemo(memo.id, body, a);
+  const listed = (await store.payrollRequests('2026-12')).requests[0];
+  await store.updatePayrollRequest(listed.id, { status: 'applied', version: listed.version }, a);
+  await assert.rejects(store.undoMemoTransfer(again.transfer.id, a), { status: 409 });
+  assert.equal(count(db, 'SELECT count(*) n FROM payroll_requests'), 1);
+  assert.equal(db.prepare('SELECT undone_at FROM work_memo_transfers WHERE id=?').get(again.transfer.id).undone_at, null);
+});
+
+test('old sqlite memo transfer table gains the payroll destination', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,is_draft INTEGER,enabled INTEGER,long_term_care_number TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT);
+    CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,contract_start_date TEXT,contract_end_date TEXT,is_draft INTEGER,enabled INTEGER);
+    CREATE TABLE work_quick_memos(id TEXT PRIMARY KEY,title TEXT NOT NULL,created_by TEXT NOT NULL,created_at TEXT NOT NULL,closed_at TEXT,closed_by_name TEXT,task_id TEXT);
+    CREATE TABLE work_memo_transfers (id TEXT PRIMARY KEY, memo_id TEXT NOT NULL REFERENCES work_quick_memos(id), destination TEXT NOT NULL CHECK(destination IN ('task','journal','rfid')), target TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL, undone_at TEXT, undone_by TEXT);
+    INSERT INTO work_quick_memos(id,title,created_by,created_at) VALUES('m','가','a','2026');
+    INSERT INTO work_memo_transfers VALUES('t','m','task','{}','a','2026',NULL,NULL);`);
+  try {
+    createSqliteWorkStore(db, () => true);
+    assert.ok(db.prepare("SELECT sql FROM sqlite_master WHERE name='work_memo_transfers'").get().sql.includes("'payroll'"));
+    assert.equal(db.prepare('SELECT count(*) n FROM work_memo_transfers').get().n, 1);
+  } finally { db.close(); }
+});

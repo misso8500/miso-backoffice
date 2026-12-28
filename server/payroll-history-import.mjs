@@ -181,7 +181,8 @@ function toLine(sheet, group, cell, warnings) {
   const copay = v.copay ?? 0;
   const texts = key => group.rows.map(({ r }) => text(cell(r, key))).filter(Boolean);
   const unique = xs => [...new Set(xs)];
-  const wage = group.rows.map(({ r }) => number(cell(r, 'wage'))).find(n => typeof n === 'number' && !Number.isNaN(n));
+  const wages = group.rows.map(({ r }) => number(cell(r, 'wage'))).filter(n => typeof n === 'number' && !Number.isNaN(n));
+  const wage = wages[0];
   return {
     workerKey: payrollWorkerKey(group.name, birth), workerName: group.name, birth, position: '',
     care: unique(texts('care')).join('/'),
@@ -190,6 +191,7 @@ function toLine(sheet, group, cell, warnings) {
     deductions, deductionTotal, copay, net: v.net ?? gross - deductionTotal - copay, severance: v.severance ?? 0,
     employer: { employment: v['employer.employment'] ?? 0, accident: v['employer.accident'] ?? 0 },
     ...(wage !== undefined ? { wage } : {}),
+    ...(new Set(wages).size > 1 ? { wageMixed: true } : {}),
     overridden: [], computed: {}, issues: []
   };
 }

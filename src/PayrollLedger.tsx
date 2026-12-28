@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { ledgerColumns, payRow, type HourRow, type LedgerLine, type PayrollSettings, type WorkerProfile } from '../shared/payroll-rules.mjs';
 import { downloadBlob, exportLedgerWorkbook, ledgerFileName, ledgerTotals, ledgerValue, ledgerWages, wageText } from './lib/payroll-export';
 import type { PayrollStatus } from './lib/payroll';
+import { personKey } from '../shared/employment-events.mjs';
+import { StatusChip } from './design/StatusChip';
+import './design/payroll-ledger-events.css';
 
 const won = (value: number) => value.toLocaleString('ko-KR');
 const pct = (rate: number) => `${Number((rate * 100).toFixed(4))}%`;
@@ -66,19 +69,23 @@ const rowItems: [keyof ReturnType<typeof emptyPay>, string][] = [['base', '기�
 function emptyPay() { return { base: 0, weeklyHoliday: 0, annualLeave: 0, holiday: 0, laborDay: 0, longevity: 0, severe: 0, education: 0, vehicle: 0, meal: 0, otherNonTaxable: 0 }; }
 
 type Props = {
+  /** 귀속월 안의 입사·퇴사(사람별) */
+  staffEvents?: Map<string, ('hire' | 'leave')[]>;
   month: string; status: PayrollStatus; lines: LedgerLine[]; rows: HourRow[]; settings: PayrollSettings; copays: Record<string, number>;
   profileOf: (key: string) => WorkerProfile; missingProfile: (key: string) => boolean;
   /** "다음 달에도 이 금액": 저장한 급여 정보가 있고 그 보험에 가입한 사람만 */
   canFix: (key: string, field: FixedKey) => boolean;
   /** 작성 중이고 저장 중이 아니면 칸을 고칠 수 있다. */
   editable: boolean; busy: boolean; confirmBlock: string;
+  /** 확정은 막지 않고 알리기만 한다(반영 안 한 급여 적용 요청 등). */
+  confirmWarn?: string;
   onOverride: (key: string, path: string, value: number | null) => void;
   onFixed: (key: string, field: FixedKey, value: number | null) => Promise<boolean>;
-  onProfile: (key: string) => void; onConfirm: () => void; onReopen: (reason: string) => Promise<boolean>;
+  onProfile: (key: string) => void; onConfirm: () => void; onReopen: (reason: string) => Promise<boolean>; reopenBlock?: string;
 };
 
-export default function PayrollLedger({ month, status, lines, rows, settings, copays, profileOf, missingProfile, canFix, editable, busy, confirmBlock,
-  onOverride, onFixed, onProfile, onConfirm, onReopen }: Props) {
+export default function PayrollLedger({ staffEvents, month, status, lines, rows, settings, copays, profileOf, missingProfile, canFix, editable, busy, confirmBlock, confirmWarn,
+  onOverride, onFixed, onProfile, onConfirm, onReopen, reopenBlock = '' }: Props) {
   const [open, setOpen] = useState<string[]>([]);
   const [cell, setCell] = useState<{ key: string; path: string } | null>(null);
   const [reopening, setReopening] = useState(false);
@@ -104,12 +111,14 @@ export default function PayrollLedger({ month, status, lines, rows, settings, co
       <div className="payroll-hours-counts" aria-live="polite">
         <span>{sorted.length}명 · 실지급 합계 {won(total)}원</span>
         {status === 'draft' && confirmBlock && <span className="is-warning">{confirmBlock}</span>}
+        {status === 'draft' && confirmWarn && <span className="is-warning">{confirmWarn}</span>}
       </div>
     </header>
     <div className="payroll-list-tools">
       <button type="button" className="secondary-button" disabled={exporting || !sorted.length} onClick={() => void download()}>엑셀 내려받기</button>
       {status === 'draft' && <button type="button" className="primary-button" disabled={busy || Boolean(confirmBlock)} onClick={onConfirm}>확정</button>}
-      {status === 'confirmed' && <button type="button" className="secondary-button" disabled={busy} onClick={() => setReopening(true)}>확정 해제</button>}
+      {status === 'confirmed' && <button type="button" className="secondary-button" disabled={busy || Boolean(reopenBlock)} onClick={() => setReopening(true)}>확정 해제</button>}
+      {status === 'confirmed' && reopenBlock && <span className="is-warning">{reopenBlock}</span>}
       {status === 'imported' && <span>가져온 지난 지급 기록입니다. 송금한 금액 그대로이며 확정 해제할 수 없습니다.</span>}
       {status === 'draft' && <span>금액 칸을 누르면 계산 근거를 보고 고칠 수 있습니다.</span>}
     </div>
@@ -133,7 +142,10 @@ export default function PayrollLedger({ month, status, lines, rows, settings, co
               {index + 1} {expanded ? '▾' : '▸'}</button></td>;
             if (key === 'workerName') return <th scope="row" key={key}>
               <button type="button" className="payroll-name" aria-label={`${line.workerName} 급여 정보`} onClick={() => onProfile(line.workerKey)}>{line.workerName}</button>
-              {missing && <span className="payroll-status">급여 정보 필요</span>}</th>;
+              {(missing || staffEvents?.has(personKey(line.workerName, line.birth))) && <span className="payroll-name-chips">
+                {missing && <span className="payroll-status">급여 정보 필요</span>}
+                {staffEvents?.get(personKey(line.workerName, line.birth))?.map(kind => kind === 'hire'
+                  ? <StatusChip key={kind} tone="todo" label="입사" /> : <StatusChip key={kind} tone="warn" label="퇴사" />)}</span>}</th>;
             if (key === 'wage') return <td key={key}>{wageText(line, wages)}</td>;
             const value = ledgerValue(line, key);
             const overridden = line.overridden.includes(key);

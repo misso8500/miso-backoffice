@@ -7,7 +7,7 @@ import { carePlanTestDatabase } from './fixtures/care-plan-db.mjs';
 import { readFileSync } from 'node:fs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
 import { addDays } from '../shared/duty-rules.mjs';
-import { hireSql } from '../server/work-today.mjs';
+import { staffContractsSql } from '../server/work-today.mjs';
 
 const today = seoulToday();
 
@@ -17,7 +17,7 @@ const now = '2026-12-01T00:00:00.000Z';
 
 async function setup(t) {
   const db = carePlanTestDatabase();
-  db.exec('CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT NOT NULL,contract_start_date TEXT NOT NULL,contract_end_date TEXT,is_draft INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1);');
+  db.exec('CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT NOT NULL,contract_start_date TEXT NOT NULL,contract_end_date TEXT,is_draft INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1,worker_birth_date TEXT NOT NULL DEFAULT \'1980-01-01\');');
   t.after(() => db.close());
   const store = createSqliteWorkStore(db, () => true);
   process.env.AUTH_ALLOWED_EMAILS = user.email;
@@ -73,12 +73,65 @@ test('auto signals win', async t => {
 
 test('hires add event duties', async t => {
   const { db, store, a } = await setup(t);
-  db.prepare('INSERT INTO employment_contracts VALUES(?,?,?,?,?,?)').run('c1', '가상신입', '2026-12-03', '2027-12-02', 0, 1);
-  db.prepare('INSERT INTO employment_contracts VALUES(?,?,?,?,?,?)').run('c2', '가상초안', '2026-12-03', '', 1, 1);
+  db.prepare('INSERT INTO employment_contracts(id,worker_name,contract_start_date,contract_end_date,is_draft,enabled) VALUES(?,?,?,?,?,?)').run('c1', '가상신입', '2026-12-03', '2027-12-02', 0, 1);
+  db.prepare('INSERT INTO employment_contracts(id,worker_name,contract_start_date,contract_end_date,is_draft,enabled) VALUES(?,?,?,?,?,?)').run('c2', '가상초안', '2026-12-03', '', 1, 1);
   const { duties } = await store.today(date, a);
-  assert.deepEqual(duties.filter(d => d.ref).map(d => [d.id, d.ref]), [['hireReport', '가상신입'], ['insurance', '가상신입']]);
+  assert.deepEqual(duties.filter(d => d.ref).map(d => [d.id, d.ref]), [['hireReport', '가상신입'], ['insuranceAcq', '가상신입']]);
   await store.checkDuty('2026-12', 'hireReport', { ref: '가상신입', done: true }, a);
   assert.equal((await store.today(date, a)).duties.find(d => d.id === 'hireReport').source, 'manual');
+});
+
+test('staff events: today items, renewal is not a hire, month boundaries', async t => {
+  const { db, store, a } = await setup(t);
+  const add = (id, name, start, end) => db.prepare('INSERT INTO employment_contracts(id,worker_name,contract_start_date,contract_end_date,is_draft,enabled) VALUES(?,?,?,?,?,?)').run(id, name, start, end, 0, 1);
+  add('e1', '가상입사', '2026-11-30', '');
+  add('e2', '가상퇴사', '2026-01-01', '2026-12-01');
+  add('e3', '가상갱신', '2025-01-01', '2025-12-31');
+  add('e4', '가상갱신', '2026-01-01', '');
+  const staff = d => d.filter(x => ['insuranceAcq', 'insuranceLoss', 'severance'].includes(x.id)).map(x => [x.id, x.ref, x.due, x.month ?? ''].join(' ')).sort();
+  const first = await store.today(date, a);
+  assert.deepEqual(staff(first.duties), ['insuranceAcq 가상입사 2026-12-01 ', 'insuranceLoss 가상퇴사 2026-12-02 ', 'severance 가상퇴사 2026-12-15 ']);
+  assert.ok(!first.duties.some(d => d.ref === '가상갱신'));
+  assert.deepEqual(first.duties.filter(d => d.id === 'hireReport').map(d => d.ref), []);
+  const todo = first.todo.filter(i => i.kind === 'duty' && i.related && /신고|퇴직금/.test(i.title));
+  assert.equal(todo.length, 3);
+  assert.ok(todo.every(i => i.target === 'employmentContracts'));
+  assert.equal(todo.find(i => i.related === '가상입사').tone, 'late');
+  assert.equal(new Set(first.todo.map(i => i.id)).size, first.todo.length);
+  await store.checkDuty('2026-12', 'insuranceAcq', { ref: '가상입사', done: true }, a);
+  const second = await store.today(date, a);
+  assert.equal(second.duties.find(d => d.id === 'insuranceAcq').source, 'manual');
+  assert.ok(!second.todo.some(i => i.related === '가상입사'));
+});
+
+test('staff events: carry-over across the year, release floor, done items stay unticked-able, same-name refs', async t => {
+  const { db, store, a } = await setup(t);
+  const add = (id, name, start, end, birth) => db.prepare('INSERT INTO employment_contracts(id,worker_name,contract_start_date,contract_end_date,is_draft,enabled,worker_birth_date) VALUES(?,?,?,?,?,?,?)').run(id, name, start, end, 0, 1, birth);
+  add('f1', '가상십일월', '2026-10-01', '2026-11-20', '1980-01-01');
+  add('f2', '가상십이월', '2026-12-28', '2027-01-20', '1980-01-01');
+  add('f3', '가상동', '2026-12-31', '', '800305');
+  add('f4', '가상동', '2026-12-31', '', '1990-07-21');
+  const rows = (d, month) => d.filter(x => x.month === month).map(x => `${x.id} ${x.ref} ${x.due}`).sort();
+  const feb = await store.today('2027-02-10', a);
+  assert.deepEqual(rows(feb.duties, '2027-01'), ['insuranceAcq 가상동 (0305) 2027-01-01', 'insuranceAcq 가상동 (0721) 2027-01-01',
+    'insuranceLoss 가상십이월 2027-01-21']);
+  assert.ok(!feb.duties.some(d => d.month && d.due < '2026-12-01'), 'release floor: nothing due before 2026-12');
+  assert.deepEqual(rows(feb.duties, '2026-12').filter(x => x.includes('가상십일월')), ['severance 가상십일월 2026-12-04']);
+  assert.ok(feb.duties.some(d => d.id === 'severance' && d.ref === '가상십이월' && !d.month), 'due in Feb, not carried');
+  const jan = feb.todo.filter(i => i.id.endsWith(':2027-01'));
+  assert.equal(jan.length, 3);
+  assert.equal(new Set(feb.todo.map(i => i.id)).size, feb.todo.length);
+  await store.checkDuty('2027-01', 'insuranceLoss', { ref: '가상십이월', done: true }, a);
+  const next = await store.today('2027-02-10', a);
+  const done = next.duties.find(d => d.id === 'insuranceLoss' && d.month === '2027-01');
+  assert.equal(done.source, 'manual'); assert.ok(done.doneAt);
+  assert.ok(!next.todo.some(i => i.id === 'duty:insuranceLoss:가상십이월:2027-01'));
+  await store.checkDuty('2027-01', 'insuranceLoss', { ref: '가상십이월', done: false }, a);
+  assert.equal((await store.today('2027-02-10', a)).duties.find(d => d.id === 'insuranceLoss' && d.month === '2027-01').doneAt, null);
+  const apr = await store.today('2027-06-10', a);
+  assert.deepEqual(apr.duties.filter(d => d.month), [], 'older than 3 months is dropped');
+  const dec = (await store.today('2026-12-31', a)).duties.filter(d => d.id === 'hireReport').map(d => d.ref).sort();
+  assert.deepEqual(dec, ['가상동 (0305)', '가상동 (0721)', '가상십이월']);
 });
 
 test('rfidUnchecked counts days before today', async t => {
@@ -169,8 +222,8 @@ test('open memo query is capped', async t => {
 });
 
 test('hire query is portable to Postgres BOOLEAN columns', () => {
-  assert.ok(!/COALESCE|=\s*0|<>\s*0/.test(hireSql));
-  assert.match(hireSql, /is_draft IS NOT TRUE AND enabled IS NOT FALSE/);
+  assert.ok(!/COALESCE|=\s*0|<>\s*0/.test(staffContractsSql));
+  assert.match(staffContractsSql, /is_draft IS NOT TRUE AND enabled IS NOT FALSE/);
   const pg = readFileSync(new URL('../server/postgres/schema.sql', import.meta.url), 'utf8');
   assert.match(pg, /ALTER TABLE employment_contracts ADD COLUMN IF NOT EXISTS is_draft BOOLEAN/);
   for (const statement of readFileSync(new URL('../server/work-duty-schema.sql', import.meta.url), 'utf8').match(/[^;]+;/g)) assert.ok(pg.includes(statement.trim()));
@@ -179,7 +232,7 @@ test('hire query is portable to Postgres BOOLEAN columns', () => {
 
 test('postgres-adapter: today, check, dismiss', async t => {
   const db = carePlanTestDatabase();
-  db.exec('CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT NOT NULL,contract_start_date TEXT NOT NULL,contract_end_date TEXT,is_draft INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1);');
+  db.exec('CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT NOT NULL,contract_start_date TEXT NOT NULL,contract_end_date TEXT,is_draft INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1,worker_birth_date TEXT NOT NULL DEFAULT \'1980-01-01\');');
   t.after(() => db.close());
   createSqliteWorkStore(db, () => true); // creates the same tables the Postgres bootstrap has
   const { createPostgresWorkStore } = await import('../server/work-task-stores.mjs');
@@ -190,7 +243,7 @@ test('postgres-adapter: today, check, dismiss', async t => {
   }, release() {} }; } };
   const store = createPostgresWorkStore(bridge, () => true);
   const a = await store.members(user, [user.email]);
-  db.prepare('INSERT INTO employment_contracts VALUES(?,?,?,?,?,?)').run('c1', '가상신입', today, '', 0, 1);
+  db.prepare('INSERT INTO employment_contracts(id,worker_name,contract_start_date,contract_end_date,is_draft,enabled) VALUES(?,?,?,?,?,?)').run('c1', '가상신입', today, '', 0, 1);
   person(db, 'r5', today);
   const first = await store.today(today, a);
   assert.ok(first.duties.some(d => d.id === 'hireReport'));
@@ -245,4 +298,19 @@ test('기초정보 보완 줄은 계약기간·담당·연락처가 빈 활성 �
   person(db, 'b6', '', { owner: '', phone: '', enabled: 0 });
   const line = (await store.today(date, a)).todo.find(i => i.kind === 'basics');
   assert.equal(line.title, '기초정보 보완 3명'); assert.equal(line.tone, 'warn'); assert.equal(line.target, 'recipients'); assert.equal(line.due, null);
+});
+
+test('unapplied payroll requests add one todo line', async t => {
+  const { db, store, a } = await setup(t);
+  const key = '["가명일","1970-01-01"]';
+  db.prepare("INSERT INTO payroll_months(month,version,payload,updated_by,updated_at) VALUES('2026-11',1,?,'google-a','x')")
+    .run(JSON.stringify({ schema: 2, status: 'draft', rows: [{ id: 'h1', workerKey: key, workerName: '가명일' }] }));
+  assert.ok(!(await store.today(date, a)).todo.some(i => i.kind === 'payroll'));
+  const first = await store.createPayrollRequest({ month: '2026-11', workerKey: key, item: '수당' }, a);
+  await store.createPayrollRequest({ month: '2026-11', workerKey: key, item: '공제' }, a);
+  let line = (await store.today(date, a)).todo.find(i => i.kind === 'payroll');
+  assert.equal(line.title, '급여 적용 요청 2건'); assert.equal(line.target, 'payroll'); assert.equal(line.tone, 'warn');
+  await store.updatePayrollRequest(first.id, { status: 'applied', version: 1 }, a);
+  line = (await store.today(date, a)).todo.find(i => i.kind === 'payroll');
+  assert.equal(line.title, '급여 적용 요청 1건');
 });

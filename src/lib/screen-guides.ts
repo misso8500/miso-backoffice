@@ -198,6 +198,12 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '[패널 열기]로 옆 패널이 열리고 닫히는지 봅니다.',
     ],
   },
+  payrollReconcile: {
+    steps: [
+      '연도와 가져온 달을 고릅니다.',
+      '● 칸은 원본 금액과 앱 계산이 다른 곳입니다.',
+    ],
+  },
   developmentTickets: {
     steps: [
       '디자인 개선에서 작업 범위와 완료 기준을 확인합니다.',

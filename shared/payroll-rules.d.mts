@@ -28,6 +28,8 @@ export type LedgerLine = {
   overridden: string[]; computed: Record<string, number>; issues: string[];
   /** 가져온 지난 급여: 원본 대장의 계약 시급 */
   wage?: number;
+  /** 가져온 지난 급여: 행마다 시급이 달랐음 */
+  wageMixed?: boolean;
 };
 export function defaultPayrollSettings(year: number): PayrollSettings;
 export function normalizeBirth(value: unknown): string;

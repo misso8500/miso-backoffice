@@ -40,6 +40,10 @@ try {
         if (!before) return route.fulfill({ json: { items: open.slice(0, 2), next: open.length > 2 ? 'cursor-2' : null } });
         return route.fulfill({ json: { items: open.slice(2), next: null } });
       }
+      if (p === '/api/work/payroll/requests' && req.method() === 'GET') {
+        calls.workerMonths = [...(calls.workerMonths ?? []), u.searchParams.get('month')];
+        return route.fulfill({ json: { requests: [], workers: [{ key: '["가명일","1970-01-01"]', name: '가명일' }] } });
+      }
       if (p === '/api/work/memo-transfers' && req.method() === 'GET') return route.fulfill({ json: { items: transfers } });
       let m = p.match(/^\/api\/work\/quick-memos\/([^/]+)\/transfer$/);
       if (m && req.method() === 'POST') {
@@ -166,6 +170,24 @@ try {
       }
       assert.ok(reached, `${tag} Tab으로 옮기기까지 간다: ${seen.slice(0, 12).join(' / ')}`);
     }
+
+    // 급여 적용 요청: 직원(급여대장 인원)·귀속월·항목·금액
+    if (!wide) { await page.keyboard.press('Escape'); await panel.waitFor({ state: 'hidden' }); }
+    await cards.filter({ hasText: '어제 차량' }).click();
+    await panel.getByRole('button', { name: /급여 적용 요청/ }).click();
+    const workerSelect = panel.locator('label', { hasText: '직원' }).locator('select');
+    await page.waitForFunction(() => [...document.querySelectorAll('.memo-sort-inputs option')].some(o => o.textContent === '가명일'));
+    assert.equal(calls.workerMonths.at(-1), '2026-12', `${tag} 귀속월 기본값`);
+    assert.match(await page.locator('.memo-sort-effects').innerText(), /급여 적용 요청 1건 · 오늘 업무일지에 1줄/, `${tag} 함께 생기는 것`);
+    assert.equal(await move.isDisabled(), true, `${tag} 직원·항목 전에는 비활성`);
+    await workerSelect.selectOption({ label: '가명일' });
+    await panel.locator('label', { hasText: '항목' }).locator('input').fill('차량동행');
+    await panel.locator('label', { hasText: '금액' }).locator('input').fill('12000');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${tag} 가로 넘침 없음`);
+    calls.transfer.length = 0;
+    await move.click();
+    await page.locator('.ds-postit-badge', { hasText: '→ 급여 적용 요청' }).waitFor();
+    assert.deepEqual(calls.transfer, [{ destination: 'payroll', month: '2026-12', workerKey: '["가명일","1970-01-01"]', item: '차량동행', amount: 12000, assigneeId: 'staff-shin-suyeon' }], `${tag} payroll body`);
 
     assert.deepEqual(errors, [], `${tag} pageerror`);
     await page.close();

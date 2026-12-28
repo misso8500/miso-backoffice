@@ -27,6 +27,61 @@
 4. 가져온 달은 상태가 "지난 지급 가져옴"이 되고 1·2단계는 읽기 전용, 3단계 명세서는 내려받을 수 있습니다. 착오분 정정은 원래 지급 기록을 바꾸지 않고 정정 기록으로 붙습니다. 간이세액표는 그 해 설정이 비어 있을 때만 채웁니다.
 5. 건너뛰는 달: 확정한 달은 건너뜁니다(사유를 적고 확정 해제할 수 있습니다). 가져온 달은 실제 지급한 기록으로 고정되어 확정 해제도, 다시 가져오기도 할 수 없습니다. 근무시간 행이 있는 작성 중인 달도 건너뜁니다. 그 달을 가져오려면 먼저 행을 비웁니다.
 
+## 날짜별 보기 (R5)
+
+1단계 근무시간 행의 달력 버튼으로 요양보호사 × 날짜 근로시간 조정 화면(`src/PayrollDayCalendar.tsx`)을 엽니다. 날짜마다 시간과 사유를 적으면 조정한 날의 합이 그 행의 근무시간이 됩니다.
+
+- 저장: `payroll_months.payload.dayAdjust[행][날짜] = { hours, reason, by, at }`. 조정하기 전 값은 `dayAdjustBase`에 남깁니다(`shared/payroll-days.mjs`).
+- 근무시간은 변화량으로 다시 계산합니다. RFID로 초안이 바뀌어도 조정하지 않은 날은 새 값을 따르고 조정한 날만 유지됩니다.
+- 서버는 조정 합이 직접 입력한 근무시간보다 크면 거절합니다. 확정·가져온 달은 고칠 수 없습니다.
+
+## 급여 적용 요청
+
+포스트잇을 "급여"로 이관하면 `payroll_requests`(월, 근로자 키, 항목, 금액, 메모, 상태)에 요청이 생깁니다(`server/payroll-requests.mjs`). `work_memo_transfers.destination`에 `payroll`이 추가되었습니다.
+
+- 상태는 반영 전 → 반영함 → 점검함으로 앞으로만 갑니다. 되돌리려면 이관 취소를 쓰는데, 반영함 뒤에는 409로 막힙니다.
+- 오늘 탭에 "급여 적용 요청 N건" 줄이 뜨고 [반영함]을 누르면 그 건은 줄에서 빠집니다. 급여 화면에는 요청 목록(`src/PayrollRequests.tsx`)이 보입니다.
+- 근로자는 그 달 행의 근로자 키로 고릅니다. 금액을 급여대장에 자동으로 넣지는 않습니다. 사람이 보고 적용한 뒤 상태를 바꿉니다.
+
+## 확정 후 정정
+
+확정·가져온 달에서 금액이 틀린 것을 알게 되면 `src/PayrollCorrections.tsx`에서 정정을 남깁니다. 확정 행과 스냅샷은 바뀌지 않고 `corrections`에 `kind: 'adjust'` 기록이 덧붙습니다(가져온 착오분은 `kind` 없음, 건드리지 않음).
+
+- 입력: 근로자, 정정 금액, 사유(1~500자), 근거. 원래 금액은 그 근로자의 가장 최근 정정 금액이고, 없으면 확정 실지급액입니다(그래서 2차 정정은 1차 정정 금액이 원래 금액). 차액이 0이면 거절합니다. 차액이 양수면 추가 지급, 음수면 환수입니다.
+- 차수: 같은 근로자의 정정은 1차, 2차, … 순으로 쌓입니다. 정정 명세서는 차수별로 만듭니다.
+- 상태: 요청 → 이체 완료(이체일, 기본 오늘) → 확인. 앞으로만 갑니다.
+- 확정 해제 막힘: 확인하지 않은 정정이 하나라도 있으면 확정 해제를 거절합니다("정정 처리 중인 건이 있습니다."). 먼저 이체와 확인을 끝내야 이중 지급을 막을 수 있습니다.
+
+## 입사·퇴사 점검
+
+표시와 점검만 합니다. 입사·퇴사를 근거로 일할계산이나 퇴직금을 계산하지 않습니다.
+
+- 날짜 규칙(`shared/employment-events.mjs`): 한 사람의 근로계약을 이어 붙여(다음 계약 시작이 앞 계약 종료 다음 날 이하) 첫 시작을 입사, 마지막 종료를 퇴사로 봅니다. 사람 키는 정규화한 이름 + 생년월일입니다.
+- 급여대장 2단계에는 귀속월에 입사·퇴사한 사람에게 표시가 붙습니다.
+- 오늘 탭 점검 기한(`shared/duty-rules.mjs`): 입사보고는 계약일 + 1일, 사회보험 취득 신고는 입사일 + 1일, 사회보험 상실 신고는 퇴사일 + 1일, 퇴직금 확인은 퇴사일 + 14일(법정 신고 기한이 아니라 일찍 챙기기 위한 알림 기한). 취득·상실·퇴직금은 기한이 드는 달에만 보이고, 2026-12부터만 이월해 보입니다(그 전 건은 쌓아 두지 않음).
+- 동명이인 표시 한계: 같은 이름이 같은 달에 둘 이상이면 생일 `(MMDD)`을 붙여 구분합니다. 그 달에 나중에 같은 이름의 동료가 새로 생기면 표시가 바뀌어 이미 확인한 줄이 한 번 다시 뜰 수 있습니다(데이터 손실은 없음).
+
+## 급여 계산 대조
+
+가져온 지난 급여(1~10월분)를 앱 규칙으로 다시 계산해 항목별로 비교하는 읽기 전용 화면입니다(`shared/payroll-reconcile.mjs`, `src/PayrollReconcile.tsx`). 아무것도 저장하지 않습니다.
+
+- 대조 가능: 기본급, 주휴 시간, 연차수당, 지급총액, 비과세 제외, 4대보험·주민세, 공제액, 실지급액, 퇴직금, 고용(회사). 공제는 원본 지급 항목을 그대로 넣고 규칙으로 계산합니다.
+- 대조 가능(조건부): 주휴수당은 계약 시급이 있고 한 달에 시급이 한 가지일 때만, 갑근세는 근로자 급여 정보가 있고 그해 간이세액표가 있어 조회값이 나올 때만 대조합니다.
+- 대조 불가(빈칸): 근무시간이 없는 사람의 시간 기반 항목, 시급이 달 안에서 섞인 달(`wageMixed`)의 주휴수당, 급여 정보나 간이세액표가 없는 갑근세.
+- 한계: `wageMixed`는 이 표시가 생긴 뒤에 가져온 달에만 기록됩니다. 그전에 가져온 달은 표시가 없어 시급이 섞였어도 알 수 없고, 주휴수당 대조가 틀리게 어긋날 수 있습니다. 다시 가져온 달만 정확하며 화면에서 구분할 수는 없습니다.
+
+## 10원 버림 소수 오차
+
+780000 × 0.009 = 7019.999…처럼 부동소수 오차로 10원 버림이 한 단계 덜 버려지던 문제를 고쳤습니다(`shared/payroll-rules.mjs`의 `settle`: 1e-6 단위로 맞춘 뒤 버림). 입력(시간·요율·금액)은 소수 6자리 이하만 의미가 있다고 봅니다. 확정한 달의 스냅샷은 그대로이고, 작성 중인 달의 초안만 10원 달라질 수 있습니다.
+
+## 뒤로 미룬 과제
+
+- 월급제 주휴수당: 2027년부터 계산 규칙을 정해야 합니다(지금은 기준시간으로 센 월급 행에 별도 주휴를 계산하지 않음).
+- 세금 정산 기준: 갑근세 연말정산·환급 등 정산 기준은 정해지지 않아 간이세액표 조회만 합니다.
+- 일할계산: 입·퇴사 달의 일할 급여는 계산하지 않습니다. 입퇴사는 표시·점검만입니다.
+- 퇴직금 계산: 퇴직금 확인 기한만 알리고 금액은 계산하지 않습니다.
+- 작은 개선 목록: 직접 입력 근무시간이 날짜 합보다 작을 때 화면 안내 없음(서버만 거절); 월 수정 뒤 오래된 `dayAdjustBase`; 사유가 있는 제안 행의 base 비어 있음; 요청 중복 판정이 필드를 보지 않음; 마이그레이션 후 fk_check 없음; 요청 정규식 예외; 역할 제한 없음; 확정된 달에 대한 요청; 근로자 급여 정보를 통째로 불러옴; 대조 합계는 한 사람이라도 대조 불가면 비어 보임.
+
 ## 연도 설정 확인 항목
 
 귀속월의 연도 값으로 계산합니다(12월분을 1월에 지급해도 12월 연도). 해가 바뀌면 [연도 설정]에서 공단 공지와 맞춰 확인합니다.
@@ -41,8 +96,8 @@
 
 ## 저장과 API
 
-- 인증된 `/api/work/payroll?month=YYYY-MM` GET/PUT, `/api/work/payroll/confirm`·`/reopen?month=` POST, `/api/work/payroll/history-import` POST(`{file(base64), filename, upTo, apply?, acknowledged?}`; `apply` 없이는 미리보기만), `/api/work/payroll/settings?year=` GET/PUT, `/api/work/payroll/profiles` GET·`?key=` PUT.
-- `payroll_months`(월별 payload: 상태 `draft`/`confirmed`/`imported`, 행, 덮어쓰기, 스냅샷, 정정 기록, 이력; 옛 `entries`·`workRows`·`reviews`는 `legacy`로 보존), `payroll_settings`(연도별), `payroll_worker_profiles`(이름+생년월일 키). 모두 version 열로 충돌을 검사하고 한 요청을 한 트랜잭션으로 저장합니다. SQLite·PostgreSQL 같은 스키마(`server/payroll-schema.sql`)입니다.
+- 인증된 `/api/work/payroll?month=YYYY-MM` GET/PUT, `/api/work/payroll/confirm`·`/reopen?month=` POST, `/api/work/payroll/history-import` POST(`{file(base64), filename, upTo, apply?, acknowledged?}`; `apply` 없이는 미리보기만), `/api/work/payroll/settings?year=` GET/PUT, `/api/work/payroll/profiles` GET·`?key=` PUT, 정정 `/api/work/payroll/corrections`, 요청 `/api/work/payroll/requests`(코드의 `server/api.mjs` 라우트가 기준).
+- `payroll_months`(월별 payload: 상태 `draft`/`confirmed`/`imported`, 행, 덮어쓰기, 스냅샷, 정정 기록, 이력; 옛 `entries`·`workRows`·`reviews`는 `legacy`로 보존), `payroll_settings`(연도별), `payroll_requests`(급여 적용 요청), `payroll_worker_profiles`(이름+생년월일 키). 모두 version 열로 충돌을 검사하고 한 요청을 한 트랜잭션으로 저장합니다. SQLite·PostgreSQL 같은 스키마(`server/payroll-schema.sql`)입니다.
 - 계산 규칙은 `shared/payroll-rules.mjs` 순수 함수로, 브라우저 미리보기와 서버 확정이 같은 함수를 씁니다. 엑셀 해석은 `server/payroll-history-import.mjs`입니다.
 - 확정·가져온 달의 PUT은 거절합니다(확정 해제 제외).
 
@@ -51,6 +106,7 @@
 ```
 node --test tests/payroll-rules.test.mjs tests/payroll.test.mjs tests/payroll-history-import.test.mjs tests/payroll-lib.test.mjs tests/screen-guides.test.mjs tests/schema-version.test.mjs
 node tests/payroll-ui.mjs
+node tests/payroll-reconcile-ui.mjs
 node tests/readable-size-ui.mjs
 npm run build
 ```

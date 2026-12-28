@@ -5,8 +5,8 @@ import type {EmploymentContract,Recipient} from './types';
 import {requestJson} from './storage';
 import {proposeHours,type HourEvidence} from './lib/payroll-rfid';
 
-type Props={month:string;rows:HourRow[];contracts:EmploymentContract[];recipients:Recipient[];locked:boolean;onChange:(rows:HourRow[])=>void};
-export default function PayrollRfidHours({month,rows,contracts,recipients,locked,onChange}:Props) {
+type Props={dayAdjust?:Record<string,Record<string,unknown>>;month:string;rows:HourRow[];contracts:EmploymentContract[];recipients:Recipient[];locked:boolean;onChange:(rows:HourRow[])=>void};
+export default function PayrollRfidHours({dayAdjust,month,rows,contracts,recipients,locked,onChange}:Props) {
   const target=useMonthTarget(month);
   const revision=useRef(0);
   useEffect(()=>()=>{revision.current++;},[rows,locked]);
@@ -15,7 +15,7 @@ export default function PayrollRfidHours({month,rows,contracts,recipients,locked
   const [notice,setNotice]=useState('');
   const [loading,setLoading]=useState(false);
   const [filter,setFilter]=useState('전체');
-  const proposals=useMemo(()=>source?proposeHours(month,source,rows,contracts,recipients):[],[month,source,rows,contracts,recipients]);
+  const proposals=useMemo(()=>source?proposeHours(month,source,rows,contracts,recipients).map(p=>p.row&&Object.keys(dayAdjust?.[p.row.id]??{}).length?{...p,reason:'날짜별 조정 있음',status:'확인 필요'}:p):[],[month,source,rows,contracts,recipients,dayAdjust]);
   const token=(p:typeof proposals[number])=>JSON.stringify([p.key,p.row?.id,p.row?.hours,p.row?.visits]);
   const chosen=proposals.filter(p=>!p.reason&&p.status!=='일치'&&selected.includes(token(p)));
   const blanks=proposals.filter(p=>p.status==='빈칸');

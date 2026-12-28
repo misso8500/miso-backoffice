@@ -660,6 +660,27 @@ CREATE TABLE IF NOT EXISTS payroll_worker_profiles (
 );
 ALTER TABLE payroll_worker_profiles ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE payroll_worker_profiles FROM anon, authenticated;
+CREATE TABLE IF NOT EXISTS payroll_requests (
+  id TEXT PRIMARY KEY,
+  month TEXT NOT NULL,
+  worker_key TEXT NOT NULL,
+  worker_name TEXT NOT NULL,
+  item TEXT NOT NULL,
+  amount INTEGER,
+  note TEXT NOT NULL,
+  source_memo_id TEXT,
+  status TEXT NOT NULL CHECK(status IN ('requested','applied','checked')),
+  requested_by TEXT NOT NULL,
+  requested_at TEXT NOT NULL,
+  applied_by TEXT,
+  applied_at TEXT,
+  checked_by TEXT,
+  checked_at TEXT,
+  version INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS payroll_requests_month ON payroll_requests(month,requested_at);
+ALTER TABLE payroll_requests ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE payroll_requests FROM PUBLIC, anon, authenticated;
 CREATE TABLE IF NOT EXISTS staff_directory_profiles (
   id TEXT PRIMARY KEY,
   anchor_contract_id TEXT UNIQUE REFERENCES employment_contracts(id),
@@ -885,7 +906,7 @@ REVOKE ALL ON work_manual_revisions FROM PUBLIC, anon, authenticated;
 CREATE TABLE IF NOT EXISTS work_memo_transfers (
   id TEXT PRIMARY KEY,
   memo_id TEXT NOT NULL REFERENCES work_quick_memos(id),
-  destination TEXT NOT NULL CHECK(destination IN ('task','journal','rfid')),
+  destination TEXT NOT NULL CHECK(destination IN ('task','journal','rfid','payroll')),
   target TEXT NOT NULL,
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -893,6 +914,8 @@ CREATE TABLE IF NOT EXISTS work_memo_transfers (
   undone_by TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS work_memo_transfers_live ON work_memo_transfers(memo_id) WHERE undone_at IS NULL;
+ALTER TABLE work_memo_transfers DROP CONSTRAINT IF EXISTS work_memo_transfers_destination_check;
+ALTER TABLE work_memo_transfers ADD CONSTRAINT work_memo_transfers_destination_check CHECK(destination IN ('task','journal','rfid','payroll'));
 ALTER TABLE work_memo_transfers ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON work_memo_transfers FROM PUBLIC, anon, authenticated;
 

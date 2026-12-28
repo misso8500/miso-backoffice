@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { workError } from './work-tasks.mjs';
 import { defaultPayrollSettings, workerLedger } from '../shared/payroll-rules.mjs';
 import { parsePayrollLedgerWorkbook } from './payroll-history-import.mjs';
+import { reconcileMonth } from '../shared/payroll-reconcile.mjs';
 
 // 급여 월 저장 구조 2: 근무시간 행·덮어쓰기를 저장하고, 확정 시 서버가 다시 계산해 스냅샷으로 잠근다.
 // 옛 payload(entries/workRows/reviews 또는 배열)는 legacy로 그대로 보존한다.
@@ -40,6 +42,12 @@ const checkMonth = month => {
 const checkYear = year => {
   if (!/^[1-9]\d{3}$/.test(String(year ?? ''))) invalid('조회 연도를 확인해 주세요.');
   return Number(year);
+};
+/** 실제 달력 날짜(YYYY-MM-DD)인지: 2026-13-01·2026-02-30은 false(예외를 내지 않는다). */
+const realDate = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 };
 const checkWorkerKey = key => {
   const workerKey = string(key, 500);
@@ -97,6 +105,46 @@ function normalizeOverrides(overrides) {
   }));
 }
 
+// 날짜별 조정: rowId → 날짜 → { hours, reason, by, at }. by·at은 서버가 정한다(바뀌지 않은 칸은 옛 값을 유지).
+function normalizeDayAdjust(value, rows, month, old, by) {
+  const message = '날짜별 근로시간을 확인해 주세요. 시간은 0~24시간, 0.5시간 단위이고 사유는 1~200자입니다.';
+  const ids = new Set(rows.map(row => row.id));
+  if (value === undefined) return Object.fromEntries(Object.entries(old).filter(([id]) => ids.has(id)));
+  if (!isObject(value) || Object.keys(value).length > 5000) invalid(message);
+  const now = new Date().toISOString();
+  const result = {};
+  for (const [rowId, days] of Object.entries(value)) {
+    if (!ids.has(rowId) || !isObject(days) || Object.keys(days).length > 31) invalid(message);
+    const kept = {};
+    for (const [date, entry] of Object.entries(days)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !date.startsWith(month + '-') || Number.isNaN(Date.parse(date)) ||
+        !realDate(date) || !isObject(entry)) invalid(message);
+      const hours = entry.hours;
+      if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0 || hours > 24 || !Number.isInteger(hours * 2)) invalid(message);
+      const reason = typeof entry.reason === 'string' ? entry.reason.trim() : '';
+      if (!reason || reason.length > 200) invalid(message);
+      const before = old[rowId]?.[date];
+      kept[date] = before && before.hours === hours && before.reason === reason ? before : { hours, reason, by, at: now };
+    }
+    if (Object.keys(kept).length) result[rowId] = kept;
+  }
+  return result;
+}
+
+// 조정 전 월 시간: 첫 조정 전의 값을 보관해 마지막 조정을 지우면 되돌린다. 조정이 있는 행만 둔다.
+function normalizeDayBase(value, dayAdjust, old) {
+  const message = '날짜별 조정 전 시간을 확인해 주세요.';
+  const source = value === undefined ? old : value;
+  if (!isObject(source)) invalid(message);
+  const result = {};
+  for (const [rowId, hours] of Object.entries(source)) {
+    if (!dayAdjust[rowId]) continue;
+    if (hours !== null) halfHours(hours, message);
+    result[rowId] = hours;
+  }
+  return result;
+}
+
 function normalizeSettings(year, settings) {
   if (!isObject(settings)) invalid('연도 설정을 확인해 주세요.');
   const rate = key => {
@@ -143,7 +191,7 @@ function normalizeProfile(profile) {
   };
 }
 
-const emptyMonth = () => ({ status: 'draft', rows: [], overrides: {}, snapshot: null, corrections: [], history: [], legacy: null });
+const emptyMonth = () => ({ status: 'draft', rows: [], overrides: {}, dayAdjust: {}, dayAdjustBase: {}, snapshot: null, corrections: [], history: [], legacy: null });
 function unpackMonth(row) {
   if (!row) return { version: 0, ...emptyMonth(), updatedAt: null };
   const payload = JSON.parse(row.payload);
@@ -218,7 +266,14 @@ export function createPayrollStore(transaction, read, postgres) {
         }
         return writeMonth(q, month, version, current, old => {
           if (old.status !== 'draft') conflict('확정한 달은 수정할 수 없습니다. 확정을 해제한 뒤 수정해 주세요.');
-          return { ...old, rows, overrides };
+          const dayAdjust = normalizeDayAdjust(body.dayAdjust, rows, month, old.dayAdjust ?? {}, current.me.id);
+          for (const row of rows) {
+            const days = dayAdjust[row.id];
+            if (!days) continue;
+            const total = Object.values(days).reduce((sum, entry) => sum + entry.hours, 0);
+            if (row.fixed || row.hours == null || row.hours < total - 0.01) invalid('날짜별 조정과 월 시간이 맞지 않습니다.');
+          }
+          return { ...old, rows, overrides, dayAdjust, dayAdjustBase: normalizeDayBase(body.dayAdjustBase, dayAdjust, old.dayAdjustBase ?? {}) };
         });
       });
     },
@@ -266,8 +321,53 @@ export function createPayrollStore(transaction, read, postgres) {
         if (old.status === 'draft') conflict('확정하지 않은 달입니다.');
         // 가져온 지난 급여는 스냅샷이 지급 내역의 유일한 기록이다.
         if (old.status === 'imported') conflict('가져온 지난 급여는 확정 해제할 수 없습니다.');
+        if (old.corrections.some(item => item?.kind === 'adjust' && item.status !== 'checked')) conflict('정정 처리 중인 건이 있습니다.');
         return { ...old, status: 'draft', snapshot: null,
           history: [...old.history, { at: new Date().toISOString(), by: current.me.id, action: 'reopen', reason, previousSnapshot: old.snapshot }] };
+      }));
+    },
+    // 확정 후 정정: 확정 행·스냅샷은 그대로 두고 corrections에 덧붙인다. 가져온 착오분(kind 없음)은 건드리지 않는다.
+    async addPayrollCorrection(month, body, current) {
+      checkMonth(month);
+      const version = checkVersion(body);
+      const workerKey = checkWorkerKey(body.workerKey);
+      const corrected = Math.round(amount(body.corrected, '정정 금액을 확인해 주세요.'));
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (!reason || reason.length > 500) invalid('정정 사유를 1~500자로 입력해 주세요.');
+      const evidence = body.evidence === undefined ? '' : string(body.evidence, 1000);
+      return transaction(q => writeMonth(q, month, version, current, old => {
+        if (old.status !== 'confirmed' && old.status !== 'imported') conflict('확정한 달에만 정정을 남길 수 있습니다.');
+        const line = old.snapshot?.lines?.find(item => item.workerKey === workerKey);
+        if (!line) invalid('확정 급여대장에 없는 근로자입니다.');
+        // 원래 금액은 그 근로자의 마지막 정정 금액, 없으면 확정 실지급액이다.
+        const last = old.corrections.filter(item => item?.kind === 'adjust' && item.workerKey === workerKey).at(-1);
+        const original = last ? last.corrected : Math.round(Number(line.net) || 0);
+        if (body.original !== undefined && body.original !== original) invalid('원래 금액이 최신 지급액과 다릅니다.');
+        const diff = corrected - original;
+        if (!diff) invalid('원래 금액과 정정 금액이 같습니다.');
+        const entry = { id: randomUUID(), kind: 'adjust', workerKey, workerName: line.workerName ?? '', original, corrected, diff: Math.abs(diff),
+          direction: diff > 0 ? 'pay' : 'recover', reason, evidence, transferDate: null, status: 'requested', by: current.me.id, at: new Date().toISOString() };
+        return { ...old, corrections: [...old.corrections, entry] };
+      }));
+    },
+    async updatePayrollCorrection(month, id, body, current) {
+      checkMonth(month);
+      const version = checkVersion(body);
+      const next = body.status;
+      if (next !== 'done' && next !== 'checked') invalid('바꿀 상태를 확인해 주세요.');
+      const transferDate = body.transferDate == null || body.transferDate === '' ? null : body.transferDate;
+      if (transferDate !== null && !realDate(transferDate)) invalid('이체일을 확인해 주세요.');
+      return transaction(q => writeMonth(q, month, version, current, old => {
+        if (old.status !== 'confirmed' && old.status !== 'imported') conflict('확정한 달에만 정정을 바꿀 수 있습니다.');
+        const index = old.corrections.findIndex(item => item?.kind === 'adjust' && item.id === id);
+        if (index < 0) throw workError(404, '정정 기록을 찾지 못했습니다.');
+        const item = old.corrections[index];
+        if ((next === 'done' && item.status !== 'requested') || (next === 'checked' && item.status !== 'done')) conflict('정정 상태는 앞으로만 바꿀 수 있습니다.');
+        const at = new Date().toISOString();
+        const changed = next === 'done'
+          ? { ...item, status: 'done', transferDate: transferDate ?? at.slice(0, 10), doneBy: current.me.id, doneAt: at }
+          : { ...item, status: 'checked', checkedBy: current.me.id, checkedAt: at };
+        return { ...old, corrections: old.corrections.map((c, i) => i === index ? changed : c) };
       }));
     },
     async importPayrollHistory(body, current) {
@@ -321,6 +421,21 @@ export function createPayrollStore(transaction, read, postgres) {
           .map(c => ({ month: c.month, workerName: c.workerName, reason: '이 달을 이번에 가져오지 않아 정정 기록을 붙이지 않았습니다.' }));
         return { ...result, imported, skipped, correctionsSkipped, taxTableFilled };
       });
+    },
+    // 급여 계산 대조(개발자 화면): 그 해 가져온 달을 현재 연도 설정·근로자 급여 정보로 다시 계산해 맞춰 본다. 쓰지 않는다.
+    // 응답에 생년월일·근로자 키를 넣지 않는다.
+    async payrollReconcile(year) {
+      const y = checkYear(year);
+      const [monthRows, [settingsRow], profileRows] = await read([
+        'SELECT month,version,payload,updated_at FROM payroll_months WHERE month LIKE $1 ORDER BY month',
+        'SELECT version,payload FROM payroll_settings WHERE year=$2',
+        'SELECT worker_key,payload FROM payroll_worker_profiles'
+      ], [`${y}-%`, y]);
+      const { settings } = settingsEntry(settingsRow, y);
+      const profiles = Object.fromEntries(profileRows.map(r => [r.worker_key, JSON.parse(r.payload)]));
+      const months = monthRows.map(row => ({ month: row.month, ...unpackMonth(row) })).filter(m => m.status === 'imported' && m.snapshot?.lines)
+        .map(m => ({ month: m.month, ...reconcileMonth(m.snapshot.lines, settings, profiles) }));
+      return { year: y, taxTable: settings.taxTable.length > 0, months };
     },
     async payrollSettings(year) {
       const y = checkYear(year);

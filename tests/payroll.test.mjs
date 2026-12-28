@@ -78,6 +78,53 @@ for(const mode of ['sqlite','postgres-adapter']){
     }finally{db.close();}
   });
 
+  test(`${mode}: day adjustments are validated, stored with actor, and locked with the month`,async()=>{
+    const {db,store,current}=setup(mode);try{
+      await profile(store,current);
+      const day=(hours,reason='가명 사유')=>({hours,reason});
+      const save=(version,dayAdjust,rows=[row()])=>store.savePayrollMonth('2026-11',{version,rows,overrides:{},dayAdjust},current);
+      let d=await save(0,{a:{'2026-11-03':day(2.5),'2026-11-04':day(3)}},[row({hours:5.5})]);
+      assert.equal(d.dayAdjust.a['2026-11-03'].hours,2.5);assert.equal(d.dayAdjust.a['2026-11-03'].by,'actor');assert.ok(d.dayAdjust.a['2026-11-03'].at);
+      const first=d.dayAdjust.a['2026-11-03'];
+      d=await save(d.version,{a:{'2026-11-03':{...day(2.5),by:'forged',at:'x'},'2026-11-04':day(2)}},[row({hours:4.5})]);
+      assert.deepEqual(d.dayAdjust.a['2026-11-03'],first);assert.equal(d.dayAdjust.a['2026-11-04'].hours,2);
+      for(const bad of [{a:{'2026-11-03':day(2,'')}},{a:{'2026-11-03':day(2,'  ')}},{a:{'2026-11-03':day(2,'가'.repeat(201))}},
+        {a:{'2026-11-03':day(2.25)}},{a:{'2026-11-03':day(25)}},{a:{'2026-11-03':day(-1)}},{a:{'2026-10-03':day(2)}},{a:{'2026-11-31':day(2)}},{zz:{'2026-11-03':day(2)}}])
+        await assert.rejects(save(d.version,bad),e=>e.status===400);
+      // 필드를 보내지 않으면 기존 조정이 남고, 행이 빠지면 그 행의 조정도 빠진다.
+      d=await store.savePayrollMonth('2026-11',{version:d.version,rows:[row()],overrides:{}},current);
+      assert.equal(Object.keys(d.dayAdjust.a).length,2);
+      d=await store.savePayrollMonth('2026-11',{version:d.version,rows:[row({id:'b',recipientId:'r2'})],overrides:{}},current);
+      assert.deepEqual(d.dayAdjust,{});
+      d=await save(d.version,{a:{'2026-11-03':day(3)}});
+      d=await store.confirmPayrollMonth('2026-11',{version:d.version},current);
+      await assert.rejects(save(d.version,{a:{'2026-11-03':day(1)}}),e=>e.status===409);
+      assert.equal((await store.payrollMonth('2026-11')).dayAdjust.a['2026-11-03'].hours,3);
+      await store.savePayrollMonth('2026-12',{version:0,rows:[row()],overrides:{}},current);
+      const raw=JSON.parse(db.prepare('SELECT payload FROM payroll_months WHERE month=?').get('2026-12').payload);
+      db.prepare('UPDATE payroll_months SET payload=? WHERE month=?').run(JSON.stringify({...raw,status:'imported'}),'2026-12');
+      await assert.rejects(store.savePayrollMonth('2026-12',{version:1,rows:[row()],overrides:{},dayAdjust:{a:{'2026-12-03':day(1)}}},current),e=>e.status===409);
+    }finally{db.close();}
+  });
+
+  test(`${mode}: day adjustments must fit the month hours and keep the base`,async()=>{
+    const {db,store,current}=setup(mode);try{
+      const day=hours=>({hours,reason:'가명 사유'});
+      const save=(version,rows,dayAdjust,dayAdjustBase)=>store.savePayrollMonth('2026-11',{version,rows,overrides:{},dayAdjust,dayAdjustBase},current);
+      const adj={a:{'2026-11-03':day(3),'2026-11-04':day(2)}};
+      await assert.rejects(save(0,[row({hours:4.5})],adj),e=>e.status===400&&/월 시간/.test(e.message));
+      await assert.rejects(save(0,[row({hours:null})],adj),e=>e.status===400);
+      await assert.rejects(save(0,[row({fixed:true,hours:null})],{a:{'2026-11-03':day(1)}}),e=>e.status===400);
+      let d=await save(0,[row({hours:7})],adj,{a:2,zz:5});
+      assert.deepEqual(d.dayAdjustBase,{a:2});
+      d=await save(d.version,[row({hours:7})],adj);
+      assert.deepEqual(d.dayAdjustBase,{a:2},'omitted base is kept');
+      d=await save(d.version,[row({hours:7})],{},{a:2});
+      assert.deepEqual(d.dayAdjustBase,{});
+      await assert.rejects(save(d.version,[row({hours:7})],adj,{a:2.25}),e=>e.status===400);
+    }finally{db.close();}
+  });
+
   test(`${mode}: confirm is refused while any line has issues`,async()=>{
     const {db,store,current}=setup(mode);try{
       await profile(store,current);await profile(store,current,'가명B|1980-02-02');
