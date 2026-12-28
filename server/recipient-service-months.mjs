@@ -31,7 +31,7 @@ export async function loadServiceWorkers(q, lockProfiles = false) {
   return [...contractWorkers,...profileWorkers].sort((a,b)=>a.name.localeCompare(b.name,'ko')||a.birthDate.localeCompare(b.birthDate)||a.id.localeCompare(b.id));
 }
 export function createRecipientServiceMonthStore(transaction, read = snapshotReader(transaction)) {
-  const peopleSql = `SELECT *,EXISTS (SELECT 1 FROM recipient_service_pauses p WHERE p.recipient_id=recipients.id AND p.returned_date IS NULL) AS paused FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`;
+  const peopleSql = `SELECT id,name,birth_date,care_grade,service_start_date,service_end_date,enabled,is_draft,assigned_backoffice_user_id,phone,representative_phone,EXISTS (SELECT 1 FROM recipient_service_pauses p WHERE p.recipient_id=recipients.id AND p.returned_date IS NULL) AS paused FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`;
   const people = async q => (await q(peopleSql, [])).rows;
   const details = [
     'SELECT recipient_id,payload FROM recipient_service_workers WHERE month=$1',

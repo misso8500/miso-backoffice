@@ -10,7 +10,6 @@ import { resolveHolidays } from '../shared/care-rates.mjs';
 import { loadCareOverrides } from './care-settings.mjs';
 import { limitStatus } from '../shared/limit-check.mjs';
 import { resolveRates } from '../shared/care-rates.mjs';
-import { rowBasicsMarkers } from '../shared/recipient-basics.mjs';
 import { currentCalendars } from './service-calendars.mjs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
@@ -98,11 +97,13 @@ async function limitOver(q, month) {
     limitStatus({ grade: grades.get(c.recipient_id), entries: json(c.payload, []), year: month.slice(0, 4), rates }).over === true).length;
 }
 
-// 계약기간·담당 사회복지사·연락처 중 하나라도 빈 활성 수급자 수. 매칭은 막지 않고 여기서 보완을 알린다.
-// SELECT *: 열 이름이 다른 축약 스키마에서도 같은 기준(shared/recipient-basics.mjs)으로 본다.
+// 계약기간·담당 사회복지사·연락처 중 하나라도 빈 활성 수급자 수(shared/recipient-basics.mjs와 같은 기준). 매칭은 막지 않고 여기서 보완을 알린다.
+const blank = column => `TRIM(COALESCE(${column},''))=''`;
+export const basicsMissingSql = `SELECT COUNT(*) AS n FROM recipients WHERE enabled IS NOT FALSE AND ${recipientNotDeleted()}
+  AND (${blank('service_start_date')} OR ${blank('service_end_date')} OR ${blank('assigned_backoffice_user_id')}
+    OR (${blank('phone')} AND ${blank('representative_phone')}))`;
 async function basicsMissing(q) {
-  return (await q(`SELECT * FROM recipients WHERE enabled IS NOT FALSE AND ${recipientNotDeleted()}`, [])).rows
-    .filter(row => rowBasicsMarkers(row).length).length;
+  return Number((await q(basicsMissingSql, [])).rows[0]?.n ?? 0);
 }
 
 export function createTodayStore(transaction) {

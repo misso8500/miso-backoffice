@@ -127,6 +127,7 @@ export default function RfidMatches(props:Props) {
         return <div className="rfid-pair" key={p.key}>
           <div><strong>{reverse?worker:recipient}</strong> → {reverse?recipient:worker}
             {person&&<BasicsChips markers={basicsMarkers(person)}/>}
+            {p.employee&&(!p.employee.contractStartDate||!p.employee.contractEndDate)&&<BasicsChips markers={['근로계약 기간 미등록']}/>}
             <small>{['배정 미연결','전송 차이','하루 근무'].filter(label=>flags[label]).join(' · ')}</small>
             {decision?.classification&&<div>{decision.classification}{decision.automatic?' · 자동 반영':''}</div>}
             {decision?.detail&&<small>{decision.detail}</small>}
