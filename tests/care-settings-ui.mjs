@@ -40,6 +40,11 @@ try {
     await page.getByLabel('설정 연도', { exact: true }).selectOption('2027');
     const field = page.getByLabel('60분 수가', { exact: true });
     await field.waitFor();
+    // Guard: the stylesheet is really applied (it once shipped empty).
+    const styled = await page.evaluate(() => ({ grid: getComputedStyle(document.querySelector('.care-settings-grid')).display, columns: getComputedStyle(document.querySelector('.care-settings-grid')).gridTemplateColumns.split(' ').length, input: document.querySelector('#care-visit-60').getBoundingClientRect().height }));
+    assert.equal(styled.grid, 'grid'); assert(styled.input >= 44, `input height ${styled.input}`);
+    assert.equal(styled.columns, viewport.width > 720 ? 2 : 1);
+    if (process.env.CARE_SHOT) await page.screenshot({ path: `${process.env.CARE_SHOT}-${viewport.width}.png`, fullPage: true });
     assert.equal(await page.getByLabel('180분 수가', { exact: true }).inputValue(), '59,190');
     assert((await page.getByText('확인 필요', { exact: true }).count()) >= 2, 'unverified cells show 확인 필요');
     const save = page.getByRole('button', { name: '저장', exact: true });
