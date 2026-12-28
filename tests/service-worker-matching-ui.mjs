@@ -165,6 +165,7 @@ try{
  fixture.prepare("UPDATE recipients SET long_term_care_number='L1234567891',enabled=1,is_draft=0,service_start_date=?,service_end_date=? WHERE id=?").run(month+'-01',month+'-28',third);
  const conditions=[{recipientId:third,matchingStatus:'active',documentStatus:'confirmed',effectiveStartDate:month+'-01',effectiveEndDate:month+'-28',familyCare:false,serviceType:'방문요양'}];
  fixture.prepare("UPDATE employment_contracts SET enabled=1,is_draft=0,contract_start_date=?,contract_end_date=?,work_conditions=? WHERE id=?").run(month+'-01',month+'-28',JSON.stringify({conditions}),secondId);
+ fixture.prepare("UPDATE employment_contracts SET contract_end_date=NULL WHERE id=?").run(secondId);
  fixture.close();
  const visit={number:'L1234567890',name:'서비스매칭 A',worker:'기존 요양보호사',service:'방문요양',minutes:60,kind:'자동전송',active:true,start:month+'-01 09:00:00',end:month+'-01 10:00:00'};
  const imported=await call('work/rfid-imports?month='+month,'PUT',{version:0,rows:[visit,{...visit,start:month+'-01 15:00:00',end:month+'-01 16:00:00'},{...visit,worker:'미확인',end:null},{...visit,number:'L1234567891',name:'자동배정 테스트',worker:'추가 요양보호사'},
@@ -196,6 +197,9 @@ try{
    await box.getByLabel('RFID 매칭 검색').fill('미확인');
    await box.getByText('확인 이유와 처리 방법').click();
    await box.getByText(/직원 이름과 계약 시작/).waitFor();
+   // 계약 종료일이 빈 직원은 근로계약 기간 미등록 표시가 붙지만 조합은 그대로 나온다.
+   await box.getByLabel('RFID 매칭 검색').fill('추가');
+   await box.locator('.rfid-pair').getByText('근로계약 기간 미등록',{exact:true}).waitFor();
    await box.getByLabel('RFID 매칭 검색').fill('기존');
    await box.getByText('1일 · 2회 · 120분').click();
    assert.equal(await box.locator('.rfid-pair').count(),1);
