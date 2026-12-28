@@ -1,0 +1,14 @@
+/* R7a 구인 영역. Tokens only. */
+.recruit-area { display: grid; gap: 16px; }
+.recruit-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 12px; }
+.recruit-form label { display: grid; gap: 4px; color: var(--ink); }
+.recruit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; grid-column: 1 / -1; }
+.recruit-error { color: var(--state-danger); }
+.recruit-site h4 { margin: 0 0 6px; font-weight: var(--weight-strong); color: var(--ink); }
+.recruit-site textarea { width: 100%; box-sizing: border-box; }
+.recruit-fields { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.recruit-fields li { display: grid; grid-template-columns: minmax(80px, 120px) 1fr auto; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.recruit-field-label { color: var(--ink-muted); }
+.recruit-field-value { color: var(--ink); overflow-wrap: anywhere; }
+.recruit-history ul { list-style: none; margin: 6px 0 0; padding: 0; color: var(--ink); }
+.recruit-hired { border: 0; background: none; padding: 0; cursor: pointer; }

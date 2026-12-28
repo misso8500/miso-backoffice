@@ -149,3 +149,7 @@ button.ds-postit { cursor: pointer; width: 100%; }
 /* Print bundle button */
 .ds-print-bundle { display: inline-flex; align-items: center; gap: 8px; }
 .ds-print-bundle-error { color: var(--state-danger); }
+
+/* Copy button (§7.1) */
+.ds-copy { display: inline-flex; align-items: center; gap: 6px; }
+.ds-copy-error { color: var(--state-danger); }

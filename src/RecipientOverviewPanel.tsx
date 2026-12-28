@@ -4,6 +4,7 @@ import RecipientRegistrationHistory from './RecipientRegistrationHistory';
 import RecipientServiceSignal from './RecipientServiceSignal';
 import RecipientMonthHistory,{type MonthView} from './RecipientMonthHistory';
 import CopyAddressButton from './CopyAddressButton';
+import RecruitArea from './RecruitArea';
 import {setServiceMonth} from './lib/service-month';
 import {requestJson} from './storage';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
@@ -69,7 +70,7 @@ export default function RecipientOverviewPanel({identityLabel,embedded=false,rec
    ]}/>
    <span className="person-pending"><StatusChip tone="pending" label="등급상향 신청서 초안 · 준비 중"/></span>
   </>,
-  recruit:<span className="person-pending"><StatusChip tone="pending" label="준비 중"/></span>,
+  recruit:<RecruitArea recipient={r} onDirty={setDirty} onBusy={setBusy}/>,
   history:<RecipientMonthHistory recipientId={r.id} onOpen={(view,month)=>{if(canLeave()){setServiceMonth(month);onNavigate(view);}}}/>,
   admin:<><button type="button" className="secondary-button" onClick={()=>change('visit')}>기초정보·계약 함께 수정</button><RecipientRegistrationHistory recipient={r}/><details className="recipient-overview-reference"><summary>계약해지·복구·명부 관리</summary><div className="recipient-management-actions">{managementActions.map(action=><button key={action.label} type="button" className={action.className||'secondary-button'} disabled={locked||action.disabled} onClick={()=>{if(canLeave()){action.onClick();}}}>{action.label}</button>)}</div></details><details className="recipient-overview-reference"><summary>행정 정보</summary>{<EmptyForm fields={[{label:'감경 구분',value:r.reductionType},{label:'관련 지인',value:r.relatedPeople},{label:'복구·재계약 횟수',value:`${r.recontractCount}회`}]}/>}</details></>,
  };
