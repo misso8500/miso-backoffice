@@ -200,3 +200,19 @@ test('postgres-adapter: today, check, dismiss', async t => {
   assert.equal(second.duties.find(d => d.id === 'hireReport').source, 'manual');
   assert.ok(!second.todo.some(i => i.kind === 'service'));
 });
+
+test('한도 초과 예상 줄은 초과자가 있을 때만 recipientServices로 보낸다', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r3', '2026-01-01'); person(db, 'r4', '2026-01-01', { name: '나' });
+  const cal = (id, n) => db.prepare('INSERT INTO recipient_service_calendars(month,recipient_id,version,payload,updated_by,updated_at) VALUES(?,?,?,?,?,?)')
+    .run('2026-12', id, 1, JSON.stringify(Array.from({ length: n }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, start: '09:00', end: '12:00', worker: '김', kind: '방문' }))), 'x', now);
+  cal('r3', 22);
+  assert.equal((await store.today(date, a)).todo.some(i => i.kind === 'limit'), false);
+  cal('r4', 27);
+  const line = (await store.today(date, a)).todo.find(i => i.kind === 'limit');
+  assert.equal(line.title, '한도 초과 예상 1명'); assert.equal(line.target, 'recipientServices'); assert.equal(line.tone, 'late');
+  const month = await store.recipientServiceMonth('2026-12');
+  const row = month.rows.find(r => r.id === 'r4');
+  assert.equal(row.limit.over, true); assert.equal(row.limit.amount, 57020 * 27); assert.equal(row.limit.limit, 1528200);
+  assert.equal(month.rows.find(r => r.id === 'r3').limit.over, false);
+});

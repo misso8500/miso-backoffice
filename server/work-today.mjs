@@ -8,6 +8,9 @@ import { workError } from './work-tasks.mjs';
 import { workRequestId } from './work-journal.mjs';
 import { resolveHolidays } from '../shared/care-rates.mjs';
 import { loadCareOverrides } from './care-settings.mjs';
+import { limitStatus } from '../shared/limit-check.mjs';
+import { resolveRates } from '../shared/care-rates.mjs';
+import { currentCalendars } from './service-calendars.mjs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
 const dutyIds = ['payroll', 'visits', 'insurance', 'copayDocs', 'monitoring', 'hireReport', 'staffCounsel'];
@@ -80,6 +83,16 @@ async function rfidUnchecked(q, date) {
   return missing;
 }
 
+// 이달 급여제공 달력 기준 방문요양 예상액이 등급 한도액을 넘는 수급자 수(가산 제외).
+async function limitOver(q, month) {
+  const calendars = (await q(currentCalendars, [month])).rows;
+  if (!calendars.length) return 0;
+  const grades = new Map((await q(`SELECT id,care_grade FROM recipients WHERE ${recipientNotDeleted()}`, [])).rows.map(r => [r.id, r.care_grade]));
+  const rates = resolveRates(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored);
+  return calendars.filter(c => grades.has(c.recipient_id) &&
+    limitStatus({ grade: grades.get(c.recipient_id), entries: json(c.payload, []), year: month.slice(0, 4), rates }).over === true).length;
+}
+
 export function createTodayStore(transaction) {
   return {
     async today(dateValue, current) {
@@ -110,6 +123,8 @@ export function createTodayStore(transaction) {
           tone: duty.tone, mine: false, ...(duty.ref ? { related: duty.ref } : {}), target: dutyTargets[duty.id] });
         const missing = await rfidUnchecked(q, date);
         if (missing.length) todo.push({ kind: 'rfid', id: 'rfid', title: `RFID 점검 안 한 날 ${missing.length}일`, due: missing[0], tone: 'warn', mine: false, target: 'rfid' });
+        const over = await limitOver(q, month);
+        if (over) todo.push({ kind: 'limit', id: 'limit', title: `한도 초과 예상 ${over}명`, due: null, tone: 'late', mine: false, target: 'recipientServices' });
         return { todo: sortTodo(todo, date), duties, rfidUnchecked: missing.length };
       });
     },

@@ -12,7 +12,7 @@ export function hasBalance(row:Bill){
 }
 
 
-export type TodoItem={kind:'memo'|'service'|'duty'|'rfid';id:string;title:string;due:string|null;tone:StatusTone;mine:boolean;related?:string;target:ViewId};
+export type TodoItem={kind:'memo'|'service'|'duty'|'rfid'|'limit';id:string;title:string;due:string|null;tone:StatusTone;mine:boolean;related?:string;target:ViewId};
 export type DutyId='payroll'|'visits'|'insurance'|'copayDocs'|'monitoring'|'hireReport'|'staffCounsel';
 export type DutyRow={id:DutyId;title:string;due:string;kind:'monthly'|'half'|'quarter'|'event';ref?:string;doneAt:string|null;source:'auto'|'manual'|null;tone:StatusTone};
 export type TodayData={todo:TodoItem[];duties:DutyRow[];rfidUnchecked:number};

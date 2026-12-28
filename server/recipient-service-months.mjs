@@ -4,6 +4,14 @@ import {readRows, snapshotReader} from './read-snapshot.mjs';
 import {workError} from './work-tasks.mjs';
 import {recipientNotDeleted} from './recipient-deletions.mjs';
 import {roundingValue} from './recipient-service-rounding.mjs';
+import {limitStatus} from '../shared/limit-check.mjs';
+import {resolveRates} from '../shared/care-rates.mjs';
+// 설정 저장값(care_year_settings)이 코드 기본값보다 우선한다.
+export const monthRates=(month,settings)=>{
+  const row=settings.find(s=>String(s.year)===month.slice(0,4));
+  let stored={};try{stored=row?JSON.parse(row.payload)??{}:{};}catch{}
+  return resolveRates(month.slice(0,4),stored);
+};
 import {visitAssigneeIds} from '../shared/work-visits.mjs';
 const validMonth=value=>typeof value==='string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value);
 // Caregivers from employment contracts and staff profiles, as matched to recipients each month.
@@ -29,9 +37,11 @@ export function createRecipientServiceMonthStore(transaction, read = snapshotRea
     'SELECT recipient_id,payload,version FROM recipient_service_rounding WHERE month=$1',
     'SELECT v.recipient_id,t.id,t.status,t.version,t.completed_at,t.roster_assignee_id,t.assignee_id FROM work_visit_tasks v JOIN work_tasks t ON t.id=v.task_id WHERE v.month=$1',
     'SELECT id,name FROM work_assignees ORDER BY sort_order',
-    currentCalendars
+    currentCalendars,
+    'SELECT year,payload FROM care_year_settings'
   ];
-  function result(month,row,rows,[workerRows,rounding,tasks,staff,calendars]) {
+  function result(month,row,rows,[workerRows,rounding,tasks,staff,calendars,settings=[]]) {
+    const rates=monthRates(month,settings);
     const labels=recipientLabels(rows);
     const schedules=new Map(calendars.map(c=>[c.recipient_id,JSON.parse(c.payload)]));
     const ids = new Set(row ? JSON.parse(row.recipient_ids) : []);
@@ -39,7 +49,7 @@ export function createRecipientServiceMonthStore(transaction, read = snapshotRea
     const byRecipient = new Map(rounding.map(item => [item.recipient_id,item]));
     const visitTasks = new Map(tasks.map(item => [item.recipient_id,item]));
     const assignees = staff.filter(a => visitAssigneeIds.includes(a.id));
-    return {month,assignees,version:Number(row?.version ?? 0),updatedAt:row?.updated_at ?? null,rows:rows.map(r=>({id:r.id,name:r.name,identityLabel:labels.get(r.id)||'',careGrade:r.care_grade||'',serviceStartDate:r.service_start_date||'',serviceEndDate:r.service_end_date||'',enabled:Boolean(r.enabled),servicePaused:Boolean(r.paused),isDraft:Boolean(r.is_draft),checked:ids.has(r.id),schedule:schedules.get(r.id)??[],workers:workerMap.get(r.id)||[],rounding:roundingValue(byRecipient.get(r.id),visitTasks.get(r.id))}))};
+    return {month,assignees,version:Number(row?.version ?? 0),updatedAt:row?.updated_at ?? null,rows:rows.map(r=>({id:r.id,name:r.name,identityLabel:labels.get(r.id)||'',careGrade:r.care_grade||'',serviceStartDate:r.service_start_date||'',serviceEndDate:r.service_end_date||'',enabled:Boolean(r.enabled),servicePaused:Boolean(r.paused),isDraft:Boolean(r.is_draft),checked:ids.has(r.id),schedule:schedules.get(r.id)??[],workers:workerMap.get(r.id)||[],limit:limitStatus({grade:r.care_grade,entries:schedules.get(r.id)??[],year:month.slice(0,4),rates}),rounding:roundingValue(byRecipient.get(r.id),visitTasks.get(r.id))}))};
   }
   const serviceWorkers=loadServiceWorkers;
 

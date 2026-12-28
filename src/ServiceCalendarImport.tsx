@@ -4,8 +4,10 @@ import {calendarPerson,type Calendar,type CalendarPerson,type ScheduleEntry} fro
 import {parseCalendar} from './lib/service-calendar';
 import {requestJson} from './storage';
 import './ServiceCalendarImport.css';
+import LimitChip from './LimitChip';
+import type {LimitStatus} from '../shared/limit-check.mjs';
 
-type Row={id:string;name:string;enabled:boolean;isDraft:boolean;serviceStartDate:string;serviceEndDate:string;schedule?:ScheduleEntry[]};
+type Row={id:string;name:string;enabled:boolean;isDraft:boolean;serviceStartDate:string;serviceEndDate:string;schedule?:ScheduleEntry[];limit?:LimitStatus};
 type Candidate=Calendar & {recipientId:string;file:string;before:ScheduleEntry[]};
 type Props={version:number;rows:Row[];month:string;disabled:boolean;onBusy:(value:boolean)=>void;onSave:(items:Candidate[],version:number)=>Promise<void>};
 
@@ -130,7 +132,7 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
     </details>}
     {!!saved.length&&<details ref={registered}><summary>등록한 달력 조회</summary>
       <div className="calendar-plan-list">{saved.map(row=><details key={row.id}>
-        <summary>{row.name} · {row.schedule!.length}건 · {[...new Set(row.schedule!.map(e=>e.worker))].join(', ')}</summary>
+        <summary>{row.name} · {row.schedule!.length}건 · {[...new Set(row.schedule!.map(e=>e.worker))].join(', ')} <LimitChip limit={row.limit}/></summary>
         <Schedule entries={row.schedule!}/>
       </details>)}</div>
     </details>}

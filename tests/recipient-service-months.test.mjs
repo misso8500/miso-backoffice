@@ -11,7 +11,7 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: monthly service r
    const expected=Math.max(0,...Array.from(sql.matchAll(/\$(\d+)/g),match=>Number(match[1])));
    assert.equal(params.length,expected,sql);
    const values=[];const converted=sql.replace(/ FOR UPDATE$/,'').replace(/\$(\d+)/g,(_,n)=>{values.push(params[Number(n)-1]);return '?'});const rows=db.prepare(converted).all(...values);return {rows,rowCount:rows.length}},release(){}}}};
- if(mode==='postgres-adapter')db.exec(readFileSync(new URL('../server/work-task-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/work-journal-schema.sql',import.meta.url),'utf8'));
+ if(mode==='postgres-adapter')db.exec(readFileSync(new URL('../server/work-task-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/work-journal-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/care-settings-schema.sql',import.meta.url),'utf8'));
  const store=mode==='sqlite'?createSqliteWorkStore(db,()=>true):createPostgresWorkStore(bridge,()=>true);
  const current=await store.members({id:'u',email:'a@example.com',name:'A'},['a@example.com']);
  const blank=await store.recipientServiceMonth('2026-10');assert.equal(blank.version,0);assert.equal(blank.rows.length,2);assert.ok(blank.rows.every(r=>!r.checked));
@@ -86,7 +86,7 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: worker matching s
    const expected=Math.max(0,...Array.from(sql.matchAll(/\$(\d+)/g),match=>Number(match[1])));
    assert.equal(params.length,expected,sql);
    const values=[];const converted=sql.replace(/ FOR UPDATE$/,'').replace(/\$(\d+)/g,(_,n)=>{values.push(params[Number(n)-1]);return '?'});const rows=db.prepare(converted).all(...values);return {rows,rowCount:rows.length}},release(){}}}};
- if(mode==='postgres-adapter')db.exec(readFileSync(new URL('../server/work-task-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/work-journal-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/staff-directory-schema.sql',import.meta.url),'utf8'));
+ if(mode==='postgres-adapter')db.exec(readFileSync(new URL('../server/work-task-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/work-journal-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/care-settings-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/staff-directory-schema.sql',import.meta.url),'utf8'));
  const store=mode==='sqlite'?createSqliteWorkStore(db,()=>true):createPostgresWorkStore(bridge,()=>true),current=await store.members({id:'u',email:'a@example.com',name:'A'},['a@example.com']);
  const choices=await store.serviceWorkers();assert.equal(choices.workers.length,2);assert.equal(choices.workers[1].enabled,false);assert(!Object.hasOwn(choices.workers[0],'residentRegistrationNumber'));
  const workers=[{workerId:'worker-a',serviceType:'가족'},{workerId:'worker-b',serviceType:'방문'}];

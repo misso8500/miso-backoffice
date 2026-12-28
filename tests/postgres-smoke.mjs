@@ -148,6 +148,15 @@ try {
     await store.saveCareSettings('2026', { version: 0, holidays: { removed: ['2026-12-25'] } }, a);
     assert.equal((await store.today('2026-12-05', a)).duties.find(d => d.id === 'payroll').due, '2026-12-23');
   });
+  await step('R4 한도 상태 (service month / today)', async () => {
+    await insert('recipients', { id: 'r-limit', name: '한도', long_term_care_number: 'L-smoke-limit', care_grade: '3등급', service_start_date: '2026-01-01', service_end_date: '2099-12-31', enabled: true });
+    const entries = Array.from({ length: 27 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, start: '09:00', end: '12:00', worker: '김', kind: '방문' }));
+    await insert('recipient_service_calendars', { month: '2026-12', recipient_id: 'r-limit', version: 1, payload: JSON.stringify(entries), updated_by: 'x', updated_at: new Date().toISOString() });
+    const row = (await store.recipientServiceMonth('2026-12')).rows.find(r => r.id === 'r-limit');
+    assert.equal(row.limit.over, true); assert.equal(row.limit.amount, 57020 * 27);
+    const line = (await store.today('2026-12-05', a)).todo.find(i => i.kind === 'limit');
+    assert.equal(line.title, '한도 초과 예상 1명');
+  });
 } catch (error) { failed = true; console.log('FAIL setup'); console.log(error); }
 finally {
   await pool.end();
