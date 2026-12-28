@@ -7,7 +7,7 @@ import { parseTransfers } from './lib/rfid-import';
 import { requestJson } from './storage';
 
 type Batch = {addedAssignments?:number;staleAssignments?:number;through?:string;version:number; updatedAt:string|null; rows:Transfer[]};
-type Props = {people?:RfidRecipient[];month:string; locked:boolean; onSaving:(busy:boolean)=>void; focus?:{name:string;date?:string}|null};
+type Props = {people?:RfidRecipient[];month:string; locked:boolean; onSaving:(busy:boolean)=>void; focus?:{name:string;date?:string}|null; onClearFocus?:()=>void};
 const message = (error:unknown) => error instanceof Error ? error.message : '전송내용을 확인해 주세요.';
 
 function TransferTable({rows}:{rows:Transfer[]}) {
@@ -21,7 +21,7 @@ function TransferTable({rows}:{rows:Transfer[]}) {
   </table></div>;
 }
 
-export default function RfidImport({people,month,locked,onSaving,focus}:Props) {
+export default function RfidImport({people,month,locked,onSaving,focus,onClearFocus}:Props) {
   const url = '/api/work/rfid-imports?month='+month;
   const [batch,setBatch] = useState<Batch>();
   const [history,setHistory] = useState<Batch>();
@@ -117,7 +117,7 @@ export default function RfidImport({people,month,locked,onSaving,focus}:Props) {
     {!history&&!file&&<ManualRecordLibrary key={month} month={month} disabled={pending||locked}/>}
   </section>
   <section className="rfid-compare" aria-label="대조 결과"><h2>③ 대조 결과</h2>
-    {batch&&people&&!history&&!file&&<CalendarComparison focus={focus} key={batch.version} version={batch.version} onSaving={onSaving} month={month} rows={batch.rows} people={people}
+    {batch&&people&&!history&&!file&&<CalendarComparison focus={focus} onClearFocus={onClearFocus} key={batch.version} version={batch.version} onSaving={onSaving} month={month} rows={batch.rows} people={people}
       through={batch.through??''} disabled={pending||locked} onConfirm={through=>void run(async()=>{
         const saved=await requestJson<{through:string}>('/api/work/rfid-coverage?month='+month,{
           method:'PUT',body:JSON.stringify({version:batch.version,previous:batch.through??'',through})

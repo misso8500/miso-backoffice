@@ -14,12 +14,12 @@ import {difference} from './lib/rfid-check';
 type Props={
   people:RfidRecipient[];rows:Transfer[];month:string;through:string;
   version:number;onSaving:(value:boolean)=>void;disabled:boolean;onConfirm:(through:string)=>void;
-  focus?:{name:string;date?:string}|null;
+  focus?:{name:string;date?:string}|null;onClearFocus?:()=>void;
 };
 const seoulNow=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,19);
 const delta=(value?:number)=>value===undefined?'—':value===0?'일치':difference(value);
 
-export default function CalendarComparison({people,rows,month,through,disabled,onConfirm,version,onSaving,focus}:Props) {
+export default function CalendarComparison({people,rows,month,through,disabled,onConfirm,version,onSaving,focus,onClearFocus}:Props) {
   const [manual,setManual]=useState<Comparison>();
   const path='/api/work/calendar-reviews?month='+month;
   const [events,setEvents]=useState<ReviewEvent[]>();
@@ -112,7 +112,7 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
       </select></label>
       <label>제공일<input type="date" value={date} min={month+'-01'} max={monthEnd.slice(0,10)} onChange={e=>setDate(e.target.value)}/></label>
       <input type="search" aria-label="월별 대조 검색" placeholder="수급자·요양요원·번호 끝 4자리" value={query} onChange={e=>setQuery(e.target.value)}/>
-      <button type="button" className="secondary-button" onClick={()=>{setFilter('전체');setDate('');setQuery('');setLimit(60);}}>전체 보기</button>
+      <button type="button" className="secondary-button" onClick={()=>{setFilter('전체');setDate('');setQuery('');setLimit(60);onClearFocus?.();}}>전체 보기</button>
       <span>{visible.length}건</span>
     </div>
     {visible.length===0?<p>선택한 조건에 해당하는 항목이 없습니다.</p>:<div className="comparison-list">

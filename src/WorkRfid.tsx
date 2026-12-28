@@ -180,7 +180,8 @@ export default function WorkRfid({ onBusy, userId = '', onOpenManual, navigate }
   const [planned,setPlanned]=useState(false);
   const [reviewSaving,setReviewSavingState]=useState(false);
   // After an upload or a review is saved, the stored comparison is read again.
-  const setReviewSaving=(value:boolean)=>setReviewSavingState(old=>{if(old&&!value)setClaimTick(n=>n+1);return value;});
+  const savingWas=useRef(false);
+  const setReviewSaving=(value:boolean)=>{if(savingWas.current&&!value)setClaimTick(n=>n+1);savingWas.current=value;setReviewSavingState(value);};
   const [visited, setVisited] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
   useEffect(() => { onBusy(busy||reviewSaving); return () => onBusy(false); }, [busy, reviewSaving, onBusy]);
@@ -201,7 +202,7 @@ export default function WorkRfid({ onBusy, userId = '', onOpenManual, navigate }
     let active = true; setLoading(true); setError(''); setData(null);
     void requestJson<Month>(`/api/work/rfid?month=${month}`, reload ? {cache:'reload'} : undefined).then(value => { if (active) setData(value); }).catch(e => { if (active) setError(failure(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [month, revision]);
   function leave() { return !busy || window.confirm('저장하지 않은 변경을 버리고 이동할까요?'); }
-  function changeMonth(value: string) { if (/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value) && value !== month && leave()) { setMonth(value); setSelected(''); setVisited(new Set()); setBusy(false); } }
+  function changeMonth(value: string) { if (/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value) && value !== month && leave()) { setMonth(value); setFocus(null); setSelected(''); setVisited(new Set()); setBusy(false); } }
   const rows = (data?.rows ?? []).filter(r => `${r.name} ${r.identityLabel}`.includes(query.trim()) && (filter === 'all' || r.selected));
   return <section className="work-rfid" aria-label="RFID 업무 관리"><PageHeading title={viewTitles.rfid} description="수급자별 서비스 일정과 한 달의 확인 내역을 함께 관리합니다."><button type="button" className="secondary-button" disabled={loading || busy || reviewSaving} onClick={() => setRevision(n => n + 1)}><RefreshCw size={16}/>새로고침</button></PageHeading>
 
@@ -212,7 +213,7 @@ export default function WorkRfid({ onBusy, userId = '', onOpenManual, navigate }
         :steps[1].tone!=='done'?<MaterialLine missing="급여제공 달력" enables="전송내역과 대조" action={{label:'서비스 관리에서 달력 올리기',onClick:()=>navigate?.('recipientServices')}}/>:null}
     </div>;})()}
     {userId&&<GuideSlide view="rfid" item="flow" userId={userId} onOpenManual={onOpenManual}/>}
-    <RfidImport focus={focus} people={data?.month===month?data.rows:undefined} key={month+':'+revision} month={month} locked={busy||loading||reviewSaving} onSaving={setReviewSaving}/>
+    <RfidImport focus={focus} onClearFocus={()=>setFocus(null)} people={data?.month===month?data.rows:undefined} key={month+':'+revision} month={month} locked={busy||loading||reviewSaving} onSaving={setReviewSaving}/>
 
     {error && <p className="work-day-error" role="alert">{error}<button className="secondary-button" onClick={() => setRevision(n => n + 1)}>다시 불러오기</button></p>}
     {loading ? <p role="status">RFID 월간 내역을 불러오는 중입니다.</p> : <div className="rfid-recipients">{rows.map(row => { const open = selected === row.id, count = Object.values(row.document.records).filter(r => r.checked).length; return <section key={row.id} className={`rfid-recipient ${open ? 'is-open' : ''}`}><button type="button" className="rfid-recipient-toggle" aria-expanded={open} aria-controls={`rfid-recipient-${row.id}`} disabled={busy||reviewSaving} onClick={() => { if (leave()) { setVisited(old => new Set([...old, row.id])); setSelected(open ? '' : row.id); setBusy(false); } }}><span className="rfid-avatar">{row.name.slice(0, 1)}</span><span><strong>{row.name}</strong><small>{row.identityLabel || '방문요양'} · {row.selected ? '이 달 서비스 대상' : '서비스 대상 미선택'}{!row.enabled ? ' · 비활성' : ''}</small></span><span className="rfid-recipient-count">{(()=>{const c=recipientCounts(claimOf(row));return <>{c.open>0&&<StatusChip tone="late" label={`미해결 ${c.open}`}/>}{c.reason>0&&<StatusChip tone="warn" label={`사유 ${c.reason}`}/>}{c.sent>0&&<StatusChip tone="done" label={`전송 ${c.sent}일`}/>}</>;})()}확인 {count}일</span><ChevronDown size={20} className={open ? 'is-open' : ''}/></button><div id={`rfid-recipient-${row.id}`} className={`rfid-collapse ${open ? 'is-open' : ''}`} inert={!open}><div className="rfid-collapse-clip">{visited.has(row.id) && <RfidWorkspace claim={claimOf(row)} onCompare={(name,date)=>setFocus({name,date})} transfers={transfers} key={`${month}:${row.id}:${revision}`} row={row} month={month} onBusy={setBusy} onSaved={doc => setData(old => old ? { ...old, rows: old.rows.map(r => r.id === row.id ? { ...r, document: doc } : r) } : old)}/>}</div></div></section>; })}{!rows.length && <p className="empty-state">{data?.rows.length ? '조건에 맞는 수급자가 없습니다.' : '등록된 수급자가 없습니다.'}</p>}</div>}

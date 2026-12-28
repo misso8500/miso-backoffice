@@ -101,6 +101,12 @@ try{
     assert.equal(await rowA.locator(`.rfid-mark[data-date="${M}-03"]`).getAttribute('data-tone'),'warn');
     await compare.getByRole('button',{name:'전체 보기',exact:true}).click();
     assert.equal(await valueOf('월별 대조 검색',''),'');
+    // 걸러 보기는 [전체 보기] 뒤 다시 살아나지 않는다(달을 바꿔 목록이 다시 그려져도).
+    await page.getByRole('button',{name:'RFID 다음 달'}).click();
+    await page.getByRole('button',{name:'RFID 이전 달'}).click();
+    await page.locator('.rfid-compare input[aria-label="월별 대조 검색"]').waitFor({state:'attached'});
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.rfid-compare input[aria-label="월별 대조 검색"]').inputValue(),'','focus is not re-applied after a remount');
     stage='transfers';
     await page.getByRole('button',{name:'새로고침'}).first().click();
     await page.getByRole('button',{name:'서비스 관리에서 달력 올리기',exact:true}).click();
