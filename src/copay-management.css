@@ -19,3 +19,6 @@
   .copay-management-panel:not([hidden]) { display: flex; flex-direction: column; height: calc(100dvh - 100px); }
   .copay-management-panel .copay-management-frame { flex: 1 1 auto; height: auto; min-height: 420px; }
 }
+
+.copay-bundle-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 0 8px; }
+.copay-bundle-hint { color: var(--ink-muted); }

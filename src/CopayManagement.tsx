@@ -4,7 +4,9 @@ import runtime from './copay-runtime.js?raw';
 import {requestJson} from './storage';
 import './copay-management.css';
 import pageHeadingCss from './PageHeading.css?raw';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { PrintBundleButton } from './design/PrintBundle';
+import { bundleMarkup, type BundleSection } from './lib/print-bundle';
 import { getServiceMonth, setServiceMonth } from './lib/service-month';
 import type { CopayRecipientRequest } from './lib/copay-recipient';
 import recipientLinkCss from './copay-recipient.css?raw';
@@ -43,19 +45,45 @@ type CopayFrameWindow = Window & {copayStart?: (
   onRecipient: (row: CopayRecipientRequest)=>void,
   initialMonth?: string,
   onMonth?: (month: string)=>void, balanceOnly?:boolean
-)=>void; copayRefreshRecipients?: ()=>void };
+)=>void; copayRefreshRecipients?: ()=>void; copayDocuments?: ()=>CopayDocuments };
+type CopayDocuments={month:string;css:string;paidCount:number;ledger:string;rows:{id:number;name:string;linked:boolean;statement:string;receipt:string}[]};
+
+// Paper sizes: statements and the ledger are portrait, receipts (two copies side by side) are landscape.
+const bundlePageCss='@page{size:A4 portrait;margin:10mm}@page landscape{size:A4 landscape;margin:10mm}.copay-landscape{page:landscape}';
+export function copayBundle(docs:CopayDocuments,createdAt:string){
+  const linked=docs.rows.filter(r=>r.linked);
+  const sections:BundleSection[]=linked.flatMap(r=>[
+    {id:`statement-${r.id}`,title:`${r.name} 이용명세서`,html:r.statement},
+    {id:`receipt-${r.id}`,title:`${r.name} 영수증`,html:`<div class="copay-landscape">${r.receipt}</div>`},
+  ]);
+  if(docs.ledger)sections.push({id:'ledger',title:'수납대장',html:docs.ledger,note:`수납완료 ${docs.paidCount}명 / 전체 ${docs.rows.length}명`});
+  const excluded=docs.rows.filter(r=>!r.linked).map(r=>`${r.name}(명부 미연결)`);
+  return {title:'본인부담금 서류 묶음',css:docs.css+'\n'+bundlePageCss,markup:bundleMarkup({title:'본인부담금 서류 묶음',month:docs.month,createdAt,sections,excluded})};
+}
 
 export default function CopayManagement({balanceOnly,onDirty,onBusy,onRecipient,recipientRevision=0,active=true}:{balanceOnly?:boolean;onDirty:(dirty:boolean)=>void;onBusy:(busy:boolean)=>void;onRecipient:(row:CopayRecipientRequest)=>void;recipientRevision?:number;active?:boolean}) {
   const frame=useRef<HTMLIFrameElement>(null),recipientHandler=useRef(onRecipient);
+  const [dirty,setDirty]=useState(false);
+  const dirtyHandler=useRef(onDirty);dirtyHandler.current=onDirty;
   recipientHandler.current=onRecipient;
   useEffect(()=>{if(active)(frame.current?.contentWindow as CopayFrameWindow|null)?.copayRefreshRecipients?.();},[recipientRevision,active]);
   // On phones, bring the panel to the top once it is actually on screen (this screen loads lazily).
   useEffect(()=>{if(active&&window.matchMedia('(max-width:720px)').matches)frame.current?.closest('.copay-management-panel')?.scrollIntoView({block:'start'});},[active]);
-  return <iframe
+  async function build(){
+    const docs=(frame.current?.contentWindow as CopayFrameWindow|null)?.copayDocuments?.();
+    if(!docs||!docs.rows.length)throw Error('이 달의 종합현황을 먼저 가져와 주세요.');
+    return copayBundle(docs,new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}));
+  }
+  return <>
+  {!balanceOnly&&<div className="copay-bundle-bar">
+    <PrintBundleButton label="묶음 출력" disabled={dirty} build={build}/>
+    {dirty&&<span className="copay-bundle-hint">저장 후 출력</span>}
+  </div>}
+  <iframe
     ref={frame}
     className="copay-management-frame"
     title="본인부담금 관리"
     srcDoc={documentHtml}
-    onLoad={event=>(event.currentTarget.contentWindow as CopayFrameWindow|null)?.copayStart?.(requestJson,onDirty,onBusy,row=>recipientHandler.current(row),getServiceMonth(),setServiceMonth,balanceOnly)}
-  />;
+    onLoad={event=>(event.currentTarget.contentWindow as CopayFrameWindow|null)?.copayStart?.(requestJson,d=>{setDirty(d);dirtyHandler.current(d);},onBusy,row=>recipientHandler.current(row),getServiceMonth(),setServiceMonth,balanceOnly)}
+  /></>;
 }

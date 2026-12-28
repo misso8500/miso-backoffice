@@ -33,6 +33,7 @@ try{
   const month=viewport.width===1440?'2026-09':'2026-08',personName=`검증 수급자 ${viewport.width}`,careNumber=`L${String(viewport.width).padStart(11,'0')}`,existingName=`기존 수급자 ${viewport.width}`,existingId=`copay-existing-${viewport.width}`;
   const w=new ExcelJS.Workbook(),s=w.addWorksheet('종합현황');s.addRow([`${month.slice(0,4)}년 ${month.slice(5)}월 급여사용액 및 본인부담금 종합 현황`]);s.addRow(['','수급자','등급','본인부담율','월한도액','사용액','본인부담금','초과/비급여','합계','금월납부총액','납부일자','인정번호']);s.addRow([1,personName,'4','15.0%',1409700,506400,75960,'',75960,'','',careNumber]);
   s.addRow([2,existingName,'4','15.0%',1409700,506400,75960,'',75960]);
+  s.addRow([3,`미연결 수급자 ${viewport.width}`,'3','15.0%',1528200,300000,45000,'',45000]);
   const buffer=Buffer.from(await w.xlsx.writeBuffer());
   await f.locator('.workspace-page-heading .primary').click();await f.getByLabel('종합현황 엑셀 파일',{exact:true}).setInputFiles({name:'copay.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
   await f.locator('#import-ack').waitFor();await guideShot(page,null,'copay/preview');
@@ -81,12 +82,25 @@ try{
   assert.equal(await f.locator('.ledger-date').first().getAttribute('type'),'date');
   await f.getByLabel(`${personName} 수납일`,{exact:true}).fill('2026-10-23');await f.getByLabel(`${personName} 수납액`,{exact:true}).fill('75960');await f.getByLabel(`${personName} 납부자`,{exact:true}).fill('보호자');
   await f.locator('.ledger-input-table .dirty').waitFor();
+  const bundleButton=page.getByRole('button',{name:'묶음 출력',exact:true});
+  assert.equal(await bundleButton.isDisabled(),true);await page.getByText('저장 후 출력',{exact:true}).waitFor();
   assert(!(await f.locator('.copay-ledger-context').innerText()).includes('75,960'));
   // Sidebar navigation retains unsaved inputs without issuing a new monthly read.
   await openScreen(page,'수급자 기초정보');await openScreen(page,'본인부담금');assert.equal(await f.getByLabel(`${personName} 납부자`,{exact:true}).inputValue(),'보호자');
   await f.locator('#ledger-save').click();await f.locator('#ledger-count').filter({hasText:'저장할 변경이 없습니다.'}).waitFor();
   assert.equal((await call(`work/copay?month=${month}`)).rows[0].payment.amount,75960);
   await f.locator('.copay-ledger-context').filter({hasText:'75,960'}).waitFor();
+  // Bundle: cover → each linked recipient's statement then receipt → ledger last; unlinked rows are listed as excluded.
+  await page.evaluate(()=>{window.__bundles=[];const append=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n instanceof HTMLIFrameElement&&n.title.includes('묶음')){window.__bundles.push(n.srcdoc);return n;}return append.call(this,n);};});
+  await bundleButton.click();
+  await page.waitForFunction(()=>window.__bundles.length===1);
+  const bundle=await page.evaluate(()=>window.__bundles[0]);
+  const order=[...bundle.matchAll(/data-id="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(order,['statement-1','receipt-1','statement-2','receipt-2','ledger']);
+  assert.match(bundle,new RegExp(`제외: 미연결 수급자 ${viewport.width}`));
+  assert.ok(bundle.indexOf('pb-cover')<bundle.indexOf('statement-1'));
+  assert.ok(bundle.includes('refined-receipt')&&bundle.includes('ledger-form'));
+  await page.evaluate(()=>{delete Element.prototype.appendChild;});
   assert(await f.locator('.ledger-scroll').evaluate(el=>{
     el.scrollLeft=650;
     window.print=()=>{};
