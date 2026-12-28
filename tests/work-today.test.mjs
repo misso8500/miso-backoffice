@@ -91,6 +91,29 @@ test('rfidUnchecked counts days before today', async t => {
   assert.equal(rfid.target, 'rfid'); assert.equal(rfid.tone, 'warn');
 });
 
+function rfid(db, id, days) {
+  const records = Object.fromEntries(Object.entries(days).map(([d, checked]) => [`2026-12-${d}`, { checked, note: '' }]));
+  db.prepare('INSERT INTO work_rfid_months(month,recipient_id,payload,version,updated_by,updated_at) VALUES(?,?,?,?,?,?)').run('2026-12', id, JSON.stringify({ settings: {}, records }), 1, 'x', now);
+}
+
+test('rfidUnchecked skips weekends', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r2', '2026-01-01');
+  rfid(db, 'r2', { '01': true, '02': true, '03': true, '04': true, '07': true });
+  // 12-05 and 12-06 are Sat/Sun with no records; today (12-08) is excluded.
+  assert.equal((await store.today('2026-12-08', a)).rfidUnchecked, 0);
+});
+
+test('rfidUnchecked needs every recipient with a record checked', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r2', '2026-01-01'); person(db, 'r3', '2026-01-01', { name: '가상둘' });
+  rfid(db, 'r2', { '01': true, '02': true, '03': true, '04': true, '07': true });
+  rfid(db, 'r3', { '01': true, '02': true, '03': false, '04': true, '07': true });
+  const result = await store.today('2026-12-08', a);
+  assert.equal(result.rfidUnchecked, 1);
+  assert.equal(result.todo.find(i => i.kind === 'rfid').due, '2026-12-03');
+});
+
 test('dismiss service memo stays closed', async t => {
   const { db, store, a } = await setup(t);
   person(db, 'r3', today);

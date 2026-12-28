@@ -65,12 +65,16 @@ async function hires(q, month) {
 
 async function rfidUnchecked(q, date) {
   const month = date.slice(0, 7);
-  const checked = new Set();
+  // A weekday is checked only if every recipient with a record for it has checked it; no records at all counts as unchecked.
+  const state = new Map();
   for (const row of (await q(`SELECT w.payload FROM work_rfid_months w JOIN recipients r ON r.id=w.recipient_id WHERE w.month=$1 AND ${recipientNotDeleted('r')}`, [month])).rows) {
-    for (const [day, record] of Object.entries(json(row.payload, {}).records ?? {})) if (record?.checked) checked.add(day);
+    for (const [day, record] of Object.entries(json(row.payload, {}).records ?? {})) if (record) state.set(day, (state.get(day) ?? true) && record.checked === true);
   }
   const missing = [];
-  for (let day = month + '-01'; day < date; day = addDays(day, 1)) if (!checked.has(day)) missing.push(day);
+  for (let day = month + '-01'; day < date; day = addDays(day, 1)) {
+    const weekday = new Date(day + 'T00:00:00Z').getUTCDay();
+    if (weekday !== 0 && weekday !== 6 && state.get(day) !== true) missing.push(day);
+  }
   return missing;
 }
 
