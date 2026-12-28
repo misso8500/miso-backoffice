@@ -9,7 +9,7 @@ import {resolveRates} from '../shared/care-rates.mjs';
 // 설정 저장값(care_year_settings)이 코드 기본값보다 우선한다.
 export const monthRates=(month,settings)=>{
   const row=settings.find(s=>String(s.year)===month.slice(0,4));
-  let stored={};try{stored=row?JSON.parse(row.payload)??{}:{};}catch{}
+  let stored={};try{stored=row?JSON.parse(row.payload)??{}:{};}catch(e){console.warn('care_year_settings payload parse failed',month.slice(0,4),e.message);}
   return resolveRates(month.slice(0,4),stored);
 };
 import {visitAssigneeIds} from '../shared/work-visits.mjs';

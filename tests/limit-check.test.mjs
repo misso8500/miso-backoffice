@@ -20,7 +20,7 @@ test('한도 경계: 26회는 이하, 27회는 초과',()=>{
 });
 test('구간은 이하 중 가장 큰 구간, 30분 미만은 제외',()=>{
   const p=planAmount([...days(1,'09:00','12:20'),...days(1,'09:00','09:29'),...days(1,'09:00','14:00')].map((e,i)=>({...e,date:`2026-03-0${i+1}`})),r26);
-  assert.deepEqual(p,{amount:57020+70080,visits:2,under30:1,unknownBands:[]});
+  assert.deepEqual(p,{amount:57020+70080,visits:2,under30:1,invalid:0,family:0,unknownBands:[]});
   const s=limitStatus({grade:'1등급',entries:days(1,'09:00','09:20'),year:2026,rates:r26});
   assert.ok(s.notes.includes('30분 미만 1회 제외'));assert.equal(s.amount,0);
 });
@@ -40,4 +40,27 @@ test('2027 미확인 구간은 금액을 확정하지 않는다',()=>{
   assert.deepEqual(planAmount(days(5,'09:00','10:00'),r27).unknownBands,[60]);
   const ok=limitStatus({grade:'3등급',entries:days(2),year:2027,rates:r27});
   assert.equal(ok.amount,59190*2);assert.ok(ok.notes.includes('2027 수가표 확인 필요'));
+});
+
+test('잘못된 시간과 가족요양은 따로 표시한다',()=>{
+  const s=limitStatus({grade:'3등급',entries:[...days(1,'12:00','09:00'),...days(1,'aa','09:00').map(e=>({...e,date:'2026-03-02'})),...days(2,'09:00','12:00','가족').map((e,i)=>({...e,date:`2026-03-1${i}`}))],year:2026,rates:r26});
+  assert.ok(s.notes.includes('시간 확인 필요 2회'));assert.ok(s.notes.includes('가족요양 제외 2회'));
+  assert.ok(!s.notes.some(n=>n.startsWith('30분 미만')));assert.equal(s.amount,0);
+});
+test('미확인 구간이 있어도 아는 부분만으로 넘으면 초과, 최소 금액을 보인다',async()=>{
+  const {limitChip}=await import('../src/lib/limit-chip.ts');
+  const entries=[...days(27),...days(1,'09:00','10:00').map(e=>({...e,date:'2026-03-28'}))];
+  const s=limitStatus({grade:'3등급',entries,year:2027,rates:r27});
+  assert.equal(s.over,true);assert.equal(s.amount,null);assert.equal(s.partialAmount,59190*27);
+  const chip=limitChip(s);
+  assert.equal(chip.tone,'late');assert.equal(chip.label,'한도 초과 예상');assert.match(chip.title,/최소 1,598,130원/);
+});
+test('칩 tone과 문구',async()=>{
+  const {limitChip}=await import('../src/lib/limit-chip.ts');
+  const of=(n,grade='3등급')=>limitChip(limitStatus({grade,entries:days(n),year:2026,rates:r26}));
+  assert.deepEqual([of(27).tone,of(27).label],['late','한도 초과 예상']);
+  assert.deepEqual([of(25).tone,of(25).label],['warn','한도 93%']);
+  assert.equal(of(10),null);
+  assert.deepEqual([of(10,'').tone,of(10,'').label],['warn','한도 확인 필요']);
+  assert.match(of(10,'').title,/등급 미등록/);
 });
