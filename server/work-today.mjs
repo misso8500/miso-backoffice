@@ -21,6 +21,8 @@ const dutyTargets = { payroll: 'payroll', visits: 'visits', insurance: 'employme
   insuranceAcq: 'employmentContracts', insuranceLoss: 'employmentContracts', severance: 'employmentContracts' };
 const staffDutyIds = ['insuranceAcq', 'insuranceLoss', 'severance'];
 const carryMonths = 3;
+// 이 달 이전에 쌓인 지난 신고는 따라가지 않는다(출시 달부터만 점검).
+export const RELEASE_MONTH = '2026-12';
 // Open memos shown in 오늘: every due-dated one plus undated ones from the last 60 days, at most 200.
 const memoWindowDays = 60, memoLimit = 200;
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -65,22 +67,14 @@ async function autoSignals(q, month) {
   return done;
 }
 
-// is_draft/enabled are INTEGER in SQLite and BOOLEAN in Postgres; IS NOT TRUE/FALSE works on both.
-export const hireSql = 'SELECT worker_name,contract_start_date FROM employment_contracts WHERE contract_start_date LIKE $1 AND is_draft IS NOT TRUE AND enabled IS NOT FALSE ORDER BY contract_start_date,id';
-async function hires(q, month) {
-  return (await q(hireSql, [month + '-%'])).rows
-    .filter(row => validBasicDate(row.contract_start_date) && row.worker_name)
-    .map(row => ({ name: row.worker_name, contractDate: row.contract_start_date }));
-}
-
-export const staffContractsSql = 'SELECT worker_name,contract_start_date,contract_end_date FROM employment_contracts WHERE is_draft IS NOT TRUE AND enabled IS NOT FALSE ORDER BY contract_start_date,id';
+export const staffContractsSql = 'SELECT worker_name,worker_birth_date,contract_start_date,contract_end_date FROM employment_contracts WHERE is_draft IS NOT TRUE AND enabled IS NOT FALSE ORDER BY contract_start_date,id';
 async function staffEvents(q) {
-  return employmentEvents((await q(staffContractsSql, [])).rows.map(row => ({ name: row.worker_name,
+  return employmentEvents((await q(staffContractsSql, [])).rows.map(row => ({ name: row.worker_name, birth: row.worker_birth_date ?? '',
     start: row.contract_start_date, end: row.contract_end_date })));
 }
 function monthsBefore(month, count) {
   const [y, m] = month.split('-').map(Number);
-  return Array.from({ length: count }, (_, i) => { const t = new Date(Date.UTC(y, m - 2 - i, 1)); return t.toISOString().slice(0, 7); });
+  return Array.from({ length: count }, (_, i) => new Date(Date.UTC(y, m - 2 - i, 1)).toISOString().slice(0, 7)).filter(past => past >= RELEASE_MONTH);
 }
 
 async function rfidUnchecked(q, date) {
@@ -142,7 +136,7 @@ export function createTodayStore(transaction) {
         const manual = new Map((await q('SELECT duty,ref,done_at FROM work_duty_checks WHERE month=$1', [month])).rows.map(r => [`${r.duty}:${r.ref}`, r.done_at]));
         const events = await staffEvents(q);
         const holidays = resolveHolidays(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored);
-        const duties = dutiesFor(month, { holidays, hires: await hires(q, month), staffEvents: events }).map(duty => {
+        const duties = dutiesFor(month, { holidays, hires: events.filter(e => e.kind === 'hire' && e.date.startsWith(month + '-')).map(e => ({ name: e.name, birth: e.birth, contractDate: e.date })), staffEvents: events }).map(duty => {
           const key = `${duty.id}:${duty.ref ?? ''}`;
           const autoAt = duty.kind === 'event' ? undefined : auto.get(duty.id);
           const doneAt = autoAt ?? manual.get(key) ?? null;
@@ -151,10 +145,11 @@ export function createTodayStore(transaction) {
         });
         // 이전 달에 기한이 든 신고 점검은 체크할 때까지 남긴다. 체크는 기한이 든 달에 저장되므로 month를 함께 보낸다.
         for (const past of monthsBefore(month, carryMonths)) {
-          const done = new Set((await q('SELECT duty,ref FROM work_duty_checks WHERE month=$1', [past])).rows.map(r => `${r.duty}:${r.ref}`));
+          const checked = new Map((await q('SELECT duty,ref,done_at FROM work_duty_checks WHERE month=$1', [past])).rows.map(r => [`${r.duty}:${r.ref}`, r.done_at]));
           for (const duty of dutiesFor(past, { staffEvents: events })) {
-            if (!staffDutyIds.includes(duty.id) || done.has(`${duty.id}:${duty.ref}`)) continue;
-            duties.push({ ...duty, month: past, doneAt: null, source: null, tone: dueTone(duty.due, null, date) });
+            if (!staffDutyIds.includes(duty.id)) continue;
+            const key = `${duty.id}:${duty.ref}`, doneAt = checked.get(key) ?? null;
+            duties.push({ ...duty, month: past, doneAt, source: doneAt ? 'manual' : null, tone: dueTone(duty.due, doneAt, date) });
           }
         }
         for (const duty of duties) if (!duty.doneAt) todo.push({ kind: 'duty', id: `duty:${duty.id}:${duty.ref ?? ''}${duty.month ? ':' + duty.month : ''}`, title: duty.title, due: duty.due,

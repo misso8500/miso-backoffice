@@ -1,3 +1,4 @@
+import { nameKey, birthKey } from './employment-events.mjs';
 // Monthly duty (분장 업무) deadlines. Pure date rules, no I/O.
 // No public-holiday data exists in shared/, so only Saturdays and Sundays are
 // skipped unless the caller passes a `holidays` list ('YYYY-MM-DD').
@@ -43,19 +44,24 @@ export function dutiesFor(month, { holidays = [], hires = [], staffEvents = [] }
   ];
   if (m === 6 || m === 12) duties.push({ id: 'monitoring', title: '급여 모니터링', due: `${month}-20`, kind: 'half' });
   if (m % 3 === 0) duties.push({ id: 'staffCounsel', title: '직원 정기 상담', due: lastDay(month), kind: 'quarter' });
-  for (const hire of hires) {
-    const due = addDays(hire.contractDate, 1);
-    duties.push({ id: 'hireReport', title: '입사보고', due, kind: 'event', ref: hire.name });
-    duties.push({ id: 'insurance', title: '사회보험 가입확인', due, kind: 'event', ref: hire.name });
-  }
-  // 입사·퇴사 신고 점검: 기한이 이 달에 드는 것만. 금액 계산은 하지 않는다.
+  // 입사·퇴사 점검: 기한이 이 달에 드는 것만. 금액 계산은 하지 않는다. 같은 이름이 둘이면 생일(MMDD)을 붙여 구분한다.
+  const staff = [];
+  for (const hire of hires) staff.push({ id: 'hireReport', title: '입사보고', due: addDays(hire.contractDate, 1), name: hire.name, birth: hire.birth });
   for (const e of staffEvents) {
     const items = e.kind === 'hire' ? [['insuranceAcq', '사회보험 취득 신고', 1]]
       : [['insuranceLoss', '사회보험 상실 신고', 1], ['severance', '퇴직금 확인', 14]];
-    for (const [id, title, days] of items) {
-      const due = addDays(e.date, days);
-      if (due.slice(0, 7) === month) duties.push({ id, title, due, kind: 'event', ref: e.name });
-    }
+    for (const [id, title, days] of items) staff.push({ id, title, due: addDays(e.date, days), name: e.name, birth: e.birth });
+  }
+  const shown = staff.filter(item => item.id === 'hireReport' || item.due.slice(0, 7) === month);
+  const births = new Map();
+  for (const item of shown) {
+    const key = nameKey(item.name);
+    births.set(key, new Set([...(births.get(key) ?? []), birthKey(item.birth)]));
+  }
+  for (const { id, title, due, name, birth } of shown) {
+    const day = birthKey(birth).slice(5).replace('-', '');
+    const ref = births.get(nameKey(name)).size > 1 && day ? `${name} (${day})` : name;
+    duties.push({ id, title, due, kind: 'event', ref });
   }
   return duties;
 }

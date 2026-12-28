@@ -11,7 +11,7 @@ const user = { id: 'google-a', email: 'a@example.com', name: '가상직원' };
 
 async function setup(t) {
   const db = carePlanTestDatabase();
-  db.exec('CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT NOT NULL,contract_start_date TEXT NOT NULL,contract_end_date TEXT,is_draft INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1);');
+  db.exec('CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT NOT NULL,contract_start_date TEXT NOT NULL,contract_end_date TEXT,is_draft INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1,worker_birth_date TEXT NOT NULL DEFAULT \'\');');
   t.after(() => db.close());
   const store = createSqliteWorkStore(db, () => true);
   process.env.AUTH_ALLOWED_EMAILS = user.email;

@@ -4,7 +4,7 @@ import { employmentEvents, monthEvents, personKey } from '../shared/employment-e
 import { dutiesFor } from '../shared/duty-rules.mjs';
 
 const c = (name, start, end) => ({ name, birth: '1980-01-01', start, end });
-const kinds = (list, month) => [...monthEvents(employmentEvents(list), month).entries()].map(([k, v]) => [k.split('|')[0], v]);
+const kinds = (list, month) => [...monthEvents(employmentEvents(list), month).entries()].map(([k, v]) => [JSON.parse(k)[0], v]);
 
 test('hire and leave inside the month', () => {
   const list = [c('가상갑', '2026-12-10', '2027-12-09'), c('가상을', '2025-01-01', '2026-12-20')];
@@ -34,7 +34,7 @@ test('open-ended and overlapping contracts', () => {
   assert.deepEqual(employmentEvents([c('가', '2026-01-01', '2026-12-31'), c('가', '2026-03-01', '2026-06-30')]).map(e => [e.kind, e.date]),
     [['hire', '2026-01-01'], ['leave', '2026-12-31']]);
   assert.deepEqual(employmentEvents([{ name: '가', start: '잘못' }, { name: '', start: '2026-01-01' }]), []);
-  assert.equal(personKey('가', '1990-01-01'), '가|1990-01-01');
+  assert.equal(personKey('가', '1990-01-01'), '["가","1990-01-01"]');
 });
 
 test('check items and their due dates', () => {
@@ -46,4 +46,20 @@ test('check items and their due dates', () => {
   assert.deepEqual(dutiesFor('2026-12', { staffEvents: boundary }).filter(d => d.id === 'insuranceAcq').map(d => d.due), ['2026-12-01']);
   assert.deepEqual(kinds([c('가상정', '2026-11-30', '')], '2026-12'), []);
   assert.deepEqual(dutiesFor('2026-11', { staffEvents: boundary }).filter(d => d.id === 'insuranceAcq'), []);
+});
+
+test('people are keyed by normalized name and birth', () => {
+  const list = [{ name: '가 상갑', birth: '800101', start: '2025-01-01', end: '2025-12-31' }, { name: '가상갑', birth: '1980-01-01', start: '2026-01-01', end: '' }];
+  assert.deepEqual(employmentEvents(list).map(e => [e.kind, e.date]), [['hire', '2025-01-01']]);
+  assert.equal(personKey('가 상갑', '800101'), personKey('가상갑', '1980-01-01'));
+});
+
+test('same name, different birth: separate people and refs with MMDD only when they collide', () => {
+  const events = employmentEvents([{ name: '가상동', birth: '1980-03-05', start: '2026-12-10' }, { name: '가상동', birth: '1990-07-21', start: '2026-12-12' },
+    { name: '가상유일', birth: '1970-01-01', start: '2026-12-12' }]);
+  assert.equal(events.length, 3);
+  const refs = dutiesFor('2026-12', { staffEvents: events }).filter(d => d.id === 'insuranceAcq').map(d => d.ref);
+  assert.deepEqual(refs, ['가상동 (0305)', '가상동 (0721)', '가상유일']);
+  const one = dutiesFor('2026-12', { staffEvents: events.filter(e => e.birth === '1980-03-05') }).filter(d => d.id === 'insuranceAcq').map(d => d.ref);
+  assert.deepEqual(one, ['가상동']);
 });
