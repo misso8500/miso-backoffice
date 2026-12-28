@@ -97,6 +97,32 @@ function normalizeOverrides(overrides) {
   }));
 }
 
+// 날짜별 조정: rowId → 날짜 → { hours, reason, by, at }. by·at은 서버가 정한다(바뀌지 않은 칸은 옛 값을 유지).
+function normalizeDayAdjust(value, rows, month, old, by) {
+  const message = '날짜별 근로시간을 확인해 주세요. 시간은 0~24시간, 0.5시간 단위이고 사유는 1~200자입니다.';
+  const ids = new Set(rows.map(row => row.id));
+  if (value === undefined) return Object.fromEntries(Object.entries(old).filter(([id]) => ids.has(id)));
+  if (!isObject(value) || Object.keys(value).length > 5000) invalid(message);
+  const now = new Date().toISOString();
+  const result = {};
+  for (const [rowId, days] of Object.entries(value)) {
+    if (!ids.has(rowId) || !isObject(days) || Object.keys(days).length > 31) invalid(message);
+    const kept = {};
+    for (const [date, entry] of Object.entries(days)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !date.startsWith(month + '-') || Number.isNaN(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date || !isObject(entry)) invalid(message);
+      const hours = entry.hours;
+      if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0 || hours > 24 || !Number.isInteger(hours * 2)) invalid(message);
+      const reason = typeof entry.reason === 'string' ? entry.reason.trim() : '';
+      if (!reason || reason.length > 200) invalid(message);
+      const before = old[rowId]?.[date];
+      kept[date] = before && before.hours === hours && before.reason === reason ? before : { hours, reason, by, at: now };
+    }
+    if (Object.keys(kept).length) result[rowId] = kept;
+  }
+  return result;
+}
+
 function normalizeSettings(year, settings) {
   if (!isObject(settings)) invalid('연도 설정을 확인해 주세요.');
   const rate = key => {
@@ -143,7 +169,7 @@ function normalizeProfile(profile) {
   };
 }
 
-const emptyMonth = () => ({ status: 'draft', rows: [], overrides: {}, snapshot: null, corrections: [], history: [], legacy: null });
+const emptyMonth = () => ({ status: 'draft', rows: [], overrides: {}, dayAdjust: {}, snapshot: null, corrections: [], history: [], legacy: null });
 function unpackMonth(row) {
   if (!row) return { version: 0, ...emptyMonth(), updatedAt: null };
   const payload = JSON.parse(row.payload);
@@ -218,7 +244,8 @@ export function createPayrollStore(transaction, read, postgres) {
         }
         return writeMonth(q, month, version, current, old => {
           if (old.status !== 'draft') conflict('확정한 달은 수정할 수 없습니다. 확정을 해제한 뒤 수정해 주세요.');
-          return { ...old, rows, overrides };
+          const dayAdjust = normalizeDayAdjust(body.dayAdjust, rows, month, old.dayAdjust ?? {}, current.me.id);
+          return { ...old, rows, overrides, dayAdjust };
         });
       });
     },

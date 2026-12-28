@@ -1,4 +1,6 @@
 import PayrollRfidHours from "./PayrollRfidHours";
+import PayrollDayCalendar from './PayrollDayCalendar';
+import type { DayAdjust } from '../shared/payroll-days.mjs';
 import { useRef, useState } from 'react';
 import { hourRowKey, resolveTerms, workerKeyOf } from './lib/payroll';
 import { coversWorkPeriod, payrollBirth } from './lib/payroll-work';
@@ -29,6 +31,7 @@ const byRecipient = (a: HourRow, b: HourRow) => Number(a.fixed) - Number(b.fixed
 
 type Props = {
   month: string; rows: HourRow[]; previous: Map<string, number | null>; locked: boolean;
+  dayAdjust: DayAdjust; onDayAdjust: (next: DayAdjust) => void;
   contracts: EmploymentContract[]; recipients: Recipient[];
   onChange: (rows: HourRow[]) => void; onRefresh?: () => void;
   /** 확정·가져온 달의 안내. 저장 중처럼 잠시 잠긴 때는 비워 둔다. */
@@ -37,9 +40,10 @@ type Props = {
   onRekey?: (oldKey: string, newKey: string) => void;
 };
 
-export default function PayrollHours({ month, rows, previous, locked, contracts, recipients, onChange, onRefresh, lockMessage, onRekey }: Props) {
+export default function PayrollHours({ month, rows, previous, locked, dayAdjust, onDayAdjust, contracts, recipients, onChange, onRefresh, lockMessage, onRekey }: Props) {
   const [sort, setSort] = useState<'worker' | 'recipient'>('worker');
   const [onlyIssues, setOnlyIssues] = useState(false);
+  const [byDay, setByDay] = useState(false);
   const [open, setOpen] = useState<string[]>([]);
   const [editing, setEditing] = useState('');
   const [page, setPage] = useState(0);
@@ -88,10 +92,13 @@ export default function PayrollHours({ month, rows, previous, locked, contracts,
         onChange={event => { setOnlyIssues(event.target.checked); setPage(0); }} />확인 필요만</label>
       <button type="button" className="secondary-button" onClick={() => setSort(sort === 'worker' ? 'recipient' : 'worker')}>
         {sort === 'worker' ? '수급자순으로 보기' : '요양보호사순으로 보기'}</button>
+      <button type="button" className="secondary-button" aria-pressed={byDay} onClick={() => setByDay(!byDay)}>날짜별 보기</button>
       {onRefresh && !locked && <button type="button" className="secondary-button" onClick={onRefresh}>서비스 대상 다시 확인</button>}
       {lockMessage && <span>{lockMessage}</span>}
     </div>
-    <div className="payroll-table payroll-compact"><table ref={table}>
+    {byDay && <PayrollDayCalendar month={month} rows={rows} contracts={contracts} recipients={recipients} locked={locked}
+      dayAdjust={dayAdjust} onDayAdjust={onDayAdjust} onChange={onChange} />}
+    {!byDay && <div className="payroll-table payroll-compact"><table ref={table}>
       <caption className="payroll-visually-hidden">{month} 근무시간</caption>
       <thead><tr>{['요양보호사', '수급자', '구분', '근무시간', '지난달', '더보기'].map(name => <th scope="col" key={name}>{name}</th>)}</tr></thead>
       <tbody>{shown.slice(firstIndex, firstIndex + pageSize).flatMap(row => {
@@ -105,7 +112,8 @@ export default function PayrollHours({ month, rows, previous, locked, contracts,
               : <button type="button" className="payroll-status is-pending" onClick={() => setEditing(row.id)}>{issue}</button>)}</th>
           <td>{row.fixed ? '-' : row.recipientName || '미선택'}</td>
           <td>{row.care || '미정'}</td>
-          <td>{row.fixed ? '월급' : <input data-payroll-hours type="number" min={0} max={744} step={0.5} placeholder="미입력" disabled={locked}
+          <td>{row.fixed ? '월급' : <input data-payroll-hours type="number" min={0} max={744} step={0.5} placeholder="미입력" disabled={locked || Object.keys(dayAdjust[row.id] ?? {}).length > 0}
+            title={Object.keys(dayAdjust[row.id] ?? {}).length ? '날짜별 조정의 합계입니다' : undefined}
             aria-label={`${label(row)} 근무시간`} value={row.hours ?? ''}
             onKeyDown={event => {
               if (event.key !== 'Enter') return;
@@ -143,8 +151,8 @@ export default function PayrollHours({ month, rows, previous, locked, contracts,
           </div>
         </div></td></tr>];
       })}{!shown.length && <tr><td colSpan={6}>{rows.length ? '확인이 필요한 행이 없습니다.' : '이 달의 서비스 대상·근로계약에서 준비할 행이 없습니다.'}</td></tr>}</tbody>
-    </table></div>
-    {pageCount > 1 && <div className="payroll-actions">
+    </table></div>}
+    {!byDay && pageCount > 1 && <div className="payroll-actions">
       <button type="button" className="secondary-button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>이전</button>
       <span>{firstIndex + 1}–{Math.min(firstIndex + pageSize, shown.length)} / {shown.length}행</span>
       <button type="button" className="secondary-button" disabled={currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>다음</button>

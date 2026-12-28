@@ -654,6 +654,48 @@ const scenarios=[
   const [download]=await Promise.all([page.waitForEvent('download'),slip.getByRole('button',{name:'이미지 내려받기',exact:true}).click()]);
   assert.equal(download.suggestedFilename(),'2026-10_가명갑_급여명세서.png');
  },
+ // 날짜별 근로시간 달력: 하루 조정 → 월 합계와 2단계 금액이 바뀐다. 사유가 없으면 저장 비활성.
+ async function dayCalendar({page}){
+  const key=workerKeyOf('가명보호','1970-01-01');
+  await call('work/payroll?month=2026-06','PUT',{version:0,overrides:{},rows:[
+    hourRow({workerKey:key,workerName:'가명보호',birth:'1970-01-01',contractId:'pay-c-visit',recipientId:'pay-r-a',recipientName:'가명수급 가',hours:null})]});
+  const source={rfidVersion:1,through:'',records:['02','03'].map((d,i)=>({name:'가명수급 가',number:'L1234567891',worker:'가명보호',date:'2026-06-'+d,care:'방문',service:'방문요양',minutes:i?60:90,flag:''}))};
+  await page.route('**/api/work/payroll-audit?month=2026-06&hours=1',route=>route.fulfill({json:source}));
+  await openMonth(page,'2026-06');
+  await page.getByRole('button',{name:'날짜별 보기',exact:true}).click();
+  const grid=page.getByRole('grid');await grid.waitFor();
+  const cell=day=>grid.getByRole('button',{name:new RegExp('^가명보호 · 가명수급 가 '+day+'일')});
+  await cell(2).getByText('1.5시간').waitFor();
+  assert.equal(await cell(2).locator('[data-tone]').getAttribute('data-tone'),'done','조정 전에는 전송 시간 그대로');
+  assert.equal(await cell(5).locator('[data-tone]').count(),0,'전송 없는 날은 빈 칸');
+  await cell(2).click();
+  const panel=page.getByRole('dialog',{name:/2일$/});await panel.waitFor();
+  await panel.getByText('90분',{exact:false}).first().waitFor();
+  const save=panel.getByRole('button',{name:'저장',exact:true});
+  await panel.getByLabel('지급 시간',{exact:true}).fill('3');
+  assert.equal(await save.isDisabled(),true,'사유가 없으면 저장 비활성');
+  await panel.getByLabel('사유',{exact:true}).fill('  ');
+  assert.equal(await save.isDisabled(),true,'공백 사유도 저장 비활성');
+  await panel.getByLabel('사유',{exact:true}).fill('가명 사유');
+  assert.equal(await save.isEnabled(),true);
+  await save.click();
+  assert.equal(await cell(2).locator('[data-tone]').getAttribute('data-tone'),'warn','전송과 지급이 다르면 warn');
+  await cell(2).getByText('3시간').waitFor();
+  await page.getByRole('button',{name:'날짜별 보기',exact:true}).click();
+  const table=page.getByRole('table',{name:'2026-06 근무시간'});
+  assert.equal(await table.getByLabel('가명보호 가명수급 가 근무시간',{exact:true}).inputValue(),'4','월 합계 = 3 + 1(전송)');
+  await page.getByRole('button',{name:'저장',exact:true}).click();await page.getByText('저장했습니다.').waitFor();
+  const saved=await call('work/payroll?month=2026-06');
+  assert.equal(saved.rows[0].hours,4);assert.equal(saved.dayAdjust[saved.rows[0].id]['2026-06-02'].reason,'가명 사유');
+  await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
+  const ledger=page.getByRole('table',{name:'2026-06 급여대장'});await ledger.waitFor();
+  assert.match(await ledger.locator('tbody tr[data-worker]').filter({hasText:'가명보호'}).innerText(),/52,000/,'4시간 × 13,000원');
+  await page.getByRole('button',{name:'1 근무시간',exact:true}).click();
+  await page.setViewportSize({width:390,height:900});
+  await page.getByRole('button',{name:'날짜별 보기',exact:true}).click();
+  await page.getByRole('grid').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'390px에서 가로 넘침 없음');
+ },
 ];
 
 try{
