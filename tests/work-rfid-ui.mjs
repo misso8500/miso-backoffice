@@ -108,7 +108,7 @@ try {
     await panel.locator('input[type=file]').setInputFiles(upload);
     await panel.getByText('새로 반영할 기록이 없습니다.').waitFor();
     await panel.getByRole('button',{name:'닫기'}).click();
-    const comparison=panel.locator('.calendar-compare');
+    const comparison=page.locator('.rfid-compare .calendar-compare');
     await comparison.locator(':scope > summary').click({timeout:8000});
     await comparison.locator('article').getByText('종료미전송').waitFor();
     await comparison.getByLabel('자료 기준 시각').fill('2026-11-02T11:00');

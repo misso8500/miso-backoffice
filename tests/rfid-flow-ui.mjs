@@ -19,9 +19,9 @@ try{
   for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
     const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.clock.install({time:new Date('2026-11-20T03:00:00Z')});
-    let stage='empty',claimReads=0;
+    let stage='empty',claimReads=0,resolved=false,events=[];
     const claim=()=>({month:M,through:'',rfidVersion:stage==='empty'?0:1,recipients:stage==='full'?[
-      {key:'L1',name:'가상가',careNumber:'L1',hasCalendar:true,open:1,reasoned:0,days:[day('02'),day('03',{mark:'open',flags:['종료 미전송'],actual:{start:'09:00',end:'',minutes:null,worker:'직원'}}),day('03',{plan:{start:'14:00',end:'15:00'},actual:{start:'14:00',end:'15:00',minutes:60,worker:'직원'}}),day('25',{actual:null})]},
+      {key:'L1',name:'가상가',careNumber:'L1',hasCalendar:true,open:resolved?0:1,reasoned:resolved?1:0,days:[day('02'),day('03',{mark:resolved?'reason':'open',reason:resolved?'태그 미전송':'',flags:['종료 미전송'],actual:{start:'09:00',end:'',minutes:null,worker:'직원'}}),day('03',{plan:{start:'14:00',end:'15:00'},actual:{start:'14:00',end:'15:00',minutes:60,worker:'직원'}}),day('25',{actual:null})]},
       {key:'L2',name:'가상나',careNumber:'L2',hasCalendar:true,open:0,reasoned:1,days:[day('04',{mark:'reason',flags:['시각 차이'],reason:'일정 변경'})]}]
       :stage==='transfers'?[{key:'L1',name:'가상가',careNumber:'L1',hasCalendar:false,open:1,reasoned:0,days:[day('02',{plan:null,mark:'open',flags:['계획 없음']})]}]:[]});
     await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";'}));
@@ -32,8 +32,11 @@ try{
       const url=new URL(route.request().url()),p=url.pathname;
       if(p.endsWith('/claim-prep')){claimReads++;return route.fulfill({json:claim()});}
       if(p.endsWith('/rfid'))return route.fulfill({json:{month:url.searchParams.get('month'),rows:stage==='full'?[person('a','가상가','L1',['02','03','25']),person('b','가상나','L2',['04'])]:[person('a','가상가','L1',[])]}});
-      if(p.endsWith('/rfid-imports'))return route.fulfill({json:{version:stage==='empty'?0:1,rows:[],through:''}});
-      if(p.endsWith('/calendar-reviews'))return route.fulfill({json:[]});
+      if(p.endsWith('/rfid-imports'))return route.fulfill({json:{version:stage==='empty'?0:1,through:`${M}-19T23:59`,rows:stage==='full'?[{number:'L1',name:'가상가',worker:'직원',kind:'시작전송',service:'방문요양',minutes:null,start:`${M}-03 09:00:00`,end:null,active:true}]:[]}});
+      if(p.endsWith('/calendar-reviews')){
+        if(route.request().method()==='PUT'){const b=route.request().postDataJSON();const [number,name,date,plan,actual,flags]=JSON.parse(b.signature);events.push({...b,seq:events.length+1,id:1,item:{number,name,date,plan,actual,flags},at:new Date().toISOString(),actor:'테스트'});resolved=true;}
+        return route.fulfill({json:events});
+      }
       if(p.endsWith('/inbox/summary'))return route.fulfill({json:{unreviewed:0,failures:[],lastSuccessAt:{mail:null,notices:null,digest:null}}});
       if(p.endsWith('/context'))return route.fulfill({json:{me:{id:'u',name:'담당자'},assignees:[],members:[],references:[]}});
       if(p.endsWith('/today'))return route.fulfill({json:{todo:[],duties:[],rfidUnchecked:0}});
@@ -81,7 +84,22 @@ try{
     await evidence.getByText('09:00–10:00').first().waitFor();
     await evidence.getByText('종료 미전송').waitFor();
     assert.equal(await evidence.locator('li').count(),2,'both visits of the day are listed');
-    //@@TASK3@@
+    // Task 3: 그날 패널에서 [대조 결과에서 처리] → ③ 대조 결과가 그 수급자·날짜로 걸러져 열린다 → 사유 저장 → 칸과 진행 줄이 바뀐다.
+    await evidence.getByRole('button',{name:'대조 결과에서 처리',exact:true}).click();
+    const compare=page.getByRole('region',{name:'대조 결과'});
+    assert.equal(await compare.getByLabel('월별 대조 검색').inputValue(),'가상가');
+    assert.equal(await compare.getByLabel('제공일').inputValue(),`${M}-03`);
+    assert.ok(await compare.locator('details.calendar-compare').evaluate(el=>el.open));
+    const item=compare.locator('.comparison-list article').first();
+    await item.getByText('예외 사유 기록').click();
+    await item.getByLabel('예외 사유').selectOption('태그 미전송');
+    const reads=claimReads;
+    await item.getByRole('button',{name:'예외 처리 완료',exact:true}).click();
+    await flow.getByText('미해결 없음').waitFor();
+    assert.ok(claimReads>reads,'comparison is read again after saving');
+    assert.equal(await rowA.locator(`.rfid-mark[data-date="${M}-03"]`).getAttribute('data-tone'),'warn');
+    await compare.getByRole('button',{name:'전체 보기',exact:true}).click();
+    assert.equal(await compare.getByLabel('월별 대조 검색').inputValue(),'');
     stage='transfers';
     await page.getByRole('button',{name:'새로고침'}).first().click();
     await page.getByRole('button',{name:'서비스 관리에서 달력 올리기',exact:true}).click();

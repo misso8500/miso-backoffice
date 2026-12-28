@@ -17,3 +17,5 @@
 .rfid-day-compare ul { list-style: none; margin: 0 0 8px; padding: 0; }
 .rfid-day-compare li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .rfid-day-compare li[data-tone="late"] { color: var(--state-danger); }
+.rfid-compare { margin: 16px 0; }
+.rfid-compare > h2 { margin: 0 0 8px; color: var(--ink); font-weight: var(--weight-strong); }
