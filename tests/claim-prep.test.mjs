@@ -6,10 +6,10 @@ import {compareCalendar} from '../shared/calendar-comparison.mjs';
 import {evidence} from '../shared/calendar-exceptions.mjs';
 
 // Fictional people only. 가: one unresolved anomaly; 나: one anomaly closed with a reason; 다: transfers only, no calendar.
-async function setup(t){
+async function setup(t,numberA='L0000000001'){
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
   db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT,is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',resident_number TEXT);");
-  db.exec("INSERT INTO recipients(id,name,operational_name,birth_date,service_start_date,service_end_date,enabled,long_term_care_number,resident_number) VALUES('a','가','','1940-01-01','2000-01-01','2999-12-31',1,'L0000000001','400101-2999999'),('b','나','','','2000-01-01','2999-12-31',1,'L0000000002',''),('c','다','','','2000-01-01','2999-12-31',1,'L0000000003','');");
+  db.exec(`INSERT INTO recipients(id,name,operational_name,birth_date,service_start_date,service_end_date,enabled,long_term_care_number,resident_number) VALUES('a','가','','1940-01-01','2000-01-01','2999-12-31',1,'${numberA}','400101-2999999'),('b','나','','','2000-01-01','2999-12-31',1,'L0000000002',''),('c','다','','','2000-01-01','2999-12-31',1,'L0000000003','');`);
   db.exec("CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
   const store=createSqliteWorkStore(db,()=>true),current={me:{id:'tester'}};
   const cal=(id,entries)=>db.prepare('INSERT INTO recipient_service_calendars(month,recipient_id,version,payload,updated_by,updated_at) VALUES(?,?,1,?,?,?)').run('2000-02',id,JSON.stringify(entries),'tester','now');
@@ -49,4 +49,12 @@ test('claimPrep never returns birth dates or resident numbers',async t=>{
 test('claimPrep rejects a malformed month',async t=>{
   const store=await setup(t);
   await assert.rejects(store.claimPrep('2000-13'),e=>e.status===400);
+});
+
+test('a care number stored with spaces or hyphens stays one recipient', async t => {
+  // Same person, number typed with a hyphen and a space in the roster.
+  const store=await setup(t,'L-00000 00001');
+  const d=await store.claimPrep('2000-02');
+  const a=d.recipients.filter(r=>r.name==='가');
+  assert.equal(a.length,1);assert.equal(a[0].hasCalendar,true);assert.equal(a[0].open,1);
 });

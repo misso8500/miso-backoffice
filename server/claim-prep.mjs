@@ -1,3 +1,4 @@
+import { normalizeNumber } from '../shared/service-calendar.mjs';
 // 청구 밑작업(§7.5 step 9): per recipient, the month's planned and sent visits with anomalies marked.
 // Built from the same comparison and review history as RFID 확인; nothing here is stored.
 const hm = v => v ? String(v).slice(11, 16) || String(v).slice(0, 5) : '';
@@ -9,18 +10,19 @@ const lastReason = history => {
 
 export function claimPrepFrom(month, people, cases, batch) {
   const byKey = new Map();
-  const keyOf = (number, name) => number || `name:${name}`;
+  const keyOf = (number, name) => normalizeNumber(number) || `name:${name}`;
   for (const p of people) {
     const k = keyOf(p.careNumber, p.name);
     if (!byKey.has(k)) byKey.set(k, { key: k, name: p.name, careNumber: p.careNumber || '', hasCalendar: (p.schedule ?? []).length > 0, days: [], open: 0, reasoned: 0 });
   }
   for (const { item, history, open, orphan } of cases) {
-    if (orphan && !open) continue;
     const k = keyOf(item.number, item.name);
     if (!byKey.has(k)) byKey.set(k, { key: k, name: item.name, careNumber: item.number || '', hasCalendar: false, days: [], open: 0, reasoned: 0 });
     const r = byKey.get(k);
-    const reason = lastReason(history);
-    const mark = open ? 'open' : reason && item.flags.length ? 'reason' : null;
+    if (orphan && !open && !lastReason(history)) continue;
+    const marked = item.flags.length > 0;
+    const reason = marked ? lastReason(history) : '';
+    const mark = open ? 'open' : reason ? 'reason' : null;
     if (mark === 'open') r.open++; else if (mark === 'reason') r.reasoned++;
     r.days.push({
       date: item.date,

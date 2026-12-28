@@ -32,3 +32,12 @@ test('grade, rate, usage and extra changes are reported too', () => {
   const [c]=carryover([row()],[row({grade:'2',rate:'9.0%',usage:1,extra:5})]);
   assert.deepEqual(c.fields.map(f=>f.field),['grade','rate','usage','extra']);
 });
+test('a row linked this month but unlinked last month is still the same person', () => {
+  const [c,...rest]=carryover([row({recipientId:null,copay:120000})],[row({recipientId:'r1',copay:98000})]);
+  assert.equal(rest.length,0);
+  assert.equal(c.kind,'changed');
+  assert.deepEqual(c.fields,[{field:'copay',before:120000,after:98000}]);
+});
+test('a link removed this month still matches last month by name and grade', () => {
+  assert.deepEqual(carryover([row({recipientId:'r1'})],[row({recipientId:null})]),[]);
+});
