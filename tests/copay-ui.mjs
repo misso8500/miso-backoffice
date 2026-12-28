@@ -131,6 +131,20 @@ try{
   await f.locator('#year').selectOption('2026');await f.locator('#months button').filter({hasText:new RegExp(`^${Number(month.slice(5))}월$`)}).click();
   await f.locator('.copay-person-button').filter({hasText:personName}).filter({hasText:'삭제된 수급자'}).waitFor();
   assert.equal((await call(`work/copay?month=${month}`)).rows[0].payment.amount,75960);
+  // Carryover: with no previous month there is a material line; after importing the previous month with a different copay, one change shows.
+  if(viewport.width===390){
+  await page.getByText(/지난달 종합현황 없음/).waitFor();
+  const prev=`${month.slice(0,5)}${String(Number(month.slice(5))-1).padStart(2,'0')}`;
+  const pw=new ExcelJS.Workbook(),ps=pw.addWorksheet('종합현황');ps.addRow([`${prev.slice(0,4)}년 ${prev.slice(5)}월 급여사용액 및 본인부담금 종합 현황`]);ps.addRow(['','수급자','등급','본인부담율','월한도액','사용액','본인부담금','초과/비급여','합계','금월납부총액','납부일자','인정번호']);ps.addRow([1,existingName,'4','15.0%',1409700,506400,120000,'',120000]);
+  const pf=Buffer.from(await pw.xlsx.writeBuffer()).toString('base64');
+  await call('work/copay/import','POST',{file:pf,filename:'prev.xlsx',apply:true,acknowledged:true,version:0,links:{1:existingId}});
+  await openScreen(page,'수급자 기초정보');await openScreen(page,'본인부담금');
+  await page.getByText('이월 변동 3명').waitFor();
+  await page.getByRole('button',{name:'이월 변동 보기',exact:true}).click();
+  const panel=page.getByRole('dialog',{name:'이월 변동'}).or(page.getByRole('complementary',{name:'이월 변동'}));
+  await panel.getByText('120,000 → 75,960 (−44,040)').waitFor();
+  await panel.getByText('신규').first().waitFor();
+  }
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('PASS: desktop/mobile import, recipient focus/prefill/register/link retry/edit without duplicates, ledger drafts, persisted reviews and reload');

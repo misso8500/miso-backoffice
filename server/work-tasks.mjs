@@ -280,6 +280,11 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }
+    if(path==='/api/work/copay/carryover') {
+      if(request.method!=='GET')throw workError(405,'지원하지 않는 요청입니다.');
+      sendJson(response,200,await store.copayCarryover(new URL(request.url,'http://localhost').searchParams.get('month')));
+      return true;
+    }
     if(path==='/api/work/copay') {
       const query = new URL(request.url,'http://localhost').searchParams;
       const month = query.get('month');

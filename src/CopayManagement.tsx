@@ -5,6 +5,7 @@ import {requestJson} from './storage';
 import './copay-management.css';
 import pageHeadingCss from './PageHeading.css?raw';
 import { useEffect, useRef, useState } from 'react';
+import CopayCarryover from './CopayCarryover';
 import { PrintBundleButton } from './design/PrintBundle';
 import { bundleMarkup, type BundleSection } from './lib/print-bundle';
 import { getServiceMonth, setServiceMonth } from './lib/service-month';
@@ -64,6 +65,9 @@ export function copayBundle(docs:CopayDocuments,createdAt:string){
 export default function CopayManagement({balanceOnly,onDirty,onBusy,onRecipient,recipientRevision=0,active=true}:{balanceOnly?:boolean;onDirty:(dirty:boolean)=>void;onBusy:(busy:boolean)=>void;onRecipient:(row:CopayRecipientRequest)=>void;recipientRevision?:number;active?:boolean}) {
   const frame=useRef<HTMLIFrameElement>(null),recipientHandler=useRef(onRecipient);
   const [dirty,setDirty]=useState(false);
+  const [month,setMonth]=useState(getServiceMonth());
+  const [revision,setRevision]=useState(0);
+  const busyHandler=useRef(onBusy);busyHandler.current=onBusy;
   const dirtyHandler=useRef(onDirty);dirtyHandler.current=onDirty;
   recipientHandler.current=onRecipient;
   useEffect(()=>{if(active)(frame.current?.contentWindow as CopayFrameWindow|null)?.copayRefreshRecipients?.();},[recipientRevision,active]);
@@ -76,6 +80,7 @@ export default function CopayManagement({balanceOnly,onDirty,onBusy,onRecipient,
   }
   return <>
   {!balanceOnly&&<div className="copay-bundle-bar">
+    <CopayCarryover month={month} revision={revision+recipientRevision}/>
     <PrintBundleButton label="묶음 출력" disabled={dirty} build={build}/>
     {dirty&&<span className="copay-bundle-hint">저장 후 출력</span>}
   </div>}
@@ -84,6 +89,6 @@ export default function CopayManagement({balanceOnly,onDirty,onBusy,onRecipient,
     className="copay-management-frame"
     title="본인부담금 관리"
     srcDoc={documentHtml}
-    onLoad={event=>(event.currentTarget.contentWindow as CopayFrameWindow|null)?.copayStart?.(requestJson,d=>{setDirty(d);dirtyHandler.current(d);},onBusy,row=>recipientHandler.current(row),getServiceMonth(),setServiceMonth,balanceOnly)}
+    onLoad={event=>(event.currentTarget.contentWindow as CopayFrameWindow|null)?.copayStart?.(requestJson,d=>{setDirty(d);dirtyHandler.current(d);},b=>{busyHandler.current(b);if(!b)setRevision(n=>n+1);},row=>recipientHandler.current(row),getServiceMonth(),m=>{setServiceMonth(m);setMonth(m);},balanceOnly)}
   /></>;
 }
