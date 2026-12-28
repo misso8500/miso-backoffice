@@ -80,6 +80,12 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await page.getByRole('button',{name:'11월',exact:true}).click();
   await page.getByText('이달 달력을 등록하거나 서비스 매칭에서 배정을 적용하세요.',{exact:false}).waitFor();
   const box=page.locator('.service-calendar-import');
+  // R6b: 달력이 0명인 달은 재료 줄이 먼저 보이고, [달력 올리기]가 등록 상자를 열고 파일 선택을 연다.
+  await page.getByText('급여제공 달력 없음 → RFID 대조·한도 점검').waitFor();
+  const chooser=page.waitForEvent('filechooser');
+  await page.getByRole('button',{name:'달력 올리기',exact:true}).click();
+  await chooser;assert.ok(await box.evaluate(el=>el.open));
+  await box.evaluate(el=>{el.open=false;});
   const overview=page.getByRole('region',{name:'월별 업무 현황'});
   const flow=overview.getByRole('region',{name:'월간 업무 안내'});
   await flow.getByRole('button',{name:'개인별 달력 등록'}).click();
@@ -92,12 +98,17 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   const a=await calendarFile(),b=await calendarFile({name:'B',number:'L1234567891'});
   await input.setInputFiles([a,b,await calendarFile({name:'제외',total:4})]);
   await box.getByText(/확인 필요 1건/).waitFor();
+  // 미리보기는 목록이 아니라 달력판이다.
+  const board=box.locator('.calendar-plan-list .ds-cal[aria-label="2026-11 달력"]').first();
+  await board.waitFor({state:'attached'});
+  assert.ok((await board.locator('.ds-cal-day').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')))).some(l=>/ · (\d\d:\d\d–\d\d:\d\d|\d+건)$/.test(l)));
   await box.getByText('한도 초과 예상',{exact:true}).waitFor();await box.getByText('한도 확인 필요',{exact:true}).waitFor();await guideShot(page,box,'calendar/preview');
   await box.getByRole('button',{name:'달력 2명 등록'}).click();
   await box.getByText(/4건 등록 완료/).waitFor();await guideShot(page,box,'calendar/done');
   await flow.getByRole('button',{name:'전체 전송내용 등록'}).waitFor();
   await overview.getByRole('button',{name:/달력 등록.*2명/}).click();
   await box.getByText('등록한 달력 조회').waitFor();
+  assert.equal(await page.getByText('급여제공 달력 없음 → RFID 대조·한도 점검').count(),0);
   assert.equal(await roster.getByRole('row').count(),2);
   assert.equal(await roster.getByRole('rowheader').first().innerText(),'B\n예정 2회');
   const stateFilter=page.getByLabel('월별 서비스 상태');
@@ -113,6 +124,8 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await replace.waitFor();assert(await replace.isDisabled());
   assert(await show.isVisible());
   assert(await box.getByText(/이달 일정 전체를 새 파일로 교체합니다/).isVisible());
+  // 교체할 때는 기존 달력과 새 달력 두 판을 나란히 보여준다.
+  assert.equal(await box.locator('.calendar-plan-pair').first().locator('.ds-cal').count(),2);
   await box.getByRole('checkbox').check();await replace.click();
   await box.getByText(/2건 등록 완료/).waitFor();
   assert.equal(await roster.getByRole('row').count(),2);
