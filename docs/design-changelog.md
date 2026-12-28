@@ -14,6 +14,10 @@
 - **대비 검사.** 토큰 조합의 글자 대비가 4.5:1 이상인지 자동으로 확인한다.
 - **병합 전 v1 보정(최종 검토 반영).** 선택·현재 상태는 다시 브랜드 색(`--brand`/`--brand-soft`)으로 표시한다. hover용 `--surface-sunken-strong`(#e4e6ea)을 더했다. 격자판 선택 칸 표시, 달력 날짜 읽기 이름(`12월 10일 목요일 · 임박`), 브랜드로 칠한 버튼·탭의 안쪽 흰 초점선, 재료 버튼 44px, DEV 표시와 겹치지 않게 올린 안내 카드. 기준 스크린샷을 이 변경으로 다시 찍었다(기준 Mac 전용).
 
+## v1 보강 · R6 (2026-12-28)
+
+- **인쇄 묶음 부품 추가.** `PrintBundleButton`과 `bundleMarkup`(표지·목차·섹션마다 새 쪽). 견본 화면에 "인쇄 묶음" 칸을 넣어 기준 스크린샷(PC·모바일)을 다시 찍었다. 토큰 값은 바뀌지 않았다.
+
 ## R0 이후로 미룬 과제 (R1 착수 전 확인)
 
 - Task 2: minor (deferred): font shorthand not scanned for weight; fontWeights counts all decls not only non-token; dev-sidebar.css:418/421 spacing.

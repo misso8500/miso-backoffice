@@ -145,3 +145,7 @@ button.ds-postit { cursor: pointer; width: 100%; }
   /* 폰: 떠 있지 않고 화면 흐름 안의 블록으로 놓는다(아래쪽 칸을 가리지 않는다). */
   .ds-guide { position: static; width: auto; box-shadow: none; animation: none; }
 }
+
+/* Print bundle button */
+.ds-print-bundle { display: inline-flex; align-items: center; gap: 8px; }
+.ds-print-bundle-error { color: var(--state-danger); }

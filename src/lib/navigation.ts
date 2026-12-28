@@ -1,9 +1,9 @@
-export type ViewId = 'work'|'memoSort'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery'|'careSettings'|'payrollReconcile';
+export type ViewId = 'work'|'memoSort'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery'|'careSettings'|'payrollReconcile'|'claimPrep';
 export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'|'dev'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'|'Code'; views: ViewId[] };
 
 export const navGroups: NavGroup[] = [
   { id: 'work', title: '오늘', tabLabel: '오늘', icon: 'House', views: ['work', 'memoSort', 'inbox'] },
-  { id: 'month', title: '이번 달 마감', tabLabel: '마감', icon: 'CalendarDays', views: ['recipientServices', 'staffServiceConnections', 'rfid', 'copay', 'payroll'] },
+  { id: 'month', title: '이번 달 마감', tabLabel: '마감', icon: 'CalendarDays', views: ['recipientServices', 'staffServiceConnections', 'rfid', 'copay', 'payroll', 'claimPrep'] },
   { id: 'recipient', title: '방문·상담', tabLabel: '방문·상담', icon: 'UserRound', views: ['visits', 'prospects', 'periodicChecks', 'staffCounseling'] },
   { id: 'staff', title: '사람', tabLabel: '사람', icon: 'Users', views: ['recipients', 'quickRegister', 'recipientStatus', 'staffDirectory', 'employmentContracts', 'staffYearRoster'] },
   { id: 'docs', title: '내 기록·서류철', tabLabel: '서류철', icon: 'FolderOpen', views: ['records', 'training', 'evaluation', 'institution', 'operationsDashboard', 'documentRegister', 'userManual', 'careSettings'] },
@@ -19,6 +19,7 @@ export const viewTitles: Record<ViewId, string> = {
   visits: '라운딩',
   rfid: 'RFID 확인',
   copay: '본인부담금',
+  claimPrep: '청구 밑작업',
   recipients: '수급자 기초정보',
   quickRegister: '수급자 간편등록',
   prospects: '잠재고객 관리',

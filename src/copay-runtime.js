@@ -145,3 +145,11 @@ window.copayStart=function(api,onDirty,onBusy,onRecipient,initialMonth,onMonth,b
   $('.pill').textContent='월별 수납 · 문서 관리';$('.footnote').textContent='수납 입력은 변경 전체 저장 후 반영됩니다. 기관 정보와 문서 확인 상태도 해당 월의 자료로 저장됩니다.';
   render();void copayLoad(period);
 };
+
+// Hands the saved month's forms to the host so it can print them as one bundle (statement → receipt per recipient, ledger last).
+window.copayDocuments=function(){
+  const rows=available();
+  const css=[...document.querySelectorAll('style')].filter(s=>s.id!=='print-orientation').map(s=>s.textContent).join('\n');
+  const paidCount=rows.filter(r=>due(r)>0&&received(r.id)>=due(r)).length;
+  return {month:period,css,paidCount,rows:rows.map(r=>({id:r.id,name:r.name,linked:Boolean(r.recipientLink?.recipientId)&&r.recipientLink?.status!=='deleted',statement:statementPaper(r),receipt:receiptPaper(r)})),ledger:rows.length?ledgerPapers(rows).join(''):''};
+};

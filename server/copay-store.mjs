@@ -1,4 +1,5 @@
 import {recipientLabels} from '../shared/recipient-labels.mjs';
+import {carryover,copayIdentity} from '../shared/copay-carryover.mjs';
 import {randomUUID} from 'node:crypto';
 import {workError} from './work-tasks.mjs';
 import {parseCopayWorkbook} from './copay-import.mjs';
@@ -9,7 +10,8 @@ const monthKey=v=>{if(typeof v!=='string'||!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(
 const empty=()=>({rows:[],filename:'',warnings:[],hash:'',meta:{provider:'미소 노인재가복지센터',code:'',business:'',address:'',bank:'',representative:''}});
 const unpack=(month,row)=>({month,version:Number(row?.version||0),updatedAt:row?.updated_at||null,...(row?JSON.parse(row.payload):empty())});
 const normalizeName=v=>v.trim().replace(/\s/g,'');
-const identity=r=>r.recipientId?`id:${r.recipientId}`:`name:${normalizeName(r.name)}:${r.grade}`;
+const identity=copayIdentity;
+const previousMonth=m=>{const [y,n]=m.split('-').map(Number);return n===1?`${y-1}-12`:`${y}-${String(n-1).padStart(2,'0')}`;};
 const safeText=(v,max=100)=>{if(typeof v!=='string'||v.length>max)throw workError(400,'입력 내용의 길이와 형식을 확인해 주세요.');return v.trim();};
 export function validateCopayPayment(input,due){
   if(input===null)return null;
@@ -52,6 +54,14 @@ export function createCopayStore(transaction, read){
       const [[row]] = await read(['SELECT payload FROM copay_months WHERE month=$1'], [month]);
       const rows = row ? JSON.parse(row.payload).rows ?? [] : [];
       return { rows: rows.filter(r => r?.recipientId).map(({recipientId, copay}) => ({recipientId, copay})) };
+    },
+    async copayCarryover(month){
+      monthKey(month);
+      const prev=previousMonth(month);
+      const [[before],[now]]=await read(['SELECT payload FROM copay_months WHERE month=$1','SELECT payload FROM copay_months WHERE month=$2'],[prev,month]);
+      const rows=r=>r?(JSON.parse(r.payload).rows??[]).map(({name,grade,rate,usage,copay,extra,recipientId})=>({name,grade,rate,usage,copay,extra,recipientId})):[];
+      const previous=rows(before);
+      return {previousMonth:prev,hasPrevious:previous.length>0,changes:previous.length?carryover(previous,rows(now)):[]};
     },
     copayMonth(month){monthKey(month);return transaction(async q=>withRecipientLinks(q,{...unpack(month,await select(q,month)),months:await list(q)}));},
     async importCopay(body,current){

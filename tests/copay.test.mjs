@@ -101,3 +101,16 @@ test('local reference workbook reads both sheets without shifted columns',{skip:
   assert.match(source,/^[^/\\]+\.xlsx$/i);
   const d=await parseCopayWorkbook(readFileSync(`tmp/${source}`),source);assert.equal(d.rows.length,50);assert.equal(d.sums.copay,4111330);assert.equal(d.rows.at(-1).limit,1208900);assert.equal(d.rows.at(-1).usage,658320);assert(d.warnings.length>0);
 });
+test('carryover compares with the previous calendar month and never returns payments',async()=>{
+  const {db,store,current}=setup();try{
+    const apply=async(label,v)=>store.importCopay({file:(await fixture(label)).toString('base64'),filename:'t.xlsx',apply:true,acknowledged:true,version:v},current);
+    let none=await store.copayCarryover('2027-01');assert.equal(none.previousMonth,'2026-12');assert.equal(none.hasPrevious,false);
+    await apply('2026년 12월',0);
+    await store.saveCopay('2026-12',{version:1,changes:[{id:1,payment:{date:'2027-01-05',amount:75960,payer:'보호자',bank:true,item:''},familyCare:false,deductionNote:''}]},current);
+    await apply('2027년 01월',0);
+    const d=await store.copayCarryover('2027-01');
+    assert.equal(d.hasPrevious,true);assert.deepEqual(d.changes,[]);
+    assert.doesNotMatch(JSON.stringify(d),/payment|payer|보호자/);
+    await assert.rejects(store.copayCarryover('2027-13'),e=>e.status===400);
+  }finally{db.close();}
+});

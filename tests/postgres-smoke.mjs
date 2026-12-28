@@ -208,6 +208,23 @@ try {
     const due = (await store.today('2026-12-17', a)).todo.find(i => i.kind === 'rfid');
     assert.ok(due && due.due !== '2026-12-16');
   });
+  await step('R6 본인부담금 이월 변동 (두 달 읽기)', async () => {
+    const payload = rows => JSON.stringify({ rows });
+    await pool.query('INSERT INTO copay_months(month,version,payload,updated_by,updated_at) VALUES($1,1,$2,$3,$4),($5,1,$6,$3,$4)',
+      ['2026-11', payload([{ id: 1, name: '가', grade: '3', rate: '15.0%', usage: 1, copay: 120000, recipientId: 'r1', payment: { payer: '보호자' } }]), 'actor', new Date().toISOString(),
+       '2026-12', payload([{ id: 1, name: '가', grade: '3', rate: '15.0%', usage: 1, copay: 98000, recipientId: 'r1' }])]);
+    const d = await store.copayCarryover('2026-12');
+    assert.equal(d.hasPrevious, true);
+    assert.deepEqual(d.changes.map(c => c.kind), ['changed']);
+    assert.doesNotMatch(JSON.stringify(d), /보호자/);
+  });
+  await step('R6 청구 밑작업 (comparison + reviews)', async () => {
+    const d = await store.claimPrep('2026-12');
+    assert.equal(d.month, '2026-12');
+    assert.ok(Array.isArray(d.recipients));
+    for (const r of d.recipients) assert.ok(Number.isInteger(r.open) && Array.isArray(r.days));
+    await assert.rejects(store.claimPrep('2026-13'), { status: 400 });
+  });
 } catch (error) { failed = true; console.log('FAIL setup'); console.log(error); }
 finally {
   await pool.end();

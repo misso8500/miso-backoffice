@@ -10,6 +10,7 @@ import {createTransferStore} from './rfid-import.mjs';
 import {snapshotReader} from './read-snapshot.mjs';
 import {compareCalendar} from '../shared/calendar-comparison.mjs';
 import {evidence,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
+import {claimPrepFrom} from './claim-prep.mjs';
 
 function checkMonth(month) {
   if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))throw workError(400,'조회 월을 확인해 주세요.');
@@ -49,6 +50,13 @@ export function createCalendarReviewStore(transaction) {
           result.push(data);
         }
         return result;
+      });
+    },
+    async claimPrep(month) {
+      checkMonth(month);
+      return transaction(async q=>{
+        const {report,batch,people}=await comparison(q,month,latest);
+        return claimPrepFrom(month,people,reviewCases(report,await readEvents(q,month)),batch);
       });
     },
     payrollAudit(month,payroll,hoursOnly=false) {

@@ -1,0 +1,12 @@
+/* Print bundle cover (§7.1). Tokens only; sizes in pt because this sheet is for paper. */
+.pb-cover { color: var(--ink); padding: 40pt 24pt; }
+.pb-cover h1 { font-size: 20pt; font-weight: var(--weight-strong); margin: 0 0 8pt; }
+.pb-month { font-size: 14pt; margin: 0 0 4pt; }
+.pb-created { color: var(--ink-muted); margin: 0 0 16pt; }
+.pb-warning { color: var(--state-warning); margin: 0 0 6pt; }
+.pb-excluded { color: var(--ink-muted); margin: 0 0 12pt; }
+.pb-toc { list-style: none; padding: 0; margin: 16pt 0 0; border-top: 1px solid var(--line-strong); }
+.pb-toc li { display: flex; gap: 12pt; padding: 6pt 0; border-bottom: 1px solid var(--line); }
+.pb-no { min-width: 24pt; color: var(--ink-muted); }
+.pb-note { margin-left: auto; color: var(--ink-muted); }
+.pb-section { break-before: page; page-break-before: always; }
