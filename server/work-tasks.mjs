@@ -59,6 +59,23 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
     if (!emails.includes(user.email?.toLowerCase())) throw workError(403, '업무 공간 사용 권한이 없습니다.');
     const current = await store.members(user, emails);
     if (await handleInboxRequest(path, request, response, sendJson, store, current, deps)) return true;
+    if (path === '/api/work/today') {
+      if (request.method !== 'GET') throw workError(405, '오늘 조회만 지원합니다.');
+      sendJson(response, 200, await store.today(new URL(request.url, 'http://localhost').searchParams.get('date'), current));
+      return true;
+    }
+    const dutyPath = /^\/api\/work\/duties\/([^/]+)\/([^/]+)$/.exec(path);
+    if (dutyPath) {
+      if (request.method !== 'PUT') throw workError(405, '업무 체크는 PUT만 지원합니다.');
+      sendJson(response, 200, await store.checkDuty(decodeURIComponent(dutyPath[1]), decodeURIComponent(dutyPath[2]), await readWorkBody(request, 4096), current));
+      return true;
+    }
+    const dismissPath = /^\/api\/work\/quick-memos\/([^/]+)\/dismiss$/.exec(path);
+    if (dismissPath) {
+      if (request.method !== 'POST') throw workError(405, '포스트잇 닫기는 POST만 지원합니다.');
+      sendJson(response, 200, await store.dismissQuickMemo(dismissPath[1], await readWorkBody(request, 4096), current));
+      return true;
+    }
     const memoPath = /^\/api\/work\/quick-memos(?:\/([^/]+)(?:\/(complete|convert|transfer))?)?$/.exec(path);
     if (memoPath) {
       const [, id, action] = memoPath;
