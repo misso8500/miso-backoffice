@@ -40,7 +40,8 @@ export function useCalendarImport(month:string,rows:Row[],version:number,onBusy:
     setPeople(list);setLoaded(true);
     return list;
   };
-  async function preview(files:File[]) {
+  // only: 한 수급자만 올릴 때. 다른 수급자 달력은 등록 대상에서 빼고 개수만 알린다.
+  async function preview(files:File[],only?:{number:string}) {
     setError('');setMessage('');setIssues([]);setPending([]);setConfirmed(false);
     if(files.length>300){setError('한 번에 300개까지 선택해 주세요.');return;}
     previewVersion.current=version;
@@ -48,7 +49,7 @@ export function useCalendarImport(month:string,rows:Row[],version:number,onBusy:
     try{
       const list=await directory();
       const found=new Map<string,Candidate>(),conflicts=new Set<string>(),errors:string[]=[];
-      let repeated=0,same=0;
+      let repeated=0,same=0,other=0;
       for(const [index,file] of files.entries()) {
         setMessage('달력 확인 중 '+(index+1)+' / '+files.length);
         try{
@@ -56,6 +57,7 @@ export function useCalendarImport(month:string,rows:Row[],version:number,onBusy:
           const {calendars,errors:pages}=await parseCalendars(await file.arrayBuffer(),month);
           errors.push(...pages.map(p=>file.name+' / '+p));
           for(const calendar of calendars) {
+            if(only&&calendar.number!==only.number){other++;continue;}
             try{
               const {id}=calendarPerson(list,calendar);
               const row=rows.find(r=>r.id===id);
@@ -78,7 +80,7 @@ export function useCalendarImport(month:string,rows:Row[],version:number,onBusy:
         return true;
       });
       setPending(candidates);setIssues(errors);
-      setMessage('등록 대상 '+candidates.length+'명 · 기존과 동일 '+same+'명 · 중복 파일 '+repeated+'개');
+      setMessage('등록 대상 '+candidates.length+'명 · 기존과 동일 '+same+'명 · 중복 파일 '+repeated+'개'+(other?' · 다른 수급자 '+other+'명 제외':''));
     }catch(e){setMessage('');setError(e instanceof Error?e.message:'명단을 읽지 못했습니다.');}
     finally{onBusy(false);}
   }

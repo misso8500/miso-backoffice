@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {openScreen} from './ui-navigation.mjs';
 import {emptyRfidSettings} from '../shared/work-rfid.mjs';
 import {initialRecord} from '../shared/manual-record.mjs';
-import {calendarFile} from './fixtures/service-calendar.mjs';
+import {calendarFile,calendarBundle} from './fixtures/service-calendar.mjs';
 import ExcelJS from 'exceljs';
 
 if(!process.env.WORK_UI_CHROME_PATH){console.log('SKIP rfid-compare ui: WORK_UI_CHROME_PATH not set');process.exit(0);}
@@ -222,10 +222,10 @@ try{
     await pick('이 수급자 RFID 올리기',await compareFile('other.xlsx',[row('가상둘','L2222222222','04','14:00','17:00','14:00','17:00')]));
     await screen.getByRole('alert').getByText(/다른 수급자/).waitFor();
     assert.equal(recipientPuts.length,0);
-    const dialog=page.waitForEvent('dialog');
+    let dialogs=0;const onDialog=d=>{dialogs++;void d.dismiss();};page.on('dialog',onDialog);
     await pick('이 수급자 RFID 올리기',await compareFile('bad.xlsx',[row('가상하나','L1111111111','01','09:00','12:00','25:00','12:00')]));
-    const confirm=await dialog;assert.match(confirm.message(),/비울까요/);await confirm.dismiss();
-    assert.equal(recipientPuts.length,0);
+    await screen.getByRole('alert').getByText(/읽지 못한 행 1건/).waitFor();
+    assert.equal(recipientPuts.length,0);assert.equal(dialogs,0);page.off('dialog',onDialog);
     await pick('이 수급자 RFID 올리기',await compareFile('good.xlsx',['01','02','03','08'].map(d=>row('가상하나','L1111111111',d,'09:00','12:00','09:00','12:00'))));
     await screen.getByRole('status').getByText(/가상하나 전송내역/).waitFor();
     assert.equal(recipientPuts.length,1);
@@ -236,6 +236,12 @@ try{
     assert.equal(await value('정상 전송'),'3');
     assert.equal(await value('일정 수정'),'1');
     assert.equal(await value('미전송'),'0');
+    // 이 수급자 달력 올리기: 다른 수급자 달력은 등록 대상에서 뺀다
+    await who('가상하나').click();
+    await pick('이 수급자 달력 올리기',await calendarBundle([{month:12,name:'가상하나',number:'L1111111111',time:'07:00'},{month:12,name:'가상둘',number:'L2222222222',time:'07:00'}]));
+    await screen.getByText(/다른 수급자 1명 제외/).waitFor();
+    await screen.getByRole('button',{name:'달력 1명 등록'}).waitFor();
+    await screen.getByRole('button',{name:'닫기'}).click();
     // 자료 없는 달
     await screen.getByRole('button',{name:'다음 달'}).click();
     await transferDrop.getByText(/등록 전/).waitFor();

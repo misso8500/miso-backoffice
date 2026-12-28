@@ -154,12 +154,14 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     if (!source || !who || !batch) return;
     void run(async () => {
       const { entries, errors } = await parseRfid(await source.arrayBuffer());
-      const rows = entriesToTransfers(entries, month, who.number);
+      const { rows, skipped } = entriesToTransfers(entries, month, who.number, batch.rows);
+      if (!rows.length && errors.length) throw Error(`읽지 못한 행 ${errors.length}건뿐이라 바꾸지 않았습니다(${errors[0]}).`);
       if (!rows.length && !window.confirm(`파일에 읽을 전송 행이 없습니다. ${who.row.name}의 ${m}월 전송내역을 비울까요?`)) return;
       if (rows.length && errors.length && !window.confirm(`${errors.length}행을 읽지 못했습니다(${errors[0]}). 나머지 ${rows.length}건으로 바꿀까요?`)) return;
       const saved = await requestJson<Batch & { replaced: { before: number; after: number } }>(`/api/work/rfid-imports/recipient?month=${month}`, { method: 'PUT', body: JSON.stringify({ number: who.number, rows, version: batch.version, fileName: source.name }) });
       setBatch(old => ({ ...old, version: saved.version, updatedAt: saved.updatedAt, rows: saved.rows }));
-      setNotice(saved.version === batch.version ? `${who.row.name} 전송내역 바뀐 내용 없음` : `${who.row.name} 전송내역 ${saved.replaced.before}건 → ${saved.replaced.after}건`);
+      const result = saved.version === batch.version ? `${who.row.name} 전송내역 바뀐 내용 없음` : `${who.row.name} 전송내역 ${saved.replaced.before}건 → ${saved.replaced.after}건`;
+      setNotice(skipped ? `${result} · ${skipped}건 미전송 행 제외` : result);
     });
   }
   const renderActions = (entry: ReviewCase): ReactNode => <RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onDirty={draftFor(caseKey(entry))}/>;
@@ -224,7 +226,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
         {current && <div className="rfid-cmp-up">
           <button type="button" disabled={service?.month !== month || busy} onClick={() => calendarInput.current?.click()}>이 수급자 달력 올리기</button>
           <button type="button" disabled={!batch || busy} onClick={() => rfidInput.current?.click()}>이 수급자 RFID 올리기</button>
-          <input ref={calendarInput} hidden type="file" accept=".xlsx" aria-label="이 수급자 달력 파일" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void calendar.preview(f); }}/>
+          <input ref={calendarInput} hidden type="file" accept=".xlsx" aria-label="이 수급자 달력 파일" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void calendar.preview(f, current ? { number: current.number } : undefined); }}/>
           <input ref={rfidInput} hidden type="file" accept=".xlsx" aria-label="이 수급자 RFID 파일" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; uploadRfid(f); }}/>
         </div>}
       </nav>
