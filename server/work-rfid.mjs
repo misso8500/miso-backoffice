@@ -1,6 +1,6 @@
 import {recipientLabels} from '../shared/recipient-labels.mjs';
 import {currentCalendars} from './service-calendars.mjs';
-import {checkRfid,sameTransfer} from '../shared/rfid-review.mjs'
+import {checkRfid,sameTransfer,blockingRfid} from '../shared/rfid-review.mjs'
 import {visibleCareNumber} from './recipient-drafts.mjs'
 
 function saveReview(reviews,body,month,actor,now){
@@ -42,7 +42,7 @@ function cleanTags(list, date) {
       [tag.start, tag.end].some(n => n !== null && !valid(n)) || [tag.worker, tag.kind].some(v => typeof v !== 'string' || v.length > 300) ||
       !Number.isSafeInteger(tag.line) || tag.line < 3) invalid();
     const { from, to, start, end, worker, kind, line } = tag;
-    return { from, to, start, end, worker, kind, line, edited: tag.edited === true };
+    return { from, to, start, end, worker, kind, line, edited: tag.edited === true, ...(tag.planned === true ? { planned: true } : {}) };
   });
 }
 const seoulDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -50,7 +50,7 @@ const seoulDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul
 function openIssue(doc, date, tags) {
   const day = n => new Date(n * 1000).toISOString().slice(0, 10);
   if (doc.reviews.some(r => !r.completion && day(r.before.from) === date)) return true;
-  return (tags ?? []).some(tag => checkRfid(tag) !== '정상' &&
+  return (tags ?? []).some(tag => blockingRfid(tag) &&
     !doc.reviews.some(r => r.completion && r.before.from === tag.from && r.before.to === tag.to));
 }
 // 날짜 묶음 점검: R3 "RFID 점검 안 한 날"과 같은 기준(평일, 그날 기록이 있는 수급자 전원 체크).

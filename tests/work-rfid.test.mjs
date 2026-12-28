@@ -210,3 +210,25 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID bulkCheck
   const again = await save({ kind: 'bulkCheck', dates: ['2000-02-07'], versions: await versions(), tags: { b: { '2000-02-07': [ok('07')] } } });
   assert.deepEqual(again.skipped.issue, ['2000-02-07']);
 });
+
+for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: bulkCheck blocks a plan mismatch only when plan data was compared`, async t => {
+  const db = new DatabaseSync(':memory:'); t.after(() => db.close());
+  db.exec("CREATE TABLE recipients(id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT DEFAULT 'L1',is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT ''); INSERT INTO recipients(id,name,operational_name,enabled) VALUES('a','A','',1); CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
+  const bridge = { async connect() { return { async query(sql, params = []) {
+    if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) { db.exec(sql); return { rows: [] }; }
+    const values = [], converted = sql.replace(/ FOR UPDATE$/, '').replace(/\$(\d+)/g, (_, n) => { values.push(params[Number(n) - 1]); return '?'; });
+    const rows = db.prepare(converted).all(...values); return { rows, rowCount: rows.length };
+  }, release() {} }; } };
+  if (mode === 'postgres-adapter') db.exec(readFileSync(new URL('../server/work-task-schema.sql', import.meta.url), 'utf8') + readFileSync(new URL('../server/work-journal-schema.sql', import.meta.url), 'utf8')+readFileSync(new URL('../server/care-settings-schema.sql',import.meta.url),'utf8')+'CREATE TABLE staff_directory_profiles(id TEXT PRIMARY KEY,anchor_contract_id TEXT,payload TEXT);');
+  const store = mode === 'sqlite' ? createSqliteWorkStore(db, () => true) : createPostgresWorkStore(bridge, () => true);
+  const current = { me: { id: 'tester' } };
+  const at = (d, h, m = '00') => Date.parse(`2000-02-${d}T${h}:${m}:00Z`) / 1000;
+  // 시작이 계획보다 45분 늦음 → checkRfid '계획 불일치'
+  const late = d => ({ from: at(d, '09'), to: at(d, '10'), start: at(d, '09', '45'), end: at(d, '10'), worker: 'W', kind: '자동전송', line: 3 });
+  const versions = async () => Object.fromEntries((await store.rfidMonth('2000-02')).rows.map(r => [r.id, r.document.version]));
+  const fileOnly = await store.saveRfid('2000-02', { kind: 'bulkCheck', dates: ['2000-02-01'], versions: await versions(), tags: { a: { '2000-02-01': [late('01')] } } }, current);
+  assert.deepEqual(fileOnly.checked, ['2000-02-01']);
+  const withPlan = await store.saveRfid('2000-02', { kind: 'bulkCheck', dates: ['2000-02-02'], versions: await versions(), tags: { a: { '2000-02-02': [{ ...late('02'), planned: true }] } } }, current);
+  assert.deepEqual(withPlan.skipped.issue, ['2000-02-02']);
+  assert.equal(withPlan.documents.a, undefined);
+});

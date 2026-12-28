@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { CalendarBoard } from './design/CalendarBoard';
 import { requestJson } from './storage';
 import { workToday } from './lib/work-tasks';
-import { checkRfid, day, type compareRfid, type Tag } from './lib/rfid-check';
+import { blockingRfid } from '../shared/rfid-review.mjs';
+import { day, type compareRfid, type Tag } from './lib/rfid-check';
 import type { RfidDocument, RfidRecipient } from '../shared/work-rfid.mjs';
 
 type Result = { checked: string[]; skipped: { issue: string[]; empty: string[] }; documents: Record<string, RfidDocument> };
@@ -10,25 +11,25 @@ const weekend = (d: string) => [0, 6].includes(new Date(d + 'T00:00:00Z').getUTC
 const days = (list: string[]) => list.map(d => Number(d.slice(8))).join(', ') + '일';
 
 /** 날짜 묶음 점검: 고른 평일마다 그날 기록이 있는 수급자 전원을 확인 완료로 바꾼다. 이상 건이 남은 날은 서버가 건너뛴다. */
-export default function RfidBulkCheck({ month, people, transfers, disabled, onSaved }: {
-  month: string; people: RfidRecipient[]; transfers: ReturnType<typeof compareRfid>; disabled: boolean;
+export default function RfidBulkCheck({ month, people, transfers, planned, disabled, onSaved }: {
+  month: string; planned: boolean; people: RfidRecipient[]; transfers: ReturnType<typeof compareRfid>; disabled: boolean;
   onSaved: (documents: Record<string, RfidDocument>) => void;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false), [line, setLine] = useState(''), [error, setError] = useState('');
   const today = workToday();
   // 파일에서 읽은 그달 전송 건(수급자·날짜별). 저장된 태그보다 우선한다.
-  const tags: Record<string, Record<string, Tag[]>> = {};
+  const tags: Record<string, Record<string, (Tag & { planned?: boolean })[]>> = {};
   for (const t of transfers) {
     if (!t.recipientId || !day(t.from).startsWith(month + '-')) continue;
     const { from, to, start, end, worker, kind, line } = t;
-    ((tags[t.recipientId] ??= {})[day(from)] ??= []).push({ from, to, start, end, worker, kind, line, edited: t.tag === '전송수정' || t.edited });
+    ((tags[t.recipientId] ??= {})[day(from)] ??= []).push({ from, to, start, end, worker, kind, line, edited: t.tag === '전송수정' || t.edited, ...(planned ? { planned: true } : {}) });
   }
   function state(d: string) {
     const records = people.map(p => ({ record: p.document.records[d], file: tags[p.id]?.[d], reviews: p.document.reviews ?? [] })).filter(r => r.record || r.file);
     if (!records.length) return null;
     const issue = records.some(r => r.reviews.some(v => !v.completion && day(v.before.from) === d) ||
-      (r.file ?? r.record?.tags ?? []).some(t => checkRfid(t) !== '정상' && !r.reviews.some(v => v.completion && v.before.from === t.from && v.before.to === t.to)));
+      (r.file ?? r.record?.tags ?? []).some(t => blockingRfid(t) && !r.reviews.some(v => v.completion && v.before.from === t.from && v.before.to === t.to)));
     if (issue) return { tone: 'warn' as const, text: '이상 남음' };
     return records.every(r => r.record?.checked) ? { tone: 'done' as const, text: '점검' } : { tone: 'todo' as const, text: '점검 전' };
   }

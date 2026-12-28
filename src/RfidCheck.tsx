@@ -13,12 +13,13 @@ import {requestJson} from './storage'
 import type {RfidDocument,RfidRecipient} from '../shared/work-rfid.mjs'
 import {checkRfid,sameTransfer,type Snapshot} from '../shared/rfid-review.mjs'
 
-type Props={userId?:string;onOpenManual?:()=>void;onRows:(rows:ReturnType<typeof compareRfid>)=>void;month:string;people:RfidRecipient[];locked:boolean;onSaving:(value:boolean)=>void;onSaved:(id:string,doc:RfidDocument)=>void}
+type Props={onPlanned?:(value:boolean)=>void;userId?:string;onOpenManual?:()=>void;onRows:(rows:ReturnType<typeof compareRfid>)=>void;month:string;people:RfidRecipient[];locked:boolean;onSaving:(value:boolean)=>void;onSaved:(id:string,doc:RfidDocument)=>void}
 function describe(r:Snapshot,edited=false){
   return [day(r.from),r.worker,r.kind,'계획 '+time(r.from)+'–'+stampLabel(r.to,r.from),'실제 '+stampLabel(r.start,r.from)+'–'+stampLabel(r.end,r.from),checkRfid(r)==='정상'?(edited?'전송수정':tagLabel(r)):checkRfid(r),r.file+' '+r.line+'행'].join(' · ')
 }
 const normalize=(s?:string)=>s?.replace(/\s/g,'').toUpperCase()
-export default function RfidCheck({month,people,locked,onSaving,onSaved,onRows,userId='',onOpenManual}:Props){
+export default function RfidCheck({month,people,locked,onSaving,onSaved,onRows,userId='',onOpenManual,onPlanned}:Props){
+  useEffect(()=>{onPlanned?.(!!plans)})
   const planInput=useRef<HTMLInputElement>(null)
   const [saving,setSaving]=useState(false),[message,setMessage]=useState('')
   const [recheck,setRecheck]=useState(false)
