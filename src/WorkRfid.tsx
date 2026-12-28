@@ -14,6 +14,7 @@ import { rfidMonthDates, rfidScheduled, type RfidDocument, type RfidRecipient, t
 import './WorkRfid.css';
 import './design/rfid-flow.css';
 import { StatusChip } from './design/StatusChip';
+import { GuideSlide } from './design/GuideSlide';
 import { MaterialLine } from './design/MaterialLine';
 import { rfidSteps } from './lib/rfid-steps';
 import { dayMarks, recipientCounts } from './lib/rfid-day-marks';
@@ -210,12 +211,13 @@ export default function WorkRfid({ onBusy, userId = '', onOpenManual, navigate }
       {steps[0].tone!=='done'?<MaterialLine missing="RFID 전송내역" enables="대조 시작" action={{label:'월 전체 파일 올리기',onClick:()=>(document.getElementById('rfid-month-file') as HTMLInputElement|null)?.click()}}/>
         :steps[1].tone!=='done'?<MaterialLine missing="급여제공 달력" enables="전송내역과 대조" action={{label:'서비스 관리에서 달력 올리기',onClick:()=>navigate?.('recipientServices')}}/>:null}
     </div>;})()}
+    {userId&&<GuideSlide view="rfid" item="flow" userId={userId} onOpenManual={onOpenManual}/>}
     <RfidImport focus={focus} people={data?.month===month?data.rows:undefined} key={month+':'+revision} month={month} locked={busy||loading||reviewSaving} onSaving={setReviewSaving}/>
 
     {error && <p className="work-day-error" role="alert">{error}<button className="secondary-button" onClick={() => setRevision(n => n + 1)}>다시 불러오기</button></p>}
     {loading ? <p role="status">RFID 월간 내역을 불러오는 중입니다.</p> : <div className="rfid-recipients">{rows.map(row => { const open = selected === row.id, count = Object.values(row.document.records).filter(r => r.checked).length; return <section key={row.id} className={`rfid-recipient ${open ? 'is-open' : ''}`}><button type="button" className="rfid-recipient-toggle" aria-expanded={open} aria-controls={`rfid-recipient-${row.id}`} disabled={busy||reviewSaving} onClick={() => { if (leave()) { setVisited(old => new Set([...old, row.id])); setSelected(open ? '' : row.id); setBusy(false); } }}><span className="rfid-avatar">{row.name.slice(0, 1)}</span><span><strong>{row.name}</strong><small>{row.identityLabel || '방문요양'} · {row.selected ? '이 달 서비스 대상' : '서비스 대상 미선택'}{!row.enabled ? ' · 비활성' : ''}</small></span><span className="rfid-recipient-count">{(()=>{const c=recipientCounts(claimOf(row));return <>{c.open>0&&<StatusChip tone="late" label={`미해결 ${c.open}`}/>}{c.reason>0&&<StatusChip tone="warn" label={`사유 ${c.reason}`}/>}{c.sent>0&&<StatusChip tone="done" label={`전송 ${c.sent}일`}/>}</>;})()}확인 {count}일</span><ChevronDown size={20} className={open ? 'is-open' : ''}/></button><div id={`rfid-recipient-${row.id}`} className={`rfid-collapse ${open ? 'is-open' : ''}`} inert={!open}><div className="rfid-collapse-clip">{visited.has(row.id) && <RfidWorkspace claim={claimOf(row)} onCompare={(name,date)=>setFocus({name,date})} transfers={transfers} key={`${month}:${row.id}:${revision}`} row={row} month={month} onBusy={setBusy} onSaved={doc => setData(old => old ? { ...old, rows: old.rows.map(r => r.id === row.id ? { ...r, document: doc } : r) } : old)}/>}</div></div></section>; })}{!rows.length && <p className="empty-state">{data?.rows.length ? '조건에 맞는 수급자가 없습니다.' : '등록된 수급자가 없습니다.'}</p>}</div>}
     <details className="rfid-bulk-fold"><summary>날짜 묶음 점검</summary>
-    <RfidCheck onPlanned={setPlanned} userId={userId} onOpenManual={onOpenManual} onRows={setTransfers} key={revision} month={month} people={data?.month===month?data.rows:emptyPeople} locked={busy||loading} onSaving={setReviewSaving}
+    <RfidCheck onPlanned={setPlanned} onRows={setTransfers} key={revision} month={month} people={data?.month===month?data.rows:emptyPeople} locked={busy||loading} onSaving={setReviewSaving}
       onSaved={(id,document)=>setData(old=>old&&{...old,rows:old.rows.map(row=>row.id===id?{...row,document}:row)})}/>
     {data?.month===month&&<RfidBulkCheck key={'bulk:'+month+':'+revision} month={month} people={data.rows} transfers={transfers} planned={planned} disabled={busy||loading||reviewSaving}
       onSaved={documents=>setData(old=>old&&{...old,rows:old.rows.map(row=>documents[row.id]?{...row,document:documents[row.id]}:row)})}/>}

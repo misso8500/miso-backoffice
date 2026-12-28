@@ -87,8 +87,9 @@ try{
     // Task 3: 그날 패널에서 [대조 결과에서 처리] → ③ 대조 결과가 그 수급자·날짜로 걸러져 열린다 → 사유 저장 → 칸과 진행 줄이 바뀐다.
     await evidence.getByRole('button',{name:'대조 결과에서 처리',exact:true}).click();
     const compare=page.getByRole('region',{name:'대조 결과'});
-    assert.equal(await compare.getByLabel('월별 대조 검색').inputValue(),'가상가');
-    assert.equal(await compare.getByLabel('제공일').inputValue(),`${M}-03`);
+    const valueOf=async(label,want)=>{for(let i=0;i<50&&await compare.getByLabel(label).inputValue()!==want;i++)await page.waitForTimeout(100);return compare.getByLabel(label).inputValue();};
+    assert.equal(await valueOf('월별 대조 검색','가상가'),'가상가');
+    assert.equal(await valueOf('제공일',`${M}-03`),`${M}-03`);
     assert.ok(await compare.locator('details.calendar-compare').evaluate(el=>el.open));
     const item=compare.locator('.comparison-list article').first();
     await item.getByText('예외 사유 기록').click();
@@ -99,7 +100,7 @@ try{
     assert.ok(claimReads>reads,'comparison is read again after saving');
     assert.equal(await rowA.locator(`.rfid-mark[data-date="${M}-03"]`).getAttribute('data-tone'),'warn');
     await compare.getByRole('button',{name:'전체 보기',exact:true}).click();
-    assert.equal(await compare.getByLabel('월별 대조 검색').inputValue(),'');
+    assert.equal(await valueOf('월별 대조 검색',''),'');
     stage='transfers';
     await page.getByRole('button',{name:'새로고침'}).first().click();
     await page.getByRole('button',{name:'서비스 관리에서 달력 올리기',exact:true}).click();
