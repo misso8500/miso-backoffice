@@ -26,7 +26,7 @@ try{
  const menu=page.getByRole('navigation',{name:'관리 메뉴'});
  const open=async(tab,group)=>{const button=menu.getByRole('button',{name:tab,exact:true});if(!(await button.isVisible()))await menu.getByRole('button',{name:group,exact:true}).click();if(await button.getAttribute('aria-current')!=='page')await button.click();};
  const name='이미래',id='recipient-002';
- const manage=async()=>{await open('수급자 기초정보','수급자');await page.getByRole('button',{name:`${name} 수급자 상세`,exact:true}).first().click();await page.getByRole('button',{name:'이력·관리',exact:true}).click();await page.getByText('계약해지·복구·명부 관리',{exact:true}).click();};
+ const manage=async()=>{await open('수급자 기초정보','사람');const full=page.getByRole('button',{name:'명단 전체 보기',exact:true});if(await full.isVisible())await full.click();await page.getByRole('button',{name:`${name} 수급자 상세`,exact:true}).first().click();await page.getByRole('button',{name:'이력·관리',exact:true}).click();await page.getByText('계약해지·복구·명부 관리',{exact:true}).click();};
 
  // Terminate: backdrop click and cancel close without saving; confirm records the end date.
  const terminate=page.getByRole('alertdialog',{name:'계약해지 처리'});
@@ -54,10 +54,11 @@ try{
  const restored=await call('recipients/'+id);assert.notEqual(restored.enabled,false);assert.equal(restored.serviceStartDate,'2026-12-01');
 
  // Employment contract form opens and closes; the delete confirmation can be cancelled.
- await open('근로계약서','직원');
+ await open('근로계약서','사람');
  await page.getByRole('button',{name:'근로계약 등록',exact:true}).click();
  const form=page.getByRole('article',{name:'근로계약 등록'});
  await form.waitFor();await form.getByRole('button',{name:'닫기',exact:true}).click();await form.waitFor({state:'detached'});
+ {const full=page.getByRole('button',{name:'명단 전체 보기',exact:true});if(await full.isVisible())await full.click();}
  await page.getByRole('button',{name:/오하늘 근로계약 상세 보기/}).first().click();
  await page.getByRole('button',{name:'계약 삭제',exact:true}).click();
  const remove=page.getByRole('alertdialog',{name:'근로계약을 삭제 처리할까요?'});await remove.waitFor();

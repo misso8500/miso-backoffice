@@ -53,6 +53,7 @@ try{
   assert.equal(writes,1);
   await field('longTermCareNumber').fill('');
   await click('임시저장');
+  await page.getByRole('button',{name:'명단 전체 보기',exact:true}).click();
   await page.locator('.recipient-directory-row').first().waitFor();
   assert.equal(writes,2);
   assert((await call('recipients')).some(p=>p.isDraft && p.name==='임시'+width));
