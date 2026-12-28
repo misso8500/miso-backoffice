@@ -9,6 +9,7 @@ import type { StatusTone } from './design/status';
 import { applyPresetToDates, dayEvidence, fitToVisits, journalLine, monthSummary, type Preset } from '../shared/attendance-board.mjs';
 import { visitTagIssues } from '../shared/staff-records.mjs';
 import { recurrenceToday } from '../shared/work-recurrence.mjs';
+import StaffClockInput from './StaffClockInput';
 import type { StaffMonth, StaffProfile, StaffRow } from './lib/staff-records';
 import './design/attendance-board.css';
 
@@ -37,6 +38,9 @@ function dayCell(row: StaffRow, issues: number, profile: Pick<StaffProfile, 'sta
   const tone: StatusTone | undefined = issues ? 'warn' : row.kind === 'absent' ? 'late' : row.kind === 'pending' ? 'todo' : undefined;
   return { text, tone };
 }
+
+const weekdayNames = ['일', '월', '화', '수', '목', '금', '토'];
+const weekdayOf = (date: string) => new Date(date + 'T12:00:00Z').getUTCDay();
 
 const dateTitle = (date: string) => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 (${['일', '월', '화', '수', '목', '금', '토'][new Date(date + 'T12:00:00Z').getUTCDay()]})`; };
 
@@ -90,6 +94,17 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
       onChangeAttendance(result.rows);
     } catch (error) { setMessage(error instanceof Error && error.message === '시작 시각이 종료 시각보다 빨라야 합니다.' ? '출근 시각이 퇴근 시각보다 빨라야 합니다.' : error instanceof Error ? error.message : '적용하지 못했습니다.'); }
   }
+  // 요일·평일·미입력 묶음으로 여러 날을 한 번에 고른다(다시 누르면 그 묶음만 뺀다).
+  const shownRows = rows.filter(r => !visibleDate || visibleDate(r.date));
+  const dateGroups = [
+    { label: '평일 전체', dates: shownRows.filter(r => ![0, 6].includes(weekdayOf(r.date))).map(r => r.date) },
+    ...[1, 2, 3, 4, 5, 6, 0].map(day => ({ label: weekdayNames[day], dates: shownRows.filter(r => weekdayOf(r.date) === day).map(r => r.date) })),
+    { label: '확인 필요', dates: shownRows.filter(r => r.kind === 'pending').map(r => r.date) },
+  ];
+  function pickGroup(dates: string[], on: boolean) {
+    const next = on ? [...new Set([...selected, ...dates])].sort() : selected.filter(d => !dates.includes(d));
+    setSelected(next); setSkipped(''); setMessage(''); if (next.length) setOpen(true);
+  }
   const replace = (next: StaffRow) => onChangeAttendance(rows.map(r => r.date === next.date ? next : r));
 
   const shown = frozen ?? selected;
@@ -113,8 +128,9 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
         </div>
         <EmptyForm fields={[{ label: '출근', value: row?.kind === 'work' ? row.start : '' }, { label: '퇴근', value: row?.kind === 'work' ? row.end : '' }]} />
         <div className="attendance-board-custom">
-          <label>출근<input type="time" aria-label="직접 입력 출근" value={custom.start} disabled={disabled} onChange={e => setCustom({ ...custom, start: e.target.value })} /></label>
-          <label>퇴근<input type="time" aria-label="직접 입력 퇴근" value={custom.end} disabled={disabled} onChange={e => setCustom({ ...custom, end: e.target.value })} /></label>
+          {/* 시각은 900·1830처럼 숫자만 써도 된다(Enter·칸 이동 시 반영). */}
+          <label>출근<StaffClockInput label="직접 입력 출근" value={custom.start} disabled={disabled} onCommit={start => setCustom(c => ({ ...c, start }))} /></label>
+          <label>퇴근<StaffClockInput label="직접 입력 퇴근" value={custom.end} after={custom.start} disabled={disabled} onCommit={end => setCustom(c => ({ ...c, end }))} /></label>
         </div>
       </section>
       {row && (issues.length > 0 || evidence?.openTag) && <section className="attendance-board-issues" aria-label="확인 필요">
@@ -152,10 +168,14 @@ export default function StaffAttendanceBoard({ month, profile, attendance, journ
     <div className="attendance-board-steps">
       <StatusChip tone={confirmed ? 'done' : 'todo'} label="출근부 확정" />
       <StatusChip tone={journalConfirmed ? 'done' : 'todo'} label="업무일지 확정" />
-      <button type="button" className="secondary-button" disabled={busy || !confirmed} onClick={onPrint}><Printer size={15} />인쇄</button>
+      <button type="button" className="secondary-button" disabled={busy} onClick={onPrint}><Printer size={15} />{confirmed ? '인쇄' : '가안 인쇄'}</button>
       <button type="button" className="secondary-button" disabled={busy} onClick={onPreview}>서식 미리보기</button>
       <label className="attendance-board-submit"><input type="checkbox" checked={Boolean(doc.payload.submittedAt)} disabled={busy || !confirmed} onChange={e => onSubmit(e.target.checked ? new Date().toISOString() : null)} />롱텀 제출</label>
     </div>
+    <div className="staff-bulk-row" role="group" aria-label="여러 날 한 번에 고르기"><strong>날짜 고르기</strong>{dateGroups.map(({ label, dates }) => {
+      const all = dates.length > 0 && dates.every(d => selected.includes(d));
+      return <button type="button" className="staff-bulk-chip" key={label} aria-label={label.length === 1 ? `${label}요일 선택` : `${label} 선택`} aria-pressed={all} disabled={busy || !dates.length} onClick={() => pickGroup(dates, !all)}>{label}</button>;
+    })}{selected.length > 0 && <button type="button" className="staff-bulk-chip" disabled={busy} onClick={() => setSelected([])}>선택 해제</button>}<span aria-live="polite">{selected.length}일 선택</span></div>
     <button type="button" className="secondary-button" aria-pressed={rangeMode} onClick={() => setRangeMode(on => !on)}>범위로 고르기</button>
     <PanelLayout panel={panel}>
       <div onPointerDownCapture={e => { if (e.isPrimary && e.button === 0) { gesture.current = true; picked.current = false; rangeBase.current = selected[0] ?? null; setFrozen(selected); } }}>

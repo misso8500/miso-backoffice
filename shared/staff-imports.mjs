@@ -103,3 +103,24 @@ export function applyTalkJournal(rows, days) {
   });
   return { rows: next, filled, kept };
 }
+
+// The center's routine work for a work day: RFID 체크 every day, then by the part of the month.
+// [last day of the part, morning items, afternoon items]
+const JOURNAL_ROUTINE = [
+  [10, ['근로자 근무시간 계산'], ['급여대장 작성 및 산출']],
+  [20, ['근로자 급여명세서 작성'], ['급여 이의 신청 확인']],
+  [31, ['본인부담금 내역 확인'], ['본인부담금 수납대장·명세서 작성', '청구 밑작업']],
+];
+/**
+ * Draft journal days for the attendance rows that were (or will be) worked, in the shape applyTalkJournal takes.
+ * A day that ends by 13:00 is all morning, one that starts at 12:00 or later all afternoon.
+ */
+export function routineJournalDays(attendanceRows, notes = {}) {
+  return attendanceRows.filter(row => row.kind === 'work' || row.hours > 0).map(({ date, start, end }) => {
+    const [, am, pm] = JOURNAL_ROUTINE.find(([last]) => Number(date.slice(-2)) <= last);
+    const morning = ['RFID 체크', ...am], afternoon = [...pm, ...(notes[date] ? [notes[date]] : [])];
+    if (end && end <= '13:00') return { date, morning: [...morning, ...afternoon], afternoon: [], other: [] };
+    if (start && start >= '12:00') return { date, morning: [], afternoon: [...morning, ...afternoon], other: [] };
+    return { date, morning, afternoon, other: [] };
+  });
+}

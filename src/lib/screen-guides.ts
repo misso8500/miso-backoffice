@@ -112,6 +112,7 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '날짜를 누르거나 끌어서 고릅니다.',
       '근무 형태 버튼을 누릅니다.',
       '⚠ 날은 오른쪽 근거를 보고 고칩니다.',
+      '미리 만들 때는 [월말까지 가안 채우기]를 누릅니다.',
     ],
     notHere: '요양보호사 일지는 스마트 장기요양 앱에서 씁니다.',
   },

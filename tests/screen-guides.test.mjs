@@ -39,7 +39,7 @@ const sources = {
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('records guide walks the attendance board', () => {
-  assert.deepEqual(screenGuides.records.steps, ['날짜를 누르거나 끌어서 고릅니다.', '근무 형태 버튼을 누릅니다.', '⚠ 날은 오른쪽 근거를 보고 고칩니다.']);
+  assert.deepEqual(screenGuides.records.steps, ['날짜를 누르거나 끌어서 고릅니다.', '근무 형태 버튼을 누릅니다.', '⚠ 날은 오른쪽 근거를 보고 고칩니다.', '미리 만들 때는 [월말까지 가안 채우기]를 누릅니다.']);
 });
 
 test('every screen has 2 to 4 short steps', () => {

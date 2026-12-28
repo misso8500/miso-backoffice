@@ -98,7 +98,7 @@ export function createStaffRecordStore(transaction) {
       for (const key of ['start','end']) if (row[key] && !/^([01]\d|2[0-3]):[0-5]\d$/.test(row[key])) throw workError(400, '출퇴근 시각을 확인해 주세요.');
       if (confirming && !row.reviewed) throw workError(400, `${row.date} 기록을 검토해 주세요.`);
       if (confirming && kind === 'attendance' && (row.kind === 'pending' || row.kind === 'work' && (!row.start || !row.end || row.start >= row.end || row.hours <= 0))) throw workError(400, `${row.date} 근태와 출퇴근 시간을 확인해 주세요.`);
-      if (confirming && kind === 'attendance' && row.date > recurrenceToday() && ['work','leave'].includes(row.kind)) throw workError(400, `${row.date} 미래 근무·연차 사용은 아직 확정할 수 없습니다.`);
+      if (confirming && kind === 'attendance' && row.date > recurrenceToday() && ['work','leave'].includes(row.kind)) throw workError(400, `${row.date} 미래 근무·연차 사용은 아직 확정할 수 없습니다. 가안은 저장·인쇄해 두고, 그 날짜가 지난 뒤 확정해 주세요.`);
       if (confirming && kind === 'attendance' && ['off','absent'].includes(row.kind) && row.hours !== 0) throw workError(400, `${row.date} 휴무·결근의 근무시간을 확인해 주세요.`);
       if (confirming && kind === 'journal' && row.unknown.trim()) throw workError(400, `${row.date} 시간대 미확인 업무를 오전·오후로 정리해 주세요.`);
     }
