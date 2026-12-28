@@ -67,3 +67,12 @@ test('personRelated returns open memos and tasks with the same name',async t=>{
   assert.ok(Array.isArray(d.tasks));
   await assert.rejects(store.personRelated(''),e=>e.status===400);
 });
+test('personRelated also lists payroll requests that are not applied yet',async t=>{
+  const {db,store}=setup(t);
+  const ins=db.prepare("INSERT INTO payroll_requests(id,month,worker_key,worker_name,item,amount,note,source_memo_id,status,requested_by,requested_at,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,1)");
+  ins.run('r1','2026-12','k','가상가','차량동행',10000,'',null,'requested','u','2026-12-01');
+  ins.run('r2','2026-12','k','가상가','수당',null,'',null,'applied','u','2026-12-02');
+  ins.run('r3','2026-12','k2','가상나','수당',null,'',null,'requested','u','2026-12-02');
+  const d=await store.personRelated('가상가');
+  assert.deepEqual(d.requests.map(r=>[r.item,r.month,r.amount]),[['차량동행','2026-12',10000]]);
+});

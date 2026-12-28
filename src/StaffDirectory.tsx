@@ -2,7 +2,7 @@ import DirectorySearch from './DirectorySearch';
 import { useDirectoryDialog, useDirectoryReturn } from './lib/use-directory-dialog';
 import { recipientLabels } from '../shared/recipient-labels.mjs';
 import { useEffect, useLayoutEffect, useState, type FormEvent, type RefObject } from 'react';
-import { ChevronRight, FileText, Plus, Upload } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, Plus, Upload } from 'lucide-react';
 import StaffDriveDocuments from './StaffDriveDocuments';
 import StaffImport from './StaffImport';
 import PageHeading from './PageHeading';
@@ -10,6 +10,14 @@ import type { EmploymentContract } from './types';
 import { discardStaffDirectoryEntry, deleteStaffProfile, loadStaffProfiles, newStaffProfile, saveStaffProfile, staffDirectoryEntries, staffDocumentTypes, type StaffDocument, type StaffProfile } from './lib/staff-directory';
 import { workToday } from './lib/work-tasks';
 import './StaffDirectory.css';
+import './design/person-card.css';
+import { requestJson } from './storage';
+import { StatusChip } from './design/StatusChip';
+import { EmptyForm } from './design/EmptyForm';
+import { staffChips, type StaffArea, type StaffCardData } from './lib/staff-card';
+type Related = { memos: { id: string; title: string }[]; tasks: { id: string; title: string; due: string | null }[]; requests?: { id: string; month: string; item: string; amount: number | null }[] };
+const STAFF_AREAS: [StaffArea, string][] = [['qual', '자격·기한'], ['work', '근무·교육·상담'], ['pay', '급여·보험'], ['docs', '계약·서류']];
+const won = (n: number | null) => n === null ? '—' : n.toLocaleString('ko-KR');
 
 const staffStatuses = ['전체','재직','휴직','퇴사','입사 예정','미입력'] as const;
 const staffNumberOrder = new Intl.Collator('ko', { numeric: true });
@@ -177,6 +185,9 @@ function StaffEditor({ embedded, identity, leaveGuard, initial, contracts, eligi
   const [profile, setProfile] = useState(initial);
   const [baseline, setBaseline] = useState(initial);
   const [section, setSection] = useState<typeof sections[number]>('기초정보');
+  const [area, setArea] = useState<StaffArea>('docs');
+  const [card, setCard] = useState<StaffCardData | null>(null);
+  const [related, setRelated] = useState<Related>({ memos: [], tasks: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -188,6 +199,19 @@ function StaffEditor({ embedded, identity, leaveGuard, initial, contracts, eligi
     return () => { leaveGuard.current=null; };
   }, [leaveGuard,dirty,busy]);
   const close = () => { if (canLeave()) onClose(); };
+  // 직원 카드 자료(읽기 전용)와 카드 아래 관련 항목. 저장한 직원만.
+  useEffect(() => {
+    if (!baseline.version) return;
+    let live = true;
+    requestJson<StaffCardData>('/api/work/staff-card?id=' + encodeURIComponent(baseline.id), { cache: 'no-store' }).then(v => { if (live) setCard(v); }).catch(() => {});
+    if (baseline.name) requestJson<Related>('/api/work/person-related?name=' + encodeURIComponent(baseline.name), { cache: 'no-store' }).then(v => { if (live) setRelated(v); }).catch(() => {});
+    return () => { live = false; };
+  }, [baseline.id, baseline.version, baseline.name]);
+  function changeArea(next: StaffArea) {
+    if (next === area || !canLeave()) return;
+    if (dirty) { setProfile(baseline); setEditing(null); }
+    setArea(next);
+  }
   useEffect(() => {
     if (!dirty && !busy) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -235,6 +259,33 @@ function StaffEditor({ embedded, identity, leaveGuard, initial, contracts, eligi
     ref={dialog} onCancel={event => { event.preventDefault(); close(); }}>
     <header className="recipient-overview-header"><div><small>직원 기초정보</small><h2>{baseline.name || '직원 추가'}{identity&&' ('+identity+')'}</h2></div>
       <button type="button" className="secondary-button" disabled={busy} onClick={close}>닫기</button></header>
+    {baseline.version > 0 && card && <div className="person-summary" role="region" aria-label="직원 요약">
+      {card.summary.phone && <a className="person-summary-item" href={'tel:' + card.summary.phone.replace(/[^\d+]/g, '')}>{card.summary.phone}</a>}
+      {staffChips(card.summary).map(c => <StatusChip key={c.label} tone={c.tone} label={c.label} />)}
+    </div>}
+    <div className="recipient-overview-body staff-card-scroll">
+    {STAFF_AREAS.filter(([id]) => baseline.version > 0 || id === 'docs').map(([id, label]) => <section className="person-area" key={id} aria-label={label}>
+      <button type="button" className="person-area-toggle" aria-expanded={area === id} disabled={busy && area !== id} onClick={() => changeArea(id)}>{label}<ChevronDown size={16} aria-hidden /></button>
+      {area === id && id === 'qual' && <div className="person-area-body">
+        <EmptyForm fields={[{ label: '입사보고', value: [profile.reporting, profile.reportingDate].filter(Boolean).join(' · ') }, { label: '채용 건강검진', value: card?.qualifications.healthCheckYear ? card.qualifications.healthCheckYear + '년' : '' }]} />
+        <span className="person-pending"><StatusChip tone="pending" label="보수교육 · 준비 중"/></span> <span className="person-pending"><StatusChip tone="pending" label="장기근속 · 준비 중"/></span> <span className="person-pending"><StatusChip tone="pending" label="퇴직금 · 준비 중"/></span>
+      </div>}
+      {area === id && id === 'work' && <div className="person-area-body">
+        <EmptyForm fields={[
+          { label: `법정의무교육 미이수(${card?.training.year ?? ''})`, value: card?.training.missing.join(', ') ?? '' },
+          { label: '이수', value: (card?.training.done ?? []).map(d => `${d.item} ${d.date.slice(5)}`).join(', ') },
+          { label: '올해 상담', value: (card?.counseling.thisYear ?? []).map(c => `${c.quarter}분기 ${c.date.slice(5)} ${c.counselorName}`).join(', ') },
+          { label: '이번 달 담당 수급자', value: (card?.recipients ?? []).join(', ') },
+        ]} />
+      </div>}
+      {area === id && id === 'pay' && <div className="person-area-body">
+        {card && card.payroll.length > 0 ? <table className="staff-card-pay"><thead><tr><th>귀속월</th><th>실지급액</th><th>정정</th></tr></thead><tbody>
+          {card.payroll.map(m => <tr key={m.month}><td>{m.month}</td><td>{won(m.net)}</td><td>{m.corrections ? <StatusChip tone="warn" label={`정정 ${m.corrections}`} /> : '—'}</td></tr>)}</tbody></table>
+          : <EmptyForm fields={[{ label: '확정된 급여', value: '' }]} />}
+        <EmptyForm fields={[{ label: '사회보험 취득 신고 점검', value: card?.insurance.acq ?? '' }, { label: '사회보험 상실 신고 점검', value: card?.insurance.loss ?? '' }]} />
+        <span className="person-pending"><StatusChip tone="pending" label="원천징수 · 준비 중"/></span> <span className="person-pending"><StatusChip tone="pending" label="배상책임보험 변경 이력 · 준비 중"/></span>
+      </div>}
+      {area === id && id === 'docs' && <div className="person-area-body">
     <nav className="app-navigation-tabs recipient-detail-tabs" aria-label="직원 상세 탭">{sections.map(item => <button type="button" key={item}
       disabled={busy} aria-current={section === item ? 'page' : undefined} onClick={() => setSection(item)}>{item}</button>)}</nav>
     <form className="staff-overview-form" onSubmit={save}>
@@ -326,5 +377,13 @@ function StaffEditor({ embedded, identity, leaveGuard, initial, contracts, eligi
         {(editing||dirty)&&<button type="submit" className="primary-button" disabled={busy || (!dirty && !!baseline.version)}>{busy ? '저장 중…' : '직원 정보 저장'}</button>}
       </footer>
     </form>
+      </div>}
+    </section>)}
+    {(related.memos.length > 0 || related.tasks.length > 0 || (related.requests?.length ?? 0) > 0) && <section className="person-related" role="region" aria-label="관련 포스트잇·할 일"><h3>관련 포스트잇·할 일</h3><ul>
+      {related.memos.map(m => <li key={'m' + m.id}><span className="person-related-kind">포스트잇</span>{m.title}</li>)}
+      {related.tasks.map(t => <li key={'t' + t.id}><span className="person-related-kind">할 일</span>{t.title}{t.due && <small> · {t.due.slice(5)}까지</small>}</li>)}
+      {(related.requests ?? []).map(r => <li key={'r' + r.id}><span className="person-related-kind">급여 적용 요청</span>{r.month} {r.item}{r.amount !== null && <small> · {won(r.amount)}원</small>}</li>)}
+    </ul></section>}
+    </div>
   </dialog>;
 }

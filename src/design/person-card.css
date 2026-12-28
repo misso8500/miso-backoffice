@@ -13,3 +13,8 @@
 .person-related ul { list-style: none; margin: 0; padding: 0; }
 .person-related li { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); color: var(--ink); }
 .person-related-kind { color: var(--ink-muted); }
+.staff-card-pay { width: 100%; border-collapse: collapse; }
+.staff-card-pay th, .staff-card-pay td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; color: var(--ink); }
+/* 직원 카드: 바깥 한 곳만 스크롤하고, 계약·서류 안 저장 줄은 아래에 붙인다. */
+.staff-card-scroll .staff-overview-form .recipient-overview-body { overflow: visible; padding: 0; }
+.staff-card-scroll .staff-overview-footer { position: sticky; bottom: 0; background: var(--surface); }

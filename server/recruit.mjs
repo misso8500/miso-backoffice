@@ -87,6 +87,7 @@ export function createRecruitStore(transaction) {
       return transaction(async q => ({
         memos: (await q('SELECT id,title,created_at FROM work_quick_memos WHERE related_name=$1 AND closed_at IS NULL AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 20', [n])).rows.map(m => ({ id: m.id, title: m.title, createdAt: m.created_at })),
         tasks: (await q("SELECT id,title,due_date FROM work_tasks WHERE related=$1 AND status='open' AND completed_at IS NULL ORDER BY created_at DESC LIMIT 20", [n])).rows.map(t => ({ id: t.id, title: t.title, due: t.due_date ?? null })),
+        requests: (await q("SELECT id,month,item,amount FROM payroll_requests WHERE worker_name=$1 AND status='requested' ORDER BY requested_at DESC LIMIT 20", [n])).rows.map(r => ({ id: r.id, month: r.month, item: r.item, amount: r.amount === null || r.amount === undefined ? null : Number(r.amount) })),
       }));
     },
   };
