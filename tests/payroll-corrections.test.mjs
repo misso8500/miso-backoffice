@@ -50,6 +50,7 @@ for(const mode of ['sqlite','postgres-adapter']){
       const id=d.corrections[1].id;
       await assert.rejects(store.updatePayrollCorrection('2026-10',id,{version:4,status:'checked'},current),{status:409});
       await assert.rejects(store.updatePayrollCorrection('2026-10',id,{version:4,status:'done',transferDate:'2026-02-30'},current),{status:400});
+      for(const bad of ['2026-13-01','2026-00-10','2026-01-32'])await assert.rejects(store.updatePayrollCorrection('2026-10',id,{version:4,status:'done',transferDate:bad},current),{status:400});
       d=await store.updatePayrollCorrection('2026-10',id,{version:4,status:'done',transferDate:'2026-12-01'},current);
       assert.equal(d.corrections[1].status,'done');assert.equal(d.corrections[1].transferDate,'2026-12-01');
       await assert.rejects(store.updatePayrollCorrection('2026-10',id,{version:5,status:'done'},current),{status:409});

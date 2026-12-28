@@ -42,6 +42,12 @@ const checkYear = year => {
   if (!/^[1-9]\d{3}$/.test(String(year ?? ''))) invalid('조회 연도를 확인해 주세요.');
   return Number(year);
 };
+/** 실제 달력 날짜(YYYY-MM-DD)인지: 2026-13-01·2026-02-30은 false(예외를 내지 않는다). */
+const realDate = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+};
 const checkWorkerKey = key => {
   const workerKey = string(key, 500);
   if (!workerKey) invalid('근로자를 확인해 주세요.');
@@ -111,7 +117,7 @@ function normalizeDayAdjust(value, rows, month, old, by) {
     const kept = {};
     for (const [date, entry] of Object.entries(days)) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !date.startsWith(month + '-') || Number.isNaN(Date.parse(date)) ||
-        new Date(date).toISOString().slice(0, 10) !== date || !isObject(entry)) invalid(message);
+        !realDate(date) || !isObject(entry)) invalid(message);
       const hours = entry.hours;
       if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0 || hours > 24 || !Number.isInteger(hours * 2)) invalid(message);
       const reason = typeof entry.reason === 'string' ? entry.reason.trim() : '';
@@ -349,8 +355,7 @@ export function createPayrollStore(transaction, read, postgres) {
       const next = body.status;
       if (next !== 'done' && next !== 'checked') invalid('바꿀 상태를 확인해 주세요.');
       const transferDate = body.transferDate == null || body.transferDate === '' ? null : body.transferDate;
-      if (transferDate !== null && (typeof transferDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(transferDate)
-        || new Date(transferDate + 'T00:00:00Z').toISOString().slice(0, 10) !== transferDate)) invalid('이체일을 확인해 주세요.');
+      if (transferDate !== null && !realDate(transferDate)) invalid('이체일을 확인해 주세요.');
       return transaction(q => writeMonth(q, month, version, current, old => {
         if (old.status !== 'confirmed' && old.status !== 'imported') conflict('확정한 달에만 정정을 바꿀 수 있습니다.');
         const index = old.corrections.findIndex(item => item?.kind === 'adjust' && item.id === id);
