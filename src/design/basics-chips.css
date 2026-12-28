@@ -1,3 +1,3 @@
 /* 기초정보 빈 항목 칩: 이름 칸 안에서 줄바꿈하고 옆 칸을 덮지 않는다. */
-.basics-chips { display:flex; flex-wrap:wrap; gap:.25rem .5rem; margin-top:.25rem; max-inline-size:100%; font-weight:400; }
+.basics-chips { display:flex; flex-wrap:wrap; gap:.25rem .5rem; margin-top:.25rem; max-inline-size:100%; font-weight:var(--weight-regular); }
 .basics-chips .ds-chip { max-inline-size:100%; }

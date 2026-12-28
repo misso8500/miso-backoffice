@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createSqliteWorkStore } from '../server/work-task-stores.mjs';
 import { handleWorkTasks } from '../server/work-tasks.mjs';
 import { carePlanTestDatabase } from './fixtures/care-plan-db.mjs';
-import { resolveRates, resolveHolidays, normalizeGrade, careYearDefaults } from '../shared/care-rates.mjs';
+import { resolveRates, resolveHolidays, normalizeGrade, careYearDefaults, visitMinutes, gradeKeys } from '../shared/care-rates.mjs';
 import { payday, dutiesFor } from '../shared/duty-rules.mjs';
 
 const user = { id: 'google-a', email: 'a@example.com', name: '가상직원' };
@@ -115,4 +115,12 @@ test('Postgres 스키마에 같은 DDL과 RLS가 있다', () => {
   for (const s of readFileSync(new URL('../server/care-settings-schema.sql', import.meta.url), 'utf8').match(/[^;]+;/g)) assert.ok(pg.includes(s.trim()));
   assert.match(pg, /ALTER TABLE care_year_settings ENABLE ROW LEVEL SECURITY/);
   assert.match(pg, /REVOKE ALL ON care_year_settings FROM PUBLIC, anon, authenticated/);
+});
+
+test('14칸을 모두 저장값으로 확인하면 2027도 확인됨', () => {
+  const r0 = resolveRates(2027, {});
+  const stored = { rates: { visit: Object.fromEntries(visitMinutes.map(m => [m, 1000 + m])), limits: Object.fromEntries(gradeKeys.map(g => [g, 2000000])) } };
+  assert.equal(r0.verified, false);
+  const r = resolveRates(2027, stored);
+  assert.equal(r.verified, true); assert.equal(r.overriddenKeys.length, 14);
 });

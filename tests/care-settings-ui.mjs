@@ -27,6 +27,7 @@ try {
         const body = request.postDataJSON(); puts.push(body);
         if (conflict) { conflict = false; state.version += 1; state.visit[60] = 11111; await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: '다른 곳에서 먼저 저장했습니다. 새로 불러온 뒤 다시 저장해 주세요.' }) }); return; }
         for (const [k, v] of Object.entries(body.rates.visit)) { state.visit[k] = v; state.keys.push(`visit:${k}`); }
+        for (const [k, v] of Object.entries(body.rates.limits)) { state.limits[k] = v; state.keys.push(`limit:${k}`); }
         state.added = body.holidays.added; state.removed = body.holidays.removed; state.version += 1;
       }
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify(view(state)) });
@@ -59,7 +60,9 @@ try {
     conflict = true;
     await save.click();
     await page.getByRole('alert').getByText(/다른 곳에서 먼저 저장/).waitFor();
-    assert.equal(await field.inputValue(), '11,111');
+    assert.equal(await field.inputValue(), '26,500', 'edits stay visible after a conflict');
+    await page.getByRole('button', { name: '최신 값 불러오기', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('#care-visit-60')?.value === '11,111');
     await field.fill('26500');
     await page.getByLabel('추가할 공휴일', { exact: true }).fill('2027-05-20');
     await page.getByRole('button', { name: '공휴일 추가', exact: true }).click();
@@ -71,6 +74,17 @@ try {
     assert.equal(last.rates.visit['60'], 26500);
     assert.equal(typeof last.rates.visit['60'], 'number');
     assert.deepEqual(last.holidays, { added: ['2027-05-20'], removed: ['2027-03-01'] });
+    assert.equal(await field.inputValue(), '26,500');
+    // Confirming the limits block as shown makes all six limits saved values.
+    assert(await save.isDisabled());
+    await page.getByRole('button', { name: '월 한도액 이 값 확인함', exact: true }).click();
+    assert(await save.isEnabled(), 'confirming makes the screen dirty');
+    await save.click();
+    await page.getByText('2027년 설정을 저장했습니다.', { exact: true }).waitFor();
+    assert.deepEqual(Object.keys(puts.at(-1).rates.limits).sort(), ['1등급', '2등급', '3등급', '4등급', '5등급', '인지지원등급'].sort());
+    assert.equal(puts.at(-1).rates.limits['1등급'], 2891400);
+    // Inputs stop at 100,000,000.
+    await field.fill('999999999');
     assert.equal(await field.inputValue(), '26,500');
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'fits the screen width');
     assert.deepEqual(errors, []);
