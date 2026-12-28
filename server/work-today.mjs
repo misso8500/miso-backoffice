@@ -6,16 +6,23 @@ import { insertQuickMemo } from './work-quick-memos.mjs';
 import { recipientNotDeleted } from './recipient-deletions.mjs';
 import { workError } from './work-tasks.mjs';
 import { workRequestId } from './work-journal.mjs';
+import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
 const dutyIds = ['payroll', 'visits', 'insurance', 'copayDocs', 'monitoring', 'hireReport', 'staffCounsel'];
 const dutyTargets = { payroll: 'payroll', visits: 'visits', insurance: 'employmentContracts', copayDocs: 'copay',
   monitoring: 'periodicChecks', hireReport: 'employmentContracts', staffCounsel: 'staffCounseling' };
+// Open memos shown in 오늘: every due-dated one plus undated ones from the last 60 days, at most 200.
+const memoWindowDays = 60, memoLimit = 200;
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 const json = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
 
 function todayDate(value) {
   if (typeof value !== 'string' || !validBasicDate(value)) throw workError(400, '날짜를 YYYY-MM-DD로 입력해 주세요.');
   return value;
+}
+function lastDay(month) {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }
 function previousMonth(month) {
   const [y, m] = month.split('-').map(Number);
@@ -42,14 +49,16 @@ async function autoSignals(q, month) {
   const meeting = (await q('SELECT payload,updated_at FROM recipient_periodic_meetings WHERE year=$1 AND half=$2', [year, m <= 6 ? 1 : 2])).rows[0];
   if (meeting && json(meeting.payload, {}).meetingDate) done.set('monitoring', meeting.updated_at);
   const start = `${year}-${String(Math.floor((m - 1) / 3) * 3 + 1).padStart(2, '0')}-01`;
-  for (const row of (await q('SELECT payload,updated_at FROM work_staff_counseling WHERE consultation_date BETWEEN $1 AND $2 ORDER BY updated_at DESC', [start, month + '-31'])).rows) {
+  for (const row of (await q('SELECT payload,updated_at FROM work_staff_counseling WHERE consultation_date BETWEEN $1 AND $2 ORDER BY updated_at DESC', [start, lastDay(month)])).rows) {
     if (!json(row.payload, {}).archived) { done.set('staffCounsel', row.updated_at); break; }
   }
   return done;
 }
 
+// is_draft/enabled are INTEGER in SQLite and BOOLEAN in Postgres; IS NOT TRUE/FALSE works on both.
+export const hireSql = 'SELECT worker_name,contract_start_date FROM employment_contracts WHERE contract_start_date LIKE $1 AND is_draft IS NOT TRUE AND enabled IS NOT FALSE ORDER BY contract_start_date,id';
 async function hires(q, month) {
-  return (await q('SELECT worker_name,contract_start_date FROM employment_contracts WHERE contract_start_date LIKE $1 AND COALESCE(is_draft,0)=0 AND COALESCE(enabled,1)<>0 ORDER BY contract_start_date,id', [month + '-%'])).rows
+  return (await q(hireSql, [month + '-%'])).rows
     .filter(row => validBasicDate(row.contract_start_date) && row.worker_name)
     .map(row => ({ name: row.worker_name, contractDate: row.contract_start_date }));
 }
@@ -71,10 +80,14 @@ export function createTodayStore(transaction) {
       const date = todayDate(dateValue);
       const month = date.slice(0, 7);
       return transaction(async q => {
-        await syncServiceMemos(q, current, date, insertQuickMemo);
+        // Sync only with the server's own date; the requested date is for display and aggregation.
+        const serverToday = seoulToday();
+        if (month === serverToday.slice(0, 7)) await syncServiceMemos(q, current, serverToday, insertQuickMemo);
         const mineIds = new Set([current.me.id, ...current.assignees.filter(a => a.name === current.me.name).map(a => a.id)]);
         const memos = (await q(`SELECT m.id,m.title,m.related_name,m.due_date,m.assignee_id,s.kind AS service FROM work_quick_memos m
-          LEFT JOIN service_change_memos s ON s.memo_id=m.id WHERE m.closed_at IS NULL AND m.deleted_at IS NULL ORDER BY m.created_at,m.id`, [])).rows;
+          LEFT JOIN service_change_memos s ON s.memo_id=m.id WHERE m.closed_at IS NULL AND m.deleted_at IS NULL
+          AND (m.due_date IS NOT NULL OR m.created_at >= $1) ORDER BY m.due_date IS NULL,m.due_date,m.created_at DESC,m.id LIMIT $2`,
+          [new Date(Date.parse(date + 'T00:00:00+09:00') - memoWindowDays * 86400000).toISOString(), memoLimit])).rows;
         const todo = memos.map(row => ({ kind: row.service ? 'service' : 'memo', id: row.id, title: row.title, due: row.due_date ?? null,
           tone: row.due_date ? dueTone(row.due_date, null, date) : 'todo', mine: mineIds.has(row.assignee_id),
           ...(row.related_name ? { related: row.related_name } : {}), target: row.service ? 'recipients' : 'memoSort' }));
