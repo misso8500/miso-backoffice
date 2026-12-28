@@ -42,10 +42,11 @@ export async function parseCalendar(buffer:ArrayBuffer,month:string):Promise<Cal
       if(day){dates.set(c,month+'-'+day[1].padStart(2,'0'));return;}
       if(!value)return;
       const date=dates.get(c);
-      const rest=value.replace(/\[([^/\]]+)\/([^\]]+)\]\s*(\d{2}:\d{2})\s*~\s*(\d{2}:\d{2})/g,
-        (_,kind,worker,start,end)=>{
+      // '[가족/요원A] 11:00~12:00' or, for 일반 방문요양, just '[요원B] 12:00~14:30' → 방문.
+      const rest=value.replace(/\[(?:([^/\]]+)\/)?([^/\]]+)\]\s*(\d{2}:\d{2})\s*~\s*(\d{2}:\d{2})/g,
+        (_,kind:string|undefined,worker:string,start:string,end:string)=>{
           if(!date)throw Error(cell.address+'의 날짜를 확인할 수 없습니다.');
-          entries.push({date,kind,worker,start,end});
+          entries.push({date,kind:kind??'방문',worker,start,end});
           return '';
         });
       if(rest.trim())throw Error(cell.address+'의 일정을 읽을 수 없습니다.');
