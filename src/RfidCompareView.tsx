@@ -1,21 +1,25 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { requestJson } from './storage';
 import { useServiceMonth } from './lib/service-month';
 import { moveWorkCalendar } from '../shared/work-calendar.mjs';
 import { compareCalendar } from './lib/calendar-comparison';
-import { reviewCases, type ReviewCase, type ReviewEvent } from '../shared/calendar-exceptions.mjs';
+import { evidence, reviewCases, type ReviewCase, type ReviewEvent } from '../shared/calendar-exceptions.mjs';
 import { casesByRecipient, dayCells, recipientSummary } from '../shared/rfid-compare-view.mjs';
 import { compareTransfers, type Transfer } from '../shared/rfid-import.mjs';
 import { normalizeNumber } from '../shared/service-calendar.mjs';
 import { parseTransfers } from './lib/rfid-import';
-import { compareRfid } from './lib/rfid-check';
+import { compareRfid, parseRfid } from './lib/rfid-check';
+import { entriesToTransfers } from './lib/rfid-recipient-replace';
+import type { Comparison } from '../shared/calendar-comparison.mjs';
 import type { RfidRecipient } from '../shared/work-rfid.mjs';
 import type { ViewId } from './lib/navigation';
 import { FileDrop } from './design/FileDrop';
 import { useCalendarImport, type CalendarCandidate, type CalendarRow } from './ServiceCalendarImport';
 import RfidCompareCalendar, { planText, sentText, ResultChip, type CompareFilter } from './RfidCompareCalendar';
-import RfidCompareList from './RfidCompareList';
+import RfidCompareList, { caseKey } from './RfidCompareList';
+import RfidDayActions from './RfidDayActions';
+import ManualRecordDialog from './ManualRecordDialog';
 import RfidCheck from './RfidCheck';
 import RfidBulkCheck from './RfidBulkCheck';
 import './design/rfid-compare.css';
@@ -28,7 +32,7 @@ const failure = (e: unknown) => e instanceof Error ? e.message : '자료를 불�
 const shortDate = (iso: string) => { const d = new Date(new Date(iso).getTime() + 9 * 3600000).toISOString(); return `${d.slice(5, 7)}/${d.slice(8, 10)}`; };
 const emptyPeople: RfidRecipient[] = [];
 
-export default function RfidCompareView({ onBusy, navigate: _navigate, userId: _userId }: { onBusy: (busy: boolean) => void; navigate?: (view: ViewId) => void; userId?: string }) {
+export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) => void; navigate?: (view: ViewId) => void; userId?: string }) {
   const [month, setMonth] = useServiceMonth();
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<Month | null>(null);
@@ -49,8 +53,20 @@ export default function RfidCompareView({ onBusy, navigate: _navigate, userId: _
   const [now, setNow] = useState(seoulNow);
   const [transfers, setTransfers] = useState<ReturnType<typeof compareRfid>>([]);
   const [planned, setPlanned] = useState(false);
+  const [manual, setManual] = useState<Comparison>();
+  const [drafts, setDrafts] = useState<Set<string>>(() => new Set());
+  const draftSetters = useRef(new Map<string, (d: boolean) => void>());
+  const draftFor = useCallback((key: string) => {
+    let set = draftSetters.current.get(key);
+    if (!set) {
+      set = (d: boolean) => setDrafts(old => old.has(key) === d ? old : (n => (d ? n.add(key) : n.delete(key), n))(new Set(old)));
+      draftSetters.current.set(key, set);
+    }
+    return set;
+  }, []);
+  const calendarInput = useRef<HTMLInputElement>(null), rfidInput = useRef<HTMLInputElement>(null);
   const calendar = useCalendarImport(month, service?.month === month ? service.rows : [], service?.version ?? 0, setCalendarBusy);
-  const dirty = !!file || calendar.pending.length > 0;
+  const dirty = !!file || calendar.pending.length > 0 || drafts.size > 0;
   const busy = saving || checkSaving || calendarBusy;
   useEffect(() => { onBusy(busy || dirty); return () => onBusy(false); }, [busy, dirty, onBusy]);
   useEffect(() => { const t = window.setInterval(() => setNow(seoulNow()), 60000); return () => window.clearInterval(t); }, []);
@@ -81,6 +97,8 @@ export default function RfidCompareView({ onBusy, navigate: _navigate, userId: _
   }).sort((a, b) => b.summary.open - a.summary.open || Number(b.hasCalendar) - Number(a.hasCalendar) || a.row.name.localeCompare(b.row.name, 'ko')), [people, byNumber]);
   const shownRoster = roster.filter(r => r.row.name.includes(query.trim()));
   const current = roster.find(r => r.number === selectedNumber) ?? roster[0];
+  // 처음 고른 사람을 붙잡아 둔다. 조치로 명단 순서가 바뀌어도 화면이 다른 사람으로 넘어가지 않게.
+  useEffect(() => { if (!selectedNumber && roster[0]) setSelectedNumber(roster[0].number); }, [selectedNumber, roster]);
   const cells = useMemo(() => dayCells(current?.cases ?? []), [current]);
   const withCalendar = roster.filter(r => r.hasCalendar).length;
   const m = Number(month.slice(5));
@@ -91,7 +109,8 @@ export default function RfidCompareView({ onBusy, navigate: _navigate, userId: _
     setFile(undefined); calendar.clear(); setSelectedNumber(''); setOpenDate(''); setOpenKey(''); setFilter('all'); setNotice(''); setTimeOpen(false);
     setMonth(moveWorkCalendar(`${month}-01`, 'month', step).slice(0, 7));
   }
-  function pick(number: string) { setSelectedNumber(number); setFilter('all'); setOpenDate(''); setOpenKey(''); }
+  function pick(number: string) { if (!leaveDraft()) return; setSelectedNumber(number); setFilter('all'); setOpenDate(''); setOpenKey(''); }
+  function leaveDraft() { return !drafts.size || window.confirm('저장하지 않은 변경을 버리고 이동할까요?'); }
   async function run(action: () => Promise<void>) {
     setSaving(true); setError(''); setNotice('');
     try { await action(); } catch (e) { setError(failure(e)); } finally { setSaving(false); }
@@ -123,8 +142,29 @@ export default function RfidCompareView({ onBusy, navigate: _navigate, userId: _
       setBatch({ ...batch, through: saved.through }); setTimeOpen(false);
     });
   }
-  // Task 5가 그날 조치(수기 기록지·롱텀에서 수정함·사유 남기기)와 기록을 채운다.
-  const renderActions = (_entry: ReviewCase): ReactNode => null;
+  async function record(entry: ReviewCase, decision: { reason: string; note: string; done: boolean }) {
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const body = { ...decision, version: batch?.version ?? 0, previous: entry.history.at(-1)?.seq ?? 0, signature: evidence(entry.item), orphan: entry.orphan };
+      setEvents(await requestJson<ReviewEvent[]>(`/api/work/calendar-reviews?month=${month}`, { method: 'PUT', body: JSON.stringify(body) }));
+    } catch (e) { setError(failure(e)); throw e; } finally { setSaving(false); }
+  }
+  function uploadRfid(files: File[]) {
+    const source = files[0], who = current;
+    if (!source || !who || !batch) return;
+    void run(async () => {
+      const { entries, errors } = await parseRfid(await source.arrayBuffer());
+      const rows = entriesToTransfers(entries, month, who.number);
+      if (!rows.length && !window.confirm(`파일에 읽을 전송 행이 없습니다. ${who.row.name}의 ${m}월 전송내역을 비울까요?`)) return;
+      if (rows.length && errors.length && !window.confirm(`${errors.length}행을 읽지 못했습니다(${errors[0]}). 나머지 ${rows.length}건으로 바꿀까요?`)) return;
+      const saved = await requestJson<Batch & { replaced: { before: number; after: number } }>(`/api/work/rfid-imports/recipient?month=${month}`, { method: 'PUT', body: JSON.stringify({ number: who.number, rows, version: batch.version, fileName: source.name }) });
+      setBatch(old => ({ ...old, version: saved.version, updatedAt: saved.updatedAt, rows: saved.rows }));
+      setNotice(saved.version === batch.version ? `${who.row.name} 전송내역 바뀐 내용 없음` : `${who.row.name} 전송내역 ${saved.replaced.before}건 → ${saved.replaced.after}건`);
+    });
+  }
+  const renderActions = (entry: ReviewCase): ReactNode => <RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onDirty={draftFor(caseKey(entry))}/>;
+  const selectDate = (date: string) => { if (leaveDraft()) setOpenDate(date); };
+  const toggleRow = (key: string) => { if (leaveDraft()) setOpenKey(key); };
   const dayVisits = openDate ? cells.get(openDate)?.visits ?? [] : [];
   const summary = current?.summary;
   const workers = current ? [...new Set((current.row.schedule ?? []).map(e => e.worker).filter(Boolean))] : [];
@@ -176,6 +216,12 @@ export default function RfidCompareView({ onBusy, navigate: _navigate, userId: _
           <span className="rfid-cmp-badge" data-tone={!r.hasCalendar ? 'none' : r.summary.open ? 'bad' : 'ok'}>{!r.hasCalendar ? '달력 없음' : r.summary.open || '✓'}</span>
         </button></li>)}</ul>
         {!shownRoster.length && <p className="rfid-cmp-empty">{roster.length ? '찾는 이름이 없습니다.' : '이 달 서비스 수급자가 없습니다.'}</p>}
+        {current && <div className="rfid-cmp-up">
+          <button type="button" disabled={service?.month !== month || busy} onClick={() => calendarInput.current?.click()}>이 수급자 달력 올리기</button>
+          <button type="button" disabled={!batch || busy} onClick={() => rfidInput.current?.click()}>이 수급자 RFID 올리기</button>
+          <input ref={calendarInput} hidden type="file" accept=".xlsx" aria-label="이 수급자 달력 파일" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void calendar.preview(f); }}/>
+          <input ref={rfidInput} hidden type="file" accept=".xlsx" aria-label="이 수급자 RFID 파일" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; uploadRfid(f); }}/>
+        </div>}
       </nav>
       {current && summary && <div className="rfid-cmp-main" aria-live="polite">
         <div className="rfid-cmp-head">
@@ -206,19 +252,20 @@ export default function RfidCompareView({ onBusy, navigate: _navigate, userId: _
           </div>
         </div>
         {!current.hasCalendar ? <p className="rfid-cmp-empty">이 수급자의 {m}월 달력이 없습니다.</p>
-          : tab === 'calendar' ? <RfidCompareCalendar month={month} cells={cells} selected={openDate} onSelect={setOpenDate} filter={filter}>
+          : tab === 'calendar' ? <RfidCompareCalendar month={month} cells={cells} selected={openDate} onSelect={selectDate} filter={filter}>
             <aside className="rfid-cmp-side" aria-label="그날 패널">
               <h3>{m}월 {Number(openDate.slice(-2))}일</h3>
-              {dayVisits.map((entry, i) => <div className="rfid-cmp-visit" key={i}>
+              {dayVisits.map(entry => <div className="rfid-cmp-visit" key={caseKey(entry)}>
                 <dl><dt>계획</dt><dd>{planText(entry)}</dd><dt>전송</dt><dd>{sentText(entry)}</dd><dt>요원</dt><dd>{entry.item.actual?.worker || entry.item.plan?.worker || '—'}</dd></dl>
                 <ResultChip entry={entry}/>
                 {renderActions(entry)}
               </div>)}
             </aside>
           </RfidCompareCalendar>
-          : <RfidCompareList cases={current.cases} openKey={openKey} onToggle={setOpenKey} filter={filter} renderActions={renderActions}/>}
+          : <RfidCompareList cases={current.cases} openKey={openKey} onToggle={toggleRow} filter={filter} renderActions={renderActions}/>}
       </div>}
     </div>}
+    {manual && <ManualRecordDialog item={manual} version={batch?.version ?? 0} onClose={() => setManual(undefined)}/>}
     <details className="rfid-cmp-fold"><summary>날짜 묶음 점검</summary>
       <RfidCheck onPlanned={setPlanned} onRows={setTransfers} key={month + ':' + revision} month={month} people={people} locked={busy || loading} onSaving={setCheckSaving}
         onSaved={(id, document) => setData(old => old && { ...old, rows: old.rows.map(row => row.id === id ? { ...row, document } : row) })}/>
