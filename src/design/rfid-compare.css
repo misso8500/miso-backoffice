@@ -82,10 +82,8 @@
 .rfid-cmp-plan { color: var(--brand); font-variant-numeric: tabular-nums; }
 .rfid-cmp-sent { font-variant-numeric: tabular-nums; }
 .rfid-cmp-cell .rfid-cmp-chip { margin-top: auto; padding: 1px 7px; align-self: flex-start; max-width: 100%; box-sizing: border-box; display: block; overflow: hidden; text-overflow: ellipsis; }
-.rfid-cmp-prog { display: inline-block; width: 7px; height: 7px; margin-right: 3px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px var(--surface); vertical-align: middle; }
+.rfid-cmp-prog { display: inline-block; width: 9px; height: 9px; margin-right: 3px; border: 2px solid currentColor; border-radius: 50%; box-sizing: border-box; vertical-align: middle; }
 .rfid-cmp-chip i:has(+ .rfid-cmp-prog) { display: none; }
-.rfid-cmp-prog { background: none; border: 2px solid currentColor; box-sizing: border-box; width: 9px; height: 9px; box-shadow: none; }
-
 .rfid-cmp-extra { color: var(--ink-muted); font-size: var(--text-caption); }
 .rfid-cmp-cell[data-tone=ok] { border-color: color-mix(in srgb, var(--state-success) 35%, var(--surface)); }
 .rfid-cmp-cell[data-tone=edit] { background: var(--state-warning-surface); border-color: color-mix(in srgb, var(--state-warning) 35%, var(--surface)); }

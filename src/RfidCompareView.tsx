@@ -202,7 +202,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
       {!!diff.removed.length && <label><input type="checkbox" checked={replaceOk} onChange={e => setReplaceOk(e.target.checked)}/> 교체 확인</label>}
       {diff.added.length + diff.replacements.length > 0
         ? <button type="button" className="rfid-cmp-primary" disabled={busy || (!!diff.removed.length && !replaceOk)} onClick={saveTransfers}>전송내용 등록</button>
-        : <span role="status">새로 반영할 기록이 없습니다.</span>}
+        : <span role="status">바뀐 내용 없음</span>}
       <button type="button" disabled={busy} onClick={() => setFile(undefined)}>닫기</button>
     </div>}
     {(calendar.message || calendar.error || calendar.pending.length > 0) && <div className="rfid-cmp-preview" role="region" aria-label="달력 등록 전 확인">
@@ -248,7 +248,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
             <button type="button" aria-expanded={timeOpen} disabled={!batch || batch.version === 0} onClick={() => setTimeOpen(o => !o)}>기준 시각</button>
             {timeOpen && <div className="rfid-cmp-pop" role="dialog" aria-label="자료 기준 시각">
               <label>자료 기준 시각<input type="datetime-local" min={month + '-01T00:00'} max={maxTime} value={timeInput} disabled={busy} onChange={e => setTimeInput(e.target.value)}/></label>
-              <small>{through ? `적용 중 ${through.replace('T', ' ')}` : '이 시각까지 없는 전송은 미전송으로 셉니다.'}</small>
+              <small>{through ? `적용 중 ${through.replace('T', ' ')}` : '기준 시각 없음'}</small>
               <div>
                 {monthEnd <= now && <button type="button" disabled={busy} onClick={() => setTimeInput(monthEnd)}>월말까지</button>}
                 <button type="button" className="rfid-cmp-primary" disabled={busy || timeInput === through || timeInput < month + '-01T00:00' || timeInput > maxTime} onClick={applyThrough}>적용</button>

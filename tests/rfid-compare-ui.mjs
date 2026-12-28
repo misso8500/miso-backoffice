@@ -158,7 +158,7 @@ try{
     await cell('02').click();
     await side.getByRole('button',{name:'롱텀에서 수정함'}).click();
     await cell('02').getByText('조치함').waitFor();
-    await log(side).filter({hasText:'전산 정정'}).waitFor();
+    await log(side).filter({hasText:'롱텀에서 수정함'}).waitFor();
     assert.equal(await badge('가상하나'),'✓');
     // 수기 기록지
     await side.getByRole('button',{name:'수기 기록지'}).click();
@@ -168,7 +168,7 @@ try{
     await manual.waitFor({state:'hidden'});
     // 정상 칸
     await cell('01').click();
-    await side.getByText('계획대로 전송됐습니다.').waitFor();
+    await side.getByText('정상 전송').waitFor();
     assert.equal(await side.getByRole('button',{name:'사유 남기기'}).count(),0);
     // 가상둘: 일정 수정 → 처리 중, 같은 날 두 방문
     await who('가상둘').click();

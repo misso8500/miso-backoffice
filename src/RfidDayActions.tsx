@@ -24,7 +24,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
   const save = (d: Decision) => { void onSave(d).then(() => { setReason(''); setNote(''); }, () => {}); };
   const invalid = disabled || !reason || (reason === '기타' && !note.trim());
   return <div className="rfid-cmp-actions">
-    {r.kind === 'ok' && <p className="rfid-cmp-quiet">계획대로 전송됐습니다.</p>}
+    {r.kind === 'ok' && <p className="rfid-cmp-quiet">정상 전송</p>}
     {actionable && <div className="rfid-cmp-acts">
       <div className="rfid-cmp-actrow">
         {!entry.orphan && !entry.item.flags.some(f => MANUAL_BLOCKED.includes(f)) &&
@@ -44,7 +44,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
       </div>
     </div>}
     {!!entry.history.length && <ul className="rfid-cmp-log">
-      {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.reason, event.note].filter(Boolean).join(' · ')}</li>)}
+      {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.reason === '전산 정정' ? '롱텀에서 수정함' : event.reason, event.note].filter(Boolean).join(' · ')}</li>)}
     </ul>}
   </div>;
 }
