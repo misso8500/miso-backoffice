@@ -13,11 +13,11 @@ try {
     await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";'}));
     let empty=false;const puts=[],dismissals=[];
     const todo=[
+      {kind:'rfid',id:'rfid',title:'RFID 점검 안 한 날 3일',due:'2026-12-01',tone:'warn',mine:false,target:'rfid'},
       {kind:'memo',id:'m1',title:'지난 포스트잇',due:'2026-12-20',tone:'late',mine:true,related:'가나다',target:'memoSort'},
       {kind:'duty',id:'duty:insurance:',title:'사회보험 가입확인',due:'2026-12-22',tone:'late',mine:false,target:'employmentContracts'},
-      {kind:'service',id:'m2',title:'재계약 확인',due:'2026-12-29',tone:'warn',mine:false,related:'라마바',target:'recipients'},
       {kind:'memo',id:'m3',title:'오늘 포스트잇',due:'2026-12-28',tone:'warn',mine:false,target:'memoSort'},
-      {kind:'rfid',id:'rfid',title:'RFID 점검 안 한 날 3일',due:'2026-12-01',tone:'warn',mine:false,target:'rfid'}];
+      {kind:'service',id:'m2',title:'재계약 확인',due:'2026-12-29',tone:'warn',mine:false,related:'라마바',target:'recipients'}];
     const duties=[
       {id:'payroll',title:'급여계산',due:'2026-12-23',kind:'monthly',doneAt:'2026-12-20T01:00:00Z',source:'auto',tone:'done'},
       {id:'insurance',title:'사회보험 가입확인',due:'2026-12-22',kind:'monthly',doneAt:null,source:null,tone:'late'},
@@ -35,10 +35,11 @@ try {
     await list.first().waitFor();
     assert.equal(await list.count(),5);
     const row=t=>list.filter({hasText:t});
-    // Order: overdue -> today -> RFID; the first row is late.
-    assert.deepEqual(await list.locator('.today-board-title').allTextContents(),['지난 포스트잇','사회보험 가입확인','재계약 확인','오늘 포스트잇','RFID 점검 안 한 날 3일']);
-    assert.equal(await list.first().locator('.ds-chip').getAttribute('data-tone'),'late');
-    assert.equal(await list.last().locator('.today-board-title').textContent(),'RFID 점검 안 한 날 3일');
+    // Order: overdue oldest first (RFID 12/01, still warn) -> today -> within 3 days.
+    assert.deepEqual(await list.locator('.today-board-title').allTextContents(),['RFID 점검 안 한 날 3일','지난 포스트잇','사회보험 가입확인','오늘 포스트잇','재계약 확인']);
+    assert.equal(await list.first().locator('.ds-chip').getAttribute('data-tone'),'warn','RFID row is always warn');
+    assert.equal(await list.nth(1).locator('.ds-chip').getAttribute('data-tone'),'late');
+    assert.equal(await list.last().locator('.today-board-title').textContent(),'재계약 확인');
     // 다음 행동 buttons go to each row's screen.
     await row('RFID 점검 안 한 날 3일').getByRole('button',{name:'RFID 확인',exact:true}).click();
     await row('지난 포스트잇').getByRole('button',{name:'포스트잇 정리',exact:true}).click();

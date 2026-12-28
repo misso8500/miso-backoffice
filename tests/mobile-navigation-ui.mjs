@@ -68,6 +68,7 @@ try{
   const tabs=page.getByRole('navigation',{name:'아래쪽 메뉴'});
   await tabs.waitFor({timeout:15000});
   assert.equal(await tabs.getByRole('button').count(),6,'six tabs');
+  for(const label of ['마감','방문·상담'])assert.equal(await tabs.getByRole('button',{name:label,exact:true}).isVisible(),true,label+' tab is visible');
   assert.equal(await page.locator('.app-header').isVisible(),false,'the header with logo, account and full menu is hidden on phones');
   const heading=page.locator('.page-heading h1').first();await heading.waitFor();
   const box=await heading.boundingBox();

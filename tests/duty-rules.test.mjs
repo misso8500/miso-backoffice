@@ -17,7 +17,7 @@ test('payroll is due 2 weekdays before payday', () => {
   const d = find(dutiesFor('2026-12', { holidays: ['2026-12-25'] }), 'payroll');
   assert.equal(d.due, '2026-12-22');
   assert.equal(dow(d.due), 2); // Tuesday
-  // Monday payday skips the weekend: 2026-08-25 is Tuesday -> 08-21 Friday
+  // Two weekdays before payday skips the weekend: 2026-08-25 is Tuesday -> 08-21 Friday
   assert.equal(find(dutiesFor('2026-08'), 'payroll').due, '2026-08-21');
 });
 
