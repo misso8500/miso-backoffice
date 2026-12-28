@@ -57,3 +57,5 @@
   .month-metrics button { padding:12px var(--space-item); }
   .month-metrics button:nth-child(n+3) { border-top:1px solid var(--line); }
 }
+.calendar-plan-note { color:var(--warning-text); font-weight:var(--weight-strong); }
+.calendar-plan-notes { margin:6px 0 10px; padding-left:18px; color:var(--warning-text); }
