@@ -14,10 +14,10 @@ try {
     let empty=false;const puts=[],dismissals=[];
     const todo=[
       {kind:'memo',id:'m1',title:'지난 포스트잇',due:'2026-12-20',tone:'late',mine:true,related:'가나다',target:'memoSort'},
-      {kind:'service',id:'m2',title:'재계약 확인',due:'2026-12-29',tone:'warn',mine:false,related:'라마바',target:'recipients'},
       {kind:'duty',id:'duty:insurance:',title:'사회보험 가입확인',due:'2026-12-22',tone:'late',mine:false,target:'employmentContracts'},
-      {kind:'rfid',id:'rfid',title:'RFID 점검 안 한 날 3일',due:'2026-12-01',tone:'warn',mine:false,target:'rfid'},
-      {kind:'memo',id:'m3',title:'오늘 포스트잇',due:'2026-12-28',tone:'warn',mine:false,target:'memoSort'}];
+      {kind:'service',id:'m2',title:'재계약 확인',due:'2026-12-29',tone:'warn',mine:false,related:'라마바',target:'recipients'},
+      {kind:'memo',id:'m3',title:'오늘 포스트잇',due:'2026-12-28',tone:'warn',mine:false,target:'memoSort'},
+      {kind:'rfid',id:'rfid',title:'RFID 점검 안 한 날 3일',due:'2026-12-01',tone:'warn',mine:false,target:'rfid'}];
     const duties=[
       {id:'payroll',title:'급여계산',due:'2026-12-23',kind:'monthly',doneAt:'2026-12-20T01:00:00Z',source:'auto',tone:'done'},
       {id:'insurance',title:'사회보험 가입확인',due:'2026-12-22',kind:'monthly',doneAt:null,source:null,tone:'late'},
@@ -35,6 +35,10 @@ try {
     await list.first().waitFor();
     assert.equal(await list.count(),5);
     const row=t=>list.filter({hasText:t});
+    // Order: overdue -> today -> RFID; the first row is late.
+    assert.deepEqual(await list.locator('.today-board-title').allTextContents(),['지난 포스트잇','사회보험 가입확인','재계약 확인','오늘 포스트잇','RFID 점검 안 한 날 3일']);
+    assert.equal(await list.first().locator('.ds-chip').getAttribute('data-tone'),'late');
+    assert.equal(await list.last().locator('.today-board-title').textContent(),'RFID 점검 안 한 날 3일');
     // 다음 행동 buttons go to each row's screen.
     await row('RFID 점검 안 한 날 3일').getByRole('button',{name:'RFID 확인',exact:true}).click();
     await row('지난 포스트잇').getByRole('button',{name:'포스트잇 정리',exact:true}).click();
@@ -65,6 +69,7 @@ try {
     await row('지난 포스트잇').getByRole('button',{name:'닫기',exact:true}).click();
     await board.getByText('오늘 할 일이 없습니다.',{exact:true}).waitFor();
     assert.deepEqual(dismissals,[['/api/work/quick-memos/m1/dismiss',{reason:'이미 처리함'}]]);
+    assert.equal(await grid.locator('xpath=ancestor::*[contains(@class,"ds-grid-scroll")]').count(),1,'duty grid sits in a scroll container');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`no horizontal overflow at ${viewport.width}`);
     assert.deepEqual(errors,[]);
     await page.close();
