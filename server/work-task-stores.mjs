@@ -39,6 +39,7 @@ import { createStaffDirectoryStore } from './staff-directory.mjs';
 import { createPayrollStore } from './payroll.mjs';
 import { createPayrollRequestStore } from './payroll-requests.mjs';
 import { createRecruitStore } from './recruit.mjs';
+import { createStaffCardStore } from './staff-card.mjs';
 import { createCopayStore } from './copay-store.mjs';
 import { createInboxStore } from './inbox-store.mjs';
 
@@ -174,6 +175,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
     ...createPayrollStore(transaction, read, Boolean(pool?.query)),
     ...createPayrollRequestStore(transaction),
     ...createRecruitStore(transaction),
+    ...createStaffCardStore(transaction),
     ...staffDirectory(),
     ...createPeriodicCheckStore(transaction),
     ...createStaffTrainingStore(transaction, id => staffDirectory().staffDriveDocuments(id)),

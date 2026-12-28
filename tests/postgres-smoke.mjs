@@ -237,6 +237,16 @@ try {
     const rel = await store.personRelated('가');
     assert.ok(Array.isArray(rel.memos) && Array.isArray(rel.tasks));
   });
+  await step('R7b 직원 카드', async () => {
+    await pool.query("INSERT INTO staff_directory_profiles(id,anchor_contract_id,payload,version,updated_by,updated_at) VALUES('smoke-staff',NULL,$1,1,'smoke',now()::text) ON CONFLICT (id) DO NOTHING", [JSON.stringify({ name: '가상직원', birth: '1970-01-01', phone: '', status: '재직', documents: [] })]);
+    const id = 'smoke-staff';
+    await assert.rejects(store.staffCard('없는직원', '2026-12-28'), { status: 404 });
+    {
+      const c = await store.staffCard(id, '2026-12-28');
+      assert.doesNotMatch(JSON.stringify(c), /1970/);
+      assert.ok(Array.isArray(c.payroll) && Array.isArray(c.recipients) && typeof c.summary.trainingMissing === 'number');
+    }
+  });
 } catch (error) { failed = true; console.log('FAIL setup'); console.log(error); }
 finally {
   await pool.end();
