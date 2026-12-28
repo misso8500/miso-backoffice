@@ -314,3 +314,25 @@ test('unapplied payroll requests add one todo line', async t => {
   line = (await store.today(date, a)).todo.find(i => i.kind === 'payroll');
   assert.equal(line.title, '급여 적용 요청 1건');
 });
+
+test('staff counsel done only when every target has a record', async t => {
+  const { db, store, a } = await setup(t);
+  const counsel = (id, contractId, day) => db.prepare('INSERT INTO work_staff_counseling(id,employee_contract_id,consultation_date,payload,version,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run(id, contractId, day, JSON.stringify({ employeeContractId: contractId, date: day, counselorName: '가상상담자', archived: false }), 1, 'x', 'x', now, now);
+  const pick = res => ({ duty: res.duties.find(d => d.id === 'staffCounsel'), item: res.todo.find(i => i.id === 'duty:staffCounsel:') });
+  let r = pick(await store.today(date, a));
+  assert.equal(r.duty.source, null);
+  assert.deepEqual(r.duty.remaining, []);
+  assert.equal(r.item.title, '직원 정기 상담');
+  db.prepare('INSERT INTO employment_contracts(id,worker_name,contract_start_date) VALUES(?,?,?)').run('e1', '가상직원1', '2026-01-01');
+  db.prepare('INSERT INTO employment_contracts(id,worker_name,contract_start_date) VALUES(?,?,?)').run('e2', '가상직원2', '2026-01-01');
+  counsel('c1', 'e1', '2026-11-03');
+  r = pick(await store.today(date, a));
+  assert.equal(r.duty.source, null);
+  assert.deepEqual(r.duty.remaining, ['가상직원2']);
+  assert.equal(r.item.title, '직원 정기 상담 · 남은 1명');
+  counsel('c2', 'e2', '2026-12-01');
+  r = pick(await store.today(date, a));
+  assert.equal(r.duty.source, 'auto');
+  assert.equal(r.item, undefined);
+});
