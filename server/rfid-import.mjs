@@ -72,8 +72,11 @@ export function createTransferStore(transaction) {
         const merged = [...kept,...rows].sort((a,b)=>a.start.localeCompare(b.start));
         if (merged.length > 10000) throw workError(400,'한 달에 10,000건까지 등록할 수 있습니다.');
         const before = latest.rows.length-kept.length;
-        const hash = createHash('sha256').update(JSON.stringify(merged.map(row=>JSON.stringify(row)).sort())).digest('hex');
+        const key = list => JSON.stringify(list.map(row=>JSON.stringify(row)).sort());
+        if (key(merged)===key(latest.rows)) return {version:latest.version,updatedAt:latest.updatedAt,rows:latest.rows,replaced:{number,before,after:before}};
         const version = latest.version+1, updatedAt = new Date().toISOString();
+        // Unique per replacement so restoring an earlier state is not mistaken for a repeated upload.
+        const hash = createHash('sha256').update(key(merged)+':recipient:'+number+':'+version).digest('hex');
         const result = await q(`INSERT INTO work_rfid_imports(month,version,payload,source_hash,updated_by,updated_at)
           VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING version`,
           [month,version,JSON.stringify(merged),hash,current.me.id,updatedAt]);

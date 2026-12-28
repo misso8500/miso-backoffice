@@ -56,3 +56,19 @@ test('replace rejects other numbers, stale version',async t=>{
   const month=await store.transferMonth('2026-12');
   assert.equal(month.version,1);assert.equal(month.rows.length,2);assert.equal(month.replacements.length,0);
 });
+test('replace back to earlier state succeeds',async t=>{
+  const {store,current}=replaceSetup(t);
+  const orig=[tr(L1,'2026-12-02'),tr(L1,'2026-12-03')];
+  await store.saveTransfers('2026-12',{version:0,rows:[...orig,tr(L2,'2026-12-02')]},current);
+  await store.replaceRecipientTransfers('2026-12',{number:L1,rows:[tr(L1,'2026-12-09')],version:1,fileName:'틀림.xlsx'},current);
+  const back=await store.replaceRecipientTransfers('2026-12',{number:L1,rows:orig,version:2,fileName:'원본.xlsx'},current);
+  assert.equal(back.version,3);
+  assert.deepEqual(back.rows.filter(r=>r.number===L1),orig);
+});
+test('replace with identical rows is a no-op',async t=>{
+  const {store,current}=replaceSetup(t);
+  await store.saveTransfers('2026-12',{version:0,rows:[tr(L1,'2026-12-02'),tr(L2,'2026-12-02')]},current);
+  const r=await store.replaceRecipientTransfers('2026-12',{number:L1,rows:[tr(L1,'2026-12-02')],version:1,fileName:'같음.xlsx'},current);
+  assert.equal(r.version,1);assert.equal(r.replaced.before,r.replaced.after);
+  assert.equal((await store.transferMonth('2026-12')).replacements.length,0);
+});

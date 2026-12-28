@@ -31,5 +31,5 @@ API: `PUT /api/work/rfid?month=YYYY-MM` 본문 `{kind:'days', recipientId, versi
 - `PUT /api/work/rfid-imports/recipient?month=YYYY-MM` 본문 `{number, rows, version, fileName}`(한도 500KB). 화면에서는 `src/lib/rfid-recipient-replace.ts`의 `entriesToTransfers`가 파일 행을 전송 행으로 바꾼다.
 - 교체 범위: 그 달 등록 내역 중 해당 인정번호 행만 파일 내용으로 바꾼다. 다른 수급자 행은 그대로 둔다. `rows`가 비어 있으면 그 수급자의 전송을 0건으로 만든다. 다른 인정번호 행이 섞이면 400, 버전이 낡았으면 409.
 - 교체하면 새 등록 버전이 생기고 배정 대조(`matchMonth`)를 다시 한다.
-- 이력: `work_rfid_recipient_replacements`(월·버전·인정번호·파일명·교체 전후 건수·저장자·시각). `GET /api/work/rfid-imports`의 `replacements`에 최신순으로 나온다.
-
+- 이력: `work_rfid_recipient_replacements`(월·버전·인정번호·파일명·교체 전후 건수·저장자·시각). `GET /api/work/rfid-imports`의 `replacements`에 최신순으로 나온다.- 배포 순서: `GET /api/work/rfid-imports`가 이 테이블을 항상 조회하므로, PostgreSQL은 API를 배포하기 전에 `npm run db:postgres:init`으로 `work_rfid_recipient_replacements`를 먼저 만들어야 한다. 그렇지 않으면 RFID 화면 전체가 500이 된다.
+- 변경 없음: 교체 결과가 현재 등록 내역과 같으면 새 버전·이력 없이 현재 내용을 돌려준다.
