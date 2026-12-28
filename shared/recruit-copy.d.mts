@@ -6,3 +6,4 @@ export const GOYONG24_FIELDS: [string, (f: RecruitFacts) => string][];
 export function goyong24Fields(facts: RecruitFacts): { label: string; value: string }[];
 export function daangnText(facts: RecruitFacts): string;
 export function hiredAfter(copyDays: string[], transfers: { start: string; worker: string }[]): { worker: string; firstDate: string } | null;
+export function recruitRunStart(copyDays: string[]): string | null;

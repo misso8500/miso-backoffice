@@ -39,7 +39,12 @@ export default function RecruitArea({ recipient, onDirty, onBusy }: { recipient:
     finally { setBusy(false); }
   }
   async function logged(site: 'goyong24' | 'daangn') {
-    try { await requestJson(`${path}/copies`, { method: 'POST', body: JSON.stringify({ site }) }); await load(); } catch { /* 이력 기록 실패는 복사를 막지 않는다 */ }
+    try {
+      await requestJson(`${path}/copies`, { method: 'POST', body: JSON.stringify({ site }) });
+      // 이력과 채용 표시만 새로 읽는다. 저장하지 않은 조건 입력은 건드리지 않는다.
+      const d = await requestJson<Recruit>(path, { cache: 'no-store' });
+      setData(old => old && { ...old, history: d.history, hired: d.hired });
+    } catch { /* 이력 기록 실패는 복사를 막지 않는다 */ }
   }
   if (!data) return error ? <p role="alert">{error}</p> : <StatusChip tone="pending" label="불러오는 중" />;
   const set = (k: keyof RecruitProfile, v: string) => setDraft(d => ({ ...d, [k]: k === 'wage' ? (v.trim() === '' ? null : Number(v.replace(/[^\d]/g, ''))) : v }));

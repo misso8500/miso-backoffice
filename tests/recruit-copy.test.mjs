@@ -48,3 +48,19 @@ test('hiredAfter: no copies or no transfers gives null', () => {
 test('hiredAfter: first transfer next month is still caught', () => {
   assert.deepEqual(hiredAfter(['2026-11-28'],[t('2026-12-02','신규')]),{worker:'신규',firstDate:'2026-12-02'});
 });
+test('regionOf drops a leading postal code and requires a 시·도 first', () => {
+  assert.equal(regionOf('61186 광주광역시 북구 용봉동 101동'),'광주광역시 북구 용봉동');
+  assert.equal(regionOf('용봉동 101동 1203호'),'');
+});
+test('hiredAfter measures from the latest recruiting run, not the first copy ever', () => {
+  // March run hired 봄요양; October run (gap > 30 days) should look for someone new after October.
+  const tr=[t('2026-03-20','봄요양'),t('2026-09-30','봄요양'),t('2026-10-20','가을요양')];
+  assert.deepEqual(hiredAfter(['2026-03-05','2026-03-06','2026-10-10'],tr),{worker:'가을요양',firstDate:'2026-10-20'});
+  assert.equal(hiredAfter(['2026-03-05','2026-10-10'],[t('2026-03-20','봄요양'),t('2026-10-20','봄요양')]),null,'the March hire keeps coming, no new hire');
+});
+test('hiredAfter: a transfer on the copy day itself is not a hire', () => {
+  assert.equal(hiredAfter(['2026-11-10'],[t('2026-11-10','당일')]),null);
+});
+test('hiredAfter ignores transfer rows without a start time', () => {
+  assert.equal(hiredAfter(['2026-11-10'],[{worker:'빈칸'},{start:null,worker:'널'}]),null);
+});

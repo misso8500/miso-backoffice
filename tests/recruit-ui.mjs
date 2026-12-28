@@ -61,6 +61,13 @@ try{
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'전남 함평군 함평읍');
     await area.getByRole('list',{name:'구인 이력'}).getByText(/고용24/).waitFor();
     assert.equal(await area.getByRole('list',{name:'구인 이력'}).locator('li').count(),1,'same day, same site is one line');
+    // 저장하지 않은 조건으로 복사해도 입력은 그대로 남는다.
+    await area.getByLabel('시급',{exact:true}).fill('13000');
+    await g.getByRole('button',{name:'임금 복사',exact:true}).click();
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'시급 13,000원');
+    await page.waitForTimeout(300);
+    assert.equal(await area.getByLabel('시급',{exact:true}).inputValue(),'13000','unsaved edit survives a copy');
+    await area.getByLabel('시급',{exact:true}).fill('12500');
     // 당근: 미리보기를 고친 뒤 전체 복사.
     const preview=area.getByLabel('당근 공고문 미리보기',{exact:true});
     const text=await preview.inputValue();

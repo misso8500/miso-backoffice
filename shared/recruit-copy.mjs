@@ -2,13 +2,16 @@
 // 실제 게시글 견본을 받으면 GOYONG24_FIELDS의 순서와 이름, daangnText의 문구만 고친다.
 
 // 주소에서 시·도, 시·군·구, 읍·면·동(·가)까지만 남긴다. 도로명·번지·건물은 버린다.
+const PROVINCES = ['서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종', '경기', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'];
+const isProvince = p => PROVINCES.includes(p) || /^[가-힣]+(특별시|광역시|특별자치시|특별자치도|도|시)$/.test(p);
 export function regionOf(address) {
   const parts = String(address ?? '').trim().split(/\s+/).filter(Boolean);
-  const out = [];
-  for (const p of parts) {
-    if (out.length === 0) { out.push(p); continue; }
-    if (/(시|군|구)$/.test(p) && out.length < 3) { out.push(p); continue; }
-    if (/(읍|면|동|가)$/.test(p) && !/\d/.test(p)) { out.push(p); }
+  if (/^\d{5}$/.test(parts[0] ?? '')) parts.shift(); // 우편번호는 버린다
+  if (!isProvince(parts[0] ?? '')) return '';
+  const out = [parts[0]];
+  for (const p of parts.slice(1)) {
+    if (/(시|군|구)$/.test(p) && out.length < 3 && !/\d/.test(p)) { out.push(p); continue; }
+    if (/(읍|면|동|가)$/.test(p) && !/\d/.test(p)) out.push(p);
     break;
   }
   return out.length > 1 ? out.join(' ') : '';
@@ -70,11 +73,22 @@ export function daangnText(f) {
   return [title, '', ...body].join('\n');
 }
 
-// 가장 이른 복사일 이후 처음 나타난 요양요원(복사일 전에 오던 사람 제외). transfers: [{start:'YYYY-MM-DD HH:MM:SS', worker}]
+// 최근 구인 묶음의 시작일: 마지막 복사일에서 거꾸로, 30일 넘게 비지 않은 복사들의 첫날.
+const dayNum = d => Date.parse(d + 'T00:00:00Z') / 86400000;
+export function recruitRunStart(copyDays) {
+  const days = [...new Set(copyDays)].sort();
+  if (!days.length) return null;
+  let i = days.length - 1;
+  while (i > 0 && dayNum(days[i]) - dayNum(days[i - 1]) <= 30) i--;
+  return days[i];
+}
+
+// 최근 구인 묶음 시작일 다음 날부터 처음 나타난 요양보호사(그날까지 오던 사람 제외). transfers: [{start:'YYYY-MM-DD HH:MM:SS', worker}]
 export function hiredAfter(copyDays, transfers) {
-  if (!copyDays.length || !transfers.length) return null;
-  const first = [...copyDays].sort()[0];
-  const before = new Set(transfers.filter(t => t.start.slice(0, 10) < first).map(t => t.worker));
-  const after = transfers.filter(t => t.start.slice(0, 10) >= first && t.worker && !before.has(t.worker)).sort((a, b) => a.start.localeCompare(b.start));
+  const first = recruitRunStart(copyDays);
+  const valid = transfers.filter(t => typeof t?.start === 'string' && t.start.length >= 10 && t.worker);
+  if (!first || !valid.length) return null;
+  const before = new Set(valid.filter(t => t.start.slice(0, 10) <= first).map(t => t.worker));
+  const after = valid.filter(t => t.start.slice(0, 10) > first && !before.has(t.worker)).sort((a, b) => a.start.localeCompare(b.start));
   return after.length ? { worker: after[0].worker, firstDate: after[0].start.slice(0, 10) } : null;
 }

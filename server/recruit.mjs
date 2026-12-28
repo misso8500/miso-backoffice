@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { workError } from './work-tasks.mjs';
-import { hiredAfter } from '../shared/recruit-copy.mjs';
+import { hiredAfter, recruitRunStart } from '../shared/recruit-copy.mjs';
 import { normalizeNumber } from '../shared/service-calendar.mjs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
@@ -45,7 +45,7 @@ export function createRecruitStore(transaction) {
           .map(h => ({ site: h.site, day: h.day, copiedAt: h.copied_at, copiedBy: h.copied_by }));
         let hired = null;
         if (history.length) {
-          const from = history.map(h => h.day).sort()[0].slice(0, 7);
+          const from = recruitRunStart(history.map(h => h.day)).slice(0, 7);
           const prev = (() => { const [y, m] = from.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
           const imports = (await q('SELECT month,version,payload FROM work_rfid_imports WHERE month>=$1 AND month<=$2 ORDER BY month,version', [prev, month])).rows;
           const latest = new Map(); for (const row of imports) latest.set(row.month, row);
