@@ -91,7 +91,7 @@ async function rfidUnchecked(q, date) {
 async function limitOver(q, month) {
   const calendars = (await q(currentCalendars, [month])).rows;
   if (!calendars.length) return 0;
-  const grades = new Map((await q(`SELECT id,care_grade FROM recipients WHERE ${recipientNotDeleted()}`, [])).rows.map(r => [r.id, r.care_grade]));
+  const grades = new Map((await q(`SELECT id,care_grade FROM recipients WHERE enabled IS NOT FALSE AND ${recipientNotDeleted()}`, [])).rows.map(r => [r.id, r.care_grade]));
   const rates = resolveRates(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored);
   return calendars.filter(c => grades.has(c.recipient_id) &&
     limitStatus({ grade: grades.get(c.recipient_id), entries: json(c.payload, []), year: month.slice(0, 4), rates }).over === true).length;

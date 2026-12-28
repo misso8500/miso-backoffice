@@ -216,6 +216,8 @@ test('한도 초과 예상 줄은 초과자가 있을 때만 recipientServices�
   const row = month.rows.find(r => r.id === 'r4');
   assert.equal(row.limit.over, true); assert.equal(row.limit.amount, 57020 * 27); assert.equal(row.limit.limit, 1528200);
   assert.equal(month.rows.find(r => r.id === 'r3').limit.over, false);
+  db.prepare('UPDATE recipients SET enabled=0 WHERE id=?').run('r4');
+  assert.equal((await store.today(date, a)).todo.some(i => i.kind === 'limit'), false);
 });
 
 test('rfidUnchecked treats bulk-marked empty days and holidays as done', async t => {

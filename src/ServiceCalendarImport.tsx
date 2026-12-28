@@ -5,9 +5,10 @@ import {parseCalendar} from './lib/service-calendar';
 import {requestJson} from './storage';
 import './ServiceCalendarImport.css';
 import LimitChip from './LimitChip';
-import type {LimitStatus} from '../shared/limit-check.mjs';
+import {limitStatus,type LimitStatus} from '../shared/limit-check.mjs';
+import type {ResolvedRates} from '../shared/care-rates.mjs';
 
-type Row={id:string;name:string;enabled:boolean;isDraft:boolean;serviceStartDate:string;serviceEndDate:string;schedule?:ScheduleEntry[];limit?:LimitStatus};
+type Row={id:string;name:string;careGrade?:string;enabled:boolean;isDraft:boolean;serviceStartDate:string;serviceEndDate:string;schedule?:ScheduleEntry[];limit?:LimitStatus};
 type Candidate=Calendar & {recipientId:string;file:string;before:ScheduleEntry[]};
 type Props={version:number;rows:Row[];month:string;disabled:boolean;onBusy:(value:boolean)=>void;onSave:(items:Candidate[],version:number)=>Promise<void>};
 
@@ -25,6 +26,7 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
   const [confirmed,setConfirmed]=useState(false);
   const [loaded,setLoaded]=useState(false);
   const [error,setError]=useState('');
+  const [rates,setRates]=useState<ResolvedRates>();
   const saved=rows.filter(r=>r.schedule?.length);
   const previous=new Set(people.filter(p=>p.previous).map(p=>p.id));
   const missing=rows.filter(r=>!r.schedule?.length && r.enabled && !r.isDraft && (previous.has(r.id)||
@@ -35,6 +37,12 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
     setPeople(list);setLoaded(true);
     return list;
   };
+  useEffect(()=>{
+    setRates(undefined);
+    void requestJson<{rates:ResolvedRates}>('/api/work/care-settings/'+month.slice(0,4),{cache:'no-store'}).then(r=>setRates(r.rates)).catch(()=>setRates(undefined));
+  },[month]);
+  // 등록 전 미리보기용 한도 계산. 수가표나 등급을 모르면 "한도 확인 필요"로 남는다.
+  const pendingLimit=(item:Candidate)=>limitStatus({grade:rows.find(r=>r.id===item.recipientId)?.careGrade,entries:item.entries,year:month.slice(0,4),rates:rates as ResolvedRates});
   const panel=useRef<HTMLDetailsElement>(null);
   const candidates=useRef<HTMLDetailsElement>(null);
   const registered=useRef<HTMLDetailsElement>(null);
@@ -116,7 +124,7 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
       <ul>{issues.map((issue,i)=><li key={i}>{issue}</li>)}</ul></details>}
     {!!pending.length&&<>
       <div className="calendar-plan-list">{pending.map(item=><details key={item.recipientId}>
-        <summary>{item.before.length?'교체':'신규'} · {item.name} ({item.number.slice(-4)}) · {item.before.length?item.before.length+'건 → ':''}{item.entries.length}건</summary>
+        <summary>{item.before.length?'교체':'신규'} · {item.name} ({item.number.slice(-4)}) · {item.before.length?item.before.length+'건 → ':''}{item.entries.length}건 <LimitChip limit={pendingLimit(item)}/></summary>
         {!!item.before.length&&<><b>기존 일정</b><Schedule entries={item.before}/><b>새 일정</b></>}
         <Schedule entries={item.entries}/>
       </details>)}</div>
