@@ -177,7 +177,7 @@ try{
     await cell('05').click();
     await side.getByLabel('사유').selectOption('대체 근무');
     await side.getByRole('button',{name:'처리 중으로 저장'}).click();
-    await cell('05').getByText(/일정 수정 · 처리 중/).waitFor();
+    await page.waitForFunction(()=>document.querySelector('[data-date="2026-12-05"] .rfid-cmp-chip')?.textContent.includes('일정 수정 · 처리 중'));
     assert.equal(await cell('05').getAttribute('data-tone'),'edit');
     assert.equal(await badge('가상둘'),'1');
     await log(side).filter({hasText:'대체 근무'}).waitFor();
@@ -185,7 +185,11 @@ try{
     await cell('06').click();
     assert.equal(await side.locator('.rfid-cmp-visit').count(),2);
     await cell('05').click();
-    // 넘침 검사와 스크린샷 (그날 패널 열림)
+    // 넘침 검사와 스크린샷 (그날 패널 열림): 칸의 시간은 잘리지 않고 칩은 한 줄
+    const clipped=await cal.evaluate(el=>[...el.querySelectorAll('.rfid-cmp-plan,.rfid-cmp-sent')].filter(t=>t.offsetParent&&t.scrollWidth>t.clientWidth).map(t=>t.textContent));
+    assert.deepEqual(clipped,[],`clipped times at ${viewport.width}`);
+    const tall=await cal.evaluate(el=>[...el.querySelectorAll('.rfid-cmp-cell .rfid-cmp-chip')].filter(c=>c.offsetParent&&c.getBoundingClientRect().height>parseFloat(getComputedStyle(c).lineHeight)*1.5+6).map(c=>c.textContent));
+    assert.deepEqual(tall,[],`multi-line chips at ${viewport.width}`);
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
     assert.ok(overflow<=1,`horizontal overflow ${overflow}px at ${viewport.width}`);
     await page.screenshot({path:`/private/tmp/miso-rfid-compare-${viewport.width}.png`,fullPage:true});

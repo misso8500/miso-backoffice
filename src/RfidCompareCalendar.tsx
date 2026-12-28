@@ -21,7 +21,7 @@ export function sentText(entry: ReviewCase, short = false) {
 // 결과 칩. calendar=true면 달력 칸용 짧은 글.
 export function ResultChip({ entry, calendar = false }: { entry: ReviewCase; calendar?: boolean }) {
   const r = visitResult(entry);
-  const progress = r.progress ? ' · 처리 중' : '';
+  const progress = r.progress ? <span className="rfid-cmp-prog"> · 처리 중</span> : '';
   if (r.kind === 'wait') return <span className="rfid-cmp-chip" data-tone="wait">예정</span>;
   if (r.resolved && r.kind !== 'ok') return <span className="rfid-cmp-chip" data-tone="resolved"><i>✓</i>조치함</span>;
   if (r.kind === 'ok') return <span className="rfid-cmp-chip" data-tone="ok"><i>✓</i>정상</span>;
