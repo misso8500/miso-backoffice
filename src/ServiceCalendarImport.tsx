@@ -1,5 +1,9 @@
 import MonthOverview from './MonthOverview';
 import {useEffect,useRef,useState} from 'react';
+import {CalendarBoard} from './design/CalendarBoard';
+import {MaterialLine} from './design/MaterialLine';
+import {scheduleDays} from './lib/schedule-days';
+import './design/service-calendar.css';
 import {calendarPerson,type Calendar,type CalendarPerson,type ScheduleEntry} from '../shared/service-calendar.mjs';
 import {parseCalendar} from './lib/service-calendar';
 import {requestJson} from './storage';
@@ -12,8 +16,10 @@ type Row={id:string;name:string;careGrade?:string;enabled:boolean;isDraft:boolea
 type Candidate=Calendar & {recipientId:string;file:string;before:ScheduleEntry[]};
 type Props={version:number;rows:Row[];month:string;disabled:boolean;onBusy:(value:boolean)=>void;onSave:(items:Candidate[],version:number)=>Promise<void>};
 
-function Schedule({entries}:{entries:ScheduleEntry[]}) {
-  return <ol>{entries.map((item,i)=><li key={i}>{item.date.slice(5)}　{item.start}~{item.end}　{item.kind} · {item.worker}</li>)}</ol>;
+// 등록할 일정과 등록된 일정을 날짜 목록 대신 달력판으로 보여준다(읽기 전용).
+function Schedule({entries,month}:{entries:ScheduleEntry[];month:string}) {
+  const days=scheduleDays(entries);
+  return <CalendarBoard month={month} day={d=>days.has(d)?{text:days.get(d)}:null} onSelect={()=>{}}/>;
 }
 
 export default function ServiceCalendarImport({version,rows,month,disabled,onBusy,onSave}:Props) {
@@ -102,6 +108,10 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
   }
   return <>
   <MonthOverview key={month+":"+version} month={month} version={version} saved={saved.length} missing={loaded?missing.length:null} showCalendar={showCalendar}/>
+  {!saved.length&&<MaterialLine missing="급여제공 달력" enables="RFID 대조·한도 점검" action={{label:'달력 올리기',onClick:()=>{
+    if(panel.current)panel.current.open=true;
+    (panel.current?.querySelector('input[type=file]') as HTMLInputElement|null)?.click();
+  }}}/>}
   <details ref={panel} className="service-calendar-import"  onToggle={e=>{
     if(e.currentTarget.open&&!loaded)void directory().catch(()=>setError('미등록 후보를 불러오지 못했습니다. 파일 선택 시 다시 확인합니다.'));
   }}>
@@ -125,8 +135,10 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
     {!!pending.length&&<>
       <div className="calendar-plan-list">{pending.map(item=><details key={item.recipientId}>
         <summary>{item.before.length?'교체':'신규'} · {item.name} ({item.number.slice(-4)}) · {item.before.length?item.before.length+'건 → ':''}{item.entries.length}건 <LimitChip limit={pendingLimit(item)}/></summary>
-        {!!item.before.length&&<><b>기존 일정</b><Schedule entries={item.before}/><b>새 일정</b></>}
-        <Schedule entries={item.entries}/>
+        {item.before.length?<div className="calendar-plan-pair">
+          <div><b>기존 일정</b><Schedule month={month} entries={item.before}/></div>
+          <div><b>새 일정</b><Schedule month={month} entries={item.entries}/></div>
+        </div>:<Schedule month={month} entries={item.entries}/>}
       </details>)}</div>
       {!!changes.length&&<label><input type="checkbox" checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}/> {changes.length}명의 이달 일정 전체를 새 파일로 교체합니다.</label>}
       <div className="calendar-plan-actions">
@@ -141,7 +153,7 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
     {!!saved.length&&<details ref={registered}><summary>등록한 달력 조회</summary>
       <div className="calendar-plan-list">{saved.map(row=><details key={row.id}>
         <summary>{row.name} · {row.schedule!.length}건 · {[...new Set(row.schedule!.map(e=>e.worker))].join(', ')} <LimitChip limit={row.limit}/></summary>
-        <Schedule entries={row.schedule!}/>
+        <Schedule month={month} entries={row.schedule!}/>
       </details>)}</div>
     </details>}
   </details></>;

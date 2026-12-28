@@ -14,11 +14,12 @@ import {difference} from './lib/rfid-check';
 type Props={
   people:RfidRecipient[];rows:Transfer[];month:string;through:string;
   version:number;onSaving:(value:boolean)=>void;disabled:boolean;onConfirm:(through:string)=>void;
+  focus?:{name:string;date?:string}|null;onClearFocus?:()=>void;
 };
 const seoulNow=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,19);
 const delta=(value?:number)=>value===undefined?'—':value===0?'일치':difference(value);
 
-export default function CalendarComparison({people,rows,month,through,disabled,onConfirm,version,onSaving}:Props) {
+export default function CalendarComparison({people,rows,month,through,disabled,onConfirm,version,onSaving,focus,onClearFocus}:Props) {
   const [manual,setManual]=useState<Comparison>();
   const path='/api/work/calendar-reviews?month='+month;
   const [events,setEvents]=useState<ReviewEvent[]>();
@@ -55,6 +56,13 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
     control.focus({preventScroll:true});
     control.scrollIntoView({block:'center'});
   },[expand,events,through,disabled]);
+  // A date picked on a recipient calendar narrows the list to that person and day.
+  const box=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    if(!focus)return;
+    setFilter('전체');setQuery(focus.name);setDate(focus.date??'');
+    if(box.current){box.current.open=true;box.current.scrollIntoView({block:'start'});}
+  },[focus]);
   const [limit,setLimit]=useState(60);
   const [input,setInput]=useState(through);
   useEffect(()=>{
@@ -79,7 +87,7 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
   const max=now.slice(0,16)<monthEnd?now.slice(0,16):monthEnd;
   if(!events)return error?<p role="alert" className="work-day-error">{error}</p>:null;
   if(!cases.length)return null;
-  return <details open={expand} className="calendar-compare">
+  return <details ref={box} open={expand||!!focus} className="calendar-compare">
     <summary>월별 일정과 RFID 대조 · {month} · 확인 필요 {review}건 · 대기 {pending}건</summary>
     <p>예정 {planCount}건 · 사용 전송 {rows.filter(r=>r.active).length}건 · 정상 {report.filter(r=>r.flags.includes('정상')).length}건</p>
     <p>청구 전 재점검 · 예외 처리 완료 {done}건 · 재점검 정상 {resolved}건</p>
@@ -104,7 +112,7 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
       </select></label>
       <label>제공일<input type="date" value={date} min={month+'-01'} max={monthEnd.slice(0,10)} onChange={e=>setDate(e.target.value)}/></label>
       <input type="search" aria-label="월별 대조 검색" placeholder="수급자·요양요원·번호 끝 4자리" value={query} onChange={e=>setQuery(e.target.value)}/>
-      <button type="button" className="secondary-button" onClick={()=>{setFilter('전체');setDate('');setQuery('');setLimit(60);}}>전체 보기</button>
+      <button type="button" className="secondary-button" onClick={()=>{setFilter('전체');setDate('');setQuery('');setLimit(60);onClearFocus?.();}}>전체 보기</button>
       <span>{visible.length}건</span>
     </div>
     {visible.length===0?<p>선택한 조건에 해당하는 항목이 없습니다.</p>:<div className="comparison-list">

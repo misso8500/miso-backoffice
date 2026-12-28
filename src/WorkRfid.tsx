@@ -12,6 +12,17 @@ import { workToday } from './lib/work-tasks';
 import { moveWorkCalendar } from '../shared/work-calendar.mjs';
 import { rfidMonthDates, rfidScheduled, type RfidDocument, type RfidRecipient, type RfidSettings } from '../shared/work-rfid.mjs';
 import './WorkRfid.css';
+import './design/rfid-flow.css';
+import { StatusChip } from './design/StatusChip';
+import { GuideSlide } from './design/GuideSlide';
+import { MaterialLine } from './design/MaterialLine';
+import { rfidSteps } from './lib/rfid-steps';
+import { dayMarks, recipientCounts } from './lib/rfid-day-marks';
+import { normalizeNumber } from '../shared/service-calendar.mjs';
+import type { ClaimRecipient } from './lib/claim-prep-print';
+import { statusMeta } from './design/status';
+import type { ClaimPrep } from './lib/claim-prep-print';
+import type { ViewId } from './lib/navigation';
 
 type Month = { month: string; rows: RfidRecipient[] };
 const emptyPeople:RfidRecipient[]=[];
@@ -23,7 +34,8 @@ type Day = { checked: boolean; note: string };
 const failure = (e: unknown) => e instanceof Error ? e.message : 'RFID 내역을 저장하지 못했습니다.';
 const patternLabels = { weekdays: '평일', monSat: '월~토', custom: '지정일' };
 
-function RfidWorkspace({ transfers, row, month, onSaved, onBusy }: { transfers:Transfers; row: RfidRecipient; month: string; onSaved: (doc: RfidDocument) => void; onBusy: (busy: boolean) => void }) {
+function RfidWorkspace({ transfers, row, month, onSaved, onBusy, claim, onCompare }: { transfers:Transfers; row: RfidRecipient; month: string; onSaved: (doc: RfidDocument) => void; onBusy: (busy: boolean) => void; claim?: ClaimRecipient; onCompare?: (name: string, date: string) => void }) {
+  const marks = dayMarks(claim);
   const [settings, setSettings] = useState(row.document.settings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [date, setDate] = useState('');
@@ -132,10 +144,13 @@ function RfidWorkspace({ transfers, row, month, onSaved, onBusy }: { transfers:T
       <section className="rfid-calendar" aria-label={`${row.name} ${month} RFID 달력`}><div className="rfid-calendar-heading"><h3>{Number(month.slice(5))}월 RFID 체크</h3><small>날짜를 눌러 확인·비고 작성 · 여러 날짜를 고친 뒤 한 번에 저장</small></div><div className="rfid-calendar-grid">
         {['일', '월', '화', '수', '목', '금', '토'].map((label, i) => <span className={`rfid-weekday day-${i}`} key={label}>{label}</span>)}
         {Array.from({ length: offset }, (_, i) => <span key={`empty-${i}`} aria-hidden="true"/>)}
-        {dates.map(d => { const value = record(d), unsaved = Boolean(pending[d]), planned = scheduled.includes(d); return <button type="button" key={d} disabled={busy} className={`rfid-date ${planned ? 'is-scheduled' : ''} ${value.checked ? 'is-checked' : ''} ${unsaved ? 'is-pending' : ''} ${d === date ? 'is-selected' : ''} ${d === today ? 'is-today' : ''}`} aria-pressed={d === date} aria-label={`${d} ${tags(d).map(label).join(' ')} ${value.checked ? '확인 완료' : planned ? '확인 전' : '예정 없음'}${value.note ? ' 비고 있음' : ''}${unsaved ? ' 저장 전' : ''}`} onClick={() => selectDate(d)}><span>{Number(d.slice(-2))}{d === today && <small>오늘</small>}</span>{tags(d).map((tag,i)=><TagBadge key={i} label={label(tag)}/>)}<strong>{value.checked ? <><Check size={14}/>확인</> : planned ? '확인 전' : '—'}</strong>{(value.note || unsaved) && <small className="rfid-note-dot">{unsaved ? '저장 전' : '비고'}</small>}</button>; })}
+        {dates.map(d => { const value = record(d), unsaved = Boolean(pending[d]), planned = scheduled.includes(d); return <button type="button" key={d} disabled={busy} className={`rfid-date ${planned ? 'is-scheduled' : ''} ${value.checked ? 'is-checked' : ''} ${unsaved ? 'is-pending' : ''} ${d === date ? 'is-selected' : ''} ${d === today ? 'is-today' : ''}`} aria-pressed={d === date} aria-label={`${d} ${marks.get(d)?marks.get(d)!.text+' ':''}${tags(d).map(label).join(' ')} ${value.checked ? '확인 완료' : planned ? '확인 전' : '예정 없음'}${value.note ? ' 비고 있음' : ''}${unsaved ? ' 저장 전' : ''}`} onClick={() => selectDate(d)}><span>{Number(d.slice(-2))}{d === today && <small>오늘</small>}</span>{marks.get(d)&&<span className="rfid-mark" data-date={d} data-tone={marks.get(d)!.tone}>{statusMeta(marks.get(d)!.tone).symbol} {marks.get(d)!.text}</span>}{tags(d).map((tag,i)=><TagBadge key={i} label={label(tag)}/>)}<strong>{value.checked ? <><Check size={14}/>확인</> : planned ? '확인 전' : '—'}</strong>{(value.note || unsaved) && <small className="rfid-note-dot">{unsaved ? '저장 전' : '비고'}</small>}</button>; })}
       </div><div className="rfid-calendar-legend"><span>보라 · 예정</span><span>초록 · 확인 완료</span><span>비고 · 작성 내역 있음</span><span>저장 전 · 아직 저장하지 않은 변경</span></div></section>
       <div className="rfid-editor-slide" inert={!date}><div className="rfid-editor-clip"><aside className="rfid-day-editor" aria-label="RFID 업무내역 작성"><header><div><small>{row.name} · RFID 업무내역</small><h3>{date || '날짜 선택'}</h3></div><button className="icon-button" type="button" disabled={busy} aria-label="RFID 업무내역 닫기" onClick={() => selectDate('')}><X size={18}/></button></header>{date && <form onSubmit={e => { e.preventDefault(); void saveDays(); }}>
         <p className="rfid-day-hint">{scheduled.includes(date) ? '서비스 예정일입니다.' : '서비스 예정 외 날짜입니다. 필요하면 확인 내역을 남길 수 있습니다.'}</p>
+        {claim&&claim.days.some(v=>v.date===date)&&<section className="rfid-day-compare" aria-label="그날 대조"><h4>그날 대조</h4><ul>{claim.days.filter(v=>v.date===date).map((v,i)=><li key={i} data-tone={v.mark==='open'?'late':v.mark==='reason'?'warn':v.actual?'done':'todo'}>
+          <span>계획 {v.plan?`${v.plan.start}–${v.plan.end}`:'—'}</span><span>실제 {v.actual?`${v.actual.start}–${v.actual.end||'종료 없음'}`:'—'}</span>{v.flags.length>0&&<span>{v.flags.join(' · ')}</span>}{v.reason&&<span>사유 {v.reason}</span>}
+        </li>)}</ul>{claim.days.some(v=>v.date===date&&v.mark==='open')&&onCompare&&<button type="button" className="secondary-button" onClick={()=>onCompare(claim.name,date)}>대조 결과에서 처리</button>}</section>}
         {tags(date).map((tag,i)=>{
           const result=checkRfid(tag);
           const stamp=(n:number|null)=>n!==null&&day(n)!==date?day(n)+' '+time(n):time(n);
@@ -155,12 +170,18 @@ function RfidWorkspace({ transfers, row, month, onSaved, onBusy }: { transfers:T
   </div>;
 }
 
-export default function WorkRfid({ onBusy, userId = '', onOpenManual }: { onBusy: (busy: boolean) => void; userId?: string; onOpenManual?: () => void }) {
+export default function WorkRfid({ onBusy, userId = '', onOpenManual, navigate }: { onBusy: (busy: boolean) => void; userId?: string; onOpenManual?: () => void; navigate?: (view: ViewId) => void }) {
+  const [claim, setClaim] = useState<ClaimPrep | null>(null), [claimTick, setClaimTick] = useState(0);
+  const [focus, setFocus] = useState<{ name: string; date?: string } | null>(null);
+  const claimOf = (row: RfidRecipient) => claim?.month === month ? claim.recipients.find(c => c.key === (normalizeNumber(row.careNumber ?? "") || `name:${row.name}`)) : undefined;
   const [month, setMonth] = useServiceMonth(), [data, setData] = useState<Month | null>(null);
   const [selected, setSelected] = useState(''), [query, setQuery] = useState(''), [filter, setFilter] = useState('all');
   const [transfers,setTransfers]=useState<Transfers>([]);
   const [planned,setPlanned]=useState(false);
-  const [reviewSaving,setReviewSaving]=useState(false);
+  const [reviewSaving,setReviewSavingState]=useState(false);
+  // After an upload or a review is saved, the stored comparison is read again.
+  const savingWas=useRef(false);
+  const setReviewSaving=(value:boolean)=>{if(savingWas.current&&!value)setClaimTick(n=>n+1);savingWas.current=value;setReviewSavingState(value);};
   const [visited, setVisited] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
   useEffect(() => { onBusy(busy||reviewSaving); return () => onBusy(false); }, [busy, reviewSaving, onBusy]);
@@ -169,6 +190,11 @@ export default function WorkRfid({ onBusy, userId = '', onOpenManual }: { onBusy
     window.addEventListener('miso-work-session-change', reset);
     return () => window.removeEventListener('miso-work-session-change', reset);
   }, []);
+  useEffect(() => {
+    let live = true;
+    requestJson<ClaimPrep>(`/api/work/claim-prep?month=${month}`, { cache: 'no-store' }).then(v => { if (live) setClaim(v); }).catch(() => { if (live) setClaim(null); });
+    return () => { live = false; };
+  }, [month, revision, claimTick]);
   const lastRevision = useRef(revision);
   useEffect(() => {
     const reload = revision !== lastRevision.current;
@@ -176,18 +202,26 @@ export default function WorkRfid({ onBusy, userId = '', onOpenManual }: { onBusy
     let active = true; setLoading(true); setError(''); setData(null);
     void requestJson<Month>(`/api/work/rfid?month=${month}`, reload ? {cache:'reload'} : undefined).then(value => { if (active) setData(value); }).catch(e => { if (active) setError(failure(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [month, revision]);
   function leave() { return !busy || window.confirm('저장하지 않은 변경을 버리고 이동할까요?'); }
-  function changeMonth(value: string) { if (/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value) && value !== month && leave()) { setMonth(value); setSelected(''); setVisited(new Set()); setBusy(false); } }
+  function changeMonth(value: string) { if (/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value) && value !== month && leave()) { setMonth(value); setFocus(null); setSelected(''); setVisited(new Set()); setBusy(false); } }
   const rows = (data?.rows ?? []).filter(r => `${r.name} ${r.identityLabel}`.includes(query.trim()) && (filter === 'all' || r.selected));
   return <section className="work-rfid" aria-label="RFID 업무 관리"><PageHeading title={viewTitles.rfid} description="수급자별 서비스 일정과 한 달의 확인 내역을 함께 관리합니다."><button type="button" className="secondary-button" disabled={loading || busy || reviewSaving} onClick={() => setRevision(n => n + 1)}><RefreshCw size={16}/>새로고침</button></PageHeading>
 
     <div className="rfid-toolbar"><div className="rfid-month-picker"><button className="secondary-button" aria-label="RFID 이전 달" disabled={busy || reviewSaving || loading || month === '1000-01'} onClick={() => changeMonth(moveWorkCalendar(`${month}-01`, 'month', -1).slice(0, 7))}><ChevronLeft size={18}/></button><label>조회 월<input type="month" min="1000-01" max="9999-12" value={month} disabled={busy || reviewSaving || loading} onChange={e => changeMonth(e.target.value)}/></label><button className="secondary-button" aria-label="RFID 다음 달" disabled={busy || reviewSaving || loading || month === '9999-12'} onClick={() => changeMonth(moveWorkCalendar(`${month}-01`, 'month', 1).slice(0, 7))}><ChevronRight size={18}/></button></div><label>수급자 검색<input type="search" placeholder="이름·운영상 표기" value={query} disabled={busy} onChange={e => setQuery(e.target.value)}/></label><label>대상<select value={filter} disabled={busy} onChange={e => setFilter(e.target.value)}><option value="all">전체 수급자</option><option value="service">이 달의 서비스 수급자</option></select></label></div>
-    <RfidImport people={data?.month===month?data.rows:undefined} key={month+':'+revision} month={month} locked={busy||loading||reviewSaving} onSaving={setReviewSaving}/>
-    <RfidCheck onPlanned={setPlanned} userId={userId} onOpenManual={onOpenManual} onRows={setTransfers} key={revision} month={month} people={data?.month===month?data.rows:emptyPeople} locked={busy||loading} onSaving={setReviewSaving}
+    {claim?.month===month&&(()=>{const steps=rfidSteps({transferVersion:claim.rfidVersion,calendarCount:claim.recipients.filter(r=>r.hasCalendar).length,open:claim.recipients.reduce((n,r)=>n+r.open,0)});return <div className="rfid-flow">
+      <ol className="rfid-flow-steps" aria-label="RFID 진행">{steps.map(s=><li key={s.id} data-tone={s.tone}><span className="rfid-flow-label">{s.label}</span><StatusChip tone={s.tone} label={s.text}/></li>)}</ol>
+      {steps[0].tone!=='done'?<MaterialLine missing="RFID 전송내역" enables="대조 시작" action={{label:'월 전체 파일 올리기',onClick:()=>(document.getElementById('rfid-month-file') as HTMLInputElement|null)?.click()}}/>
+        :steps[1].tone!=='done'?<MaterialLine missing="급여제공 달력" enables="전송내역과 대조" action={{label:'서비스 관리에서 달력 올리기',onClick:()=>navigate?.('recipientServices')}}/>:null}
+    </div>;})()}
+    {userId&&<GuideSlide view="rfid" item="flow" userId={userId} onOpenManual={onOpenManual}/>}
+    <RfidImport focus={focus} onClearFocus={()=>setFocus(null)} people={data?.month===month?data.rows:undefined} key={month+':'+revision} month={month} locked={busy||loading||reviewSaving} onSaving={setReviewSaving}/>
+
+    {error && <p className="work-day-error" role="alert">{error}<button className="secondary-button" onClick={() => setRevision(n => n + 1)}>다시 불러오기</button></p>}
+    {loading ? <p role="status">RFID 월간 내역을 불러오는 중입니다.</p> : <div className="rfid-recipients">{rows.map(row => { const open = selected === row.id, count = Object.values(row.document.records).filter(r => r.checked).length; return <section key={row.id} className={`rfid-recipient ${open ? 'is-open' : ''}`}><button type="button" className="rfid-recipient-toggle" aria-expanded={open} aria-controls={`rfid-recipient-${row.id}`} disabled={busy||reviewSaving} onClick={() => { if (leave()) { setVisited(old => new Set([...old, row.id])); setSelected(open ? '' : row.id); setBusy(false); } }}><span className="rfid-avatar">{row.name.slice(0, 1)}</span><span><strong>{row.name}</strong><small>{row.identityLabel || '방문요양'} · {row.selected ? '이 달 서비스 대상' : '서비스 대상 미선택'}{!row.enabled ? ' · 비활성' : ''}</small></span><span className="rfid-recipient-count">{(()=>{const c=recipientCounts(claimOf(row));return <>{c.open>0&&<StatusChip tone="late" label={`미해결 ${c.open}`}/>}{c.reason>0&&<StatusChip tone="warn" label={`사유 ${c.reason}`}/>}{c.sent>0&&<StatusChip tone="done" label={`전송 ${c.sent}일`}/>}</>;})()}확인 {count}일</span><ChevronDown size={20} className={open ? 'is-open' : ''}/></button><div id={`rfid-recipient-${row.id}`} className={`rfid-collapse ${open ? 'is-open' : ''}`} inert={!open}><div className="rfid-collapse-clip">{visited.has(row.id) && <RfidWorkspace claim={claimOf(row)} onCompare={(name,date)=>setFocus({name,date})} transfers={transfers} key={`${month}:${row.id}:${revision}`} row={row} month={month} onBusy={setBusy} onSaved={doc => setData(old => old ? { ...old, rows: old.rows.map(r => r.id === row.id ? { ...r, document: doc } : r) } : old)}/>}</div></div></section>; })}{!rows.length && <p className="empty-state">{data?.rows.length ? '조건에 맞는 수급자가 없습니다.' : '등록된 수급자가 없습니다.'}</p>}</div>}
+    <details className="rfid-bulk-fold"><summary>날짜 묶음 점검</summary>
+    <RfidCheck onPlanned={setPlanned} onRows={setTransfers} key={revision} month={month} people={data?.month===month?data.rows:emptyPeople} locked={busy||loading} onSaving={setReviewSaving}
       onSaved={(id,document)=>setData(old=>old&&{...old,rows:old.rows.map(row=>row.id===id?{...row,document}:row)})}/>
     {data?.month===month&&<RfidBulkCheck key={'bulk:'+month+':'+revision} month={month} people={data.rows} transfers={transfers} planned={planned} disabled={busy||loading||reviewSaving}
       onSaved={documents=>setData(old=>old&&{...old,rows:old.rows.map(row=>documents[row.id]?{...row,document:documents[row.id]}:row)})}/>}
-    <p className="rfid-guidance">정합성 조회에 계획 시각이 있는 전송파일을 올리면 수급자별 달력에 태그가 표시됩니다. 날짜를 눌러 상세 내역을 확인하세요. 체크나 비고를 변경하고 저장하면 해당 날짜의 태그도 저장됩니다. 서비스 대상 선택은 방문요양 서비스 관리와 연결되며, 근무일·시간·유형은 이 화면에서 월별로 저장합니다.</p>
-    {error && <p className="work-day-error" role="alert">{error}<button className="secondary-button" onClick={() => setRevision(n => n + 1)}>다시 불러오기</button></p>}
-    {loading ? <p role="status">RFID 월간 내역을 불러오는 중입니다.</p> : <div className="rfid-recipients">{rows.map(row => { const open = selected === row.id, count = Object.values(row.document.records).filter(r => r.checked).length; return <section key={row.id} className={`rfid-recipient ${open ? 'is-open' : ''}`}><button type="button" className="rfid-recipient-toggle" aria-expanded={open} aria-controls={`rfid-recipient-${row.id}`} disabled={busy||reviewSaving} onClick={() => { if (leave()) { setVisited(old => new Set([...old, row.id])); setSelected(open ? '' : row.id); setBusy(false); } }}><span className="rfid-avatar">{row.name.slice(0, 1)}</span><span><strong>{row.name}</strong><small>{row.identityLabel || '방문요양'} · {row.selected ? '이 달 서비스 대상' : '서비스 대상 미선택'}{!row.enabled ? ' · 비활성' : ''}</small></span><span className="rfid-recipient-count">확인 {count}일</span><ChevronDown size={20} className={open ? 'is-open' : ''}/></button><div id={`rfid-recipient-${row.id}`} className={`rfid-collapse ${open ? 'is-open' : ''}`} inert={!open}><div className="rfid-collapse-clip">{visited.has(row.id) && <RfidWorkspace transfers={transfers} key={`${month}:${row.id}:${revision}`} row={row} month={month} onBusy={setBusy} onSaved={doc => setData(old => old ? { ...old, rows: old.rows.map(r => r.id === row.id ? { ...r, document: doc } : r) } : old)}/>}</div></div></section>; })}{!rows.length && <p className="empty-state">{data?.rows.length ? '조건에 맞는 수급자가 없습니다.' : '등록된 수급자가 없습니다.'}</p>}</div>}
+    </details>
   </section>;
 }

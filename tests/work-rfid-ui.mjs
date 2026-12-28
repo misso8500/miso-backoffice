@@ -85,6 +85,7 @@ try {
       if (url.pathname==='/api/work/quick-memos')return route.fulfill({json:{items:[],next:null}});
       if (url.pathname==='/api/work/recipient-document-register')return route.fulfill({json:[]});
       if (/^\/api\/work\/(staff-year-roster|visits)\/|^\/api\/work\/copay$/.test(url.pathname))return route.fulfill({json:{rows:[]}});
+      if (url.pathname==='/api/work/claim-prep')return route.fulfill({json:{month:url.searchParams.get('month'),through:'',rfidVersion:batch.version,recipients:[]}});
       if (url.pathname==='/api/work/today')return route.fulfill({json:{todo:[],duties:[],rfidUnchecked:0}});
       throw new Error(`Unexpected ${url.pathname}`);
     });
@@ -107,7 +108,7 @@ try {
     await panel.locator('input[type=file]').setInputFiles(upload);
     await panel.getByText('새로 반영할 기록이 없습니다.').waitFor();
     await panel.getByRole('button',{name:'닫기'}).click();
-    const comparison=panel.locator('.calendar-compare');
+    const comparison=page.locator('.rfid-compare .calendar-compare');
     await comparison.locator(':scope > summary').click({timeout:8000});
     await comparison.locator('article').getByText('종료미전송').waitFor();
     await comparison.getByLabel('자료 기준 시각').fill('2026-11-02T11:00');
@@ -295,6 +296,8 @@ try {
       sheet.addRow(['김미소','L1234567890','직원',corrected?'전송수정':'시작전송',date+'09:00',date+'10:00',date+'09:01',corrected?date+'10:01':'입력'])
       return {name:'test.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await book.xlsx.writeBuffer()}
     }
+    // 파일 하나로 검사와 날짜 묶음 점검은 맨 아래 접힌 칸에 있다(R6b).
+    await page.locator('.rfid-bulk-fold > summary').click()
     await page.getByLabel('수급자 전송파일 (.xlsx)').setInputFiles(await file(false))
     await page.locator('.rfid-date .rfid-tag').filter({hasText:'종료미전송'}).waitFor()
     await page.getByLabel('김미소 수정 근거').fill('방문일지 확인')
