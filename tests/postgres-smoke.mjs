@@ -218,6 +218,13 @@ try {
     assert.deepEqual(d.changes.map(c => c.kind), ['changed']);
     assert.doesNotMatch(JSON.stringify(d), /보호자/);
   });
+  await step('R6 청구 밑작업 (comparison + reviews)', async () => {
+    const d = await store.claimPrep('2026-12');
+    assert.equal(d.month, '2026-12');
+    assert.ok(Array.isArray(d.recipients));
+    for (const r of d.recipients) assert.ok(Number.isInteger(r.open) && Array.isArray(r.days));
+    await assert.rejects(store.claimPrep('2026-13'), { status: 400 });
+  });
 } catch (error) { failed = true; console.log('FAIL setup'); console.log(error); }
 finally {
   await pool.end();
