@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import PageHeading from './PageHeading';
 import { StatusChip } from './design/StatusChip';
+import { MaterialLine } from './design/MaterialLine';
 import { loadPayrollReconcile, type PayrollReconcileResult } from './lib/payroll';
 import type { ReconcileCell } from '../shared/payroll-reconcile.mjs';
 import './design/payroll-reconcile.css';
@@ -40,6 +41,7 @@ export default function PayrollReconcile() {
         </select>
       </label>
     </PageHeading>
+    <MaterialLine missing="가져올 때 연도 설정" enables="현재 연도 설정으로 계산" />
     {error && <p role="alert">{error}</p>}
     {!data && !error && <StatusChip tone="pending" label="불러오는 중" />}
     {data && !data.months.length && <StatusChip tone="todo" label="가져온 달 없음" />}

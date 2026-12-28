@@ -8,11 +8,10 @@ import {defaultPayrollSettings,defaultWorkerProfile} from '../shared/payroll-rul
 import {JAN,ledger,deductions,endRow} from './payroll-history-fixture.mjs';
 // 가명 합성 데이터만 사용한다.
 
-// 고용보험 7010: 780000×0.009가 부동소수로 7019.99…라 규칙의 floor10이 7010을 낸다(규칙은 바꾸지 않는다).
 // 2026 기본 설정(최저시급 10320, 연차 633)으로 맞춘 60시간·시급 13000 근로자: 앱 계산과 같은 값.
 const exact={values:{'번호':1,'성명':'가명 대조','주민번호':new Date(Date.UTC(1971,0,2)),'구분':'방문요양','근무시간':60,'기본급':619200,'서비스\n수급자':'수급자갑','계약\n시급':13000,
   '주휴수당|시간':3,'주휴수당|금액':122820,'연차수당':37980,'지급총액':780000,'비과세\n제외\n(4대보험\n신고금액)':780000,
-  ...deductions([0,0,37050,28040,3680,7010]),'공제액':75780,'본인\n부담금':0,'실지급액':704220,'퇴직금':65000,'고용\n(회사)':8970,'산재\n(회사)':0}};
+  ...deductions([0,0,37050,28040,3680,7020]),'공제액':75790,'본인\n부담금':0,'실지급액':704210,'퇴직금':65000,'고용\n(회사)':8970,'산재\n(회사)':0}};
 // 시간이 없는 월급 근로자: 입력값 없음
 const noHours={values:{'번호':2,'성명':'가명 월급','주민번호':new Date(Date.UTC(1980,1,2)),'구분':'사회복지사','기본급':2000000,'지급총액':2000000,
   '비과세\n제외\n(4대보험\n신고금액)':2000000,...deductions([0,0,0,0,0,0]),'공제액':0,'본인\n부담금':0,'실지급액':2000000}};
@@ -70,4 +69,18 @@ test('income tax is reconciled only with a worker profile and tax table',()=>{
   assert.equal(cell.computed,500);assert.equal(cell.diff,-500);
   const month=reconcileMonth([line],s,{k:p});
   assert.equal(month.totals.find(c=>c.key==='net').imported,778900);
+});
+
+test('floor10 is not thrown off by floating-point error',async()=>{
+  const {floor10}=await import('../shared/payroll-rules.mjs');
+  assert.equal(floor10(780000*0.009),7020);assert.equal(floor10(7019.9),7010);assert.equal(floor10(-15),-20);
+});
+
+test('weekly holiday pay is not reconciled when imported rows had different wages',()=>{
+  const s=defaultPayrollSettings(2026);
+  const line={workerKey:'k',workerName:'가명',hours:60,wage:13000,wageMixed:true,items:{base:619200,weeklyHoliday:1,weeklyHolidayHours:3,annualLeave:37980},
+    gross:657181,taxable:657181,deductions:{},deductionTotal:0,copay:0,net:657180,severance:0,employer:{}};
+  const r=reconcileLine(line,s);
+  assert.equal(r.cells.find(c=>c.key==='items.weeklyHoliday').computed,null);
+  assert.equal(r.cells.find(c=>c.key==='items.base').diff,0);
 });

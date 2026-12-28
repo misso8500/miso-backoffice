@@ -39,7 +39,7 @@ export function reconcileLine(line, settings, profile) {
   const pay = noInput ? null : payRow(row, used, settings);
   const computedOf = key => {
     if (key === 'items.base' || key === 'items.annualLeave' || key === 'items.weeklyHolidayHours') return pay ? pay[key.slice(6)] : null;
-    if (key === 'items.weeklyHoliday') return pay && wage ? pay.weeklyHoliday : null;
+    if (key === 'items.weeklyHoliday') return pay && wage && !line.wageMixed ? pay.weeklyHoliday : null;
     if (key === 'deductions.incomeTax') return profile && !calc.issues.includes('간이세액표 범위 밖') ? calc.deductions.incomeTax : null;
     // 공제·퇴직금은 원본 비과세 제외 금액 기준이 아니라 원본 지급 항목에서 다시 계산한 값이다.
     return get(calc, key) ?? null;
