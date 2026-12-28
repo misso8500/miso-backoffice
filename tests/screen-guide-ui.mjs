@@ -31,7 +31,7 @@ async function visibleGuide(page,title){
  const boxes=page.locator(`section[aria-label="${NAME}"]:visible`);
  // 포스트잇 정리 uses the design-v1 GuideSlide card instead of the PageHeading box; every other view stays strict.
  const slides=page.locator('.ds-guide:visible');
- const slideView=[viewTitles.memoSort,viewTitles.rfid,viewTitles.records].includes(title);
+ const slideView=[viewTitles.memoSort,viewTitles.rfidLegacy,viewTitles.records].includes(title);
  for(let i=0;i<150&&await boxes.count()!==1&&!(slideView&&await slides.count()===1);i++)await page.waitForTimeout(100);
  if(slideView&&await boxes.count()===0){assert.equal(await slides.count(),1,`${title}: exactly one visible GuideSlide`);return slides.first();}
  assert.equal(await boxes.count(),1,`${title}: exactly one visible '${NAME}' box`);
@@ -88,8 +88,10 @@ try{
   await today.getByText('달력 미등록',{exact:true}).waitFor({timeout:8000});
   for(const [index,title] of titles.entries()){
    await openScreen(page,title);
+   // 새 RFID 확인 화면은 설명 상자를 두지 않는다(R6c §4.8). 옛 화면(RFID 확인(이전))이 GuideSlide를 유지한다.
+   if(title===viewTitles.rfid){await page.getByRole('region',{name:'RFID 대조'}).waitFor({timeout:8000});assert.equal(await page.locator(`section[aria-label="${NAME}"]:visible, .ds-guide:visible`).count(),0);continue;}
    const box=await visibleGuide(page,title);
-   if([viewTitles.memoSort,viewTitles.rfid,viewTitles.records].includes(title)){await page.evaluate(()=>window.scrollTo(0,0));await shot(page,`${S}/${label}-${String(index+1).padStart(2,'0')}-${title.replace(/[^\p{L}\p{N}]+/gu,'_')}.png`);continue;}
+   if([viewTitles.memoSort,viewTitles.rfidLegacy,viewTitles.records].includes(title)){await page.evaluate(()=>window.scrollTo(0,0));await shot(page,`${S}/${label}-${String(index+1).padStart(2,'0')}-${title.replace(/[^\p{L}\p{N}]+/gu,'_')}.png`);continue;}
    if(['수급자 기초정보','직원 기초정보','서비스 관리','서비스 매칭','사용 설명서','개발 티켓','사용자 점검표'].includes(title)){
     const show=box.getByRole('button',{name:NAME+' 보기',exact:true});
     await show.waitFor({timeout:5000});

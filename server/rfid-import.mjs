@@ -25,6 +25,9 @@ export function createTransferStore(transaction) {
       if (version !== null && version !== undefined && !/^[1-9]\d{0,8}$/.test(version)) throw workError(400,'등록 회차를 확인해 주세요.');
       return transaction(async q=>{
         const batch=await load(q,month,version);
+        batch.replacements=(await q(`SELECT version,recipient_number,file_name,before_count,after_count,updated_by,updated_at
+          FROM work_rfid_recipient_replacements WHERE month=$1 ORDER BY version DESC`,[month])).rows
+          .map(r=>({version:r.version,number:r.recipient_number,fileName:r.file_name,before:r.before_count,after:r.after_count,updatedBy:r.updated_by,updatedAt:r.updated_at}));
         if(matching&&!version)batch.matching=await matchMonth(q,month,batch);
         return batch;
       });
@@ -48,6 +51,41 @@ export function createTransferStore(transaction) {
           [month,version,through,current.me.id,new Date().toISOString(),previous]);
         if(!result.rows.length)throw workError(409,'기준 시각이 변경되었습니다. 새로고침해 주세요.');
         return {through};
+      });
+    },
+    async replaceRecipientTransfers(month,body,current) {
+      checkMonth(month);
+      const number=body.number;
+      if(typeof number!=='string'||!/^L\d{10}$/.test(number))throw workError(400,'인정번호를 확인해 주세요.');
+      const fileName=typeof body.fileName==='string'?body.fileName.slice(0,200):'';
+      let rows=[];
+      if(Array.isArray(body.rows)&&body.rows.length===0)rows=[];
+      else {
+        try { rows = normalizeTransfers(body.rows,month); }
+        catch (error) { throw workError(400,error.message); }
+      }
+      if(rows.some(row=>row.number!==number))throw workError(400,'다른 수급자 행이 있습니다.');
+      return transaction(async q => {
+        const latest = await load(q,month);
+        if (body.version !== latest.version) throw workError(409,'등록 내역이 변경됐습니다. 새로고침 후 다시 확인해 주세요.');
+        const kept = latest.rows.filter(row=>row.number!==number);
+        const merged = [...kept,...rows].sort((a,b)=>a.start.localeCompare(b.start));
+        if (merged.length > 10000) throw workError(400,'한 달에 10,000건까지 등록할 수 있습니다.');
+        const before = latest.rows.length-kept.length;
+        const key = list => JSON.stringify(list.map(row=>JSON.stringify(row)).sort());
+        if (key(merged)===key(latest.rows)) return {version:latest.version,updatedAt:latest.updatedAt,rows:latest.rows,replaced:{number,before,after:before}};
+        const version = latest.version+1, updatedAt = new Date().toISOString();
+        // Unique per replacement so restoring an earlier state is not mistaken for a repeated upload.
+        const hash = createHash('sha256').update(key(merged)+':recipient:'+number+':'+version).digest('hex');
+        const result = await q(`INSERT INTO work_rfid_imports(month,version,payload,source_hash,updated_by,updated_at)
+          VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING version`,
+          [month,version,JSON.stringify(merged),hash,current.me.id,updatedAt]);
+        if (!result.rows.length) throw workError(409,'이미 반영했던 자료이거나 다른 사용자가 등록했습니다. 최신 자료를 확인해 주세요.');
+        await q(`INSERT INTO work_rfid_recipient_replacements(month,version,recipient_number,file_name,before_count,after_count,updated_by,updated_at)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[month,version,number,fileName,before,rows.length,current.me.id,updatedAt]);
+        const batch={version,updatedAt,rows:merged};
+        await matchMonth(q,month,batch,current);
+        return {...batch,replaced:{number,before,after:rows.length}};
       });
     },
     saveTransfers(month,body,current) {

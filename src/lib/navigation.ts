@@ -1,4 +1,4 @@
-export type ViewId = 'work'|'memoSort'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery'|'careSettings'|'payrollReconcile'|'claimPrep';
+export type ViewId = 'work'|'memoSort'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery'|'careSettings'|'payrollReconcile'|'claimPrep'|'rfidLegacy';
 export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'|'dev'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'|'Code'; views: ViewId[] };
 
 export const navGroups: NavGroup[] = [
@@ -7,7 +7,7 @@ export const navGroups: NavGroup[] = [
   { id: 'recipient', title: '방문·상담', tabLabel: '방문·상담', icon: 'UserRound', views: ['visits', 'prospects', 'periodicChecks', 'staffCounseling'] },
   { id: 'staff', title: '사람', tabLabel: '사람', icon: 'Users', views: ['recipients', 'quickRegister', 'recipientStatus', 'staffDirectory', 'employmentContracts', 'staffYearRoster'] },
   { id: 'docs', title: '내 기록·서류철', tabLabel: '서류철', icon: 'FolderOpen', views: ['records', 'training', 'evaluation', 'institution', 'operationsDashboard', 'documentRegister', 'userManual', 'careSettings'] },
-  { id: 'dev', title: '개발자', tabLabel: '개발자', icon: 'Code', views: ['developmentTickets', 'userChecklist', 'designGallery', 'payrollReconcile'] },
+  { id: 'dev', title: '개발자', tabLabel: '개발자', icon: 'Code', views: ['developmentTickets', 'userChecklist', 'designGallery', 'payrollReconcile', 'rfidLegacy'] },
 ];
 
 export const viewTitles: Record<ViewId, string> = {
@@ -18,6 +18,7 @@ export const viewTitles: Record<ViewId, string> = {
   staffServiceConnections: '서비스 매칭',
   visits: '라운딩',
   rfid: 'RFID 확인',
+  rfidLegacy: 'RFID 확인(이전)',
   copay: '본인부담금',
   claimPrep: '청구 밑작업',
   recipients: '수급자 기초정보',

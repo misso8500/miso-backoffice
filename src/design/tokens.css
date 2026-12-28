@@ -26,6 +26,8 @@
   --state-warning-surface: #fff8e6;
   --state-success: #1a7f37;
   --state-success-surface: #edf7ef;
+  /* calendar */
+  --day-saturday: #2f5fb3;
   /* weight */
   --weight-regular: 400;
   --weight-strong: 600;

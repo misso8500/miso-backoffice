@@ -10,7 +10,7 @@ test('every view belongs to exactly one group, in menu order (5탭 + 개발자)'
   assert.deepEqual(navGroups[2].views, ['visits','prospects','periodicChecks','staffCounseling']);
   assert.deepEqual(navGroups[3].views, ['recipients','quickRegister','recipientStatus','staffDirectory','employmentContracts','staffYearRoster']);
   assert.deepEqual(navGroups[4].views, ['records','training','evaluation','institution','operationsDashboard','documentRegister','userManual','careSettings']);
-  assert.deepEqual(navGroups[5].views, ['developmentTickets','userChecklist','designGallery','payrollReconcile']);
+  assert.deepEqual(navGroups[5].views, ['developmentTickets','userChecklist','designGallery','payrollReconcile','rfidLegacy']);
   assert.deepEqual(navGroups.flatMap(g=>g.views).sort(), Object.keys(viewTitles).sort());
 });
 test('location label is group › screen with menu names', () => {

@@ -10,6 +10,7 @@ import { PostitCard } from './design/PostitCard';
 import { GuideSlide } from './design/GuideSlide';
 import { PrintBundleButton } from './design/PrintBundle';
 import { CopyButton } from './design/CopyButton';
+import { FileDrop } from './design/FileDrop';
 import { bundleMarkup } from './lib/print-bundle';
 import type { StatusTone } from './design/status';
 import PageHeading from './PageHeading';
@@ -35,6 +36,7 @@ export default function DesignGallery({ userId, navigate }: { userId: string; na
   const [picked, setPicked] = useState<string[]>(['2026-12-10']);
   const [lastCell, setLastCell] = useState('');
   const [selectedNote, setSelectedNote] = useState(true);
+  const [dropped, setDropped] = useState<number | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
 
   const panel = (
@@ -77,6 +79,15 @@ export default function DesignGallery({ userId, navigate }: { userId: string; na
           <section className="dg-section" aria-labelledby="dg-material">
             <h2 id="dg-material">재료 줄</h2>
             <MaterialLine missing="가나다 근로계약서" enables="급여 계산" action={{ label: '올리기', onClick: () => setLastCell('올리기') }} />
+          </section>
+
+          <section className="dg-section" aria-labelledby="dg-file-drop">
+            <h2 id="dg-file-drop">파일 칸</h2>
+            <div className="dg-sections">
+              <FileDrop label="급여제공 달력" status={dropped === null ? '아직 안 올림' : `${dropped}개 받음`} accept=".xlsx,.xls" multiple onFiles={files => setDropped(files.length)} />
+              <FileDrop label="급여 명세서" status="올림 · 2026-12" done accept=".xlsx,.xls" onFiles={() => undefined} />
+              <FileDrop label="급여 기록" status="먼저 달력을 올려 주세요" disabled accept=".xlsx,.xls" onFiles={() => undefined} />
+            </div>
           </section>
 
           <section className="dg-section" aria-labelledby="dg-bundle">

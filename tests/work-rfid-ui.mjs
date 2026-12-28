@@ -90,11 +90,11 @@ try {
       throw new Error(`Unexpected ${url.pathname}`);
     });
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-    await openScreen(page,'RFID 확인');
-    if (viewport.width > 620) assert.equal(await page.getByRole('navigation',{name:'관리 메뉴'}).getByRole('button',{name:'RFID 확인',exact:true}).getAttribute('aria-current'),'page');
+    await openScreen(page,'RFID 확인(이전)');
+    if (viewport.width > 620) assert.equal(await page.getByRole('navigation',{name:'관리 메뉴'}).getByRole('button',{name:'RFID 확인(이전)',exact:true}).getAttribute('aria-current'),'page');
     else {
-      assert.equal(await page.getByRole('navigation',{name:'아래쪽 메뉴'}).getByRole('button',{name:'마감',exact:true}).getAttribute('aria-current'),'true');
-      assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'이번 달 마감 › RFID 확인');
+      assert.equal(await page.getByRole('navigation',{name:'아래쪽 메뉴'}).getByRole('button',{name:'개발자',exact:true}).getAttribute('aria-current'),'true');
+      assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'개발자 › RFID 확인(이전)');
     }
     const Excel=(await import('exceljs')).default;
     const workbook=new Excel.Workbook(), sheet=workbook.addWorksheet('전체');

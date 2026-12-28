@@ -22,9 +22,11 @@ function Schedule({entries,month}:{entries:ScheduleEntry[];month:string}) {
   return <CalendarBoard month={month} day={d=>days.has(d)?{text:days.get(d)}:null} onSelect={()=>{}}/>;
 }
 
-export default function ServiceCalendarImport({version,rows,month,disabled,onBusy,onSave}:Props) {
+export type CalendarRow=Row;
+export type CalendarCandidate=Candidate;
+// 달력 파일 읽기·미리보기·저장. 서비스 관리와 RFID 확인 화면이 함께 쓴다.
+export function useCalendarImport(month:string,rows:Row[],version:number,onBusy:(value:boolean)=>void) {
   const previewVersion=useRef(version);
-  const folder=useRef<HTMLInputElement>(null);
   const [people,setPeople]=useState<CalendarPerson[]>([]);
   const [pending,setPending]=useState<Candidate[]>([]);
   const [issues,setIssues]=useState<string[]>([]);
@@ -32,35 +34,14 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
   const [confirmed,setConfirmed]=useState(false);
   const [loaded,setLoaded]=useState(false);
   const [error,setError]=useState('');
-  const [rates,setRates]=useState<ResolvedRates>();
-  const saved=rows.filter(r=>r.schedule?.length);
-  const previous=new Set(people.filter(p=>p.previous).map(p=>p.id));
-  const missing=rows.filter(r=>!r.schedule?.length && r.enabled && !r.isDraft && (previous.has(r.id)||
-    (r.serviceStartDate && r.serviceStartDate.slice(0,7)<=month && (!r.serviceEndDate||r.serviceEndDate.slice(0,7)>=month))));
   const changes=pending.filter(p=>p.before.length);
   const directory=async()=>{
     const list=await requestJson<CalendarPerson[]>('/api/work/calendar-directory?month='+month,{cache:'no-store'});
     setPeople(list);setLoaded(true);
     return list;
   };
-  useEffect(()=>{
-    setRates(undefined);
-    void requestJson<{rates:ResolvedRates}>('/api/work/care-settings/'+month.slice(0,4),{cache:'no-store'}).then(r=>setRates(r.rates)).catch(()=>setRates(undefined));
-  },[month]);
-  // 등록 전 미리보기용 한도 계산. 수가표나 등급을 모르면 "한도 확인 필요"로 남는다.
-  const pendingLimit=(item:Candidate)=>limitStatus({grade:rows.find(r=>r.id===item.recipientId)?.careGrade,entries:item.entries,year:month.slice(0,4),rates:rates as ResolvedRates});
-  const panel=useRef<HTMLDetailsElement>(null);
-  const candidates=useRef<HTMLDetailsElement>(null);
-  const registered=useRef<HTMLDetailsElement>(null);
-  useEffect(()=>{void directory().catch(()=>setLoaded(false));},[month]);
-  function showCalendar(missing:boolean) {
-    if(!panel.current)return;
-    panel.current.open=true;
-    const list=missing?candidates.current:registered.current;
-    if(list)list.open=true;
-    (list??panel.current).scrollIntoView({block:'center'});
-  }
-  async function preview(files:File[]) {
+  // only: 한 수급자만 올릴 때. 다른 수급자 달력은 등록 대상에서 빼고 개수만 알린다.
+  async function preview(files:File[],only?:{number:string}) {
     setError('');setMessage('');setIssues([]);setPending([]);setConfirmed(false);
     if(files.length>300){setError('한 번에 300개까지 선택해 주세요.');return;}
     previewVersion.current=version;
@@ -68,7 +49,7 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
     try{
       const list=await directory();
       const found=new Map<string,Candidate>(),conflicts=new Set<string>(),errors:string[]=[];
-      let repeated=0,same=0;
+      let repeated=0,same=0,other=0;
       for(const [index,file] of files.entries()) {
         setMessage('달력 확인 중 '+(index+1)+' / '+files.length);
         try{
@@ -76,6 +57,7 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
           const {calendars,errors:pages}=await parseCalendars(await file.arrayBuffer(),month);
           errors.push(...pages.map(p=>file.name+' / '+p));
           for(const calendar of calendars) {
+            if(only&&calendar.number!==only.number){other++;continue;}
             try{
               const {id}=calendarPerson(list,calendar);
               const row=rows.find(r=>r.id===id);
@@ -98,11 +80,11 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
         return true;
       });
       setPending(candidates);setIssues(errors);
-      setMessage('등록 대상 '+candidates.length+'명 · 기존과 동일 '+same+'명 · 중복 파일 '+repeated+'개');
+      setMessage('등록 대상 '+candidates.length+'명 · 기존과 동일 '+same+'명 · 중복 파일 '+repeated+'개'+(other?' · 다른 수급자 '+other+'명 제외':''));
     }catch(e){setMessage('');setError(e instanceof Error?e.message:'명단을 읽지 못했습니다.');}
     finally{onBusy(false);}
   }
-  async function save() {
+  async function save(onSave:Props['onSave']) {
     setError('');onBusy(true);
     try{
       await onSave(pending,previewVersion.current);
@@ -110,6 +92,36 @@ export default function ServiceCalendarImport({version,rows,month,disabled,onBus
       setPending([]);setConfirmed(false);
     }catch(e){setError(e instanceof Error?e.message:'저장하지 못했습니다.');}
     finally{onBusy(false);}
+  }
+  const clear=()=>{setPending([]);setIssues([]);setMessage('');setConfirmed(false);};
+  return {people,loaded,setLoaded,directory,pending,setPending,issues,setIssues,message,setMessage,error,setError,confirmed,setConfirmed,changes,preview,save,clear};
+}
+
+export default function ServiceCalendarImport({version,rows,month,disabled,onBusy,onSave}:Props) {
+  const folder=useRef<HTMLInputElement>(null);
+  const {people,loaded,setLoaded,directory,pending,setPending,issues,setIssues,message,setMessage,error,setError,confirmed,setConfirmed,changes,preview,save:saveWith}=useCalendarImport(month,rows,version,onBusy);
+  const save=()=>saveWith(onSave);
+  const [rates,setRates]=useState<ResolvedRates>();
+  const saved=rows.filter(r=>r.schedule?.length);
+  const previous=new Set(people.filter(p=>p.previous).map(p=>p.id));
+  const missing=rows.filter(r=>!r.schedule?.length && r.enabled && !r.isDraft && (previous.has(r.id)||
+    (r.serviceStartDate && r.serviceStartDate.slice(0,7)<=month && (!r.serviceEndDate||r.serviceEndDate.slice(0,7)>=month))));
+  useEffect(()=>{
+    setRates(undefined);
+    void requestJson<{rates:ResolvedRates}>('/api/work/care-settings/'+month.slice(0,4),{cache:'no-store'}).then(r=>setRates(r.rates)).catch(()=>setRates(undefined));
+  },[month]);
+  // 등록 전 미리보기용 한도 계산. 수가표나 등급을 모르면 "한도 확인 필요"로 남는다.
+  const pendingLimit=(item:Candidate)=>limitStatus({grade:rows.find(r=>r.id===item.recipientId)?.careGrade,entries:item.entries,year:month.slice(0,4),rates:rates as ResolvedRates});
+  const panel=useRef<HTMLDetailsElement>(null);
+  const candidates=useRef<HTMLDetailsElement>(null);
+  const registered=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{void directory().catch(()=>setLoaded(false));},[month]);
+  function showCalendar(missing:boolean) {
+    if(!panel.current)return;
+    panel.current.open=true;
+    const list=missing?candidates.current:registered.current;
+    if(list)list.open=true;
+    (list??panel.current).scrollIntoView({block:'center'});
   }
   return <>
   <MonthOverview key={month+":"+version} month={month} version={version} saved={saved.length} missing={loaded?missing.length:null} showCalendar={showCalendar}/>

@@ -424,6 +424,12 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.confirmTransferCoverage(month,await readWorkBody(request),current));
       return true;
     }
+    if(path==='/api/work/rfid-imports/recipient') {
+      if(request.method!=='PUT')throw workError(405,'지원하지 않는 요청입니다.');
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      sendJson(response,200,await store.replaceRecipientTransfers(month,await readWorkBody(request,500_000),current));
+      return true;
+    }
     if(path==='/api/work/rfid-imports') {
       const params=new URL(request.url,'http://localhost').searchParams;
       const month=params.get('month');
