@@ -472,5 +472,14 @@
     "acceptance": "한도를 넘으면 서비스 관리에 '한도 초과 예상' 칩이 뜨고, 날짜 묶음 점검은 주말·공휴일·이상 남은 날을 건너뛰고 한 줄로 알립니다. 기초정보 빈칸은 매칭을 막지 않습니다. 확인되지 않은 연도의 수가·공휴일은 '확인 필요'로 보입니다.",
     "verification": "자동 시험과 화면 검사, 실제 Postgres 스모크 시험을 통과했습니다. Postgres 운영 DB에는 care_year_settings, work_rfid_checked_days 테이블 적용이 남아 있습니다(배포 시 자동 반영, 실패하면 npm run supabase:init). 2027 수가·공휴일 확인 등 뒤로 미룬 과제는 docs/month-close.md에 있습니다.",
     "view": "rfid"
+  },
+  {
+    "ticketId": "R5",
+    "title": "이번 달 마감 4~6(R5)",
+    "status": "진행 중",
+    "description": "급여 화면에 요양보호사 × 날짜 근로시간 조정, 포스트잇에서 넘어오는 급여 적용 요청, 확정 후 정정과 정정 명세서를 더했습니다. 입사·퇴사는 표시와 신고 점검만 하고, 가져온 지난 급여는 앱 계산과 항목별로 대조해 볼 수 있습니다. 10원 버림 소수 오차도 고쳤습니다.",
+    "acceptance": "날짜별로 조정한 시간의 합이 근무시간이 되고, 급여로 이관한 포스트잇은 요청→적용→확인으로 앞으로만 진행합니다. 확인하지 않은 정정이 있으면 확정 해제가 막힙니다. 대조 화면은 대조할 수 없는 항목(간이세액표 없음 등)을 빈칸으로 둡니다.",
+    "verification": "자동 시험과 화면 검사, 실제 Postgres 스모크 시험(payroll_requests, 포스트잇 이관 급여 목적지 포함)을 통과했습니다. Postgres 운영 DB에는 payroll_requests 테이블과 work_memo_transfers 목적지 제약 변경이 남아 있습니다(배포 시 자동 반영, 실패하면 npm run supabase:init). 월급제 주휴 2027, 일할계산, 퇴직금 계산 등 뒤로 미룬 과제는 docs/payroll.md에 있습니다.",
+    "view": "payroll"
   }
 ]
