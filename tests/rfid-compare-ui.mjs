@@ -158,7 +158,7 @@ try{
     await cell('02').click();
     await side.getByRole('button',{name:'롱텀에서 수정함'}).click();
     await cell('02').getByText('조치함').waitFor();
-    await log(side).filter({hasText:'롱텀에서 수정함'}).waitFor();
+    await log(side).filter({hasText:'전산 정정'}).waitFor();
     assert.equal(await badge('가상하나'),'✓');
     // 수기 기록지
     await side.getByRole('button',{name:'수기 기록지'}).click();

@@ -4,6 +4,7 @@ import { visitResult } from '../shared/rfid-compare-view.mjs';
 import './design/rfid-compare.css';
 
 type Decision = { reason: string; note: string; done: boolean };
+const LONGTERM_FIX = '전산 정정';
 const MANUAL_BLOCKED = ['수급자 확인', '연결 확인', '예정', '진행 중'];
 const shortDay = (iso: string) => { const d = new Date(new Date(iso).getTime() + 9 * 3600000).toISOString(); return `${d.slice(5, 7)}/${d.slice(8, 10)}`; };
 
@@ -29,7 +30,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
       <div className="rfid-cmp-actrow">
         {!entry.orphan && !entry.item.flags.some(f => MANUAL_BLOCKED.includes(f)) &&
           <button type="button" disabled={disabled} onClick={() => onManual(entry)}>수기 기록지</button>}
-        <button type="button" disabled={disabled} onClick={() => save({ reason: '전산 정정', note: '', done: true })}>롱텀에서 수정함</button>
+        <button type="button" disabled={disabled} onClick={() => save({ reason: LONGTERM_FIX, note: '', done: true })}>롱텀에서 수정함</button>
       </div>
       <div className="rfid-cmp-actrow">
         <select aria-label="사유" value={reason} disabled={disabled} onChange={e => setReason(e.target.value)}>
@@ -44,7 +45,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
       </div>
     </div>}
     {!!entry.history.length && <ul className="rfid-cmp-log">
-      {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.reason === '전산 정정' ? '롱텀에서 수정함' : event.reason, event.note].filter(Boolean).join(' · ')}</li>)}
+      {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.reason, event.note].filter(Boolean).join(' · ')}</li>)}
     </ul>}
   </div>;
 }
