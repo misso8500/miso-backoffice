@@ -64,6 +64,14 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response, 200, await store.today(new URL(request.url, 'http://localhost').searchParams.get('date'), current));
       return true;
     }
+    const carePath = /^\/api\/work\/care-settings\/([^/]+)$/.exec(path);
+    if (carePath) {
+      const year = decodeURIComponent(carePath[1]);
+      if (request.method === 'GET') sendJson(response, 200, await store.careSettings(year));
+      else if (request.method === 'PUT') sendJson(response, 200, await store.saveCareSettings(year, await readWorkBody(request, 65536), current));
+      else throw workError(405, '수가 설정은 GET과 PUT만 지원합니다.');
+      return true;
+    }
     const dutyPath = /^\/api\/work\/duties\/([^/]+)\/([^/]+)$/.exec(path);
     if (dutyPath) {
       if (request.method !== 'PUT') throw workError(405, '업무 체크는 PUT만 지원합니다.');

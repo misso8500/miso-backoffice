@@ -139,6 +139,15 @@ try {
     assert.ok(!second.todo.some(i => i.kind === 'service'));
     await store.checkDuty(today.slice(0, 7), 'insurance', { done: false }, a);
   });
+  await step('R4 care_year_settings / 설정 공휴일', async () => {
+    const first = await store.careSettings('2027');
+    assert.equal(first.version, 0); assert.equal(first.verified, false);
+    const saved = await store.saveCareSettings('2027', { version: 0, rates: { visit: { 60: 31000 } }, holidays: { added: ['2027-02-10'] } }, a);
+    assert.equal(saved.version, 1); assert.equal(saved.rates.visit[60], 31000);
+    await assert.rejects(store.saveCareSettings('2027', { version: 0 }, a), { status: 409 });
+    await store.saveCareSettings('2026', { version: 0, holidays: { removed: ['2026-12-25'] } }, a);
+    assert.equal((await store.today('2026-12-05', a)).duties.find(d => d.id === 'payroll').due, '2026-12-23');
+  });
 } catch (error) { failed = true; console.log('FAIL setup'); console.log(error); }
 finally {
   await pool.end();

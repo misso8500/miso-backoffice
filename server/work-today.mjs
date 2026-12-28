@@ -6,6 +6,8 @@ import { insertQuickMemo } from './work-quick-memos.mjs';
 import { recipientNotDeleted } from './recipient-deletions.mjs';
 import { workError } from './work-tasks.mjs';
 import { workRequestId } from './work-journal.mjs';
+import { resolveHolidays } from '../shared/care-rates.mjs';
+import { loadCareOverrides } from './care-settings.mjs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
 
 const dutyIds = ['payroll', 'visits', 'insurance', 'copayDocs', 'monitoring', 'hireReport', 'staffCounsel'];
@@ -97,7 +99,7 @@ export function createTodayStore(transaction) {
           ...(row.related_name ? { related: row.related_name } : {}), target: row.service ? 'recipients' : 'memoSort' }));
         const auto = await autoSignals(q, month);
         const manual = new Map((await q('SELECT duty,ref,done_at FROM work_duty_checks WHERE month=$1', [month])).rows.map(r => [`${r.duty}:${r.ref}`, r.done_at]));
-        const duties = dutiesFor(month, { holidays: [], hires: await hires(q, month) }).map(duty => {
+        const duties = dutiesFor(month, { holidays: resolveHolidays(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored), hires: await hires(q, month) }).map(duty => {
           const key = `${duty.id}:${duty.ref ?? ''}`;
           const autoAt = duty.kind === 'event' ? undefined : auto.get(duty.id);
           const doneAt = autoAt ?? manual.get(key) ?? null;

@@ -1,0 +1,13 @@
+export type GradeKey = '1등급' | '2등급' | '3등급' | '4등급' | '5등급' | '인지지원등급';
+export type CareOverrides = { rates?: { visit?: Record<string, number | null>; limits?: Record<string, number | null> }; holidays?: { added?: string[]; removed?: string[] } };
+export type ResolvedRates = { year: number; visit: Record<number, number | null>; limits: Record<GradeKey, number | null>; verified: boolean; source: string; overridden: boolean; overriddenKeys: string[]; notice?: string };
+export type ResolvedHolidays = { dates: string[]; added: string[]; removed: string[]; defaults: string[]; verified: boolean; source: string; overridden: boolean };
+export const visitMinutes: number[];
+export const gradeKeys: GradeKey[];
+export const careYearDefaults: Record<number, { verified: boolean; source: string; visit: Record<number, number | null>; limits: Record<string, number>; holidaysVerified: boolean; holidaySource: string; holidays: string[] }>;
+export function unverifiedNotice(year: number | string): string;
+export function normalizeGrade(value: unknown): GradeKey | null;
+export function resolveRates(year: number | string, stored?: CareOverrides | null): ResolvedRates;
+export function resolveHolidays(year: number | string, stored?: CareOverrides | null): string[];
+export function describeHolidays(year: number | string, stored?: CareOverrides | null): ResolvedHolidays;
+export function cleanOverrides(input: unknown): { rates: { visit: Record<string, number>; limits: Record<string, number> }; holidays: { added: string[]; removed: string[] } } | { error: string };

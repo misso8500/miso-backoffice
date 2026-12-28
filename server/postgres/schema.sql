@@ -907,3 +907,13 @@ CREATE TABLE IF NOT EXISTS work_quick_memo_dismissals (
 );
 ALTER TABLE work_quick_memo_dismissals ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON work_quick_memo_dismissals FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS care_year_settings (
+  year TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE care_year_settings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON care_year_settings FROM PUBLIC, anon, authenticated;
