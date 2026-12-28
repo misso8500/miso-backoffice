@@ -579,6 +579,28 @@ const scenarios=[
   assert.equal(Object.keys(zip.files).length,total,'확정한 사람 수만큼');
   assert.ok((await page.evaluate(()=>window.__zipTexts)).includes(`1 / ${total} 만드는 중…`),'zip 진행 표시');
   await page.getByRole('button',{name:'전체 이미지 내려받기(zip)',exact:true}).waitFor();
+  // 확정 후 정정: 원래 금액은 스냅샷 실지급액, 스냅샷은 그대로.
+  const form=page.locator('.payroll-corrections-form');
+  await form.getByLabel('직원').selectOption(key);
+  assert.equal(await form.getByLabel('원래 금액').inputValue(),String(Math.round(line.net)));
+  await form.getByLabel('정정 금액').fill(String(Math.round(line.net)+10000));
+  await form.getByLabel('사유',{exact:true}).fill('시간 누락');
+  await form.getByRole('button',{name:'정정 추가',exact:true}).click();
+  await page.getByText('정정 1건',{exact:true}).waitFor();
+  const after=await call('work/payroll?month=2026-03');
+  assert.deepEqual(after.snapshot.lines.find(item=>item.workerKey===key),line,'스냅샷 그대로');
+  const fixRow=page.locator('tr[data-correction-slip]').filter({hasText:'가명보호 1차'});
+  const [fixDownload]=await Promise.all([page.waitForEvent('download'),fixRow.getByRole('button',{name:'이미지 내려받기',exact:true}).click()]);
+  assert.equal(fixDownload.suggestedFilename(),'2026-03_가명보호_급여정정_1차.png');
+  await page.getByRole('button',{name:'이체 완료',exact:true}).click();
+  await page.getByRole('button',{name:'확인',exact:true}).click();
+  await page.locator('li[data-correction] .ds-chip').filter({hasText:'확인'}).waitFor();
+  assert.equal((await call('work/payroll?month=2026-03')).corrections[0].status,'checked');
+  await page.setViewportSize({width:390,height:900});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'정정 폼 390px 가로 넘침 없음');
+  await page.setViewportSize({width:1440,height:1000});
+  const [zip2]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'전체 이미지 내려받기(zip)',exact:true}).click()]);
+  assert.ok(Object.keys((await JSZip.loadAsync(await readFile(await zip2.path()))).files).includes('2026-03_가명보호_급여정정_1차.png'),'zip에 정정 명세서');
  },
  // 8: 수급자가 많아도 이름을 자르지 않는다(칸이 커진다). 기관명을 못 받으면 빈 칸 안내 대신 오류.
  async function slipsLongRecipients({page}){

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { workError } from './work-tasks.mjs';
 import { defaultPayrollSettings, workerLedger } from '../shared/payroll-rules.mjs';
 import { parsePayrollLedgerWorkbook } from './payroll-history-import.mjs';
@@ -315,6 +316,47 @@ export function createPayrollStore(transaction, read, postgres) {
         if (old.status === 'imported') conflict('가져온 지난 급여는 확정 해제할 수 없습니다.');
         return { ...old, status: 'draft', snapshot: null,
           history: [...old.history, { at: new Date().toISOString(), by: current.me.id, action: 'reopen', reason, previousSnapshot: old.snapshot }] };
+      }));
+    },
+    // 확정 후 정정: 확정 행·스냅샷은 그대로 두고 corrections에 덧붙인다. 가져온 착오분(kind 없음)은 건드리지 않는다.
+    async addPayrollCorrection(month, body, current) {
+      checkMonth(month);
+      const version = checkVersion(body);
+      const workerKey = checkWorkerKey(body.workerKey);
+      const corrected = Math.round(amount(body.corrected, '정정 금액을 확인해 주세요.'));
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (!reason || reason.length > 500) invalid('정정 사유를 1~500자로 입력해 주세요.');
+      const evidence = body.evidence === undefined ? '' : string(body.evidence, 1000);
+      return transaction(q => writeMonth(q, month, version, current, old => {
+        if (old.status !== 'confirmed' && old.status !== 'imported') conflict('확정한 달에만 정정을 남길 수 있습니다.');
+        const line = old.snapshot?.lines?.find(item => item.workerKey === workerKey);
+        if (!line) invalid('확정 급여대장에 없는 근로자입니다.');
+        const original = body.original === undefined ? Math.round(Number(line.net) || 0) : Math.round(amount(body.original, '원래 금액을 확인해 주세요.'));
+        const diff = corrected - original;
+        if (!diff) invalid('원래 금액과 정정 금액이 같습니다.');
+        const entry = { id: randomUUID(), kind: 'adjust', workerKey, workerName: line.workerName ?? '', original, corrected, diff: Math.abs(diff),
+          direction: diff > 0 ? 'pay' : 'recover', reason, evidence, transferDate: null, status: 'requested', by: current.me.id, at: new Date().toISOString() };
+        return { ...old, corrections: [...old.corrections, entry] };
+      }));
+    },
+    async updatePayrollCorrection(month, id, body, current) {
+      checkMonth(month);
+      const version = checkVersion(body);
+      const next = body.status;
+      if (next !== 'done' && next !== 'checked') invalid('바꿀 상태를 확인해 주세요.');
+      const transferDate = body.transferDate == null || body.transferDate === '' ? null : body.transferDate;
+      if (transferDate !== null && (typeof transferDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(transferDate))) invalid('이체일을 확인해 주세요.');
+      return transaction(q => writeMonth(q, month, version, current, old => {
+        if (old.status !== 'confirmed' && old.status !== 'imported') conflict('확정한 달에만 정정을 바꿀 수 있습니다.');
+        const index = old.corrections.findIndex(item => item?.kind === 'adjust' && item.id === id);
+        if (index < 0) throw workError(404, '정정 기록을 찾지 못했습니다.');
+        const item = old.corrections[index];
+        if ((next === 'done' && item.status !== 'requested') || (next === 'checked' && item.status !== 'done')) conflict('정정 상태는 앞으로만 바꿀 수 있습니다.');
+        const at = new Date().toISOString();
+        const changed = next === 'done'
+          ? { ...item, status: 'done', transferDate: transferDate ?? at.slice(0, 10), doneBy: current.me.id, doneAt: at }
+          : { ...item, status: 'checked', checkedBy: current.me.id, checkedAt: at };
+        return { ...old, corrections: old.corrections.map((c, i) => i === index ? changed : c) };
       }));
     },
     async importPayrollHistory(body, current) {

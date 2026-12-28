@@ -250,6 +250,15 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }
+    const correctionPath=/^\/api\/work\/payroll\/corrections(?:\/([^/]+))?$/.exec(path);
+    if(correctionPath) {
+      const [,id]=correctionPath;
+      const month=new URL(request.url,'http://localhost').searchParams.get('month');
+      if(!id&&request.method==='POST')sendJson(response,200,await store.addPayrollCorrection(month,await readWorkBody(request,8192),current));
+      else if(id&&request.method==='PUT')sendJson(response,200,await store.updatePayrollCorrection(month,decodeURIComponent(id),await readWorkBody(request,4096),current));
+      else throw workError(405,'지원하지 않는 요청입니다.');
+      return true;
+    }
     if(path==='/api/work/payroll/history-import') {
       if(request.method!=='POST')throw workError(405,'지원하지 않는 요청입니다.');
       sendJson(response,200,await store.importPayrollHistory(await readWorkBody(request,3000000),current));return true;

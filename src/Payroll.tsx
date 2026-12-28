@@ -16,9 +16,10 @@ import PayrollLedger, { type FixedKey } from './PayrollLedger';
 import PayrollWorkerProfile from './PayrollWorkerProfile';
 import PayrollSettingsDialog from './PayrollSettings';
 import PayrollSlips from './PayrollSlips';
+import PayrollCorrections from './PayrollCorrections';
 import PayrollHistoryImport from './PayrollHistoryImport';
 import PayrollRequests from './PayrollRequests';
-import { loadPayrollRequests, type PayrollRequest } from './lib/payroll';
+import { isAdjustCorrection, loadPayrollRequests, type PayrollRequest } from './lib/payroll';
 import { slipPayDate } from './lib/payroll-slip';
 import './Payroll.css';
 import PageHeading from './PageHeading';
@@ -249,6 +250,8 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
       }} /></label>
       <span>지급일 {payDay(month)}</span>
       {data && <span className={`payroll-state is-${data.status}`}>상태 {statusLabels[data.status]}</span>}
+      {data && !!data.corrections?.length && <span className="payroll-state is-warning"
+        title={`처리 전 ${data.corrections.filter(item => isAdjustCorrection(item) && item.status !== 'checked').length}건`}>정정 {data.corrections.length}건</span>}
       {data && !!issueWorkers.length && <span className="payroll-state is-warning"
         title={[...new Set(issueWorkers.flatMap(line => line.issues))].join(', ')}>확인 필요 {issueWorkers.length}명</span>}
       {data && noTaxTable && !loadFailures.settings && <span className="payroll-state is-warning">간이세액표가 비어 있습니다 — 연도 설정에서 채워 주세요</span>}
@@ -281,8 +284,11 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
         canFix={(key, field) => { const saved = profiles[key]?.profile; return Boolean(saved && (field === 'care' ? saved.insured.health : saved.insured[field])); }}
         editable={!locked && !busy} busy={busy} confirmBlock={confirmBlock} confirmWarn={confirmWarn} onOverride={setOverride} onFixed={setFixed}
         onProfile={key => setDialog({ kind: 'profile', key })} onConfirm={() => void confirmMonth()} onReopen={reopenMonth} />}
+      {step === 'slips' && snapshot && <PayrollCorrections month={month} data={data} lines={snapshot.lines} busy={busy}
+        onSaved={next => { setData(old => ({ ...next, institution: old?.institution ?? next.institution })); setError(''); setNotice('정정을 저장했습니다.'); }}
+        onError={text => { setError(text); setNotice(''); }} />}
       {step === 'slips' && (snapshot
-        ? <PayrollSlips month={month} lines={snapshot.lines} payDate={payDay(month)} institution={institution}
+        ? <PayrollSlips corrections={data.corrections} month={month} lines={snapshot.lines} payDate={payDay(month)} institution={institution}
           notes={settings?.slipNotes ?? snapshot.settings?.slipNotes ?? yearSettings.slipNotes} />
         : <p className="payroll-placeholder">3 명세서: 확정 후 만들 수 있습니다. 2 급여대장에서 확정해 주세요.</p>)}
     </div>}

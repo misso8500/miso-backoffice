@@ -35,6 +35,20 @@ export function slipData(month: string, line: LedgerLine, payDate: string, insti
   };
 }
 
+/** 정정 명세서: 같은 그림틀에 원래·정정·차액을 적는다. n은 그 근로자의 정정 차수. */
+export function correctionSlipData(month: string, n: number, correction: { original: number; corrected: number; diff: number; direction: 'pay' | 'recover'; reason: string; evidence: string },
+  line: LedgerLine | undefined, payDate: string, institution: string): SlipData {
+  const [year, number] = month.split('-').map(Number);
+  const signed = correction.direction === 'pay' ? correction.diff : -correction.diff;
+  const notes = ['세금 정산 기준 확인 필요', `사유: ${correction.reason}`, ...(correction.evidence ? [`근거: ${correction.evidence}`] : [])].join('\n');
+  return {
+    title: `${year}년 ${number}월분 급여 정정 ${n}차`, institution,
+    worker: { name: line?.workerName ?? '', position: line?.position ?? '', recipients: Array.isArray(line?.recipients) ? line.recipients.map(String) : [], hours: amount(line?.hours) },
+    pay: [['원래 실지급액', correction.original], ['정정 실지급액', correction.corrected], [correction.direction === 'pay' ? '추가 지급액' : '반환액', correction.diff]],
+    deduct: [], payTotal: correction.corrected, deductTotal: 0, net: signed, notes, payDate
+  };
+}
+export const correctionSlipFileName = (month: string, name: string, n: number) => `${month}_${name}_급여정정_${n}차.png`;
 export const slipFileName = (month: string, name: string) => `${month}_${name}_급여명세서.png`;
 
 /** 귀속월 급여는 다음 달 25일에 지급한다(12월분은 다음 해 1월). */

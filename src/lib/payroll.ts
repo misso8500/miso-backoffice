@@ -239,3 +239,21 @@ export const loadPayrollRequests = (month: string) =>
   api<{ requests: PayrollRequest[]; workers: PayrollRequestWorker[] }>('/api/work/payroll/requests?month=' + month, 'GET', undefined, true);
 export const advancePayrollRequest = (request: PayrollRequest, status: 'applied' | 'checked') =>
   api<PayrollRequest>('/api/work/payroll/requests/' + encodeURIComponent(request.id), 'PUT', { status, version: request.version });
+
+// ---- 확정 후 급여 정정 ----
+export type PayrollAdjustCorrection = {
+  id: string; kind: 'adjust'; workerKey: string; workerName: string; original: number; corrected: number; diff: number;
+  direction: 'pay' | 'recover'; reason: string; evidence: string; transferDate: string | null; status: 'requested' | 'done' | 'checked'; by: string; at: string;
+};
+export const isAdjustCorrection = (value: unknown): value is PayrollAdjustCorrection =>
+  Boolean(value) && typeof value === 'object' && (value as { kind?: unknown }).kind === 'adjust';
+/** 근로자별 정정 차수(1부터, 남긴 순서) */
+export function correctionOrder(corrections: unknown[], id: string) {
+  const adjust = corrections.filter(isAdjustCorrection);
+  const target = adjust.find(item => item.id === id);
+  return target ? adjust.filter(item => item.workerKey === target.workerKey).findIndex(item => item.id === id) + 1 : 0;
+}
+export const addPayrollCorrection = (month: string, version: number, input: { workerKey: string; original: number; corrected: number; reason: string; evidence: string }) =>
+  api<PayrollMonthV2>('/api/work/payroll/corrections' + monthQuery(month), 'POST', { version, ...input });
+export const advancePayrollCorrection = (month: string, version: number, id: string, status: 'done' | 'checked', transferDate?: string) =>
+  api<PayrollMonthV2>('/api/work/payroll/corrections/' + encodeURIComponent(id) + monthQuery(month), 'PUT', { version, status, ...(transferDate ? { transferDate } : {}) });
