@@ -39,6 +39,7 @@ function validDate(y, mo, d) {
 }
 
 // 소수 오차(780000×0.009 = 7019.999…)로 10원이 덜 버려지지 않게 1e-6 단위로 맞춘 뒤 버린다.
+// 입력(시간·요율·금액)은 소수 6자리 이하만 의미가 있다고 보고 그 밖의 부동소수 잡음만 지운다.
 const settle = (n) => Math.round(n * 1e6) / 1e6;
 export const floor10 = (n) => Math.floor(settle(n) / 10) * 10;
 const round = (n) => Math.round(settle(n));
