@@ -173,6 +173,8 @@ const scenarios=[
     await detail.getByRole('navigation',{name:'직원 상세 탭'}).getByRole('button',{name:'서류',exact:true}).click();
     const contracts=detail.locator('section.document-images',{has:page.getByRole('heading',{name:'근로계약서',exact:true})});
     await contracts.getByText('1~3부 · 4개 확인',{exact:true}).waitFor();
+    // R7b 카드는 요약판·영역 머리가 위에 있어 서류 칸이 첫 화면 밖일 수 있다. 썸네일은 보일 때 불러온다.
+    await contracts.scrollIntoViewIfNeeded();
     await contracts.getByRole('button',{name:/크게 보기/}).first().click();
     const viewer=page.getByRole('dialog',{name:'직원 서류 크게 보기'});
     await viewer.getByText('1 / 4',{exact:true}).waitFor();
