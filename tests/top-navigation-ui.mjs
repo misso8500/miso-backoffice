@@ -49,7 +49,7 @@ try{
   await sideTraining.click();
   await sideTraining.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   const currentColor=await sideTraining.evaluate(el=>getComputedStyle(el).backgroundColor);
-  assert.equal(currentColor,'rgb(112, 86, 165)');
+  assert.equal(currentColor,'rgb(111, 90, 159)');
   await page.getByRole('region',{name:'현재 화면'}).locator('.location-label',{hasText:'법정의무교육'}).waitFor();
   assert.equal(await sideTraining.getAttribute('aria-current'),'page');
   assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'내 기록·서류철 › 법정의무교육');

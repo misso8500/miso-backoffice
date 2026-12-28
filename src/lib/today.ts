@@ -1,3 +1,5 @@
+import type {ViewId} from './navigation';
+import type {StatusTone} from '../design/status';
 type Visit={rounding?:{status:string}|null;task?:{status:string}|null;visitedDates?:string[]};
 export function visitCompleted(row:Visit){
   return row.rounding?.status==='visited'||row.task?.status==='done'||Boolean(row.visitedDates?.length);
@@ -9,8 +11,6 @@ export function hasBalance(row:Bill){
   return due>(row.payment?.amount??0);
 }
 
-import type {ViewId} from './navigation';
-import type {StatusTone} from '../design/status';
 
 export type TodoItem={kind:'memo'|'service'|'duty'|'rfid';id:string;title:string;due:string|null;tone:StatusTone;mine:boolean;related?:string;target:ViewId};
 export type DutyId='payroll'|'visits'|'insurance'|'copayDocs'|'monitoring'|'hireReport'|'staffCounsel';

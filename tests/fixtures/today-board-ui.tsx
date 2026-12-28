@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import TodayBoard from '../../src/TodayBoard';
+import '../../src/design/tokens.css';
 import '../../src/styles.css';
 
 const w = window as unknown as { navigated: string[] };

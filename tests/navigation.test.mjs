@@ -22,7 +22,7 @@ test('고시 확인 (받은 연락) sits under 오늘', () => {
   assert.equal(viewTitles.inbox, '고시 확인');
   assert.deepEqual(locationLabel('inbox'), {group:'오늘', screen:'고시 확인'});
 });
-test('a group named like its screen shows the screen only', () => {
+test('location label shows 개발자 and 내 기록·서류철 group names', () => {
   assert.deepEqual(locationLabel('developmentTickets').group, '개발자');
   assert.deepEqual(locationLabel('training'), {group:'내 기록·서류철', screen:'법정의무교육'});
 });
