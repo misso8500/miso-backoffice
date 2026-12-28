@@ -39,8 +39,8 @@ try{
   }
   await menu.waitFor();
   // Sidebar (default): every group is open, group titles are headings (not buttons), the current screen is marked.
-  for(const group of ['센터 업무','이번 달 방문요양','수급자','직원','기관 운영']){
-   assert.equal(await menu.getByRole('button',{name:group,exact:true}).count(),group==='센터 업무'?1:0,`group ${group} is a heading, not a toggle`);
+  for(const group of ['오늘','이번 달 마감','방문·상담','사람','내 기록·서류철']){
+   assert.equal(await menu.getByRole('button',{name:group,exact:true}).count(),0,`group ${group} is a heading, not a toggle`);
    await menu.getByRole('heading',{name:group,exact:true}).waitFor();
   }
   assert.equal(await page.getByText('센터 운영',{exact:true}).count(),0,'no floating 센터 운영 label');
@@ -52,7 +52,7 @@ try{
   assert.equal(currentColor,'rgb(112, 86, 165)');
   await page.getByRole('region',{name:'현재 화면'}).locator('.location-label',{hasText:'법정의무교육'}).waitFor();
   assert.equal(await sideTraining.getAttribute('aria-current'),'page');
-  assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'직원 › 법정의무교육');
+  assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'내 기록·서류철 › 법정의무교육');
   assert.equal(await menu.locator('[aria-current="page"]').count(),1,'one current item');
   if(S)await page.screenshot({path:`${S}/side-${viewport.width}-training.png`});
   await menu.getByRole('button',{name:'라운딩',exact:true}).click();
@@ -71,26 +71,26 @@ try{
   // Group tabs open one dropdown at a time; choosing a screen closes it.
   const training=menu.getByRole('button',{name:'법정의무교육',exact:true});
   assert.equal(await training.isVisible(),false);
-  await menu.getByRole('button',{name:'직원',exact:true}).click();await training.waitFor();
-  await menu.getByRole('button',{name:'수급자',exact:true}).click();await menu.getByRole('button',{name:'잠재고객 관리',exact:true}).waitFor();
+  await menu.getByRole('button',{name:'내 기록·서류철',exact:true}).click();await training.waitFor();
+  await menu.getByRole('button',{name:'방문·상담',exact:true}).click();await menu.getByRole('button',{name:'잠재고객 관리',exact:true}).waitFor();
   assert.equal(await training.isVisible(),false,'opening another group closes the first');
   if(S)await page.screenshot({path:`${S}/top-${viewport.width}-open.png`});
   await page.keyboard.press('Escape');await menu.getByRole('button',{name:'잠재고객 관리',exact:true}).waitFor({state:'hidden'});
-  await menu.getByRole('button',{name:'직원',exact:true}).click();await training.click();await training.waitFor({state:'hidden'});
+  await menu.getByRole('button',{name:'내 기록·서류철',exact:true}).click();await training.click();await training.waitFor({state:'hidden'});
   await page.getByRole('region',{name:'현재 화면'}).getByText('법정의무교육').waitFor();
-  assert.equal(await menu.locator('.sidebar-group.is-current .sidebar-group-toggle').textContent(),'직원');
-  await menu.getByRole('button',{name:'이번 달 방문요양',exact:true}).click();await menu.getByRole('button',{name:'라운딩',exact:true}).waitFor();
+  assert.equal(await menu.locator('.sidebar-group.is-current .sidebar-group-toggle').textContent(),'내 기록·서류철');
+  await menu.getByRole('button',{name:'방문·상담',exact:true}).click();await menu.getByRole('button',{name:'라운딩',exact:true}).waitFor();
   await page.mouse.click(viewport.width/2,viewport.height-40);await menu.getByRole('button',{name:'라운딩',exact:true}).waitFor({state:'hidden'});
-  // Institution screens share a dropdown.
-  await menu.getByRole('button',{name:'기관 운영',exact:true}).click();
+  // Institution screens share the 서류철 dropdown.
+  await menu.getByRole('button',{name:'내 기록·서류철',exact:true}).click();
   await menu.getByRole('button',{name:'기관 연락처·공문 서식',exact:true}).click();
   await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'기관 연락처·공문 서식'}).waitFor();
-  assert.equal(await menu.locator('.sidebar-group.is-current .sidebar-group-toggle').textContent(),'기관 운영');
-  // 센터 업무 holds two screens (이 달의 할 일, 고시 확인), so it opens a dropdown.
-  await menu.getByRole('button',{name:'센터 업무',exact:true}).click();
+  assert.equal(await menu.locator('.sidebar-group.is-current .sidebar-group-toggle').textContent(),'내 기록·서류철');
+  // 오늘 holds three screens, so it opens a dropdown.
+  await menu.getByRole('button',{name:'오늘',exact:true}).click();
   await menu.getByRole('button',{name:'고시 확인',exact:true}).click();
   await page.getByRole('region',{name:'현재 화면'}).locator('strong',{hasText:'고시 확인'}).waitFor();
-  assert.equal(await menu.locator('.sidebar-group.is-current .sidebar-group-toggle').textContent(),'센터 업무');
+  assert.equal(await menu.locator('.sidebar-group.is-current .sidebar-group-toggle').textContent(),'오늘');
   if(S)await page.screenshot({path:`${S}/top-${viewport.width}.png`});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`horizontal overflow ${viewport.width}`);
   // The choice is remembered, and can be switched back.

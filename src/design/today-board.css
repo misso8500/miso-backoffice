@@ -1,0 +1,12 @@
+.today-board { display: grid; gap: var(--space-group); }
+.today-board-heading { margin: 0 0 var(--space-item); font-size: var(--text-emphasis); font-weight: var(--weight-strong); color: var(--ink); }
+.today-board-error { margin: 0; color: var(--state-danger); }
+.today-board-empty { margin: 0; color: var(--ink-muted); }
+.today-board-todo { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-item); }
+.today-board-todo li { display: grid; gap: var(--space-item); padding-block-end: var(--space-item); border-bottom: 1px solid var(--line); }
+.today-board-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-item); }
+.today-board-title { flex: 1 1 12em; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.today-board-related, .today-board-due { color: var(--ink-muted); font-size: var(--text-caption); }
+.today-board-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-item); }
+.today-board-dismiss { display: flex; flex-wrap: wrap; gap: var(--space-item); }
+.today-board-dismiss input { flex: 1 1 14em; min-width: 0; }

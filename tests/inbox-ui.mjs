@@ -396,7 +396,7 @@ try {
     const detail = page.getByRole('article', { name: '선택한 연락' });
     await detail.getByRole('heading', { name: '○○ 실태조사 협조' }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('view'), 'inbox');
-    const openMenu = async () => { if (phone) { await page.getByRole('navigation', { name: '아래쪽 메뉴' }).getByRole('button', { name: '센터업무' }).click(); return page.getByRole('dialog', { name: '센터 업무 화면 목록' }); } return page.getByRole('navigation', { name: '관리 메뉴' }); };
+    const openMenu = async () => { if (phone) { await page.getByRole('navigation', { name: '아래쪽 메뉴' }).getByRole('button', { name: '오늘', exact: true }).click(); return page.getByRole('dialog', { name: '오늘 화면 목록' }); } return page.getByRole('navigation', { name: '관리 메뉴' }); };
     let menu = await openMenu();
     await menu.getByText('미확인 3', { exact: true }).waitFor();
     if (phone) await page.keyboard.press('Escape');

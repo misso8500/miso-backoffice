@@ -74,6 +74,7 @@ try {
       if (url.pathname.endsWith('/task-maps')) return route.fulfill({ json: { templates: [], runs: [], nodes: [], today: '2026-11-02' } });
       if (url.pathname.endsWith('/day')) return route.fulfill({ json: { date: url.searchParams.get('date'), assignee: 'all', plans: [], executions: [] } });
       if (url.pathname==='/api/work/scheduled-recipients')return route.fulfill({json:[]});
+      if (url.pathname==='/api/work/today')return route.fulfill({json:{todo:[],duties:[],rfidUnchecked:0}});
       throw new Error(`Unexpected ${url.pathname}`);
     });
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);

@@ -20,9 +20,12 @@ export default function TodayDashboard(props:Props){
     const timer=setInterval(()=>setDate(workToday()),30000);
     return ()=>clearInterval(timer);
   },[]);
-  return <SummaryPanel {...props} key={date+':'+version} date={date} refresh={()=>{
-    setDate(workToday());setVersion(v=>v+1);
-  }}/>;
+  // The <details> stays outside the keyed panel so 새로고침 does not fold it.
+  return <details className="today-dashboard"><summary>이번 달 점검</summary>
+    <SummaryPanel {...props} key={date+':'+version} date={date} refresh={()=>{
+      setDate(workToday());setVersion(v=>v+1);
+    }}/>
+  </details>;
 }
 
 function SummaryPanel({date,refresh,open,copayDirty}:Props&{date:string;refresh:()=>void}){
@@ -60,8 +63,8 @@ function SummaryPanel({date,refresh,open,copayDirty}:Props&{date:string;refresh:
       <ChevronRight size={16} aria-hidden/>
     </button>;
   }
-  return <section className="today-dashboard" aria-label="오늘의 업무">
-    <header><h2>오늘의 업무</h2><time dateTime={date}>{date}</time>
+  return <>
+    <header><h2>이번 달 점검</h2><time dateTime={date}>{date}</time>
       <button type="button" onClick={refresh}><RefreshCw size={15} aria-hidden/>새로고침</button></header>
     <div>
       {card('overview','태그 미전송 의심',missing?.label,()=>{
@@ -80,5 +83,5 @@ function SummaryPanel({date,refresh,open,copayDirty}:Props&{date:string;refresh:
     <p>이번 달 저장 자료 기준 · 라운딩은 보류 포함 · 인정기간 1개월, 근로계약 3개월 이내
       {summary?.through&&' · RFID 조회 '+summary.through.replace('T',' ')+'까지'}</p>
     {!!errors.length&&<p role="alert">조회에 실패한 항목이 있습니다. 새로고침으로 다시 확인하세요.</p>}
-  </section>;
+  </>;
 }

@@ -3,7 +3,8 @@ import './design.css';
 import { StatusChip } from './StatusChip';
 import { statusMeta, type StatusTone } from './status';
 
-export interface GridCell { tone: StatusTone; text?: string }
+/** title shows a tooltip (e.g. why a cell is done); disabled cells stay focusable (aria-disabled) but ignore clicks. */
+export interface GridCell { tone: StatusTone; text?: string; title?: string; disabled?: boolean }
 interface Axis { id: string; label: string }
 
 export function GridBoard({ rows, columns, cell, onCellClick, selected = null }: {
@@ -57,12 +58,14 @@ export function GridBoard({ rows, columns, cell, onCellClick, selected = null }:
                       data-c={c}
                       data-empty={v ? undefined : 'true'}
                       data-selected={isSelected ? 'true' : undefined}
+                      aria-disabled={v?.disabled || undefined}
+                      title={v?.title}
                       tabIndex={r === ar && c === ac ? 0 : -1}
                       onFocus={() => setActive([r, c])}
                       aria-label={`${row.label} ${col.label}${v ? ` ${v.text ?? statusMeta(v.tone).defaultLabel}` : ' 비어 있음'}`.trim()}
-                      onClick={() => onCellClick?.(row.id, col.id)}
+                      onClick={() => { if (!v?.disabled) onCellClick?.(row.id, col.id); }}
                     >
-                      {v && <StatusChip tone={v.tone} label={v.text} />}
+                      {v && <StatusChip tone={v.tone} label={v.text} title={v.title} />}
                     </button>
                   </td>
                 );
