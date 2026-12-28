@@ -1,0 +1,137 @@
+// Postgres smoke test for the R1-R3 work-store SQL (memo transfer, staff records, today tab).
+// SQLite tests cannot catch Postgres-only bugs (e.g. BOOLEAN compared with 0/1), so this runs the
+// real store against a real, THROWAWAY Postgres.
+//
+// Usage (never point this at production; it creates and drops its own database):
+//   initdb -D <dir>/data -U postgres --auth=trust
+//   pg_ctl -D <dir>/data -o "-p 55432 -c unix_socket_directories='' -c listen_addresses=localhost" start
+//   PG_SMOKE_URL=postgres://postgres@localhost:55432/postgres node tests/postgres-smoke.mjs
+//   pg_ctl -D <dir>/data stop && rm -rf <dir>
+// Without PG_SMOKE_URL it prints SKIP and exits 0. It never reads .env.local or DATABASE_URL.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
+import { ensureSchema } from '../server/postgres/schema-version.mjs';
+import { createPostgresWorkStore } from '../server/work-task-stores.mjs';
+import { seoulToday } from '../shared/inbox-deadlines.mjs';
+
+const base = process.env.PG_SMOKE_URL;
+if (!base) { console.log('SKIP postgres smoke: PG_SMOKE_URL not set'); process.exit(0); }
+const url = new URL(base);
+if (!['localhost', '127.0.0.1', '::1'].includes(url.hostname)) { console.error('PG_SMOKE_URL must be a local throwaway server'); process.exit(1); }
+
+const dbName = `miso_smoke_${Date.now()}`;
+const admin = new pg.Pool({ connectionString: base, max: 1 });
+for (const role of ['anon', 'authenticated']) {
+  await admin.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='${role}') THEN CREATE ROLE ${role} NOLOGIN; END IF; END $$`);
+}
+await admin.query(`CREATE DATABASE ${dbName}`);
+url.pathname = '/' + dbName;
+const pool = new pg.Pool({ connectionString: url.toString(), max: 5 });
+
+// Insert a row filling every NOT NULL column without a default with a type-appropriate filler.
+const insert = async (table, values) => {
+  const { rows } = await pool.query(`SELECT column_name, data_type FROM information_schema.columns
+    WHERE table_name=$1 AND is_nullable='NO' AND column_default IS NULL`, [table]);
+  const row = { ...values };
+  for (const { column_name: name, data_type: type } of rows) {
+    if (name in row) continue;
+    row[name] = type === 'boolean' ? false : /int|numeric|double|real/.test(type) ? 0 : /json/.test(type) ? '{}' : name.endsWith('_at') ? new Date().toISOString() : `${name}-${randomUUID().slice(0, 6)}`;
+  }
+  const keys = Object.keys(row);
+  await pool.query(`INSERT INTO ${table}(${keys.join(',')}) VALUES(${keys.map((_, i) => '$' + (i + 1)).join(',')})`, keys.map(k => row[k]));
+};
+
+let failed = false;
+const step = async (name, fn) => {
+  try { await fn(); console.log('ok  ', name); }
+  catch (error) { failed = true; console.log('FAIL', name); console.log(error); }
+};
+
+try {
+  await ensureSchema(pool, { force: true });
+  const store = createPostgresWorkStore(pool, () => true);
+  const user = { id: 'google-a', email: 'a@example.com', name: '가나다' };
+  const a = await store.members(user, [user.email]);
+  const today = seoulToday();
+  const assignee = a.assignees[0].id;
+  await insert('recipients', { id: 'r1', name: '가나다', long_term_care_number: 'L-smoke-1', service_start_date: today, service_end_date: '2099-12-31', enabled: true });
+  const memo = title => store.createQuickMemo({ title, requestId: randomUUID() }, a);
+
+  await step('R1 transfer task / journal / rfid + undo + recent + list', async () => {
+    const m1 = await memo('가나다 업무');
+    const task = await store.transferQuickMemo(m1.id, { destination: 'task', assigneeId: assignee }, a);
+    assert.ok(task.memo.closedAt); assert.equal(task.transfer.destination, 'task');
+    const again = await store.transferQuickMemo(m1.id, { destination: 'task', assigneeId: assignee }, a);
+    assert.equal(again.transfer.id, task.transfer.id);
+    const m2 = await memo('라마바 일지');
+    const journal = await store.transferQuickMemo(m2.id, { destination: 'journal', assigneeId: assignee }, a);
+    assert.ok(journal.transfer.target.executionId);
+    const m3 = await memo('가나다 11일 미전송');
+    const rfid = await store.transferQuickMemo(m3.id, { destination: 'rfid', recipientId: 'r1', date: '2026-12-11', assigneeId: assignee }, a);
+    const row = (await pool.query("SELECT payload FROM work_rfid_months WHERE month='2026-12' AND recipient_id='r1'")).rows[0];
+    const payload = typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload;
+    assert.ok(payload.records['2026-12-11'].note.includes('[포스트잇] 가나다 11일 미전송'));
+    for (const t of [task, journal, rfid]) {
+      const undone = await store.undoMemoTransfer(t.transfer.id, a);
+      assert.equal(undone.memo.closedAt, null); assert.ok(undone.transfer.undoneAt);
+    }
+    const recent = await store.recentMemoTransfers(a);
+    assert.equal(recent.length, 3);
+    const open = (await store.quickMemos(false, null, null, a.me.id)).items.map(i => i.id).sort();
+    assert.deepEqual(open, [m1.id, m2.id, m3.id].sort());
+    await store.closeQuickMemo(m1.id, { assigneeId: assignee }, a, false);
+    const closed = await store.quickMemos(true, null, null, a.me.id);
+    assert.ok(closed.items.some(i => i.id === m1.id));
+  });
+
+  await step('R2 attendance save/confirm/submit/reopen + journal sourceChanged', async () => {
+    const profile = { staffId: assignee, name: '가나다', organization: '가상 기관', jobTitle: '사회복지사', startTime: '09:00', endTime: '18:00', hours: 8, version: 0 };
+    await store.saveRecordProfile(profile, a);
+    await store.saveLeaveAccount('2026', { version: 0, granted: 15, openingUsed: 0 }, a);
+    const month = await store.recordMonth('attendance', '2026-09', a);
+    const payload = structuredClone(month.document.payload);
+    payload.rows.forEach(r => Object.assign(r, { kind: 'off', start: '', end: '', hours: 0, reviewed: true }));
+    Object.assign(payload.rows[0], { kind: 'work', start: '09:00', end: '18:00', hours: 8 });
+    const saved = await store.saveRecordMonth('attendance', '2026-09', { action: 'save', version: 0, payload, sourceHash: month.sourceHash }, a);
+    const confirmed = await store.saveRecordMonth('attendance', '2026-09', { action: 'confirm', version: saved.version, payload, sourceHash: month.sourceHash }, a);
+    assert.equal(confirmed.status, 'confirmed');
+    const submitted = await store.saveRecordMonth('attendance', '2026-09', { action: 'submit', version: confirmed.version, submittedAt: new Date().toISOString() }, a);
+    assert.ok(submitted.payload.submittedAt);
+    const journalBefore = await store.recordMonth('journal', '2026-09', a);
+    assert.equal(journalBefore.sourceChanged, false);
+    await store.saveRecordMonth('journal', '2026-09', { action: 'save', version: 0, payload: journalBefore.document.payload, sourceHash: journalBefore.sourceHash }, a);
+    assert.equal((await store.recordMonth('journal', '2026-09', a)).sourceChanged, false);
+    const current = await store.recordMonth('attendance', '2026-09', a);
+    const reopened = await store.saveRecordMonth('attendance', '2026-09', { action: 'reopen', version: current.document.version, reason: '시간 정정' }, a);
+    assert.equal(reopened.status, 'draft');
+    assert.equal((await store.recordMonth('journal', '2026-09', a)).sourceChanged, true);
+  });
+
+  await step('R3 today / checkDuty / dismissQuickMemo / BOOLEAN hires', async () => {
+    await insert('employment_contracts', { id: 'c1', worker_name: '가상신입', contract_start_date: today, is_draft: false, enabled: true });
+    await insert('employment_contracts', { id: 'c2', worker_name: '가상초안', contract_start_date: today, is_draft: true, enabled: true });
+    await memo('기한 지남');
+    const first = await store.today(today, a);
+    assert.deepEqual(first.duties.filter(d => d.ref).map(d => d.ref), ['가상신입', '가상신입']);
+    await store.checkDuty(today.slice(0, 7), 'hireReport', { ref: '가상신입', done: true }, a);
+    await store.checkDuty(today.slice(0, 7), 'insurance', { done: true }, a);
+    await store.checkDuty(today.slice(0, 7), 'insurance', { done: true }, a);
+    const service = first.todo.find(i => i.kind === 'service');
+    assert.ok(service, 'service-change memo for r1');
+    await store.dismissQuickMemo(service.id, { reason: '확인함' }, a);
+    await assert.rejects(store.dismissQuickMemo(service.id, { reason: '다시' }, a), { status: 409 });
+    const second = await store.today(today, a);
+    assert.equal(second.duties.find(d => d.id === 'hireReport').source, 'manual');
+    assert.equal(second.duties.find(d => d.id === 'insurance' && !d.ref).source, 'manual');
+    assert.ok(!second.todo.some(i => i.kind === 'service'));
+    await store.checkDuty(today.slice(0, 7), 'insurance', { done: false }, a);
+  });
+} catch (error) { failed = true; console.log('FAIL setup'); console.log(error); }
+finally {
+  await pool.end();
+  await admin.query(`DROP DATABASE IF EXISTS ${dbName}`);
+  await admin.end();
+}
+console.log(failed ? 'postgres smoke FAILED' : 'postgres smoke passed');
+process.exit(failed ? 1 : 0);
