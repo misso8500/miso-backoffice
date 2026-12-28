@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
+import { parse as parseConnection } from 'pg-connection-string';
 import { ensureSchema } from '../server/postgres/schema-version.mjs';
 import { createPostgresWorkStore } from '../server/work-task-stores.mjs';
 import { seoulToday } from '../shared/inbox-deadlines.mjs';
@@ -18,14 +19,25 @@ import { seoulToday } from '../shared/inbox-deadlines.mjs';
 const base = process.env.PG_SMOKE_URL;
 if (!base) { console.log('SKIP postgres smoke: PG_SMOKE_URL not set'); process.exit(0); }
 const url = new URL(base);
-if (!['localhost', '127.0.0.1', '::1'].includes(url.hostname)) { console.error('PG_SMOKE_URL must be a local throwaway server'); process.exit(1); }
+// Refuse anything that could reach a non-local server: query params (?host=) override the hostname
+// in pg-connection-string, and PGHOST/PGHOSTADDR/PGSERVICE env can redirect libpq-style defaults.
+const allowed = ['localhost', '127.0.0.1', '::1', '[::1]'];
+const parsed = parseConnection(base);
+const refuse = reason => { console.error(`PG_SMOKE_URL refused (${reason}); use a local throwaway server`); process.exit(1); };
+if (url.search) refuse('query parameters are not allowed');
+if (!allowed.includes(url.hostname)) refuse('host is not local');
+if (!allowed.includes(parsed.host ?? '')) refuse('parsed host is not local');
+if (parsed.hostaddr && !allowed.includes(parsed.hostaddr)) refuse('hostaddr is not local');
+for (const name of ['PGHOST', 'PGHOSTADDR', 'PGSERVICE']) if (process.env[name]) refuse(`${name} is set`);
 
-const dbName = `miso_smoke_${Date.now()}`;
+const dbName = `miso_smoke_${Date.now()}_${randomUUID().slice(0, 8).replace(/-/g, '')}`;
 const admin = new pg.Pool({ connectionString: base, max: 1 });
-for (const role of ['anon', 'authenticated']) {
-  await admin.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='${role}') THEN CREATE ROLE ${role} NOLOGIN; END IF; END $$`);
-}
-await admin.query(`CREATE DATABASE ${dbName}`);
+try {
+  for (const role of ['anon', 'authenticated']) {
+    await admin.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='${role}') THEN CREATE ROLE ${role} NOLOGIN; END IF; END $$`);
+  }
+  await admin.query(`CREATE DATABASE ${dbName}`);
+} catch (error) { await admin.end(); throw error; }
 url.pathname = '/' + dbName;
 const pool = new pg.Pool({ connectionString: url.toString(), max: 5 });
 
