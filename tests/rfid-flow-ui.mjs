@@ -46,7 +46,7 @@ try{
       return route.fulfill({json:p.endsWith('/tasks')||p.endsWith('/scheduled-recipients')||p.endsWith('/recipient-document-register')?[]:{rows:[]}});
     });
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
-    await openScreen(page,'RFID 확인');
+    await openScreen(page,'RFID 확인(이전)');
     const flow=page.getByRole('list',{name:'RFID 진행'});
     // Task 1: 아무것도 없는 달 → 진행 줄 세 칸과 전송 쪽 재료 줄 하나. 설명 문단과 파일 하나 검사는 보이지 않는다.
     await flow.getByText('올리지 않음').waitFor();
