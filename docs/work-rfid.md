@@ -23,3 +23,13 @@
 `node --test tests/work-rfid.test.mjs`와 `tests/work-rfid-ui.mjs`로 날짜·서비스 기간 계산, 월/수급자 격리, 체크·비고·설정 저장, 충돌·트랜잭션 롤백, 데스크톱/모바일 조작을 확인한다. UI 테스트는 다른 UI 테스트와 동일하게 `WORK_UI_PLAYWRIGHT_MODULE` 및 필요 시 `WORK_UI_CHROME_PATH`를 지정한다.
 
 API: `PUT /api/work/rfid?month=YYYY-MM` 본문 `{kind:'days', recipientId, version, days:[{date,checked,note}]}`. 날짜 중복·월 밖 날짜·미래 날짜 확인은 400, 버전 불일치는 409. 기존 `kind:'day'`(단일 날짜)도 계속 받는다.
+
+## 수급자 한 명 RFID 교체
+
+롱텀케어에서 받는 경로: RFID → 전송내역 → 수급자 이름 검색 → 급여계약통보비교 → 엑셀.
+
+- `PUT /api/work/rfid-imports/recipient?month=YYYY-MM` 본문 `{number, rows, version, fileName}`(한도 500KB). 화면에서는 `src/lib/rfid-recipient-replace.ts`의 `entriesToTransfers`가 파일 행을 전송 행으로 바꾼다.
+- 교체 범위: 그 달 등록 내역 중 해당 인정번호 행만 파일 내용으로 바꾼다. 다른 수급자 행은 그대로 둔다. `rows`가 비어 있으면 그 수급자의 전송을 0건으로 만든다. 다른 인정번호 행이 섞이면 400, 버전이 낡았으면 409.
+- 교체하면 새 등록 버전이 생기고 배정 대조(`matchMonth`)를 다시 한다.
+- 이력: `work_rfid_recipient_replacements`(월·버전·인정번호·파일명·교체 전후 건수·저장자·시각). `GET /api/work/rfid-imports`의 `replacements`에 최신순으로 나온다.
+

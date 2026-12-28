@@ -20,3 +20,39 @@ test('월 전체 전송내용은 미사용과 종료 누락을 보존하고 전�
   const other={...rows[0],start:'2026-11-02 09:00:00'};
   assert.equal(compareTransfers(rows,[other]).merged.length,3);
 });
+
+// replaceRecipientTransfers: fictional people only.
+import {DatabaseSync} from 'node:sqlite';
+import {createSqliteWorkStore} from '../server/work-task-stores.mjs';
+function replaceSetup(t){
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT,is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',caregiver_requirements TEXT DEFAULT '',address TEXT DEFAULT '',resident_number TEXT);");
+  db.exec("INSERT INTO recipients(id,name,operational_name,birth_date,enabled,long_term_care_number,caregiver_requirements,resident_number) VALUES('a','가상가','',  '1941-03-02',1,'L0000000001','여성 선호','410302-2999999');");
+  db.exec("CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
+  const store=createSqliteWorkStore(db,()=>true);
+  return {db,store,current:{me:{id:'actor'}}};
+}
+const tr=(number,date,worker='직원')=>({number,name:'가상'+number.slice(-1),worker,kind:'자동전송',service:'방문요양',minutes:60,start:`${date} 09:00:00`,end:`${date} 10:00:00`,active:true});
+const L1='L0000000001',L2='L0000000002';
+
+test('replace one recipient keeps others',async t=>{
+  const {store,current}=replaceSetup(t);
+  await store.saveTransfers('2026-12',{version:0,rows:[tr(L1,'2026-12-02'),tr(L1,'2026-12-03'),tr(L2,'2026-12-02')]},current);
+  const result=await store.replaceRecipientTransfers('2026-12',{number:L1,rows:[tr(L1,'2026-12-05')],version:1,fileName:'가상.xlsx'},current);
+  assert.equal(result.version,2);assert.equal(result.rows.length,2);
+  assert.deepEqual(result.replaced,{number:L1,before:2,after:1});
+  assert.equal(result.rows.filter(r=>r.number===L2).length,1);
+  const month=await store.transferMonth('2026-12');
+  assert.equal(month.replacements[0].fileName,'가상.xlsx');
+  assert.equal(month.replacements[0].before,2);assert.equal(month.replacements[0].number,L1);
+  const empty=await store.replaceRecipientTransfers('2026-12',{number:L1,rows:[],version:2,fileName:'빈.xlsx'},current);
+  assert.deepEqual(empty.rows.map(r=>r.number),[L2]);
+});
+test('replace rejects other numbers, stale version',async t=>{
+  const {store,current}=replaceSetup(t);
+  await store.saveTransfers('2026-12',{version:0,rows:[tr(L1,'2026-12-02'),tr(L2,'2026-12-02')]},current);
+  await assert.rejects(store.replaceRecipientTransfers('2026-12',{number:L1,rows:[tr(L1,'2026-12-05'),tr(L2,'2026-12-05')],version:1,fileName:'a.xlsx'},current),e=>e.status===400);
+  await assert.rejects(store.replaceRecipientTransfers('2026-12',{number:L1,rows:[tr(L1,'2026-12-05')],version:0,fileName:'a.xlsx'},current),e=>e.status===409);
+  const month=await store.transferMonth('2026-12');
+  assert.equal(month.version,1);assert.equal(month.rows.length,2);assert.equal(month.replacements.length,0);
+});
