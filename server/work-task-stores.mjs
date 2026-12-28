@@ -38,6 +38,7 @@ import { createStaffRecordStore } from './staff-records.mjs';
 import { createStaffDirectoryStore } from './staff-directory.mjs';
 import { createPayrollStore } from './payroll.mjs';
 import { createPayrollRequestStore } from './payroll-requests.mjs';
+import { createRecruitStore } from './recruit.mjs';
 import { createCopayStore } from './copay-store.mjs';
 import { createInboxStore } from './inbox-store.mjs';
 
@@ -172,6 +173,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
     ...createCopayStore(transaction, read),
     ...createPayrollStore(transaction, read, Boolean(pool?.query)),
     ...createPayrollRequestStore(transaction),
+    ...createRecruitStore(transaction),
     ...staffDirectory(),
     ...createPeriodicCheckStore(transaction),
     ...createStaffTrainingStore(transaction, id => staffDirectory().staffDriveDocuments(id)),
@@ -344,6 +346,7 @@ function migrateMemoTransfers(db, schema) {
 export function createSqliteWorkStore(db, canEdit, options = {}) {
   db.exec(readFileSync(new URL('./care-plan-import-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./payroll-schema.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./recruit-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./staff-directory-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./copay-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./work-task-schema.sql', import.meta.url), 'utf8'));
