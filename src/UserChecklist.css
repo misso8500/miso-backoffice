@@ -1,0 +1,67 @@
+.user-checklist { max-width: 960px; min-width: 0; color: var(--text-strong); word-break: keep-all; overflow-wrap: anywhere; display: grid; gap: 16px; }
+.checklist-legend { margin: 0; color: var(--text-neutral); font-size: var(--text-small); }
+.checklist-nav { display: grid; gap: 8px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; }
+.checklist-nav > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.checklist-nav b { min-width: 8em; color: var(--text-neutral); font-size: var(--text-caption); font-weight: 600; }
+.checklist-nav button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface); color: inherit; font: inherit; font-size: var(--text-small); cursor: pointer; }
+.checklist-nav button[aria-current="page"] { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--surface); }
+.checklist-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.checklist-dot[data-v="통과"] { background: var(--success-text); }
+.checklist-dot[data-v="안내 필요"] { background: var(--warning-text); }
+.checklist-dot[data-v="막힘"] { background: var(--danger-text); }
+.checklist-guide { display: grid; gap: 14px; min-width: 0; }
+.checklist-guide > h2 { margin: 0; font-size: var(--text-subtitle); }
+.checklist-where { margin: -8px 0 0; color: var(--text-neutral); font-size: var(--text-small); }
+.checklist-step { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; }
+.checklist-order { font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
+.checklist-step-body { display: grid; gap: 12px; min-width: 0; }
+.checklist-step h3 { margin: 0; font-size: var(--text-body); }
+.checklist-step h4 { margin: 0 0 4px; font-size: var(--text-small); }
+.checklist-step ul { margin: 0; padding-left: 1.2em; line-height: 1.6; }
+.checklist-files { display: grid; gap: 10px; }
+.checklist-files > div { display: grid; gap: 4px; }
+.checklist-files small { color: var(--text-neutral); }
+.checklist-path { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; font-size: var(--text-small); }
+.checklist-path span { display: inline-flex; gap: 6px; align-items: center; }
+.checklist-path i { font-style: normal; color: var(--text-tertiary); }
+.checklist-path b { font-weight: 500; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 6px; }
+.checklist-path b.is-key { font-weight: 700; background: var(--accent-soft); border-color: var(--accent); }
+.checklist-unknown { margin: 0; padding: 8px 12px; border: 1px dashed var(--warning-text); border-radius: 8px; background: var(--warning-surface); font-size: var(--text-small); }
+.checklist-shots { display: grid; gap: 8px; margin: 0; }
+.checklist-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.checklist-tabs button { min-height: 32px; padding: 3px 12px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface); color: inherit; font: inherit; font-size: var(--text-small); cursor: pointer; }
+.checklist-tabs button[aria-pressed="true"] { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--surface); }
+.checklist-frame { display: block; width: 100%; padding: 0; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; background: var(--surface-tint); cursor: zoom-in; }
+.checklist-frame img { display: block; width: 100%; height: auto; }
+.checklist-empty { padding: 32px 12px; text-align: center; color: var(--text-neutral); border: 1px dashed var(--line-strong); border-radius: 10px; }
+.checklist-shots figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-neutral); font-size: var(--text-small); }
+.checklist-good, .checklist-obs { display: grid; gap: 4px; padding: 10px 12px; border-radius: 0 8px 8px 0; font-size: var(--text-small); }
+.checklist-good p, .checklist-obs p { margin: 0; }
+.checklist-good { border-left: 3px solid var(--success-text); background: var(--success-surface); }
+.checklist-good strong { color: var(--success-text); }
+.checklist-obs { border-left: 3px solid var(--warning-text); background: var(--warning-surface); }
+.checklist-obs strong { color: var(--warning-text); }
+.checklist-verdict { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.checklist-verdict legend { margin-bottom: 6px; font-weight: 600; font-size: var(--text-small); }
+.checklist-verdict label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 8px; cursor: pointer; font-size: var(--text-small); }
+.checklist-verdict label:has(input:checked) { border-color: var(--accent-strong); background: var(--surface-selected); font-weight: 600; }
+.checklist-note, .checklist-editor label { display: grid; gap: 4px; font-size: var(--text-small); font-weight: 600; }
+.checklist-note textarea, .checklist-editor textarea { min-height: 64px; }
+.checklist-note textarea, .checklist-editor textarea, .checklist-editor input { width: 100%; padding: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; font-weight: 400; }
+.checklist-editor { display: grid; gap: 12px; padding: 16px; border: 1px dashed var(--accent); border-radius: 14px; background: var(--surface-tint); }
+.checklist-editor fieldset { display: grid; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); min-width: 0; }
+.checklist-editor legend { font-weight: 700; padding: 0 4px; }
+.checklist-editor small { color: var(--text-neutral); font-weight: 400; }
+.checklist-editor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.checklist-summary { padding: 16px 20px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; }
+.checklist-summary h2 { margin: 0 0 8px; font-size: var(--text-subtitle); }
+.checklist-summary ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+.checklist-summary p { margin: 0; color: var(--text-neutral); }
+.checklist-pill { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 20px; font-size: var(--text-caption); font-weight: 600; }
+.checklist-pill[data-v="막힘"] { color: var(--danger-text); border: 1px solid var(--danger-text); }
+.checklist-pill[data-v="안내 필요"] { color: var(--warning-text); border: 1px solid var(--warning-text); }
+.checklist-summary .text-button { padding: 0; border: 0; background: none; color: var(--text-accent); font: inherit; text-decoration: underline; cursor: pointer; }
+@media (max-width: 620px) {
+  .checklist-step { grid-template-columns: 1fr; padding: 14px; }
+  .checklist-nav b { min-width: 0; width: 100%; }
+}

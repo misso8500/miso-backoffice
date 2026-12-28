@@ -25,6 +25,13 @@ test('visit tags outside the hours or on a non-work day are flagged', () => {
   assert.equal(visitTagIssues({ date: '2026-11-02', kind: 'off', start: '', end: '' }, visits).length, 2);
 });
 
+test('visitTagIssues treats a half day with times like a worked day', () => {
+  const half = { date: '2026-11-02', kind: 'leave', start: '09:00', end: '13:30', leaveDays: 0.5 };
+  assert.deepEqual(visitTagIssues(half, [{ date: '2026-11-02', recipient: 'A', start: '10:00', end: '11:00' }]), []);
+  assert.equal(visitTagIssues(half, [{ date: '2026-11-02', recipient: 'A', start: '15:00', end: '16:00' }]).length, 1);
+  assert.equal(visitTagIssues({ ...half, start: '', end: '', leaveDays: 1 }, [{ date: '2026-11-02', recipient: 'A', start: '10:00', end: '11:00' }]).length, 1);
+});
+
 test('a provisional month fills the days after today up to the given date', () => {
   const rows = documentDraft('attendance', '2026-11', profile).rows;
   rows[24] = { ...rows[24], kind: 'off', note: '휴무 예정' };

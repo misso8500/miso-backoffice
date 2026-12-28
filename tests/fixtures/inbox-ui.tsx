@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Inbox from '../../src/Inbox';
+import '../../src/design/tokens.css';
 import '../../src/styles.css';
 import '../../src/dev-workspace.css';
 

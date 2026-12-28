@@ -1,0 +1,73 @@
+/* Design tokens v1. Definition file: the only place these colors are written as hex. */
+:root {
+  /* text */
+  --ink: #1f2328;
+  --ink-muted: #57606a;
+  /* surfaces */
+  --surface: #ffffff;
+  --canvas: #f7f7f8;
+  --surface-sunken: #f1f2f4;
+  --surface-sunken-strong: #e4e6ea;
+  --postit: #fff6b0;
+  /* lines */
+  --line: #e5e7eb;
+  --line-strong: #d0d4da;
+  /* brand */
+  --brand: #6f5a9f;
+  --brand-soft: #f2eefa;
+  --brand-line: #9585bd;
+  --brand-bar: #f6f3fb;
+  --on-brand: #ffffff;
+  --focus: #6f5a9f;
+  /* state */
+  --state-danger: #b42318;
+  --state-danger-surface: #fef3f2;
+  --state-warning: #8a5a00;
+  --state-warning-surface: #fff8e6;
+  --state-success: #1a7f37;
+  --state-success-surface: #edf7ef;
+  /* weight */
+  --weight-regular: 400;
+  --weight-strong: 600;
+  /* version label */
+  --design-version: "1";
+}
+
+/* Paper and print forms keep their pre-token values (print layout is not part of this change). :root:root outranks styles.css :root, which loads later. */
+@media print {
+  :root:root {
+    --border: #e2e2e7;
+    --surface-blue: #f1f1f3;
+    --surface-blue-strong: #e8e8ec;
+    --surface-yellow: #f1f1f3;
+    --muted: #71717a;
+    --accent: #9585bd;
+    --accent-strong: #6f5a9f;
+    --accent-soft: #eee9f8;
+    --sub-accent: #9585bd;
+    --sub-accent-strong: #554b68;
+    --text-strong: #45394e;
+    --text-accent: #624477;
+    --text-secondary: #79658b;
+    --text-quiet: #807587;
+    --text-tertiary: #93849e;
+    --text-neutral: #64606c;
+    --on-accent: #ffffff;
+    --accent-deep: #76549b;
+    --line-soft: #eee7f5;
+    --line: #e4dced;
+    --line-strong: #d8c8e8;
+    --line-accent: #b7a0d5;
+    --line-rule: #9a8aae;
+    --surface-tint: #faf7fd;
+    --surface-tint-strong: #f3edf9;
+    --surface-selected: #eee5f5;
+    --success-surface: #def5e9;
+    --danger-surface: #fff0eb;
+    --warning-surface: #fff6da;
+    --warning-strong: #714b06;
+    --success-text: #39734d;
+    --danger-text: #8a2d2d;
+    --warning-text: #9a6700;
+  }
+}

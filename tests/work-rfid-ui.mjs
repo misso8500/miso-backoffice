@@ -74,14 +74,20 @@ try {
       if (url.pathname.endsWith('/task-maps')) return route.fulfill({ json: { templates: [], runs: [], nodes: [], today: '2026-11-02' } });
       if (url.pathname.endsWith('/day')) return route.fulfill({ json: { date: url.searchParams.get('date'), assignee: 'all', plans: [], executions: [] } });
       if (url.pathname==='/api/work/scheduled-recipients')return route.fulfill({json:[]});
+      if (url.pathname==='/api/work/month-overview')return route.fulfill({json:{month:url.searchParams.get('month'),provided:false,payroll:null,missing:0,calendarCount:0}});
+      // 이번 달 점검 cards on the start screen read these; empty answers are enough here.
+      if (url.pathname==='/api/work/quick-memos')return route.fulfill({json:{items:[],next:null}});
+      if (url.pathname==='/api/work/recipient-document-register')return route.fulfill({json:[]});
+      if (/^\/api\/work\/(staff-year-roster|visits)\/|^\/api\/work\/copay$/.test(url.pathname))return route.fulfill({json:{rows:[]}});
+      if (url.pathname==='/api/work/today')return route.fulfill({json:{todo:[],duties:[],rfidUnchecked:0}});
       throw new Error(`Unexpected ${url.pathname}`);
     });
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
     await openScreen(page,'RFID 확인');
     if (viewport.width > 620) assert.equal(await page.getByRole('navigation',{name:'관리 메뉴'}).getByRole('button',{name:'RFID 확인',exact:true}).getAttribute('aria-current'),'page');
     else {
-      assert.equal(await page.getByRole('navigation',{name:'아래쪽 메뉴'}).getByRole('button',{name:'이번 달',exact:true}).getAttribute('aria-current'),'true');
-      assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'이번 달 방문요양 › RFID 확인');
+      assert.equal(await page.getByRole('navigation',{name:'아래쪽 메뉴'}).getByRole('button',{name:'마감',exact:true}).getAttribute('aria-current'),'true');
+      assert.equal((await page.getByRole('region',{name:'현재 화면'}).locator('.location-label').textContent()).replace(/\s+/g,' ').trim(),'이번 달 마감 › RFID 확인');
     }
     const Excel=(await import('exceljs')).default;
     const workbook=new Excel.Workbook(), sheet=workbook.addWorksheet('전체');

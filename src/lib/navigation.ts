@@ -1,16 +1,18 @@
-export type ViewId = 'work'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets';
-export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'; views: ViewId[] };
+export type ViewId = 'work'|'memoSort'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery';
+export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'|'dev'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'|'Code'; views: ViewId[] };
 
 export const navGroups: NavGroup[] = [
-  { id: 'work', title: '센터 업무', tabLabel: '센터업무', icon: 'House', views: ['work', 'inbox'] },
-  { id: 'month', title: '이번 달 방문요양', tabLabel: '이번 달', icon: 'CalendarDays', views: ['recipientServices', 'staffServiceConnections', 'visits', 'rfid', 'copay'] },
-  { id: 'recipient', title: '수급자', tabLabel: '수급자', icon: 'UserRound', views: ['recipients', 'quickRegister', 'prospects', 'periodicChecks', 'recipientStatus'] },
-  { id: 'staff', title: '직원', tabLabel: '직원', icon: 'Users', views: ['staffDirectory', 'employmentContracts', 'records', 'staffCounseling', 'training', 'staffYearRoster', 'payroll'] },
-  { id: 'docs', title: '기관 운영', tabLabel: '기관운영', icon: 'FolderOpen', views: ['institution', 'evaluation', 'operationsDashboard', 'documentRegister', 'userManual', 'developmentTickets'] },
+  { id: 'work', title: '오늘', tabLabel: '오늘', icon: 'House', views: ['work', 'memoSort', 'inbox'] },
+  { id: 'month', title: '이번 달 마감', tabLabel: '마감', icon: 'CalendarDays', views: ['recipientServices', 'staffServiceConnections', 'rfid', 'copay', 'payroll'] },
+  { id: 'recipient', title: '방문·상담', tabLabel: '방문·상담', icon: 'UserRound', views: ['visits', 'prospects', 'periodicChecks', 'staffCounseling'] },
+  { id: 'staff', title: '사람', tabLabel: '사람', icon: 'Users', views: ['recipients', 'quickRegister', 'recipientStatus', 'staffDirectory', 'employmentContracts', 'staffYearRoster'] },
+  { id: 'docs', title: '내 기록·서류철', tabLabel: '서류철', icon: 'FolderOpen', views: ['records', 'training', 'evaluation', 'institution', 'operationsDashboard', 'documentRegister', 'userManual'] },
+  { id: 'dev', title: '개발자', tabLabel: '개발자', icon: 'Code', views: ['developmentTickets', 'userChecklist', 'designGallery'] },
 ];
 
 export const viewTitles: Record<ViewId, string> = {
   work: '센터 업무',
+  memoSort: '포스트잇 정리',
   inbox: '고시 확인',
   recipientServices: '서비스 관리',
   staffServiceConnections: '서비스 매칭',
@@ -34,6 +36,8 @@ export const viewTitles: Record<ViewId, string> = {
   documentRegister: '통합 문서대장',
   userManual: '사용 설명서',
   developmentTickets: '개발 티켓',
+  userChecklist: '사용자 점검표',
+  designGallery: '디자인 견본',
   institution: '기관 연락처·공문 서식',
 };
 

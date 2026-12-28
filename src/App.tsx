@@ -1,3 +1,4 @@
+import {setServiceMonth} from './lib/service-month';
 import {useDirectoryReturn} from './lib/use-directory-dialog';
 import DirectorySearch from './DirectorySearch';
 import RecipientOwners,{socialWorkers} from './RecipientOwners';
@@ -65,6 +66,8 @@ import {
   ListOrdered,
   Table2,
   ClipboardCheck,
+  Palette,
+  StickyNote,
   Pencil,
   Plus,
   RefreshCw,
@@ -118,12 +121,17 @@ const UserManual = lazy(() => import('./UserManual'));
 const OperationsDashboard = lazy(() => import('./OperationsDashboard'));
 const DocumentRegister = lazy(() => import('./DocumentRegister'));
 const DevelopmentTickets = lazy(() => import('./DevelopmentTickets'));
+const UserChecklist = lazy(() => import('./UserChecklist'));
+const DesignGallery = lazy(() => import('./DesignGallery'));
+const MemoSort = lazy(() => import('./MemoSort'));
 const EvaluationAnalysis = lazy(() => import('./EvaluationAnalysis'));
 const InstitutionResources = lazy(() => import('./InstitutionResources'));
 const RecipientImport = lazy(() => import('./RecipientImport'));
 const ProspectManagement = lazy(() => import('./ProspectManagement'));
 const WorkVisits = lazy(() => import('./WorkVisits'));
 const WorkRfid = lazy(() => import('./WorkRfid'));
+const TodayDashboard=lazy(()=>import('./TodayDashboard'));
+const TodayBoard=lazy(()=>import('./TodayBoard'));
 const WorkHub = lazy(() => import('./WorkHub'));
 const Inbox = lazy(() => import('./Inbox'));
 const RecipientServiceMonth = lazy(() => import('./RecipientServiceMonth'));
@@ -139,7 +147,7 @@ const viewIcons: Record<ViewId, typeof ClipboardCheck> = {
   work: ClipboardCheck, inbox: InboxIcon, recipientServices: ClipboardCheck, staffServiceConnections: Link2, visits: Car, rfid: ClipboardCheck, copay: Wallet,
   recipients: Users, quickRegister: ClipboardCheck, prospects: Users, periodicChecks: ClipboardCheck, recipientStatus: Table2,
   staffDirectory: Users, employmentContracts: Briefcase, records: ClipboardCheck, staffCounseling: ClipboardCheck, training: GraduationCap, staffYearRoster: ListChecks, payroll: Calculator,
-  institution: Briefcase, evaluation: ListChecks, operationsDashboard: ListChecks, documentRegister: ListChecks, userManual: BookOpen, developmentTickets: ListOrdered,
+  institution: Briefcase, evaluation: ListChecks, operationsDashboard: ListChecks, documentRegister: ListChecks, userManual: BookOpen, developmentTickets: ListOrdered, userChecklist: ClipboardCheck, designGallery: Palette, memoSort: StickyNote,
 };
 
 function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Promise<void> }) {
@@ -166,7 +174,10 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
   const manualPosition=useRef({query:'',topic:'monthly'});
   const [ticketOrigin,setTicketOrigin]=useState<string>();
   const [monthJump,setMonthJump]=useState<MonthJump>();
-  const [activeView, setActiveViewState] = useState<ViewId>(() => viewFromSearch(window.location.search, 'recipients'));
+  const [activeView, setActiveViewState] = useState<ViewId>(() => viewFromSearch(window.location.search, 'work'));
+  const [showRemaining,setShowRemaining]=useState(false);
+  const [expiring,setExpiring]=useState<'수급자'|'직원'>();
+  const [balanceRequest,setBalanceRequest]=useState(0);
   // PC only: the menu can move from the sidebar to tabs across the top. Remembered per browser.
   const [navLayout, setNavLayout] = useState<'side' | 'top'>(() => { try { return localStorage.getItem('miso.navLayout') === 'top' ? 'top' : 'side'; } catch { return 'side'; } });
   const [wideScreen, setWideScreen] = useState(() => typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(min-width: 621px)').matches);
@@ -238,6 +249,8 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
     if(next==='copay')setCopayOpened(true);
     setRecipientHandoff(focus??null);
     setOwnerPanel(false);
+    setShowRemaining(false);
+    setExpiring(undefined);
     setMonthJump(undefined);
     setActiveViewState(next);
     return true;
@@ -1552,13 +1565,13 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
         <Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}>
         <MonthNavigation.Provider value={{jump:monthJump,go:jump=>{
           const view=['저장 대장 미반영','근무시간','청구 대조'].includes(jump.target)?'payroll':jump.target==='배정 미연결'?'staffServiceConnections':'rfid';
-          if(goTo(view))setMonthJump(jump);
+          if(goTo(view)){setServiceMonth(jump.month);setMonthJump(jump);}
         }}}>
         <WorkOperationStatus/>
         {activeView !== 'work' && activeView !== 'records' && <LocationBar view={activeView}/>}
         {copayLinkBusy && <p className="copay-link-status" role="status">수급자 기초정보를 확인하고 있습니다.</p>}
         {(copayLinkError || copayPendingLink) && !copayRecipientPicker && <div className="error-banner" role="alert">{copayLinkError || '수급자 정보는 저장되었습니다. 종합현황 연결을 확인하고 있습니다.'}{copayPendingLink ? <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>void retryCopayRecipientLink()}>종합현황 연결 다시 시도</button> : <button type="button" className="secondary-button" disabled={copayLinkBusy} onClick={()=>setCopayLinkError('')}>알림 닫기</button>}</div>}
-        {copayOpened && <section className="copay-management-panel" hidden={activeView!=="copay"}><ScreenGuide view="copay"/><Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}><CopayManagement onDirty={setCopayDirty} onBusy={setCopayBusy} onRecipient={row=>void openCopayRecipient(row)} recipientRevision={copayRecipientRevision} active={activeView==='copay'}/></Suspense></section>}
+        {copayOpened && <section className="copay-management-panel" hidden={activeView!=="copay"}><ScreenGuide view="copay"/><Suspense fallback={<p role="status" className="screen-loading">화면을 불러오는 중입니다.</p>}><CopayManagement key={balanceRequest} balanceOnly={balanceRequest>0} onDirty={setCopayDirty} onBusy={setCopayBusy} onRecipient={row=>void openCopayRecipient(row)} recipientRevision={copayRecipientRevision} active={activeView==='copay'}/></Suspense></section>}
         {activeView === "quickRegister" ? <QuickRegister recipients={recipients} users={socialWorkers}
           loading={isLoading} loadError={errorMessage} reload={()=>void fetchRecipients(false)}
           onDirty={setRegisterDirty} onBusy={setRegisterBusy}
@@ -1574,9 +1587,21 @@ function App({ authUser, onSignOut }: { authUser: AuthUser; onSignOut: () => Pro
           onDirty={setServiceDirty} onBusy={setServiceBusy} onManageStaff={() => setActiveView('staffDirectory')}
           onReload={() => {void fetchEmploymentContracts();void fetchRecipients();}} onEdit={contract => {
             setServiceConditionMode(!contract.isDraft); openEmploymentRenewalPanel(contract,true);
-          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "operationsDashboard" ? <OperationsDashboard/> : activeView === "documentRegister" ? <DocumentRegister/> : activeView === "userManual" ? <UserManual position={manualPosition} navigate={goTo}/> : activeView === "developmentTickets" ? <DevelopmentTickets key={authUser.id} userId={authUser.id} origin={ticketOrigin} navigate={(view,id)=>{
+          }} /> : activeView === "payroll" ? <Payroll onDirty={setPayrollDirty} onBusy={setPayrollBusy}/> : activeView === "training" ? <StaffTraining onDirty={setTrainingDirty} onBusy={setTrainingBusy}/> : activeView === "recipientStatus" ? <RecipientStatus onDirty={setRecipientStatusDirty} onOpenMatching={() => goTo('staffServiceConnections')} onOpenServices={() => goTo('recipientServices')}/> : activeView === "staffYearRoster" ? <StaffYearRoster onOpenStaffDirectory={() => goTo('staffDirectory')}/> : activeView === "periodicChecks" ? <RecipientPeriodicChecks recipients={recipients} onDirty={setPeriodicDirty} onBusy={setPeriodicBusy}/> : activeView === "staffCounseling" ? <StaffCounseling onDirty={setCounselingDirty} onBusy={setCounselingBusy}/> : activeView === "operationsDashboard" ? <OperationsDashboard/> : activeView === "documentRegister" ? <DocumentRegister expiring={expiring}/> : activeView === "userManual" ? <UserManual position={manualPosition} navigate={goTo}/> : activeView === "userChecklist" ? <UserChecklist key={authUser.id} userId={authUser.id}/> : activeView === "designGallery" ? <DesignGallery userId={authUser.id} navigate={goTo}/> : activeView === "memoSort" ? <MemoSort authUser={authUser} navigate={goTo}/> : activeView === "developmentTickets" ? <DevelopmentTickets key={authUser.id} userId={authUser.id} origin={ticketOrigin} navigate={(view,id)=>{
             if(goTo(view))setTicketOrigin(id);
-          }}/> : activeView === "evaluation" ? <EvaluationAnalysis/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty}/> : activeView === "work" ? <WorkHub onOpenInbox={openInbox} /> : activeView === "inbox" ? <Inbox key={inboxItemId || 'list'} initialItemId={inboxItemId || undefined} onOpenBoard={() => goTo('work')} onDirty={setInboxDirty} onBusy={setInboxBusy} onSummary={setInboxUnreviewed}/> : activeView === "recipients" ? (
+          }}/> : activeView === "evaluation" ? <EvaluationAnalysis/> : activeView === "institution" ? <InstitutionResources onDirty={setInstitutionDirty} onBusy={setInstitutionBusy}/> : activeView === "prospects" ? <ProspectManagement onDirty={setProspectDirty} onBusy={setProspectBusy}/> : activeView === "visits" ? <section className="work-hub"><WorkVisits showRemaining={showRemaining} key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onBusy={setVisitsBusy} onDirty={setVisitsDirty}/></section> : activeView === "rfid" ? <section className="work-hub"><WorkRfid onBusy={setRfidBusy}/></section> : activeView === "copay" ? null : activeView === "recipientServices" ? <RecipientServiceMonth key={recipientHandoff?.id||'all'} initialRecipient={recipientHandoff??undefined} onDirty={setServiceDirty} onBusy={setServiceBusy}/> : activeView === "records" ? <StaffRecords onDirty={setRecordsDirty} userId={authUser.id} onOpenManual={() => goTo('userManual')}/> : activeView === "work" ? <WorkHub onOpenInbox={openInbox} onOpenMemoSort={() => goTo('memoSort')}>
+            <TodayBoard navigate={view => { goTo(view); }}/>
+            <TodayDashboard copayDirty={copayDirty||copayBusy} open={(dest,month)=>{
+              if(dest==='직원'||dest==='수급자'){
+                if(goTo('documentRegister'))setExpiring(dest);
+              }else if(goTo(dest)){
+                if(dest==='copay'&&(copayDirty||copayBusy))return;
+                setServiceMonth(month);
+                if(dest==='visits')setShowRemaining(true);
+                if(dest==='copay')setBalanceRequest(n=>n+1);
+              }
+            }}/>
+          </WorkHub> : activeView === "inbox" ? <Inbox key={inboxItemId || 'list'} initialItemId={inboxItemId || undefined} onOpenBoard={() => goTo('work')} onDirty={setInboxDirty} onBusy={setInboxBusy} onSummary={setInboxUnreviewed}/> : activeView === "recipients" ? (
           <section className="recipient-directory-workspace">
         <PageHeading guide="recipients" title={viewTitles.recipients}>
           <div className="heading-actions">

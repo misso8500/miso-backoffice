@@ -872,3 +872,38 @@ CREATE TABLE IF NOT EXISTS work_manual_revisions (
 );
 ALTER TABLE work_manual_revisions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON work_manual_revisions FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS work_memo_transfers (
+  id TEXT PRIMARY KEY,
+  memo_id TEXT NOT NULL REFERENCES work_quick_memos(id),
+  destination TEXT NOT NULL CHECK(destination IN ('task','journal','rfid')),
+  target TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  undone_at TEXT,
+  undone_by TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS work_memo_transfers_live ON work_memo_transfers(memo_id) WHERE undone_at IS NULL;
+ALTER TABLE work_memo_transfers ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_memo_transfers FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS work_duty_checks (
+  month TEXT NOT NULL,
+  duty TEXT NOT NULL,
+  ref TEXT NOT NULL DEFAULT '',
+  done_at TEXT NOT NULL,
+  done_by TEXT NOT NULL,
+  PRIMARY KEY(month,duty,ref)
+);
+ALTER TABLE work_duty_checks ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_duty_checks FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS work_quick_memo_dismissals (
+  memo_id TEXT PRIMARY KEY REFERENCES work_quick_memos(id),
+  reason TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+ALTER TABLE work_quick_memo_dismissals ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_quick_memo_dismissals FROM PUBLIC, anon, authenticated;

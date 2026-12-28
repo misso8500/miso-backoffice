@@ -11,7 +11,7 @@ const closeups={
   fix:'셀 오류 목록',
   duplicate:'중복 번호 확인',
 };
-type Screen=Exclude<ViewId,'userManual'>|keyof typeof closeups;
+type Screen=Exclude<ViewId,'userManual'|'userChecklist'|'designGallery'|'memoSort'>|keyof typeof closeups;
 const captions:Record<Screen,string>={
   monthly:'상단에서 다음 업무를 읽고 아래 건수를 눌러 해당 목록을 엽니다.',
   tag:'자료 기준 시각과 점검 항목 아래에서 날짜별 누락 기록을 확인합니다.',
@@ -20,7 +20,7 @@ const captions:Record<Screen,string>={
   compare:'왼쪽은 청구자료, 오른쪽은 지급자료입니다. 각 파일의 귀속월과 금액 열을 확인합니다.',
   fix:'셀 주소를 보고 원본을 수정합니다. 여러 건이면 셀 오류 목록을 내려받습니다.',
   duplicate:'같은 대조 번호로 묶인 청구 행과 지급 행의 금액을 비교합니다.',
-  work:'이 달의 할 일에서 새 업무를 적거나 등록된 업무의 진행 상태를 확인합니다.',
+  work:'오늘의 업무에서 확인할 대상을 누릅니다. 아래 이 달의 할 일에서 새 업무를 적고 진행 상태를 확인합니다.',
   inbox:'지금 가져오기로 연락을 모은 뒤 마감 설정 기준을 확인합니다.',
   recipientServices:'상단의 연도와 월을 선택하고 아래에 표시되는 업무 현황을 확인합니다.',
   staffServiceConnections:'월별 배정과 수급자별 근무 조건을 상단 탭에서 전환합니다.',

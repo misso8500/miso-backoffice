@@ -373,3 +373,7 @@
 }
 /* Phones: stay above the bottom tab bar (MobileTabBar). */
 @media(max-width:620px){.development-indicator{bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 8px)}}
+
+/* DEV badge sits bottom-right; lift the guide card above it so [닫기] is never covered (dev only). */
+body:has(.development-indicator) .ds-guide { bottom: calc(12px + 2.5rem + 8px); }
+@media(max-width:767px){body:has(.development-indicator) .ds-guide{bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 3rem)}}

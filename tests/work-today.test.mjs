@@ -1,0 +1,202 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createSqliteWorkStore } from '../server/work-task-stores.mjs';
+import { handleWorkTasks } from '../server/work-tasks.mjs';
+import { carePlanTestDatabase } from './fixtures/care-plan-db.mjs';
+import { readFileSync } from 'node:fs';
+import { seoulToday } from '../shared/inbox-deadlines.mjs';
+import { addDays } from '../shared/duty-rules.mjs';
+import { hireSql } from '../server/work-today.mjs';
+
+const today = seoulToday();
+
+const user = { id: 'google-a', email: 'a@example.com', name: '가상직원' };
+const date = '2026-12-05';
+const now = '2026-12-01T00:00:00.000Z';
+
+async function setup(t) {
+  const db = carePlanTestDatabase();
+  db.exec('CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT NOT NULL,contract_start_date TEXT NOT NULL,contract_end_date TEXT,is_draft INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1);');
+  t.after(() => db.close());
+  const store = createSqliteWorkStore(db, () => true);
+  process.env.AUTH_ALLOWED_EMAILS = user.email;
+  const a = await store.members(user, [user.email]);
+  return { db, store, a };
+}
+const person = (db, id, start, extra = {}) => db.prepare(`INSERT INTO recipients(id,name,birth_date,long_term_care_number,care_grade,service_start_date,service_end_date,enabled,is_draft,created_at,updated_at)
+  VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(id, extra.name ?? '가상수급', '1940-01-01', 'L' + id, '3', start, '2027-12-31', 1, 0, now, now);
+
+test('todo order, tone, targets', async t => {
+  const { db, store, a } = await setup(t);
+  await store.createQuickMemo({ title: '늦은 포스트잇', requestId: randomUUID(), dueDate: addDays(today, -40) }, a);
+  await store.createQuickMemo({ title: '기한 없음', requestId: randomUUID() }, a);
+  person(db, 'r1', today);
+  const { todo, duties } = await store.today(today, a);
+  const memos = todo.filter(item => item.kind === 'memo' || item.kind === 'service');
+  assert.deepEqual(memos.map(i => [i.kind, i.tone, i.target]), [
+    ['memo', 'late', 'memoSort'], ['service', 'warn', 'recipients'], ['memo', 'todo', 'memoSort']]);
+  assert.equal(todo.at(-1).title, '기한 없음');
+  assert.equal(todo[0].title, '늦은 포스트잇');
+  const dues = todo.map(i => i.due).filter(Boolean);
+  assert.deepEqual(dues, [...dues].sort());
+  assert.ok(todo.some(i => i.kind === 'duty' && i.target === 'payroll'));
+  assert.ok(duties.every(d => d.doneAt === null && d.source === null));
+});
+
+test('manual check is idempotent and reversible', async t => {
+  const { db, store, a } = await setup(t);
+  await store.checkDuty('2026-12', 'insurance', { done: true }, a);
+  await store.checkDuty('2026-12', 'insurance', { done: true }, a);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM work_duty_checks').get().n, 1);
+  let row = (await store.today(date, a)).duties.find(d => d.id === 'insurance' && !d.ref);
+  assert.ok(row.doneAt); assert.equal(row.source, 'manual'); assert.equal(row.tone, 'done');
+  assert.ok(!(await store.today(date, a)).todo.some(i => i.id === 'duty:insurance:'));
+  await store.checkDuty('2026-12', 'insurance', { done: false }, a);
+  row = (await store.today(date, a)).duties.find(d => d.id === 'insurance' && !d.ref);
+  assert.equal(row.doneAt, null); assert.equal(row.source, null);
+  await assert.rejects(store.checkDuty('2026-12', 'nope', { done: true }, a), { status: 400 });
+  await assert.rejects(store.checkDuty('2026-13', 'payroll', { done: true }, a), { status: 400 });
+});
+
+test('auto signals win', async t => {
+  const { db, store, a } = await setup(t);
+  db.prepare('INSERT INTO payroll_months(month,version,payload,updated_by,updated_at) VALUES(?,?,?,?,?)').run('2026-11', 2, JSON.stringify({ status: 'confirmed' }), 'x', now);
+  db.prepare('INSERT INTO recipient_periodic_meetings(year,half,payload,version,updated_by,updated_at) VALUES(?,?,?,?,?,?)').run(2026, 2, JSON.stringify({ meetingDate: '2026-12-02', appliedDate: '' }), 1, 'x', now);
+  await store.checkDuty('2026-12', 'payroll', { done: true }, a);
+  const { duties } = await store.today(date, a);
+  assert.equal(duties.find(d => d.id === 'payroll').source, 'auto');
+  assert.equal(duties.find(d => d.id === 'monitoring').source, 'auto');
+  assert.equal(duties.find(d => d.id === 'visits').source, null);
+});
+
+test('hires add event duties', async t => {
+  const { db, store, a } = await setup(t);
+  db.prepare('INSERT INTO employment_contracts VALUES(?,?,?,?,?,?)').run('c1', '가상신입', '2026-12-03', '2027-12-02', 0, 1);
+  db.prepare('INSERT INTO employment_contracts VALUES(?,?,?,?,?,?)').run('c2', '가상초안', '2026-12-03', '', 1, 1);
+  const { duties } = await store.today(date, a);
+  assert.deepEqual(duties.filter(d => d.ref).map(d => [d.id, d.ref]), [['hireReport', '가상신입'], ['insurance', '가상신입']]);
+  await store.checkDuty('2026-12', 'hireReport', { ref: '가상신입', done: true }, a);
+  assert.equal((await store.today(date, a)).duties.find(d => d.id === 'hireReport').source, 'manual');
+});
+
+test('rfidUnchecked counts days before today', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r2', '2026-01-01');
+  const records = Object.fromEntries(['01', '02', '03', '04'].map(d => [`2026-12-${d}`, { checked: d !== '04', note: '' }]));
+  db.prepare('INSERT INTO work_rfid_months(month,recipient_id,payload,version,updated_by,updated_at) VALUES(?,?,?,?,?,?)').run('2026-12', 'r2', JSON.stringify({ settings: {}, records }), 1, 'x', now);
+  const result = await store.today(date, a);
+  assert.equal(result.rfidUnchecked, 1);
+  const rfid = result.todo.find(i => i.kind === 'rfid');
+  assert.equal(rfid.target, 'rfid'); assert.equal(rfid.tone, 'warn');
+});
+
+function rfid(db, id, days) {
+  const records = Object.fromEntries(Object.entries(days).map(([d, checked]) => [`2026-12-${d}`, { checked, note: '' }]));
+  db.prepare('INSERT INTO work_rfid_months(month,recipient_id,payload,version,updated_by,updated_at) VALUES(?,?,?,?,?,?)').run('2026-12', id, JSON.stringify({ settings: {}, records }), 1, 'x', now);
+}
+
+test('rfidUnchecked skips weekends', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r2', '2026-01-01');
+  rfid(db, 'r2', { '01': true, '02': true, '03': true, '04': true, '07': true });
+  // 12-05 and 12-06 are Sat/Sun with no records; today (12-08) is excluded.
+  assert.equal((await store.today('2026-12-08', a)).rfidUnchecked, 0);
+});
+
+test('rfidUnchecked needs every recipient with a record checked', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r2', '2026-01-01'); person(db, 'r3', '2026-01-01', { name: '가상둘' });
+  rfid(db, 'r2', { '01': true, '02': true, '03': true, '04': true, '07': true });
+  rfid(db, 'r3', { '01': true, '02': true, '03': false, '04': true, '07': true });
+  const result = await store.today('2026-12-08', a);
+  assert.equal(result.rfidUnchecked, 1);
+  assert.equal(result.todo.find(i => i.kind === 'rfid').due, '2026-12-03');
+});
+
+test('dismiss service memo stays closed', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r3', today);
+  const service = (await store.today(today, a)).todo.find(i => i.kind === 'service');
+  await assert.rejects(store.dismissQuickMemo(service.id, { reason: '' }, a), { status: 400 });
+  await assert.rejects(store.dismissQuickMemo(service.id, { reason: 'x'.repeat(201) }, a), { status: 400 });
+  await store.dismissQuickMemo(service.id, { reason: '중복 등록' }, a);
+  const memo = db.prepare('SELECT * FROM work_quick_memos WHERE id=?').get(service.id);
+  assert.ok(memo.closed_at); assert.equal(memo.closed_by_name, '가상직원');
+  assert.equal(db.prepare('SELECT manual FROM service_change_memos WHERE memo_id=?').get(service.id).manual, 1);
+  assert.equal(db.prepare('SELECT reason FROM work_quick_memo_dismissals WHERE memo_id=?').get(service.id).reason, '중복 등록');
+  await assert.rejects(store.dismissQuickMemo(service.id, { reason: '다시' }, a), { status: 409 });
+  assert.ok(!(await store.today(today, a)).todo.some(i => i.kind === 'service'));
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM work_quick_memos WHERE closed_at IS NULL AND deleted_at IS NULL').get().n, 0);
+});
+
+test('routes', async t => {
+  const { store } = await setup(t);
+  const call = async (method, url, body) => {
+    const request = { method, url, headers: {}, async *[Symbol.asyncIterator]() { if (body) yield Buffer.from(JSON.stringify(body)); } };
+    let out;
+    await handleWorkTasks(request, {}, (_r, status, json) => { out = { status, json }; }, store, user);
+    return out;
+  };
+  const got = await call('GET', `/api/work/today?date=${date}`);
+  assert.equal(got.status, 200); assert.ok(Array.isArray(got.json.todo));
+  assert.equal((await call('GET', '/api/work/today?date=bad')).status, 400);
+  assert.equal((await call('PUT', '/api/work/duties/2026-12/payroll', { done: true })).status, 200);
+  const memo = await store.createQuickMemo({ title: '닫을 것', requestId: randomUUID() }, await store.members(user, [user.email]));
+  assert.equal((await call('POST', `/api/work/quick-memos/${memo.id}/dismiss`, {})).status, 400);
+  assert.equal((await call('POST', `/api/work/quick-memos/${memo.id}/dismiss`, { reason: '불필요' })).status, 200);
+});
+
+test('past or future month does not sync service memos', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r4', today);
+  await store.today(addDays(today, -60), a);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM service_change_memos').get().n, 0);
+  await store.today(today, a);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM service_change_memos').get().n, 1);
+});
+
+test('open memo query is capped', async t => {
+  const { db, store, a } = await setup(t);
+  for (let i = 0; i < 3; i++) await store.createQuickMemo({ title: '오래된 ' + i, requestId: randomUUID() }, a);
+  db.prepare('UPDATE work_quick_memos SET created_at=?').run(new Date(Date.parse(today) - 90 * 86400000).toISOString());
+  await store.createQuickMemo({ title: '최근', requestId: randomUUID() }, a);
+  await store.createQuickMemo({ title: '오래됐지만 기한 있음', requestId: randomUUID(), dueDate: today }, a);
+  db.prepare("UPDATE work_quick_memos SET created_at=? WHERE title='오래됐지만 기한 있음'").run('2020-01-01T00:00:00.000Z');
+  const titles = (await store.today(today, a)).todo.filter(i => i.kind === 'memo').map(i => i.title).sort();
+  assert.deepEqual(titles, ['오래됐지만 기한 있음', '최근'].sort());
+});
+
+test('hire query is portable to Postgres BOOLEAN columns', () => {
+  assert.ok(!/COALESCE|=\s*0|<>\s*0/.test(hireSql));
+  assert.match(hireSql, /is_draft IS NOT TRUE AND enabled IS NOT FALSE/);
+  const pg = readFileSync(new URL('../server/postgres/schema.sql', import.meta.url), 'utf8');
+  assert.match(pg, /ALTER TABLE employment_contracts ADD COLUMN IF NOT EXISTS is_draft BOOLEAN/);
+  for (const statement of readFileSync(new URL('../server/work-duty-schema.sql', import.meta.url), 'utf8').match(/[^;]+;/g)) assert.ok(pg.includes(statement.trim()));
+  for (const name of ['work_duty_checks', 'work_quick_memo_dismissals']) assert.ok(pg.includes(`ALTER TABLE ${name} ENABLE ROW LEVEL SECURITY`));
+});
+
+test('postgres-adapter: today, check, dismiss', async t => {
+  const db = carePlanTestDatabase();
+  db.exec('CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT NOT NULL,contract_start_date TEXT NOT NULL,contract_end_date TEXT,is_draft INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1);');
+  t.after(() => db.close());
+  createSqliteWorkStore(db, () => true); // creates the same tables the Postgres bootstrap has
+  const { createPostgresWorkStore } = await import('../server/work-task-stores.mjs');
+  const bridge = { async connect() { return { async query(sql, params = []) {
+    if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) { db.exec(sql); return { rows: [], rowCount: 0 }; }
+    const values = [], converted = sql.replace(/ FOR UPDATE/g, '').replace(/\$(\d+)/g, (_, n) => { values.push(params[Number(n) - 1]); return '?'; });
+    const rows = db.prepare(converted).all(...values); return { rows, rowCount: rows.length };
+  }, release() {} }; } };
+  const store = createPostgresWorkStore(bridge, () => true);
+  const a = await store.members(user, [user.email]);
+  db.prepare('INSERT INTO employment_contracts VALUES(?,?,?,?,?,?)').run('c1', '가상신입', today, '', 0, 1);
+  person(db, 'r5', today);
+  const first = await store.today(today, a);
+  assert.ok(first.duties.some(d => d.id === 'hireReport'));
+  await store.checkDuty(today.slice(0, 7), 'hireReport', { ref: '가상신입', done: true }, a);
+  const service = first.todo.find(i => i.kind === 'service');
+  await store.dismissQuickMemo(service.id, { reason: '확인함' }, a);
+  const second = await store.today(today, a);
+  assert.equal(second.duties.find(d => d.id === 'hireReport').source, 'manual');
+  assert.ok(!second.todo.some(i => i.kind === 'service'));
+});

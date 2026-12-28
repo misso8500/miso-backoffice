@@ -1,4 +1,4 @@
-// 출근부 fast entry (typed times, Enter, many days at once) and the provisional month: fill, print, 일지 before confirmation.
+// 출근부 보드 fast entry (typed times in 직접 입력, many days by weekday chips) and the provisional month: fill, print, 일지 before confirmation.
 import assert from 'node:assert/strict';
 import {createServer as httpServer} from 'node:http';
 import {spawn} from 'node:child_process';
@@ -29,29 +29,42 @@ try{
  async function printed(name){await button(name).click();const iframe=page.locator('iframe[title="근무기록 인쇄"]').last();await iframe.waitFor({state:'attached'});const frame=await(await iframe.elementHandle()).contentFrame();await frame.locator('article').first().waitFor({state:'attached'});const html=await frame.content();await page.evaluate(()=>document.querySelectorAll('iframe[title="근무기록 인쇄"]').forEach(node=>node.remove()));return html;}
  await field('기록 대상 직원').selectOption({index:1});await field('서류 성명').fill('테스트 직원');await button('기본정보 저장').click();await field('작성 월').waitFor();
 
- // A past month: type times as digits, Enter goes down the column, 인정시간 follows.
- await field('작성 월').fill('2026-09');await field('2026-09-01 출근').waitFor();
- await field('2026-09-01 출근').click();await page.keyboard.type('1000');await page.keyboard.press('Enter');
- assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'2026-09-02 출근');
- assert.deepEqual([await value('2026-09-01 출근'),await value('2026-09-01 인정시간')],['10:00','7']);
- await page.keyboard.type('930');await page.keyboard.press('Tab');await page.keyboard.type('630');await page.keyboard.press('Tab');
- assert.deepEqual([await value('2026-09-02 출근'),await value('2026-09-02 퇴근'),await value('2026-09-02 인정시간')],['09:30','18:30','8']);
- await field('2026-09-03 퇴근').fill('99');await page.keyboard.press('Tab');assert.equal(await field('2026-09-03 퇴근').getAttribute('aria-invalid'),'true');
- await field('2026-09-03 퇴근').fill('18');await page.keyboard.press('Tab');assert.equal(await value('2026-09-03 퇴근'),'18:00');
- // Many days: every Monday off, then a Shift range with its own times.
- await button('월요일 선택').click();await button('휴무로').click();
- assert.deepEqual([await value('2026-09-07 근태'),await value('2026-09-28 근태'),await value('2026-09-08 근태')],['off','off','work']);
- await field('2026-09-08 선택').click();await field('2026-09-11 선택').click({modifiers:['Shift']});await page.getByText('4일 선택',{exact:true}).waitFor();
- await field('일괄 출근').fill('13');await field('일괄 퇴근').fill('6');await page.keyboard.press('Tab');await shot('bulk');await button('출근 4시간으로 입력').click();
- assert.deepEqual([await value('2026-09-10 출근'),await value('2026-09-10 퇴근'),await value('2026-09-10 인정시간'),await value('2026-09-14 근태')],['13:00','18:00','4','off']);
- await button('변경 내용 저장').click();await page.getByText('서버에 저장했습니다.',{exact:true}).waitFor();await button('저장됨').waitFor();
+ const cell=(m,d)=>page.getByRole('button',{name:new RegExp(`^${m}월 ${d}일 .요일( ·|$)`)});
+ const text=async(m,d)=>((await cell(m,d).getAttribute('aria-label')).split(' · ')[1]??'');
+ const panel=page.locator('aside.ds-panel');
+
+ // A past month on the board: type times as digits in 직접 입력, Enter applies, wrong text is flagged.
+ await field('작성 월').fill('2026-09');await cell(9,1).waitFor();
+ await cell(9,1).click();await panel.getByRole('heading',{name:/9월 1일/}).waitFor();
+ await field('직접 입력 출근').click();await page.keyboard.type('1000');await page.keyboard.press('Enter');
+ assert.equal(await value('직접 입력 출근'),'10:00');
+ await field('직접 입력 퇴근').click();await page.keyboard.type('630');await page.keyboard.press('Tab');
+ assert.equal(await value('직접 입력 퇴근'),'18:30','630 after 10:00 is the evening');
+ await field('직접 입력 퇴근').fill('99');await page.keyboard.press('Tab');assert.equal(await field('직접 입력 퇴근').getAttribute('aria-invalid'),'true');
+ await field('직접 입력 퇴근').fill('18');await page.keyboard.press('Tab');assert.equal(await value('직접 입력 퇴근'),'18:00');
+ await button('직접 입력').click();assert.equal(await text(9,1),'10–18');
+ // Many days: every Monday off with one chip, then the days still open as 종일 근무.
+ await button('선택 해제').click();await button('월요일 선택').click();await panel.getByRole('heading',{name:'4일 선택'}).waitFor();
+ assert.equal(await button('월요일 선택').getAttribute('aria-pressed'),'true');
+ await panel.getByRole('button',{name:'휴무',exact:true}).click();
+ assert.deepEqual([await text(9,7),await text(9,28)],['휴무','휴무']);assert.notEqual(await text(9,8),'휴무');
+ // Every Wednesday with typed times of its own (13 → 13:00, 6 after it → 18:00).
+ await button('선택 해제').click();await button('수요일 선택').click();await panel.getByRole('heading',{name:'5일 선택'}).waitFor();
+ await field('직접 입력 출근').fill('13');await page.keyboard.press('Tab');await field('직접 입력 퇴근').fill('6');await page.keyboard.press('Tab');
+ await button('직접 입력').click();
+ assert.deepEqual([await text(9,2),await text(9,30),await text(9,7),await text(9,1)],['13–18','13–18','휴무','10–18']);
+ await shot('bulk');
+ await button('선택 해제').click();
+ await button('저장').click();await page.getByText('서버에 저장했습니다.',{exact:true}).waitFor();
 
  // Next month, all of it still ahead: fill, print as 가안, write the 일지, and both confirmations stay closed.
- const [year,month]=recurrenceToday().split('-').map(Number),next=new Date(Date.UTC(year,month,1)).toISOString().slice(0,7);
- await field('작성 월').fill(next);await field(`${next}-01 근태`).waitFor();assert.equal(await value(`${next}-01 근태`),'pending');
+ const [year,month]=recurrenceToday().split('-').map(Number),next=new Date(Date.UTC(year,month,1)).toISOString().slice(0,7),nm=Number(next.slice(5));
+ await field('작성 월').fill(next);await cell(nm,1).waitFor();assert.equal(await text(nm,1),'미입력');
  assert.equal(await button('근거로 빈 날짜 채우기').count(),0);
  await button('월말까지 가안 채우기').click();await page.getByText('월말까지 기본 근무로 가안을 채우고 저장했습니다.',{exact:false}).waitFor();
- const kinds=await page.locator('.staff-kind-select').evaluateAll(list=>list.map(item=>item.value));assert(kinds.every(kind=>['work','off'].includes(kind))&&kinds.includes('work'));
+ const days=new Date(Date.UTC(Number(next.slice(0,4)),nm,0)).getUTCDate(),kinds=[];
+ for(let d=1;d<=days;d++)kinds.push(await text(nm,d));
+ assert(kinds.every(kind=>kind==='09–18'||kind==='휴무')&&kinds.includes('09–18'),kinds.join(','));
  await shot('provisional');
  assert.match(await printed('가안 인쇄'),/<body class="is-draft">/);
  await button('이달 확정').click();await page.getByText('미래 근무·연차 사용은 아직 확정할 수 없습니다.',{exact:false}).waitFor();
@@ -62,8 +75,8 @@ try{
  assert.equal(await value('오전 업무'),'RFID 확인','written text stays');assert.equal(await value('오후 업무'),'급여대장 작성 및 산출');
  await shot('journal');
  const journal=await printed('가안 인쇄');assert.match(journal,/is-draft/);assert.match(journal,/RFID 확인/);assert.match(journal,/급여 이의 신청 확인/);assert.match(journal,/청구 밑작업/);
- assert.equal((journal.match(/<article/g)??[]).length,kinds.filter(kind=>kind==='work').length,'one page per planned work day');
- await page.setViewportSize({width:390,height:844});await button('출근부').click();await field(`${next}-01 근태`).waitFor();await field('일괄 출근').scrollIntoViewIfNeeded();await shot('mobile');
+ assert.equal((journal.match(/<article/g)??[]).length,kinds.filter(kind=>kind==='09–18').length,'one page per planned work day');
+ await page.setViewportSize({width:390,height:844});await button('출근부').click();await cell(nm,1).waitFor();await button('평일 전체 선택').scrollIntoViewIfNeeded();await shot('mobile');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways page scroll on a phone');
- assert.deepEqual(errors,[]);console.log('PASS typed times, bulk entry, provisional 출근부 and 업무수행일지');
+ assert.deepEqual(errors,[]);console.log('PASS board typed times, weekday bulk entry, provisional 출근부 and 업무수행일지');
 }finally{await browser?.close();await server?.close();if(api.exitCode===null){api.kill();await once(api,'exit');}await new Promise(resolve=>auth.close(resolve));await rm(dir,{recursive:true,force:true});}

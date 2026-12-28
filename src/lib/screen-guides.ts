@@ -7,9 +7,16 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   quickRegister: { steps: ['인정서와 계약서를 보며 원하는 순서로 입력합니다.', '누락 항목을 누르면 해당 칸으로 이동합니다.', '여러 명을 등록할 때는 [저장 후 계속 등록]을 누릅니다.'] },
   work: {
     steps: [
-      '할 일을 적고 [붙이기]를 누릅니다.',
-      '마치면 그 포스트잇의 [완료]를 누릅니다.',
-      '일한 사람의 도장을 누르면 기록이 남습니다.',
+      '급한 일부터 위에 있습니다.',
+      '줄의 버튼으로 해당 화면에 갑니다.',
+      '진행표 칸을 눌러 완료를 체크합니다.',
+    ],
+  },
+  memoSort: {
+    steps: [
+      '포스트잇을 누릅니다.',
+      '오른쪽에서 보낼 곳과 내용을 확인합니다.',
+      '[옮기기]를 누르면 다음 포스트잇으로 넘어갑니다.',
     ],
   },
   inbox: {
@@ -102,10 +109,10 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   },
   records: {
     steps: [
-      '[출근부]의 예외 날짜만 고치고 [이달 확정]을 누릅니다.',
+      '날짜를 누르거나 끌어서 고릅니다.',
+      '근무 형태 버튼을 누릅니다.',
+      '⚠ 날은 오른쪽 근거를 보고 고칩니다.',
       '미리 만들 때는 [월말까지 가안 채우기]를 누릅니다.',
-      '[업무수행일지]도 보고 [검토하고 일지 확정]을 누릅니다.',
-      '확정한 달은 [확정 월 인쇄]로 뽑습니다.',
     ],
     notHere: '요양보호사 일지는 스마트 장기요양 앱에서 씁니다.',
   },
@@ -170,6 +177,19 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
       '뒤로 가기를 누르면 보던 설명으로 돌아옵니다.',
     ],
   },
+  userChecklist: {
+    steps: [
+      '업무를 고르고 단계마다 미리보기를 봅니다.',
+      '처음 맡은 근무자가 혼자 할 수 있는지 판정하고 메모를 남깁니다.',
+      '[편집 모드]에서 받는 경로와 관찰 내용을 고칩니다.',
+    ],
+  },
+  designGallery: {
+    steps: [
+      '부품을 바꾸면 이 화면과 기준 스크린샷을 함께 확인합니다.',
+      '[패널 열기]로 옆 패널이 열리고 닫히는지 봅니다.',
+    ],
+  },
   developmentTickets: {
     steps: [
       '디자인 개선에서 작업 범위와 완료 기준을 확인합니다.',
@@ -195,7 +215,7 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
 const key = (view: ViewId) => `miso.guide.${view}`;
 
 const initiallyFolded = new Set<ViewId>([
-  'recipients', 'staffDirectory', 'recipientServices', 'staffServiceConnections', 'developmentTickets', 'userManual',
+  'recipients', 'staffDirectory', 'recipientServices', 'staffServiceConnections', 'developmentTickets', 'userManual', 'userChecklist',
 ]);
 
 export function guideFolded(view: ViewId): boolean {

@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { CalendarDays, FolderOpen, House, UserRound, Users } from 'lucide-react';
+import { CalendarDays, Code, FolderOpen, House, UserRound, Users } from 'lucide-react';
 import './MobileTabBar.css';
 import { groupOf, navGroups, viewTitles, type NavGroup, type ViewId } from './lib/navigation';
 
-const icons: Record<NavGroup['icon'], typeof House> = { House, CalendarDays, UserRound, Users, FolderOpen };
+const icons: Record<NavGroup['icon'], typeof House> = { House, CalendarDays, UserRound, Users, FolderOpen, Code };
 
 /**
- * Phones only: five group tabs fixed at the bottom. A group with one screen opens it directly;
+ * Phones only: one tab per navGroup fixed at the bottom. A group with one screen opens it directly;
  * the others open a sheet listing their screens, with the account and 로그아웃 at the end.
  * App owns `sheetGroup` so the back button can close the sheet.
  */

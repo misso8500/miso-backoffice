@@ -49,7 +49,7 @@ try{
    assert(Math.abs((await first.boundingBox()).x-before)<=1,`${label}: body row first cell stays put`);
   }
   // 서비스 관리: the small round and pencil buttons keep their old size.
-  await open('이번 달 방문요양','서비스 관리');
+  await open('이번 달 마감','서비스 관리');
   const dot=page.locator('.service-month-table tbody [aria-label$="일정조율"]').first();await dot.waitFor();
   const pencil=page.locator('.service-month-table tbody [aria-label$="라운딩 일자 수정"]').first();await pencil.waitFor();
   const dim=async l=>{const b=await l.boundingBox();return [Math.round(b.width*10)/10,Math.round(b.height*10)/10];};

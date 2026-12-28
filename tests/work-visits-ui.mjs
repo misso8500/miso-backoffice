@@ -35,7 +35,7 @@ try{
   await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
   await openScreen(page,'라운딩');await page.getByLabel('라운딩 조회 월',{exact:true}).fill('2026-09');
-  // The month picked in one 이번 달 방문요양 screen carries over to the next one and back.
+  // The month picked in one 이번 달 마감 screen carries over to the next one and back.
   await openScreen(page,'RFID 확인');
   assert.equal(await page.locator('.work-rfid input[type="month"]').first().inputValue(),'2026-09');
   await openScreen(page,'라운딩');

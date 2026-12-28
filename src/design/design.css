@@ -1,0 +1,147 @@
+.ds-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  max-inline-size: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-strong);
+}
+.ds-chip-symbol { flex: none; }
+.ds-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ds-material-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-item);
+  padding: var(--space-item);
+  border: 1px solid var(--state-warning);
+  border-radius: var(--radius-content);
+  background: var(--state-warning-surface);
+  color: var(--state-warning);
+  font-size: var(--text-small);
+}
+.ds-material-action {
+  min-block-size: 2.75rem; /* 44px touch target */
+  padding-inline: var(--space-item);
+  border: 1px solid var(--state-warning);
+  border-radius: var(--radius-button);
+  background: var(--surface);
+  color: var(--state-warning);
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+
+.ds-empty-form { margin: 0; display: grid; gap: var(--space-item); }
+.ds-empty-form-row { display: grid; gap: 0.25em; }
+.ds-empty-form dt { color: var(--ink-muted); font-size: var(--text-caption); }
+.ds-empty-form dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-item); }
+.ds-empty-form-blank {
+  flex: 1 1 8em;
+  min-block-size: 2em;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-button);
+  background: var(--surface-sunken);
+}
+.ds-empty-form-value { color: var(--ink); font-size: var(--text-body); }
+.ds-empty-form-source {
+  padding: 0.25em var(--space-item);
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-button);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+.ds-material-action:focus-visible, .ds-empty-form-source:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* SidePanel */
+.ds-panel-layout { display: flex; align-items: flex-start; gap: var(--space-group); }
+.ds-panel-layout-main { flex: 1; min-width: 0; }
+.ds-panel-slot { flex: none; align-self: stretch; width: min(440px, 40vw); }
+.ds-panel-slot:empty { display: none; }
+.ds-panel {
+  position: sticky;
+  top: 0;
+  max-block-size: 100dvh;
+  overflow: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--line-strong);
+  color: var(--ink);
+}
+.ds-panel:focus { outline: none; }
+.ds-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-item); padding: var(--space-item) var(--space-group); border-bottom: 1px solid var(--line); }
+.ds-panel-title { margin: 0; font-size: var(--text-emphasis); font-weight: var(--weight-strong); }
+.ds-panel-body { flex: 1; overflow: auto; padding: var(--space-group); }
+.ds-panel-close, .ds-grid-cell, .ds-cal-day {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.ds-panel-close { padding: 0.25em var(--space-item); min-height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius-button); background: var(--surface); font-size: var(--text-small); }
+.ds-panel-scrim { position: fixed; inset: 0; z-index: 39; background: var(--ink); opacity: 0.4; }
+@media (max-width: 767px) {
+  .ds-panel-slot { display: contents; }
+  .ds-panel { position: fixed; z-index: 40; top: auto; right: 0; bottom: 0; left: 0; overflow: auto; width: auto; max-height: 85vh; border-left: 0; border-top: 1px solid var(--line-strong); border-radius: var(--radius-dialog) var(--radius-dialog) 0 0; }
+}
+
+/* GridBoard */
+.ds-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ds-grid-scroll { overflow: auto; }
+.ds-grid { border-collapse: separate; border-spacing: 0; font-size: var(--text-small); }
+.ds-grid-colhead, .ds-grid-rowhead, .ds-grid-corner { background: var(--surface-sunken); font-weight: var(--weight-strong); padding: 0.25em var(--space-item); border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.ds-grid-rowhead { position: sticky; left: 0; z-index: 1; border-right: 1px solid var(--line); }
+.ds-grid-td { padding: 0; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+.ds-grid-cell { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 44px; min-height: 44px; padding: 0.25em; border: 0; background: var(--surface); }
+.ds-grid-cell[data-empty] { background: var(--surface-sunken); }
+.ds-grid-cell:hover { background: var(--brand-soft); }
+.ds-grid-cell[data-selected] { background: var(--brand-soft); box-shadow: inset 0 0 0 2px var(--brand); }
+
+/* CalendarBoard */
+.ds-cal { display: flex; flex-direction: column; gap: 2px; user-select: none; touch-action: pan-y; }
+.ds-cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.ds-cal-weekday { padding: 0.25em; text-align: center; font-size: var(--text-small); font-weight: var(--weight-strong); color: var(--ink-muted); }
+.ds-cal-blank { min-height: 44px; }
+.ds-cal-day { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; padding: 0.25em; border: 1px solid var(--line); border-radius: var(--radius-button); background: var(--surface); font-size: var(--text-small); text-align: left; overflow: hidden; }
+.ds-cal-day[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); outline: 2px solid var(--brand-line); }
+.ds-cal-num { font-weight: var(--weight-strong); }
+.ds-cal-text { color: var(--ink-muted); font-size: var(--text-caption); }
+
+.ds-panel-close:focus-visible, .ds-grid-cell:focus-visible, .ds-cal-day:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* PostitCard */
+.ds-postit { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; min-height: 44px; padding: var(--space-group); border: 1px solid var(--line); border-radius: var(--radius-button) var(--radius-button) var(--radius-content) var(--radius-button); background: var(--postit); color: var(--ink); box-shadow: 0 1px 1px var(--line), 0 6px 12px -8px var(--line-strong); font: inherit; text-align: left; overflow-wrap: anywhere; }
+button.ds-postit { cursor: pointer; width: 100%; }
+.ds-postit-title { font-size: var(--text-emphasis); font-weight: var(--weight-strong); }
+.ds-postit-meta { font-size: var(--text-small); color: var(--ink); }
+.ds-postit-badge { font-size: var(--text-caption); font-weight: var(--weight-strong); }
+.ds-postit[data-selected] { outline: 3px solid var(--brand); outline-offset: 0; }
+.ds-postit[data-dimmed] { background: var(--surface-sunken); }
+.ds-postit[data-dimmed] > :not(.ds-postit-badge) { opacity: 0.45; }
+.ds-postit:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ds-postit[data-selected]:focus-visible { outline-color: var(--brand); box-shadow: 0 0 0 6px var(--focus); }
+
+/* GuideSlide */
+/* Stacking: page content and sticky table heads 1-4 < guide card 8 < tab bar and mobile sheet 9 < header and detail backdrop 10 < alert 20 < side panel 39-40 < DEV badge 50 < top notification 100.
+   The guide sits above page content but under every sheet and dialog. */
+.ds-guide { position: fixed; z-index: 8; right: var(--space-group); bottom: var(--space-group); width: min(320px, 90vw); display: flex; flex-direction: column; gap: var(--space-item); padding: var(--space-group); border: 1px solid var(--brand-line); border-left: 4px solid var(--brand-bar); border-radius: var(--radius-content); background: var(--surface); color: var(--ink); font-size: var(--text-small); box-shadow: 0 6px 16px -8px var(--line-strong); animation: ds-guide-in 220ms ease-out; }
+.ds-guide-steps { margin: 0; padding-left: 1.4em; }
+.ds-guide-nothere { margin: 0; color: var(--ink-muted); }
+.ds-guide-actions { display: flex; justify-content: space-between; align-items: center; gap: var(--space-item); }
+.ds-guide-actions > :only-child { margin-left: auto; }
+.ds-guide-link, .ds-guide-close { min-height: 44px; padding: 0 var(--space-item); border: 0; background: none; font: inherit; cursor: pointer; }
+.ds-guide-link { color: var(--brand); text-decoration: underline; }
+.ds-guide-close { border: 1px solid var(--line-strong); border-radius: var(--radius-button); font-weight: var(--weight-strong); }
+.ds-guide-link:focus-visible, .ds-guide-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@keyframes ds-guide-in { from { transform: translateX(110%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ds-guide { animation: none; } }
+@media (max-width: 767px) {
+  /* 폰: 떠 있지 않고 화면 흐름 안의 블록으로 놓는다(아래쪽 칸을 가리지 않는다). */
+  .ds-guide { position: static; width: auto; box-shadow: none; animation: none; }
+}

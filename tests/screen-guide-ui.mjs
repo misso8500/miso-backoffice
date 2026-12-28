@@ -29,7 +29,11 @@ async function open(page){
 /** The one visible guide box on the current screen (hidden screens such as a kept 본인부담금 panel do not count). */
 async function visibleGuide(page,title){
  const boxes=page.locator(`section[aria-label="${NAME}"]:visible`);
- for(let i=0;i<150&&await boxes.count()!==1;i++)await page.waitForTimeout(100);
+ // 포스트잇 정리 uses the design-v1 GuideSlide card instead of the PageHeading box; every other view stays strict.
+ const slides=page.locator('.ds-guide:visible');
+ const slideView=title===viewTitles.memoSort;
+ for(let i=0;i<150&&await boxes.count()!==1&&!(slideView&&await slides.count()===1);i++)await page.waitForTimeout(100);
+ if(slideView&&await boxes.count()===0){assert.equal(await slides.count(),1,`${title}: exactly one visible GuideSlide`);return slides.first();}
  assert.equal(await boxes.count(),1,`${title}: exactly one visible '${NAME}' box`);
  return boxes.first();
 }
@@ -42,10 +46,51 @@ try{
  const heights={};
  for(const [width,height,label] of [[1440,1000,'pc'],[390,844,'phone']]){
   const page=await browser.newPage({viewport:{width,height}}),errors=await open(page);
+  // 이번 달 점검 cards sit in a collapsed <details> under the 오늘 board; open it after every return.
+  const today=page.locator('details.today-dashboard');
+  const openCheck=async()=>{await today.waitFor();if(!await today.evaluate(e=>e.open))await today.locator('summary').click();};
+  await openCheck();
+  await today.getByText('달력 미등록',{exact:true}).waitFor({timeout:12000});
+  await page.waitForFunction(()=>!document.querySelector('.today-dashboard button:disabled'));
+  assert.equal(await today.getByRole('alert').count(),0,await today.innerText());
+  assert.equal(await today.locator('div button').count(),6);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await today.getByRole('button',{name:/라운딩 남은 대상/}).click();
+  await page.locator('.visit-month-roster h3:focus',{hasText:'남은 대상'}).waitFor({timeout:8000});
+  await page.goBack();
+  await openCheck();
+  for(const group of ['직원','수급자']){
+   await today.getByRole('button',{name:new RegExp(group)}).click();
+   assert.equal(await page.getByLabel('대상 구분',{exact:true}).inputValue(),group);
+   await page.locator('.register-filters [aria-pressed=true]',{hasText:'만료 임박'}).waitFor();
+   await page.goBack();
+   await openCheck();
+  }
+  await today.getByRole('button',{name:/본인부담금 미수.*미등록/}).waitFor();
+  await page.route('**/api/work/copay?*',async route=>{
+   const response=await route.fetch(),data=await response.json();
+   const row={id:1,name:'미수예시',grade:'4',rate:'15%',copay:100,usage:500,extra:0,sourceTotal:100,month:data.month};
+   await route.fulfill({json:{...data,version:1,rows:[row,{...row,id:2,name:'완납예시',payment:{amount:100}}]}});
+  });
+  await today.getByRole('button',{name:'새로고침'}).click();
+  await today.getByRole('button',{name:/본인부담금 미수.*1명/}).click({timeout:8000});
+  const frame=page.frameLocator('iframe[title="본인부담금 관리"]');
+  assert.equal(await frame.getByLabel('수납 상태',{exact:true}).inputValue({timeout:8000}),'balance');
+  await frame.getByText('미수예시',{exact:true}).first().waitFor({timeout:6000});
+  assert.equal(await frame.getByText('완납예시',{exact:true}).count(),0);
+  await page.unroute('**/api/work/copay?*');
+  await page.goBack();
+  await openCheck();
+  await page.route('**/api/work/month-overview?*',r=>r.fulfill({status:500,json:{error:'임시 오류'}}),{times:1});
+  await today.getByRole('button',{name:'새로고침'}).click();
+  await today.getByRole('alert').waitFor({timeout:8000});
+  await today.getByRole('button',{name:'새로고침'}).click();
+  await today.getByText('달력 미등록',{exact:true}).waitFor({timeout:8000});
   for(const [index,title] of titles.entries()){
    await openScreen(page,title);
    const box=await visibleGuide(page,title);
-   if(['수급자 기초정보','직원 기초정보','서비스 관리','서비스 매칭','사용 설명서','개발 티켓'].includes(title)){
+   if(title===viewTitles.memoSort){await page.evaluate(()=>window.scrollTo(0,0));await shot(page,`${S}/${label}-${String(index+1).padStart(2,'0')}-${title.replace(/[^\p{L}\p{N}]+/gu,'_')}.png`);continue;}
+   if(['수급자 기초정보','직원 기초정보','서비스 관리','서비스 매칭','사용 설명서','개발 티켓','사용자 점검표'].includes(title)){
     const show=box.getByRole('button',{name:NAME+' 보기',exact:true});
     await show.waitFor({timeout:5000});
     assert.equal(await box.locator('ol').count(),0);
@@ -64,8 +109,9 @@ try{
    // Phones: the box sits right under the title, above the screen's own heading buttons.
    const action=page.locator('.workspace-page-heading-actions:visible').first();
    if(label==='phone'&&await action.count()){
-    const first=await action.locator('button,a').first().boundingBox();
-    if(first)assert(rect.y+rect.height<=first.y,`${title}: box (${Math.round(rect.y)}) comes before the heading buttons (${Math.round(first.y)}) at 390`);
+    // Measure both after the scroll above; the taller 오늘 board can leave the page scrolled.
+    const first=await action.locator('button,a').first().boundingBox(),now=await box.boundingBox();
+    if(first)assert(now.y+now.height<=first.y,`${title}: box (${Math.round(now.y)}) comes before the heading buttons (${Math.round(first.y)}) at 390`);
    }
    if(label==='pc'&&await action.count()){
     const first=await action.locator('button,a').first().boundingBox();

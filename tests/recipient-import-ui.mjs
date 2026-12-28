@@ -29,7 +29,7 @@ try{
   const source=await importWorkbook({rows:[[name,'4등급','1940-01-01','','','','2026-01-01','2026-01-01','2027-12-31','2029-12-31'],[choiceName,'3등급','1950-01-01','','','예전 주소','','2026-01-01','2026-12-31'],[choiceName,'3등급','1950-01-01','','','최신 주소','','2026-10-01','2027-09-30'],['날짜오류','9등급','1940-02-31']],second:[[newName,'3등급','1950-02-01','','','새 주소']],brokenDrawing:true});
   const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
-  await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);await page.locator('.recipient-directory-row').first().waitFor();
+  await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html?view=recipients`);await page.getByRole('button',{name:'명단 전체 보기',exact:true}).click();await page.locator('.recipient-directory-row').first().waitFor();
   await page.getByRole('button',{name:'엑셀로 등록·업데이트',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'엑셀로 등록·업데이트',exact:true});await dialog.waitFor();
   const upload=()=>dialog.getByLabel('수급자 목록 XLSX',{exact:true}).setInputFiles({name:source.filename,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(source.file,'base64')});

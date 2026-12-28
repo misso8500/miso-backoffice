@@ -40,7 +40,7 @@ nav.year-roster-tabs > button.is-quiet:not([aria-current]) { color: var(--text-t
 .year-roster-table tbody th { color: var(--text-strong); font-size: var(--text-body); }
 .year-roster-table tbody tr:hover > * { background: var(--surface-tint); }
 .year-roster-table .is-number { text-align: right; width: 56px; }
-.year-roster-current { color: var(--text-accent); font-weight: 600; }
+.year-roster-current { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 .year-roster-note { display: inline-block; margin: 0 4px 2px 0; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text-accent); font-size: var(--text-caption); }
 
 @media (max-width: 620px) {

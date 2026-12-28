@@ -137,7 +137,8 @@ applyImport=async function(){
     selected.clear();query='';statusFilter='all';page=1;copayAccept(data);$('#import-dialog').close();notify('종합현황을 저장했습니다. 수납대장에서 이어서 입력하세요.');
   });
 };
-window.copayStart=function(api,onDirty,onBusy,onRecipient,initialMonth,onMonth){
+window.copayStart=function(api,onDirty,onBusy,onRecipient,initialMonth,onMonth,balanceOnly){
+  if(balanceOnly)statusFilter='balance';
   copayApi=api;window.copayOnDirty=onDirty;window.copayOnBusy=onBusy;window.copayOnRecipient=onRecipient;window.copayOnMonth=onMonth;
   if(typeof initialMonth==='string'&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(initialMonth))period=initialMonth;
   const status=document.createElement('p');status.id='copay-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');$('.tabs').before(status);

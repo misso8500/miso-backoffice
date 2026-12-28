@@ -6,6 +6,7 @@ import WorkCalendar from '../../src/WorkCalendar';
 import WorkTaskDetails from '../../src/WorkTaskDetails';
 import WorkOperationStatus from '../../src/WorkOperationStatus';
 import { completeWorkTask, loadWorkContext, loadWorkTasks, type WorkContext, type WorkTask } from '../../src/lib/work-tasks';
+import '../../src/design/tokens.css';
 import '../../src/styles.css';
 import '../../src/dev-workspace.css';
 
