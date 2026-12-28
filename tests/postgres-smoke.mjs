@@ -168,6 +168,14 @@ try {
     assert.deepEqual(result.checked, ['2026-12-14']); assert.deepEqual(result.skipped.issue, ['2026-12-15']);
     assert.equal(result.documents.r1.version, (before.r1 ?? 0) + 1);
     assert.equal(result.documents.r1.records['2026-12-14'].checked, true);
+    // 기록 없는 평일은 월 단위 표시로 점검, 설정 공휴일은 제외. 오늘 탭도 같은 기준.
+    const settings = await store.careSettings('2026');
+    await store.saveCareSettings('2026', { version: settings.version, holidays: { added: ['2026-12-18'], removed: ['2026-12-25'] } }, a);
+    const empty = await store.saveRfid('2026-12', { kind: 'bulkCheck', dates: ['2026-12-16', '2026-12-18'], versions: await versions(), tags: {} }, a);
+    assert.deepEqual([empty.checkedEmpty, empty.skipped.holiday], [['2026-12-16'], ['2026-12-18']]);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM work_rfid_checked_days WHERE month='2026-12'")).rows[0].n, 1);
+    const due = (await store.today('2026-12-17', a)).todo.find(i => i.kind === 'rfid');
+    assert.ok(due && due.due !== '2026-12-16');
   });
 } catch (error) { failed = true; console.log('FAIL setup'); console.log(error); }
 finally {

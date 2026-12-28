@@ -194,7 +194,9 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID bulkCheck
   await assert.rejects(store.saveRfid('2999-02', { ...body, dates: ['2999-02-01'], tags: {} }, current), { status: 400 });
   const result = await save(body);
   assert.deepEqual(result.checked, ['2000-02-01', '2000-02-03']);
-  assert.deepEqual(result.skipped, { issue: ['2000-02-02'], empty: ['2000-02-04'] });
+  assert.deepEqual(result.skipped, { issue: ['2000-02-02'], holiday: [] });
+  assert.deepEqual(result.checkedEmpty, ['2000-02-04']);
+  assert.deepEqual(db.prepare('SELECT month,date,checked_by FROM work_rfid_checked_days').all().map(r => ({ ...r })), [{ month: '2000-02', date: '2000-02-04', checked_by: 'tester' }]);
   const after = Object.fromEntries((await store.rfidMonth('2000-02')).rows.map(r => [r.id, r.document]));
   assert.equal(after.a.records['2000-02-01'].checked, true);
   assert.equal(after.a.records['2000-02-01'].note, '메모');
@@ -209,6 +211,11 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID bulkCheck
   await save({ recipientId: 'b', version: after.b.version, kind: 'review', entry, note: '근거' });
   const again = await save({ kind: 'bulkCheck', dates: ['2000-02-07'], versions: await versions(), tags: { b: { '2000-02-07': [ok('07')] } } });
   assert.deepEqual(again.skipped.issue, ['2000-02-07']);
+  // 설정에서 더한 공휴일은 기록이 있어도 점검 대상에서 뺀다.
+  await store.saveCareSettings('2000', { version: 0, holidays: { added: ['2000-02-08'] } }, current);
+  const holiday = await save({ kind: 'bulkCheck', dates: ['2000-02-08'], versions: await versions(), tags: { a: { '2000-02-08': [ok('08')] } } });
+  assert.deepEqual([holiday.checked, holiday.checkedEmpty, holiday.skipped.holiday], [[], [], ['2000-02-08']]);
+  assert.equal((await store.rfidMonth('2000-02')).rows.find(r => r.id === 'a').document.records['2000-02-08'], undefined);
 });
 
 for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: bulkCheck blocks a plan mismatch only when plan data was compared`, async t => {

@@ -19,13 +19,13 @@ function describe(r:Snapshot,edited=false){
 }
 const normalize=(s?:string)=>s?.replace(/\s/g,'').toUpperCase()
 export default function RfidCheck({month,people,locked,onSaving,onSaved,onRows,userId='',onOpenManual,onPlanned}:Props){
-  useEffect(()=>{onPlanned?.(!!plans)})
   const planInput=useRef<HTMLInputElement>(null)
   const [saving,setSaving]=useState(false),[message,setMessage]=useState('')
   const [recheck,setRecheck]=useState(false)
   const [notes,setNotes]=useState<Record<string,string>>({})
   const [choices,setChoices]=useState<Record<string,string>>({})
   const [source,setSource]=useState<Source>(),[plans,setPlans]=useState<Source>()
+  useEffect(()=>{onPlanned?.(!!plans)},[plans,onPlanned])
   const [busy,setBusy]=useState(false),[error,setError]=useState('')
   const [date,setDate]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState(filters[0])
   async function upload(file:File,plan:boolean,again=false){

@@ -6,7 +6,7 @@ import { blockingRfid } from '../shared/rfid-review.mjs';
 import { day, type compareRfid, type Tag } from './lib/rfid-check';
 import type { RfidDocument, RfidRecipient } from '../shared/work-rfid.mjs';
 
-type Result = { checked: string[]; skipped: { issue: string[]; empty: string[] }; documents: Record<string, RfidDocument> };
+type Result = { checked: string[]; checkedEmpty: string[]; skipped: { issue: string[]; holiday: string[] }; documents: Record<string, RfidDocument> };
 const weekend = (d: string) => [0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay());
 const days = (list: string[]) => list.map(d => Number(d.slice(8))).join(', ') + '일';
 
@@ -46,7 +46,8 @@ export default function RfidBulkCheck({ month, people, transfers, planned, disab
       setSelected([]);
       const parts = [`${result.checked.length}일 점검 완료`];
       if (result.skipped.issue.length) parts.push(`이상 건이 남은 ${result.skipped.issue.length}일(${days(result.skipped.issue)}) 건너뜀`);
-      if (result.skipped.empty.length) parts.push(`기록 없는 ${result.skipped.empty.length}일 건너뜀`);
+      if (result.checkedEmpty.length) parts.push(`기록 없는 날 ${result.checkedEmpty.length}일 점검`);
+      if (result.skipped.holiday.length) parts.push(`공휴일 ${result.skipped.holiday.length}일 제외`);
       if (weekendCount) parts.push(`주말 ${weekendCount}일 제외`);
       setLine(parts.join(' · '));
     } catch (e) { setError(e instanceof Error ? e.message : '점검 내역을 저장하지 못했습니다.'); }

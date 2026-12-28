@@ -216,3 +216,17 @@ test('한도 초과 예상 줄은 초과자가 있을 때만 recipientServices�
   assert.equal(row.limit.over, true); assert.equal(row.limit.amount, 57020 * 27); assert.equal(row.limit.limit, 1528200);
   assert.equal(month.rows.find(r => r.id === 'r3').limit.over, false);
 });
+
+test('rfidUnchecked treats bulk-marked empty days and holidays as done', async t => {
+  const { db, store, a } = await setup(t);
+  person(db, 'r2', '2026-01-01');
+  rfid(db, 'r2', { '01': true, '02': true, '03': true, '04': true, '07': true });
+  // 21~24일은 기록 없음: 21·22일은 묶음 점검 표시, 23일은 공휴일로 지정, 24일만 남는다. 25일은 기본 공휴일.
+  for (const d of ['21', '22']) db.prepare('INSERT INTO work_rfid_checked_days VALUES(?,?,?,?)').run('2026-12', `2026-12-${d}`, 'x', now);
+  await store.saveCareSettings('2026', { version: 0, holidays: { added: ['2026-12-23'] } }, a);
+  const days = ['08', '09', '10', '11', '14', '15', '16', '17', '18'];
+  db.prepare("UPDATE work_rfid_months SET payload=? WHERE recipient_id='r2'").run(JSON.stringify({ settings: {}, records: Object.fromEntries(['01', '02', '03', '04', '07', ...days].map(d => [`2026-12-${d}`, { checked: true, note: '' }])) }));
+  const result = await store.today('2026-12-28', a);
+  assert.equal(result.rfidUnchecked, 1);
+  assert.equal(result.todo.find(i => i.kind === 'rfid').due, '2026-12-24');
+});

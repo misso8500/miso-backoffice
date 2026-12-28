@@ -26,6 +26,8 @@ function saveReview(reviews,body,month,actor,now){
   review.completion={after:snapshot,note:note.trim(),updatedAt:now,updatedBy:actor}
 }
 import { workError } from './work-tasks.mjs';
+import { resolveHolidays } from '../shared/care-rates.mjs';
+import { loadCareOverrides } from './care-settings.mjs';
 import { recipientNotDeleted } from './recipient-deletions.mjs';
 import { emptyRfidSettings, rfidMonthDates } from '../shared/work-rfid.mjs';
 const monthValid = value => typeof value === 'string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value);
@@ -69,6 +71,7 @@ async function bulkCheck(transaction, month, body, current) {
     for (const [d, list] of Object.entries(byDate)) if (picked.includes(d)) (tags[id] ??= {})[d] = cleanTags(list, d);
   }
   return transaction(async q => {
+    const holidays = new Set(resolveHolidays(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored));
     const now = new Date().toISOString();
     const people = (await q(`SELECT id FROM recipients WHERE ${recipientNotDeleted()} ORDER BY id`, [])).rows.map(r => r.id);
     const alive = new Set(people);
@@ -82,10 +85,15 @@ async function bulkCheck(transaction, month, body, current) {
       const row = (await q(`SELECT * FROM work_rfid_months WHERE month=$1 AND recipient_id=$2${q.forUpdate ?? ''}`, [month, id])).rows[0];
       docs.set(id, document(row));
     }
-    const checked = [], skipped = { issue: [], empty: [] }, touched = new Set();
+    const checked = [], checkedEmpty = [], skipped = { issue: [], holiday: [] }, touched = new Set();
     for (const d of [...picked].sort()) {
+      if (holidays.has(d)) { skipped.holiday.push(d); continue; }
       const targets = [...docs].filter(([id, doc]) => doc.records[d] || tags[id]?.[d]);
-      if (!targets.length) { skipped.empty.push(d); continue; }
+      if (!targets.length) {
+        // 서비스가 없던 평일: 월 단위 표시로 점검 완료를 남긴다(Ruling K).
+        await q('INSERT INTO work_rfid_checked_days(month,date,checked_by,checked_at) VALUES($1,$2,$3,$4) ON CONFLICT(month,date) DO NOTHING RETURNING month', [month, d, current.me.id, now]);
+        checkedEmpty.push(d); continue;
+      }
       if (targets.some(([id, doc]) => openIssue(doc, d, tags[id]?.[d] ?? doc.records[d]?.tags))) { skipped.issue.push(d); continue; }
       checked.push(d);
       for (const [id, doc] of targets) {
@@ -102,7 +110,7 @@ async function bulkCheck(transaction, month, body, current) {
       if (!saved) throw workError(409, 'RFID 내역이 변경되었습니다. 최신 내역을 불러와 주세요.');
       documents[id] = document(saved);
     }
-    return { month, checked, skipped, documents };
+    return { month, checked, checkedEmpty, skipped, documents };
   });
 }
 export function createRfidStore(transaction, read) {

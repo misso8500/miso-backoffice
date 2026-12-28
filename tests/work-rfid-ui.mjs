@@ -65,7 +65,7 @@ try {
           bulk = body; const checked = body.dates.filter(d => doc.records[d]);
           for (const d of checked) doc.records[d] = { ...doc.records[d], checked: true };
           doc.version++; documents.set(month, doc);
-          return route.fulfill({ json: { month, checked, skipped: { issue: [], empty: body.dates.filter(d => !checked.includes(d)) }, documents: { a: doc } } });
+          return route.fulfill({ json: { month, checked, checkedEmpty: body.dates.filter(d => !checked.includes(d)), skipped: { issue: [], holiday: [] }, documents: { a: doc } } });
         }
         assert.equal(body.version, doc.version); saves++;
         if(body.kind==='review') doc.reviews=[{before:body.entry,reason:body.note,createdAt:new Date().toISOString(),createdBy:'tester'}]

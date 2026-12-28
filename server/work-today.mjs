@@ -75,10 +75,14 @@ async function rfidUnchecked(q, date) {
   for (const row of (await q(`SELECT w.payload FROM work_rfid_months w JOIN recipients r ON r.id=w.recipient_id WHERE w.month=$1 AND ${recipientNotDeleted('r')}`, [month])).rows) {
     for (const [day, record] of Object.entries(json(row.payload, {}).records ?? {})) if (record) state.set(day, (state.get(day) ?? true) && record.checked === true);
   }
+  // 기록 없는 날은 날짜 묶음 점검이 남긴 월 단위 표시가 있으면 점검한 날로 본다. 공휴일은 주말처럼 뺀다.
+  const marked = new Set((await q('SELECT date FROM work_rfid_checked_days WHERE month=$1', [month])).rows.map(r => r.date));
+  const holidays = new Set(resolveHolidays(month.slice(0, 4), (await loadCareOverrides(q, month.slice(0, 4))).stored));
   const missing = [];
   for (let day = month + '-01'; day < date; day = addDays(day, 1)) {
     const weekday = new Date(day + 'T00:00:00Z').getUTCDay();
-    if (weekday !== 0 && weekday !== 6 && state.get(day) !== true) missing.push(day);
+    const done = state.has(day) ? state.get(day) === true : marked.has(day);
+    if (weekday !== 0 && weekday !== 6 && !holidays.has(day) && !done) missing.push(day);
   }
   return missing;
 }
