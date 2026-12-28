@@ -13,8 +13,8 @@ export function hasBalance(row:Bill){
 
 
 export type TodoItem={kind:'memo'|'service'|'duty'|'rfid'|'limit'|'basics'|'payroll';id:string;title:string;due:string|null;tone:StatusTone;mine:boolean;related?:string;target:ViewId};
-export type DutyId='payroll'|'visits'|'insurance'|'copayDocs'|'monitoring'|'hireReport'|'staffCounsel';
-export type DutyRow={id:DutyId;title:string;due:string;kind:'monthly'|'half'|'quarter'|'event';ref?:string;doneAt:string|null;source:'auto'|'manual'|null;tone:StatusTone};
+export type DutyId='payroll'|'visits'|'insurance'|'copayDocs'|'monitoring'|'hireReport'|'staffCounsel'|'insuranceAcq'|'insuranceLoss'|'severance';
+export type DutyRow={id:DutyId;title:string;due:string;kind:'monthly'|'half'|'quarter'|'event';ref?:string;month?:string;doneAt:string|null;source:'auto'|'manual'|null;tone:StatusTone};
 export type TodayData={todo:TodoItem[];duties:DutyRow[];rfidUnchecked:number};
 
 /** 자동 완료 근거(서버 autoSignals와 같은 신호). */
@@ -26,7 +26,7 @@ export const autoReason:Partial<Record<DutyId,string>>={
   staffCounsel:'분기 안 직원 상담일지가 저장되어 자동 완료',
 };
 
-export const dutyKey=(d:Pick<DutyRow,'id'|'ref'>)=>`${d.id}:${d.ref??''}`;
+export const dutyKey=(d:Pick<DutyRow,'id'|'ref'|'month'>)=>`${d.id}:${d.ref??''}${d.month?':'+d.month:''}`;
 export const dutyLabel=(d:Pick<DutyRow,'title'|'ref'|'kind'>)=>d.kind==='event'&&d.ref?`${d.title} · ${d.ref}`:d.title;
 const dayMs=(iso:string)=>Date.parse(iso.slice(0,10)+'T00:00:00Z');
 /** 완료 칸 문구: 완료일, 남은 일수, 또는 N일 지남. */

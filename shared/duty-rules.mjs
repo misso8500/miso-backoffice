@@ -33,7 +33,7 @@ function lastDay(month) {
   return toIso(Date.UTC(y, m, 0));
 }
 
-export function dutiesFor(month, { holidays = [], hires = [] } = {}) {
+export function dutiesFor(month, { holidays = [], hires = [], staffEvents = [] } = {}) {
   const m = Number(month.slice(5, 7));
   const duties = [
     { id: 'payroll', title: '급여계산', due: weekdaysBefore(payday(month, holidays), 2, holidays), kind: 'monthly' },
@@ -47,6 +47,15 @@ export function dutiesFor(month, { holidays = [], hires = [] } = {}) {
     const due = addDays(hire.contractDate, 1);
     duties.push({ id: 'hireReport', title: '입사보고', due, kind: 'event', ref: hire.name });
     duties.push({ id: 'insurance', title: '사회보험 가입확인', due, kind: 'event', ref: hire.name });
+  }
+  // 입사·퇴사 신고 점검: 기한이 이 달에 드는 것만. 금액 계산은 하지 않는다.
+  for (const e of staffEvents) {
+    const items = e.kind === 'hire' ? [['insuranceAcq', '사회보험 취득 신고', 1]]
+      : [['insuranceLoss', '사회보험 상실 신고', 1], ['severance', '퇴직금 확인', 14]];
+    for (const [id, title, days] of items) {
+      const due = addDays(e.date, days);
+      if (due.slice(0, 7) === month) duties.push({ id, title, due, kind: 'event', ref: e.name });
+    }
   }
   return duties;
 }

@@ -83,7 +83,7 @@ export default function TodayBoard({navigate}:{navigate:(view:ViewId)=>void}){
         onCellClick={(rowId,colId)=>{
           const d=byKey.get(rowId);
           if(colId!=='done'||!d||d.source==='auto')return;
-          void run(()=>checkDuty(month,d.id,d.ref,!d.doneAt),'체크를 저장하지 못했습니다.');
+          void run(()=>checkDuty(d.month??month,d.id,d.ref,!d.doneAt),'체크를 저장하지 못했습니다.');
         }}/>}
     </section>
   </section>;

@@ -1,7 +1,8 @@
 import {useContext} from 'react';
 import {MonthNavigation} from './lib/month-jump';
 import PayrollAudit from './PayrollAudit';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { employmentEvents, monthEvents } from '../shared/employment-events.mjs';
 import { loadEmploymentContracts, loadRecipients, requestJson } from './storage';
 import {
   buildMonthRows, confirmPayrollMonth, headerIssues, loadPreviousHours, loadPayrollMonth, loadPayrollProfiles, loadPayrollSettings, migrateLegacyRows, previousHours,
@@ -167,6 +168,8 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
   const loadMessage = loadProblem ? `${loadProblem}${loadFailures.profiles ? '를' : '을'} 불러오지 못했습니다 — 다시 조회해 주세요.` : '';
   const profilesBlocked = loadFailures.profiles ? '근로자 급여 정보를 불러오지 못했습니다 — 다시 조회해 주세요. 불러오기 전에는 저장할 수 없습니다.' : '';
   const lines = snapshot?.lines ?? liveLines;
+  const staffEvents = useMemo(() => monthEvents(employmentEvents(contracts.filter(c => !c.isDraft && (c as { enabled?: boolean }).enabled !== false)
+    .map(c => ({ name: c.workerName, birth: c.workerBirthDate, start: c.contractStartDate, end: c.contractEndDate }))), month), [contracts, month]);
   const issueWorkers = headerIssues(lines, noTaxTable);
   const missingProfiles = [...workers.keys()].filter(key => !profiles[key]).length;
   const issueCount = lines.filter(line => line.issues.length).length;
@@ -281,7 +284,7 @@ export default function Payroll({ onDirty, onBusy }: { onDirty: (value: boolean)
         onRefresh={data.status === 'draft' ? refreshFromRoster : undefined} />}
       {step === 'ledger' && <PayrollRequests requests={requests} busy={busy} onError={text => { setError(text); loadPayrollRequests(month).then(value => setRequests(value.requests ?? [])).catch(() => {}); }}
         onChange={next => setRequests(old => old.map(item => item.id === next.id ? next : item))} />}
-      {step === 'ledger' && <PayrollLedger month={month} status={data.status} lines={lines} rows={rows}
+      {step === 'ledger' && <PayrollLedger staffEvents={staffEvents} month={month} status={data.status} lines={lines} rows={rows}
         settings={snapshot?.settings ?? yearSettings} copays={snapshot?.copays ?? copays} profileOf={profileOf} missingProfile={key => !profiles[key]}
         canFix={(key, field) => { const saved = profiles[key]?.profile; return Boolean(saved && (field === 'care' ? saved.insured.health : saved.insured[field])); }}
         editable={!locked && !busy} busy={busy} confirmBlock={confirmBlock} confirmWarn={confirmWarn} onOverride={setOverride} onFixed={setFixed}

@@ -387,9 +387,18 @@ const scenarios=[
   const profiles=(await call('work/payroll/profiles')).profiles;
   const insured={dependents:1,longevity:false,severe:{},insured:{pension:true,health:true,employment:true},severance:null,fixedDeductions:{},position:''};
   await call(`work/payroll/profiles?key=${encodeURIComponent(key)}`,'PUT',{version:profiles[key]?.version??0,profile:insured});
+  // 입사·퇴사 칩: 가명보호의 계약을 5월 입사·5월 퇴사로 바꿔 내려준다(저장 자료는 그대로).
+  await page.route('**/api/employment-contracts',async route=>{
+    if(route.request().method()!=='GET')return route.fallback();
+    const response=await route.fetch(),list=await response.json();
+    return route.fulfill({response,json:list.map(item=>item.id==='pay-c-visit'?{...item,contractStartDate:'2026-05-10',contractEndDate:'2026-05-31'}:item)});
+  });
   await openMonth(page,'2026-05');
   await page.getByRole('button',{name:'2 급여대장',exact:true}).click();
   const table=page.getByRole('table',{name:'2026-05 급여대장'});await table.waitFor();
+  const chipRow=table.locator('tbody tr[data-worker]').filter({hasText:'가명보호'});
+  await chipRow.getByText('입사',{exact:true}).waitFor();await chipRow.getByText('퇴사',{exact:true}).waitFor();
+  assert.equal(await table.locator('tbody tr[data-worker]').filter({hasText:'다명초안'}).getByText('입사',{exact:true}).count(),0,'초안 계약은 칩 없음');
   // 연도 설정: 간이세액표가 비어 있으면 안내, 산재 요율 0이면 안내.
   await page.getByRole('button',{name:'연도 설정',exact:true}).click();
   let settingsDialog=page.getByRole('dialog',{name:'2026년 급여 설정'});await settingsDialog.waitFor();

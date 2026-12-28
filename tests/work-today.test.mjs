@@ -76,9 +76,36 @@ test('hires add event duties', async t => {
   db.prepare('INSERT INTO employment_contracts VALUES(?,?,?,?,?,?)').run('c1', '가상신입', '2026-12-03', '2027-12-02', 0, 1);
   db.prepare('INSERT INTO employment_contracts VALUES(?,?,?,?,?,?)').run('c2', '가상초안', '2026-12-03', '', 1, 1);
   const { duties } = await store.today(date, a);
-  assert.deepEqual(duties.filter(d => d.ref).map(d => [d.id, d.ref]), [['hireReport', '가상신입'], ['insurance', '가상신입']]);
+  assert.deepEqual(duties.filter(d => d.ref).map(d => [d.id, d.ref]), [['hireReport', '가상신입'], ['insurance', '가상신입'], ['insuranceAcq', '가상신입']]);
   await store.checkDuty('2026-12', 'hireReport', { ref: '가상신입', done: true }, a);
   assert.equal((await store.today(date, a)).duties.find(d => d.id === 'hireReport').source, 'manual');
+});
+
+test('staff events: today items, carry-over until checked, renewal is not a hire', async t => {
+  const { db, store, a } = await setup(t);
+  const add = (id, name, start, end) => db.prepare('INSERT INTO employment_contracts VALUES(?,?,?,?,?,?)').run(id, name, start, end, 0, 1);
+  add('e1', '가상입사', '2026-11-30', '');
+  add('e2', '가상퇴사', '2026-01-01', '2026-12-01');
+  add('e3', '가상갱신', '2025-01-01', '2025-12-31');
+  add('e4', '가상갱신', '2026-01-01', '');
+  add('e5', '가상십일월', '2026-10-01', '2026-11-20');
+  const staff = d => d.filter(x => ['insuranceAcq', 'insuranceLoss', 'severance'].includes(x.id)).map(x => [x.id, x.ref, x.due, x.month ?? '']);
+  const first = await store.today(date, a);
+  assert.deepEqual(staff(first.duties).map(x => x.join(' ')).sort(), [
+    'insuranceAcq 가상십일월 2026-10-02 2026-10', 'insuranceAcq 가상입사 2026-12-01 ', 'insuranceLoss 가상십일월 2026-11-21 2026-11',
+    'insuranceLoss 가상퇴사 2026-12-02 ', 'severance 가상십일월 2026-12-04 ', 'severance 가상퇴사 2026-12-15 '].sort());
+  const todo = first.todo.filter(i => i.kind === 'duty' && i.related && i.title.match(/신고|퇴직금/));
+  assert.equal(todo.length, 6);
+  assert.ok(todo.every(i => i.target === 'employmentContracts'));
+  assert.equal(todo.find(i => i.related === '가상입사').tone, 'late');
+  await store.checkDuty('2026-12', 'insuranceAcq', { ref: '가상입사', done: true }, a);
+  await store.checkDuty('2026-11', 'insuranceLoss', { ref: '가상십일월', done: true }, a);
+  await store.checkDuty('2026-10', 'insuranceAcq', { ref: '가상십일월', done: true }, a);
+  await store.checkDuty('2026-12', 'severance', { ref: '가상십일월', done: true }, a);
+  const second = await store.today(date, a);
+  assert.deepEqual(staff(second.duties.filter(d => !d.doneAt)).map(x => x[0] + x[1]).sort(), ['insuranceLoss가상퇴사', 'severance가상퇴사']);
+  assert.equal(second.duties.find(d => d.id === 'insuranceAcq').source, 'manual');
+  assert.equal(second.todo.filter(i => i.kind === 'duty' && i.related === '가상갱신').length, 0);
 });
 
 test('rfidUnchecked counts days before today', async t => {

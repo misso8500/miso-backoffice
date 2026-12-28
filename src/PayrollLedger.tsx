@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { ledgerColumns, payRow, type HourRow, type LedgerLine, type PayrollSettings, type WorkerProfile } from '../shared/payroll-rules.mjs';
 import { downloadBlob, exportLedgerWorkbook, ledgerFileName, ledgerTotals, ledgerValue, ledgerWages, wageText } from './lib/payroll-export';
 import type { PayrollStatus } from './lib/payroll';
+import { personKey } from '../shared/employment-events.mjs';
+import { StatusChip } from './design/StatusChip';
+import './design/payroll-ledger-events.css';
 
 const won = (value: number) => value.toLocaleString('ko-KR');
 const pct = (rate: number) => `${Number((rate * 100).toFixed(4))}%`;
@@ -66,6 +69,8 @@ const rowItems: [keyof ReturnType<typeof emptyPay>, string][] = [['base', '기�
 function emptyPay() { return { base: 0, weeklyHoliday: 0, annualLeave: 0, holiday: 0, laborDay: 0, longevity: 0, severe: 0, education: 0, vehicle: 0, meal: 0, otherNonTaxable: 0 }; }
 
 type Props = {
+  /** 귀속월 안의 입사·퇴사(사람별) */
+  staffEvents?: Map<string, ('hire' | 'leave')[]>;
   month: string; status: PayrollStatus; lines: LedgerLine[]; rows: HourRow[]; settings: PayrollSettings; copays: Record<string, number>;
   profileOf: (key: string) => WorkerProfile; missingProfile: (key: string) => boolean;
   /** "다음 달에도 이 금액": 저장한 급여 정보가 있고 그 보험에 가입한 사람만 */
@@ -79,7 +84,7 @@ type Props = {
   onProfile: (key: string) => void; onConfirm: () => void; onReopen: (reason: string) => Promise<boolean>; reopenBlock?: string;
 };
 
-export default function PayrollLedger({ month, status, lines, rows, settings, copays, profileOf, missingProfile, canFix, editable, busy, confirmBlock, confirmWarn,
+export default function PayrollLedger({ staffEvents, month, status, lines, rows, settings, copays, profileOf, missingProfile, canFix, editable, busy, confirmBlock, confirmWarn,
   onOverride, onFixed, onProfile, onConfirm, onReopen, reopenBlock = '' }: Props) {
   const [open, setOpen] = useState<string[]>([]);
   const [cell, setCell] = useState<{ key: string; path: string } | null>(null);
@@ -137,7 +142,10 @@ export default function PayrollLedger({ month, status, lines, rows, settings, co
               {index + 1} {expanded ? '▾' : '▸'}</button></td>;
             if (key === 'workerName') return <th scope="row" key={key}>
               <button type="button" className="payroll-name" aria-label={`${line.workerName} 급여 정보`} onClick={() => onProfile(line.workerKey)}>{line.workerName}</button>
-              {missing && <span className="payroll-status">급여 정보 필요</span>}</th>;
+              {(missing || staffEvents?.has(personKey(line.workerName, line.birth))) && <span className="payroll-name-chips">
+                {missing && <span className="payroll-status">급여 정보 필요</span>}
+                {staffEvents?.get(personKey(line.workerName, line.birth))?.map(kind => kind === 'hire'
+                  ? <StatusChip key={kind} tone="todo" label="입사" /> : <StatusChip key={kind} tone="warn" label="퇴사" />)}</span>}</th>;
             if (key === 'wage') return <td key={key}>{wageText(line, wages)}</td>;
             const value = ledgerValue(line, key);
             const overridden = line.overridden.includes(key);
