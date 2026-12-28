@@ -7,3 +7,7 @@ nav.counseling-navigation { padding:12px;background:var(--surface-selected);bord
 @media(max-width:1080px) { .counseling-workspace { grid-template-columns:minmax(0,1fr); }.counseling-record-list { grid-template-columns:repeat(2,minmax(0,1fr));max-height:220px; }.counseling-search { max-width:none; }.counseling-filters { max-width:360px; }.counseling-document-region .staff-counseling-paper { max-width:none; } }
 @media(max-width:620px) { .counseling-heading-actions { width:100%; }.counseling-heading-actions>button { flex:1; }.counseling-record-list { grid-template-columns:minmax(0,1fr);max-height:190px; }.counseling-document-toolbar>div:last-child { width:100%; }.counseling-document-toolbar>div:last-child>button { flex:1;min-width:0;width:auto; }.counseling-save-footer .primary-button { width:100%; }nav.counseling-navigation>span { margin:5px 8px 0;flex-basis:100%; } }
 @media(prefers-reduced-motion:reduce) { .counseling-loading svg { animation:none; } }
+
+.counseling-grid{margin:0 0 16px;display:grid;gap:8px;min-width:0}
+.counseling-grid h2{margin:0;font-size:var(--text-emphasis)}
+.counseling-grid h2 small{font-weight:var(--weight-regular);color:var(--ink-muted)}
