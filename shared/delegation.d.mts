@@ -2,7 +2,7 @@ export type DelegationScopes={certificate:boolean;carePlanUse:boolean;welfareEqu
 export type Delegation={staffId:string;staffName:string;reason:string;scopes:DelegationScopes;date:string};
 export type DelegationPerson={name:string;residentRegistrationNumber:string;registeredAddress:string;address:string;phone:string;ownerId?:string;checklist?:Record<string,{na?:boolean}|undefined>};
 export type DelegationStaff={name:string;birthDate:string};
-export type CenterInfo={address:string;phone:string};
+export type CenterInfo={rep?:string;address:string;phone:string};
 export type DelegationPrint={recipient:{name:string;birthDate:string;address:string;phone:string;mobile:string;reason:string};agent:{name:string;birthDate:string;relation:'other';relationText:string;address:string;phone:string;mobile:''};scopes:DelegationScopes;date:string};
 export const centerInfo:Readonly<CenterInfo>;
 export const delegationScopes:Record<keyof DelegationScopes,string>;

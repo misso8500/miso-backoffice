@@ -3,6 +3,7 @@ export type BundleForm={pdf:string;pages:number|null;fields:BundleField[];cover?
 export type ScheduleDay='mon'|'tue'|'wed'|'thu'|'fri'|'sat'|'sun';
 type DateKey<P extends string>=`${P}.y`|`${P}.m`|`${P}.d`;
 export type FieldKey='name'|'birth'|'address'|'phone'|'grade'|'number'|'centerPhone'|'caregiver'
+ |'center.rep'|'center.address'|'signer.name'|'signer.relation'
  |'guardian.name'|'guardian.relation'|'guardian.phone'|'guardian.address'|'guardian.birth'
  |'reduction.general'|'reduction.reduced'|'reduction.basic'
  |DateKey<'period.start'>|DateKey<'period.end'>|DateKey<'date'>|`schedule.${1|2}.${ScheduleDay}`;

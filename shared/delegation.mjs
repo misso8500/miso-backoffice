@@ -2,7 +2,7 @@
 // 대리인은 센터 직원이다. 저장하는 값에는 주민번호와 직원 생년월일을 담지 않는다.
 import {residentBirthDate} from './care-application.mjs';
 
-export const centerInfo=Object.freeze({address:'광주광역시 광산구 수등로258번길10, 205호',phone:'062-952-8500'});
+export const centerInfo=Object.freeze({rep:'신 수연',address:'광주광역시 광산구 수등로258번길10, 205호',phone:'062-952-8500'});
 export const delegationScopes={certificate:'장기요양인정서',carePlanUse:'개인별장기요양이용계획서',welfareEquipment:'복지용구급여확인서'};
 export const blankDelegation=()=>({staffId:'',staffName:'',reason:'',scopes:{certificate:true,carePlanUse:true,welfareEquipment:false},date:''});
 

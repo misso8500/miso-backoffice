@@ -133,3 +133,12 @@ test('계약서 칸: 서명·방문요양 체크 자리는 찍지 않고 갑·�
   for(const key of ['name','grade','number','birth','phone','address','centerPhone','guardian.name','guardian.relation','guardian.birth','guardian.phone','guardian.address','period.start.y','period.end.d'])assert.ok(k.includes(key),key);
   assert.deepEqual(f.filter(x=>x.mark).map(x=>x.key),['reduction.general','reduction.reduced','reduction.basic']);
 });
+test('서명자: 보호자가 있으면 보호자 이름·관계, 없으면 수급자 이름과 본인. 센터 대표자·주소도 찍는다',()=>{
+  const a=bundleValues(person(),recipient(),opts()).values;
+  assert.equal(a['signer.name'],'홍보호');assert.equal(a['signer.relation'],'자녀');
+  const b=bundleValues(person({application:{hasGuardian:'no'}}),recipient(),opts()).values;
+  assert.equal(b['signer.name'],'홍길동');assert.equal(b['signer.relation'],'본인');
+  assert.equal(a['center.rep'],'신 수연');assert.equal(a['center.address'],'광주광역시 광산구 수등로258번길10, 205호');
+  const k=bundleForms.rfidConsent.fields.map(f=>f.key);assert.ok(k.includes('signer.name')&&k.includes('signer.relation'));
+  assert.ok(bundleForms.careGuide11.fields.some(f=>f.key==='signer.name'));
+});
