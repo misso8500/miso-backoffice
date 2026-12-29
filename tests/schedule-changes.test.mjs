@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activeChanges,effectivePlan,canRevert} from '../shared/schedule-changes.mjs';
+import {activeChanges,effectivePlan,canRevert,validateChange} from '../shared/schedule-changes.mjs';
 import {compareCalendar,needsReview} from '../shared/calendar-comparison.mjs';
 import {visitResult} from '../shared/rfid-compare-view.mjs';
 
@@ -103,4 +103,42 @@ test('새 판에 바꾼 방문이 없어도 변경은 적용하고 visit-missing
   assert.equal(visits[0].start,'11:00');
   assert.equal(visits[0].changeId,a.id);
   assert.equal(visits[0].original.start,'09:00');
+});
+const B={...plan,start:'11:00',end:'12:00'};
+test('validateChange: 같은 날 같은 시간으로 옮기면 막아 canRevert 오차단이 생기지 않는다',()=>{
+  const {visits}=effectivePlan([plan,B],[]);
+  assert.deepEqual(validateChange(visits,time()),{ok:false,reason:'같은 날 같은 시간 방문이 이미 있어요'});
+  assert.equal(validateChange(visits,change('add',null,v('11:00','12:00'))).ok,false);
+  assert.deepEqual(validateChange(visits,change('time',v('09:00','10:00'),v('13:00','14:00'))),{ok:true});
+  assert.deepEqual(validateChange(visits,change('substitute',v('11:00','12:00'),v('11:00','12:00','대체'))),{ok:true});
+  assert.equal(validateChange(visits,change('cancel',v('15:00','16:00'),null)).ok,false);
+  assert.equal(validateChange([plan,{...plan}],change('cancel',v('09:00','10:00'),null)).ok,false);
+});
+test('새 판 다른 시간 방문 하나: 변경이 그 방문을 대신한다',()=>{
+  const a=time(),moved={...plan,start:'15:00',end:'16:00'};
+  const {visits,warnings}=effectivePlan([moved],[a]);
+  assert.deepEqual(warnings,[{changeId:a.id,kind:'calendar-differs'}]);
+  assert.equal(visits.length,1);
+  assert.equal(visits[0].start,'11:00');
+  assert.equal(visits[0].original.start,'15:00');
+  const c=change('cancel',v('09:00','10:00'),null);
+  const cancelled=effectivePlan([moved],[c]);
+  assert.equal(cancelled.visits.length,1);
+  assert.equal(cancelled.visits[0].cancelled,true);
+  assert.deepEqual(cancelled.warnings,[{changeId:c.id,kind:'calendar-differs'}]);
+});
+test('새 판 다른 방문이 둘 이상이거나 다른 변경 대상이면 visit-missing으로 더한다',()=>{
+  const a=time();
+  const two=effectivePlan([{...plan,start:'15:00',end:'16:00'},{...plan,start:'17:00',end:'18:00'}],[a]);
+  assert.deepEqual(two.warnings,[{changeId:a.id,kind:'visit-missing'}]);
+  assert.equal(two.visits.length,3);
+  assert.deepEqual(two.visits.map(x=>x.start),['15:00','17:00','11:00']);
+  const other=change('cancel',v('15:00','16:00'),null);
+  const claimed=effectivePlan([{...plan,start:'15:00',end:'16:00'}],[a,other]);
+  assert.deepEqual(claimed.warnings,[{changeId:a.id,kind:'visit-missing'}]);
+  assert.equal(claimed.visits.length,2);
+  assert.equal(claimed.visits[0].cancelled,true);
+  assert.equal(claimed.visits[1].start,'11:00');
+  const none=effectivePlan([],[change('cancel',v('09:00','10:00'),null)]);
+  assert.equal(none.visits.length,0);
 });

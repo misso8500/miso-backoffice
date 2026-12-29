@@ -1,7 +1,7 @@
 import type {Transfer} from './rfid-import.mjs';
 import type {ScheduleEntry} from './service-calendar.mjs';
 
-type PlanEntry=ScheduleEntry&{cancelled?:boolean;original?:{date:string;start:string;end:string;worker?:string|{name:string}};changeId?:string};
+type PlanEntry=ScheduleEntry&{cancelled?:boolean;original?:{date:string;start:string;end:string;worker?:string;workerId?:string};changeId?:string;workerId?:string};
 type Person={name:string;careNumber?:string;schedule?:PlanEntry[]};
 export type Comparison={
   number:string;name:string;date:string;plan?:ScheduleEntry;actual?:Transfer;

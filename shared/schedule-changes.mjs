@@ -18,10 +18,37 @@ const entry=(visit,base={})=>{
 const plain=(v)=>({date:v.date,start:v.start,end:v.end,worker:v.worker});
 const matchesAfter=(v,after)=>sameTime(v,after)&&(after.worker===undefined||name(v.worker)===name(after.worker));
 
+function apply(target,c) {
+  if(!target.original)target.original=plain(target);
+  target.changeId=c.id;
+  if(c.kind==='cancel')target.cancelled=true;
+  else if(c.kind==='time'){target.start=c.after.start;target.end=c.after.end;}
+  else if(c.kind==='substitute'){
+    target.worker=name(c.after.worker);
+    if(c.after.worker?.id)target.workerId=c.after.worker.id;
+  }
+}
+
+// planVisits: the current effective plan. Rejects ambiguous targets and same-time collisions.
+export function validateChange(planVisits,change) {
+  if(change.kind==='revert')return {ok:true};
+  const day=planVisits.filter(v=>v.date===change.date&&!v.cancelled);
+  let target;
+  if(change.kind!=='add') {
+    const hits=day.filter(v=>sameTime(v,change.before));
+    if(hits.length!==1)return {ok:false,reason:'바꿀 방문을 하나로 찾을 수 없어요'};
+    target=hits[0];
+  }
+  if(change.after&&day.some(v=>v!==target&&v.start===change.after.start&&v.end===change.after.end))
+    return {ok:false,reason:'같은 날 같은 시간 방문이 이미 있어요'};
+  return {ok:true};
+}
+
 export function effectivePlan(calendarVisits,changes) {
   const visits=calendarVisits.map(v=>({...v}));
   const warnings=[];
-  for(const c of activeChanges(changes)) {
+  const active=activeChanges(changes);
+  for(const c of active) {
     if(c.kind==='add') {
       const found=visits.find(v=>!v.cancelled&&!v.changeId&&matchesAfter(v,c.after));
       if(found){warnings.push({changeId:c.id,kind:'applied-in-calendar'});continue;}
@@ -30,11 +57,16 @@ export function effectivePlan(calendarVisits,changes) {
     }
     const target=visits.find(v=>!v.cancelled&&sameTime(v,c.before));
     if(!target) {
-      const fresh=visits.filter(v=>v.date===c.date&&!v.changeId);
-      if(c.after&&fresh.some(v=>matchesAfter(v,c.after)))warnings.push({changeId:c.id,kind:'applied-in-calendar'});
+      // The change wins over a new calendar version. A single unclaimed visit that day is taken as the same visit.
+      const claimed=active.filter(o=>o!==c&&o.date===c.date&&o.before);
+      const unmatched=visits.filter(v=>v.date===c.date&&!v.changeId&&!v.cancelled&&!claimed.some(o=>sameTime(v,o.before)));
+      if(c.after&&unmatched.some(v=>matchesAfter(v,c.after)))warnings.push({changeId:c.id,kind:'applied-in-calendar'});
+      else if(unmatched.length===1) {
+        warnings.push({changeId:c.id,kind:'calendar-differs'});
+        apply(unmatched[0],c);
+      }
       else {
-        warnings.push({changeId:c.id,kind:fresh.length?'calendar-differs':'visit-missing'});
-        // The record wins over the new calendar: keep showing the changed visit.
+        warnings.push({changeId:c.id,kind:'visit-missing'});
         if(c.after)visits.push(entry(c.after,{kind:'방문',changeId:c.id,original:entry(c.before)}));
       }
       continue;
@@ -42,14 +74,7 @@ export function effectivePlan(calendarVisits,changes) {
     if(!target.changeId&&c.kind==='substitute'&&matchesAfter(target,c.after)) {
       warnings.push({changeId:c.id,kind:'applied-in-calendar'});continue;
     }
-    if(!target.original)target.original=plain(target);
-    target.changeId=c.id;
-    if(c.kind==='cancel')target.cancelled=true;
-    else if(c.kind==='time'){target.start=c.after.start;target.end=c.after.end;}
-    else if(c.kind==='substitute'){
-      target.worker=name(c.after.worker);
-      if(c.after.worker?.id)target.workerId=c.after.worker.id;
-    }
+    apply(target,c);
   }
   return {visits,warnings};
 }
