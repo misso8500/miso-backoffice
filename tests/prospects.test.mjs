@@ -25,7 +25,7 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: prospects persist
  await assert.rejects(store.saveProspect(person.id,{...person,version:1,requestId:randomUUID()},a),{status:409});
  const activity={requestId:randomUUID(),version:person.version,kind:'visit',date:recurrenceToday(),content:'실사 방문 완료. 보호자와 서비스 시작일을 논의함.',completeFollowUp:true};
  result=await store.addProspectActivity(person.id,activity,a);person=result.prospect;
- assert.equal(person.stage,'visit_planned','activity completion must not change the business stage');assert.equal(person.nextDate,'');assert.equal(person.nextAction,'');assert.equal(person.lastContactDate,recurrenceToday());
+ assert.equal(person.stage,'intake','activity completion must not change the business stage');assert.equal(person.progress.step,'survey','legacy visit_planned is carried as ①② done');assert.equal(person.nextDate,'');assert.equal(person.nextAction,'');assert.equal(person.lastContactDate,recurrenceToday());
  assert.equal(result.events[0].completedFollowUp.action,'센터장 실사 방문');
  const retry=await store.addProspectActivity(person.id,activity,a);assert.equal(retry.events.length,result.events.length);
  await assert.rejects(store.addProspectActivity(person.id,{...activity,content:'다른 내용'},a),{status:409});

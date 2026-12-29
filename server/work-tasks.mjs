@@ -163,6 +163,13 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       else throw workError(405,'지원하지 않는 수급자 연결 요청입니다.');
       return true;
     }
+    const prospectAction=/^\/api\/work\/prospects\/([^/]+)\/(tasks|hold|hold\/resolve|convert)$/.exec(path);
+    if(prospectAction){
+      if(request.method!=='POST')throw workError(405,'지원하지 않는 신규 카드 요청입니다.');
+      const id=decodeURIComponent(prospectAction[1]),method={tasks:'setProspectTask',hold:'holdProspect','hold/resolve':'resolveHold',convert:'convertProspect'}[prospectAction[2]];
+      sendJson(response,200,await store[method](id,await readWorkBody(request),current));
+      return true;
+    }
     const prospectRoute=/^\/api\/work\/prospects(?:\/([^/]+))?(\/activities)?$/.exec(path);
     if(prospectRoute){
       const id=prospectRoute[1]?decodeURIComponent(prospectRoute[1]):null;
