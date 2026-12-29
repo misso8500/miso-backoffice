@@ -169,3 +169,23 @@ test(`${mode}: 연결 수급자가 없으면 칸이 비어도 연결 안내가 �
  await assert.rejects(store.convertProspect(saved.prospect.id,{version:saved.prospect.version,requestId:randomUUID()},actor),{status:400,message:/연결 수급자/});
 });
 }
+
+for(const mode of modes){
+ test(`${mode}: 위임장은 고객 기록과 같은 경로로 저장되고 주민번호를 담지 않는다`,async t=>{
+  const {db,store}=setup(t,mode),staff={me:{id:'actor'},assignees:[{id:'staff-shin-suyeon',name:'신수연'}]};
+  let saved=await store.saveProspect(null,input({residentRegistrationNumber:'400101-1000001',address:'가상시 견본구 1'}),staff);const id=saved.prospect.id;
+  assert.equal(saved.prospect.delegation,null);
+  const delegation={staffId:'staff-shin-suyeon',staffName:'가짜',reason:'거동 불편',scopes:{certificate:true,carePlanUse:true,welfareEquipment:false},date:'2026-12-29',residentRegistrationNumber:'400101-1000001',staffBirthDate:'1990-01-02'};
+  const body={...saved.prospect,address:'가상시 견본구 2',delegation,version:saved.prospect.version,requestId:randomUUID()};
+  saved=await store.saveProspect(id,body,staff);
+  assert.deepEqual(saved.prospect.delegation,{staffId:'staff-shin-suyeon',staffName:'신수연',reason:'거동 불편',scopes:{certificate:true,carePlanUse:true,welfareEquipment:false},date:'2026-12-29'});
+  assert.equal(saved.prospect.address,'가상시 견본구 2');assert.equal(saved.prospect.version,2);
+  const raw=JSON.stringify(db.prepare('SELECT payload FROM work_prospects').all())+JSON.stringify(db.prepare('SELECT payload FROM work_prospect_events').all());
+  assert.ok(!raw.includes('1000001'));assert.ok(!raw.includes('1990-01-02'));
+  await assert.rejects(store.saveProspect(id,{...saved.prospect,delegation:{...delegation,staffId:'nobody'},version:2,requestId:randomUUID()},staff),{status:400});
+  await assert.rejects(store.saveProspect(id,{...saved.prospect,delegation:{...delegation,reason:'가'.repeat(201)},version:2,requestId:randomUUID()},staff),{status:400});
+  await assert.rejects(store.saveProspect(id,{...saved.prospect,delegation,version:1,requestId:randomUUID()},staff),{status:409});
+  saved=await store.saveProspect(id,{...saved.prospect,name:'홍길순',version:2,requestId:randomUUID()},staff);
+  assert.equal(saved.prospect.delegation.reason,'거동 불편');
+ });
+}

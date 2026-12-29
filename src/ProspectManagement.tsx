@@ -3,8 +3,10 @@ import {ResidentNumberInput,ResidentNumberDisplay} from './ResidentNumber';
 import ProspectDocuments,{type ProspectDocument} from './ProspectDocuments';
 import {maskResidentNumber} from '../shared/prospect-details.mjs';
 import CareApplication from './CareApplication';
+import Delegation from './Delegation';
 import ProspectRecipient from './ProspectRecipient';
 import type {CareApplication as Application} from '../shared/care-application.mjs';
+import type {Delegation as DelegationValue} from '../shared/delegation.mjs';
 import PhoneInput from './PhoneInput';
 import DateInput from './DateInput';
 import {useEffect,useRef,useState} from 'react';
@@ -23,7 +25,7 @@ import './ProspectManagement.css';
 type Stage=keyof typeof prospectStages;
 type ActivityKind=keyof typeof prospectActivityKinds;
 type Fields={residentRegistrationNumber:string;contactResidentRegistrationNumber:string;registeredAddress:string;driveFolderId:string;documents:ProspectDocument[];name:string;phone:string;contactName:string;contactRelation:string;contactPhone:string;address:string;source:string;needs:string;stage:Stage;stageReason:string;ownerId:string;receivedDate:string;nextAction:string;nextDate:string;linkedRecipientId:string;archived:boolean};
-type Prospect=Fields&{checklist?:Checklist;hold?:Hold|null;issuedAt?:string;progress?:Progress;linkedRecipient?:{grade:string;number:string}|null;application:Application|null;id:string;version:number;lastContactDate:string;linkedRecipientName:string;createdAt:string;updatedAt:string};
+type Prospect=Fields&{checklist?:Checklist;hold?:Hold|null;issuedAt?:string;progress?:Progress;linkedRecipient?:{grade:string;number:string}|null;application:Application|null;delegation?:DelegationValue|null;id:string;version:number;lastContactDate:string;linkedRecipientName:string;createdAt:string;updatedAt:string};
 type History={id:string;kind:string;date:string;content?:string;value?:Fields|boolean|string;taskId?:string;field?:TaskField;hold?:Hold;action?:string;result?:string;before?:{stage:Stage;nextAction:string;nextDate:string};completeFollowUp?:boolean;completedFollowUp?:{action:string;date:string};recipient?:{name:string;fields:string[]};actorName:string;createdAt:string};
 type Detail={prospect:Prospect;events:History[]};
 type Data={prospects:Prospect[];assignees:{id:string;name:string}[];recipientOptions:{id:string;name:string;startDate:string;endDate:string}[]};
@@ -44,10 +46,10 @@ export default function ProspectManagement({onDirty,onBusy,onRecipientsChanged=(
  const [draft,setDraft]=useState<Fields>(blank),[dirty,setDirty]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [activity,setActivity]=useState({kind:'consultation' as ActivityKind,date:recurrenceToday(),content:'',completeFollowUp:false});
  const [holding,setHolding]=useState(false),[pickFiles,setPickFiles]=useState(false);
- const [applicationOpen,setApplicationOpen]=useState(false),[applicationDirty,setApplicationDirty]=useState(false);
+ const [applicationOpen,setApplicationOpen]=useState(false),[applicationDirty,setApplicationDirty]=useState(false),[delegationOpen,setDelegationOpen]=useState(false),[delegationDirty,setDelegationDirty]=useState(false);
  const detailTarget=useRef<Prospect|null>(null);
  const dialog=useRef<HTMLDialogElement>(null),lock=useRef(false),listGeneration=useRef(0),detailGeneration=useRef(0),saveRequest=useRef(crypto.randomUUID()),activityRequest=useRef(crypto.randomUUID());
- const editing=dirty||applicationDirty||Boolean(activity.content.trim())||activity.completeFollowUp;
+ const editing=dirty||applicationDirty||delegationDirty||Boolean(activity.content.trim())||activity.completeFollowUp;
  useEffect(()=>{onDirty(editing);return()=>onDirty(false);},[editing,onDirty]);
  useEffect(()=>{onBusy(busy);return()=>onBusy(false);},[busy,onBusy]);
  useEffect(()=>{const warn=(event:BeforeUnloadEvent)=>{if(editing||busy){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[editing,busy]);
@@ -94,7 +96,7 @@ export default function ProspectManagement({onDirty,onBusy,onRecipientsChanged=(
  <div className="prospect-hero"><ProspectCard person={person} ownerName={ownerName(person.ownerId)} today={today}/><div className="prospect-hero-side">{person.archived&&<strong className="prospect-archived">보관된 명단</strong>}{!person.archived&&person.stage==='intake'&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>setHolding(true)}>보류</button>}{!person.archived&&!prospectClosed(person.stage)&&<><button type="button" className="primary-button" disabled={busy||person.stage!=='intake'||!person.progress?.complete||!person.linkedRecipientId} onClick={convert}>수급자 카드 발급</button><span className="prospect-hero-hint">{person.stage==='deferred'?'보류를 풀면 이어서 진행합니다.':!person.progress?.complete?'모든 칸이 끝나야 누를 수 있습니다.':!person.linkedRecipientId?'아래 수급자 연결을 먼저 해 주세요.':'발급하면 정식 수급자가 됩니다. 발급일이 카드에 찍힙니다.'}</span></>}<span className="prospect-hero-hint">접수 {person.receivedDate}</span></div></div>
  {person.progress&&(person.stage==='deferred'&&person.hold?<HoldPanel key={person.version} name={person.name} hold={person.hold} missing={person.progress.missing.length} busy={busy} onResolve={resolveHold} onCopied={ok=>setNotice(ok?'문구를 복사했습니다.':'문구를 복사하지 못했습니다. 직접 선택해 복사해 주세요.')}/>:<ProspectSteps key={`steps-${person.id}`} progress={person.progress} checklist={person.checklist||{}} disabled={busy||person.archived||person.stage!=='intake'} onTask={setTask} onPickFile={()=>{edit();setPickFiles(true);}}/>)}
  {holding&&<HoldDialog name={person.name} busy={busy} onCancel={()=>setHolding(false)} onSubmit={value=>void hold(value)}/>}
- <div className="prospect-detail-actions"><button type="button" className="secondary-button" disabled={busy} onClick={()=>edit()}>정보·일정 수정</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>{if(editing){setError('작성 중인 활동 기록을 먼저 저장하거나 지워 주세요.');return;}setError('');setNotice('');setApplicationOpen(true);}}>장기요양신청서</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>void archive()}>{person.archived?<RotateCcw size={15}/>:<Archive size={15}/>}{person.archived?'복원':'보관'}</button></div>
+ <div className="prospect-detail-actions"><button type="button" className="secondary-button" disabled={busy} onClick={()=>edit()}>정보·일정 수정</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>{if(editing){setError('작성 중인 활동 기록을 먼저 저장하거나 지워 주세요.');return;}setError('');setNotice('');setApplicationOpen(true);}}>장기요양신청서</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>{if(editing){setError('작성 중인 활동 기록을 먼저 저장하거나 지워 주세요.');return;}setError('');setNotice('');setDelegationOpen(true);}}>위임장</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>void archive()}>{person.archived?<RotateCcw size={15}/>:<Archive size={15}/>}{person.archived?'복원':'보관'}</button></div>
  <ProspectRecipient<Detail> key={person.id} person={person} disabled={busy||editing} onBusy={setBusy} onRecipientsChanged={()=>{onRecipientsChanged();void load();}} onSaved={value=>{apply(value);setNotice('수급자 연결 상태를 저장했습니다.');}}/>
  <dl className="prospect-facts"><div><dt>고객 주민번호</dt><dd><ResidentNumberDisplay label="고객 주민번호" value={person.residentRegistrationNumber||''}/></dd></div><div><dt>보호자 주민번호</dt><dd><ResidentNumberDisplay label="보호자 주민번호" value={person.contactResidentRegistrationNumber||''}/></dd></div>{[['주민등록지 주소',person.registeredAddress],['실제 거주지 주소',person.address]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'미등록'}<CopyAddressButton address={value||''} name={`${person.name} ${label.replace(' 주소','')}`}/></dd></div>)}{[['고객 연락처',person.phone],['주요 연락자',[person.contactName,person.contactRelation,person.contactPhone].filter(Boolean).join(' · ')],['유입 경로',person.source],['상담 요청·현재 상황',person.needs],['보류·종결 사유',person.stageReason],['연결된 수급자',person.linkedRecipientName]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'미등록'}</dd></div>)}</dl>
  <ProspectDocuments folderId={person.driveFolderId||''} documents={person.documents||[]}/>
@@ -104,5 +106,6 @@ export default function ProspectManagement({onDirty,onBusy,onRecipientsChanged=(
  </>}
  </div></dialog>
  {applicationOpen&&person&&details&&<CareApplication<Prospect> person={person} events={details.events} onDirty={setApplicationDirty} onSaved={value=>apply(value as Detail)} onClose={()=>setApplicationOpen(false)}/>}
+ {delegationOpen&&person&&details&&<Delegation<Prospect> person={person} staffList={data.assignees} onDirty={setDelegationDirty} onSaved={value=>apply(value as Detail)} onClose={()=>setDelegationOpen(false)}/>}
  </section>;
 }
