@@ -18,7 +18,7 @@ export default function ProspectCard({person,ownerName,today}:{person:CardPerson
  else if(progress){const s=progressSummary(progress);strip=s.wait?{cls:'is-wait',title:s.title,count:s.count}:progress.complete?{cls:'is-ok',title:s.title,count:s.count}:{cls:'',title:s.title,count:`${s.count} (전체 ${missing})`};}
  return <div className="prospect-idcard" role="group" aria-label="센터용 계약자 카드">
   <div className="prospect-idcard-head"><span>미소노인재가복지센터 · 계약자 카드</span><i>No. {person.receivedDate.slice(0,4)}-{person.id.replace(/[^a-z0-9]/gi,'').slice(0,4).toUpperCase()}</i></div>
-  <div className="prospect-idcard-body"><div><div className="prospect-idcard-photo"><img src="/favicon.svg" alt="센터 로고"/></div><small>센터 로고</small></div>
+  <div className="prospect-idcard-body"><div><div className="prospect-idcard-photo"><img src="/brand/miso-logo.jpg" alt="미소 노인재가복지센터 로고"/></div><small>미소 노인재가복지센터</small></div>
    <div><h3 className="prospect-idcard-name">{person.name}<small>님</small></h3>
     <dl><dt>생년월일</dt><dd>{birth?`${dot(birth)} (만 ${age(birth,today)}세)`:'미등록'}</dd><dt>주소</dt><dd>{person.address||person.registeredAddress||'미등록'}</dd><dt>장기요양</dt><dd>{grade}</dd><dt>보호자</dt><dd>{guardian}</dd><dt>담당</dt><dd>{ownerName}</dd></dl></div></div>
   <div className="prospect-idcard-issue">{person.issuedAt?`발급일 ${dot(person.issuedAt)}`:'발급 전'} · 센터장 <span className={`prospect-seal ${person.issuedAt?'':'is-blank'}`}>직인</span></div>
