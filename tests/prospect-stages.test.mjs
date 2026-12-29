@@ -128,11 +128,13 @@ test('신규 카드 API 경로는 각 저장 메서드로 간다',async t=>{
  for(const [path,name] of [['/tasks','setProspectTask'],['/hold','holdProspect'],['/hold/resolve','resolveHold'],['/convert','convertProspect']]){const r=await call(path);assert.equal(r.status,200,path);assert.equal(r.value.ok,name);assert.deepEqual(calls.at(-1).slice(0,3),[name,'p 1',{x:1}]);}
  assert.equal((await call('/tasks','GET')).status,405);
 });
-test('자동 ✓인 칸은 해당 없음도 못 건다',async t=>{
- const {store}=setup(t);const saved=await store.saveProspect(null,input(),actor);
+for(const mode of modes){
+test(`${mode}: 자동 ✓인 칸은 해당 없음도 못 건다`,async t=>{
+ const {store}=setup(t,mode);const saved=await store.saveProspect(null,input(),actor);
  await assert.rejects(set(store,saved,'contact','na'),{status:409});
 });
-test('연결 수급자가 없으면 칸이 비어도 연결 안내가 먼저 나온다',async t=>{
- const {store}=setup(t);const saved=await store.saveProspect(null,input(),actor);
+test(`${mode}: 연결 수급자가 없으면 칸이 비어도 연결 안내가 먼저 나온다`,async t=>{
+ const {store}=setup(t,mode);const saved=await store.saveProspect(null,input(),actor);
  await assert.rejects(store.convertProspect(saved.prospect.id,{version:saved.prospect.version,requestId:randomUUID()},actor),{status:400,message:/연결 수급자/});
 });
+}

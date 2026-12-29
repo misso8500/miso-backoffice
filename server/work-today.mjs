@@ -128,8 +128,12 @@ export async function prospectTodos(q, date) {
   const open = rows.filter(p => p.stage === 'intake'), progress = await loadProspectProgress(q, open, date), todo = [];
   for (const p of open) {
     const pr = progress.get(p.id);
-    if (!pr || pr.complete || newRecipientSteps.find(s => s.id === pr.step)?.wait) continue;
-    todo.push({ kind: 'prospect', id: 'prospect:' + p.id, title: `${p.name} ${newRecipientSteps.find(s => s.id === pr.step).label} · 남은 ${pr.missing.length}`, due: null, tone: 'warn', mine: false, target: 'prospects', ref: p.id });
+    if (!pr) continue;
+    const base = { kind: 'prospect', id: 'prospect:' + p.id, due: null, tone: 'warn', mine: false, target: 'prospects', ref: p.id };
+    if (pr.complete) { todo.push({ ...base, title: `${p.name} 수급자 카드 발급` }); continue; }
+    const step = newRecipientSteps.find(x => x.id === pr.step);
+    if (!step || step.wait) continue;
+    todo.push({ ...base, title: `${p.name} ${step.label} · 남은 ${pr.missing.length}` });
   }
   for (const p of rows) {
     const day = p.stage === 'deferred' ? p.hold?.recontactDate : '';
