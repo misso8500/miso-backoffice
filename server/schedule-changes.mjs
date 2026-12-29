@@ -14,7 +14,7 @@ const parse=v=>v?JSON.parse(v):null;
 const fromRow=row=>({id:row.id,month:row.month,recipientId:row.recipient_id,date:row.date,kind:row.kind,before:parse(row.before_visit),after:parse(row.after_visit),
   ...(row.target_id?{targetId:row.target_id}:{}),reason:row.reason,actorId:row.actor_id,actorName:row.actor_name??'',createdAt:row.created_at});
 const select=`SELECT c.*,m.name AS actor_name FROM schedule_changes c LEFT JOIN work_members m ON m.id=c.actor_id`;
-const list=async(q,month,recipient,lock='')=>(await q(`${select} WHERE c.month=$1 AND c.recipient_id=$2 ORDER BY c.created_at,c.id${lock}`,[month,recipient])).rows.map(fromRow);
+const list=async(q,month,recipient)=>(await q(`${select} WHERE c.month=$1 AND c.recipient_id=$2 ORDER BY c.created_at,c.id`,[month,recipient])).rows.map(fromRow);
 
 // 방문 입력을 {date,start,end,worker?}로 정리한다. 담당자는 직원 목록에 있어야 한다.
 function visit(value,date,current,needWorker,check=true){
@@ -54,14 +54,15 @@ export function createScheduleChangeStore(transaction){
     for(const v of [before,after])if(v&&v.start>=v.end)throw workError(400,'시작 시간이 끝 시간보다 앞이어야 해요.');
    }
    return transaction(async q=>{
+    // 수급자 행을 먼저 잠가 같은 수급자의 쓰기를 한 줄로 세운다. 요청 id 재확인도 이 잠금 뒤에 한다.
+    if(!(await q(`SELECT id FROM recipients WHERE id=$1 AND ${recipientNotDeleted()}${q.forUpdate??''}`,[recipient])).rows[0])throw workError(404,'수급자를 찾을 수 없습니다.');
     const saved=(await q(`${select} WHERE c.id=$1`,[id])).rows[0];
     if(saved){
-     const old=fromRow(saved);
-     if(old.month!==month||old.recipientId!==recipient||old.date!==date||old.kind!==kind||old.actorId!==current.me.id)throw workError(409,'이 변경 요청은 이미 다른 내용으로 처리되었습니다.');
+     const old=fromRow(saved),same=JSON.stringify([old.month,old.recipientId,old.date,old.kind,old.before,old.after,old.reason,old.targetId??null,old.actorId]);
+     if(same!==JSON.stringify([month,recipient,date,kind,before,after,reason,targetId,current.me.id]))throw workError(409,'이 변경 요청은 이미 다른 내용으로 처리되었습니다.');
      return {change:old};
     }
-    if(!(await q(`SELECT id FROM recipients WHERE id=$1 AND ${recipientNotDeleted()}`,[recipient])).rows[0])throw workError(404,'수급자를 찾을 수 없습니다.');
-    const changes=await list(q,month,recipient,q.forUpdate??'');
+    const changes=await list(q,month,recipient);
     const draft={id,month,recipientId:recipient,date,kind,before,after,...(targetId?{targetId}:{}),reason,actorId:current.me.id,createdAt:stamp(changes)};
     if(kind==='revert'){
      const target=changes.find(c=>c.id===targetId);

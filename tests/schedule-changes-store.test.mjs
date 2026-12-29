@@ -13,12 +13,18 @@ function setup(t,mode){
  db.exec(table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '',contract_schedule TEXT NOT NULL DEFAULT '');")+table('recipient_service_calendars')+"CREATE TABLE recipient_deletions(recipient_id TEXT PRIMARY KEY);CREATE TABLE work_members(id TEXT PRIMARY KEY,name TEXT);INSERT INTO work_members VALUES('actor','작성자');"+read('schedule-changes-schema.sql'));
  db.prepare("INSERT INTO recipients(id,name,birth_date,long_term_care_number,care_grade,phone,address,representative_name,representative_relation,representative_phone,service_start_date,service_end_date,contract_registered_date,contract_expired_date,created_at,updated_at) VALUES('r1','홍길동','','L1','','','','','','','2026-01-01','2026-12-31','','','t','t')").run();
  db.prepare("INSERT INTO recipient_service_calendars VALUES(?,?,?,?,?,?)").run(month,recipient,1,JSON.stringify([visitA,{...visitA,date:'2026-12-08'}]),'actor','t');
- const q=async(text,args=[])=>{const values=[],converted=text.replace(/ FOR UPDATE/g,'').replace(/\$(\d+)/g,(_,n)=>{values.push(args[n-1]);return '?';});const rows=db.prepare(converted).all(...values);return {rows,rowCount:rows.length};};if(mode!=='sqlite')q.forUpdate=' FOR UPDATE';
+ const seen=[];const q=async(text,args=[])=>{seen.push(text);const values=[],converted=text.replace(/ FOR UPDATE/g,'').replace(/\$(\d+)/g,(_,n)=>{values.push(args[n-1]);return '?';});const rows=db.prepare(converted).all(...values);return {rows,rowCount:rows.length};};if(mode!=='sqlite')q.forUpdate=' FOR UPDATE';
  const transaction=async fn=>{db.exec('BEGIN');try{const v=await fn(q);db.exec('COMMIT');return v;}catch(e){db.exec('ROLLBACK');throw e;}};
- return {db,store:createScheduleChangeStore(transaction)};
+ return {db,seen,store:createScheduleChangeStore(transaction)};
 }
 const cancel=(extra={})=>({month,recipientId:recipient,date:'2026-12-07',kind:'cancel',before:{date:'2026-12-07',start:'09:00',end:'12:00'},after:null,reason:'입원',requestId:randomUUID(),...extra});
 const move=(extra={})=>cancel({kind:'time',after:{date:'2026-12-07',start:'13:00',end:'16:00'},...extra});
+test('postgres 잠금 SQL: 외부 조인에는 FOR UPDATE가 없고 수급자 행만 잠근다',async t=>{
+ const {store,seen}=setup(t,'postgres-adapter');await store.addScheduleChange(cancel(),actor);
+ assert.ok(!seen.some(x=>/FOR UPDATE/.test(x)&&/JOIN/i.test(x)));
+ assert.ok(seen.some(x=>/FROM recipients WHERE id=\$1.*FOR UPDATE/s.test(x)));
+ assert.ok(!seen.some(x=>/schedule_changes/.test(x)&&/FOR UPDATE/.test(x)));
+});
 for(const mode of ['sqlite','postgres-adapter']){
  test(`${mode}: 저장 왕복과 작성자 이름`,async t=>{
   const {store}=setup(t,mode);const {change}=await store.addScheduleChange(move(),actor);
@@ -41,6 +47,7 @@ for(const mode of ['sqlite','postgres-adapter']){
   const first=await store.addScheduleChange(body,actor),second=await store.addScheduleChange(body,actor);
   assert.deepEqual(second,first);assert.equal((await store.scheduleChanges(month,recipient)).changes.length,1);
   await assert.rejects(store.addScheduleChange({...body,date:'2026-12-08',before:{date:'2026-12-08',start:'09:00',end:'12:00'}},actor),{status:409});
+  await assert.rejects(store.addScheduleChange({...body,reason:'다른 사유'},actor),{status:409});
  });
  test(`${mode}: 되돌리기는 사유 없이 가능하고 막힌 되돌리기는 409`,async t=>{
   const {store}=setup(t,mode);
