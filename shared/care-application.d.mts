@@ -1,0 +1,15 @@
+export type CareApplication={kind:'new'|'renewal'|'grade'|'benefit';reason:string;hasGuardian:'yes'|'no'|'';guardianAddress:string;agent:'guardian'|'other'|'none';agentName:string;agentResidentNumber:string;agentAddress:string;agentPhone:string;agentRelation:string;agentType:'family'|'relative'|'interested'|'';mailTo:'self'|'guardian'|'';mailAt:'registered'|'actual'|'guardian'|'';infectious:'yes'|'no'|'';mental:'yes'|'no'|'';date:string};
+export type ApplicationPerson={name:string;residentRegistrationNumber:string;registeredAddress:string;address:string;phone:string;contactName:string;contactRelation:string;contactPhone:string;contactResidentRegistrationNumber:string};
+export type ApplicationPrint={kind:string;reason:string;name:string;number:string;registered:string;actual:string;phone:string;agent:{name:string;number:string;address:string;phone:string;relation:string;type:string};hasGuardian:string;guardian:{name:string;relation:string;address:string;phone:string};mailTo:string;mailAt:string;infectious:string;mental:string;date:string};
+export type RecipientFields={birthDate:string;phone:string;address:string;representativeName:string;representativeRelation:string;representativePhone:string};
+export const applicationChoices:{[K in 'kind'|'hasGuardian'|'agent'|'agentType'|'mailTo'|'mailAt'|'infectious'|'mental']:Record<string,string>};
+export const applicationTexts:Record<'reason'|'guardianAddress'|'agentName'|'agentAddress'|'agentPhone'|'agentRelation',number>;
+export function blankApplication():CareApplication;
+export function needsReason(kind:string):boolean;
+export function applicationPrint(person:ApplicationPerson,app:CareApplication):ApplicationPrint;
+export function applicationMissing(person:ApplicationPerson,app:CareApplication):string[];
+export function applicationIdentity(app:CareApplication):string;
+export function residentBirthDate(value:string):string;
+export const recipientFieldLabels:Record<keyof RecipientFields,string>;
+export function recipientFieldsFrom(person:ApplicationPerson):RecipientFields;
+export function recipientMatch(person:ApplicationPerson,recipient:RecipientFields&{name:string;operationalName:string}):{reasons:string[];strong:boolean;matched:boolean};
