@@ -1,0 +1,14 @@
+export type FieldKey=string;
+export type BundleField={page:number;key:FieldKey;at:[number,number];width:number;size?:number;mark?:boolean};
+export type BundleForm={pdf:string;pages:number|null;fields:BundleField[];cover?:{page:number;at:[number,number];w:number;h:number}[]};
+export type ScheduleDay='mon'|'tue'|'wed'|'thu'|'fri'|'sat'|'sun';
+export type Schedule={rows:{label:'이용시간1'|'이용시간2';days:Record<ScheduleDay,string>}[];note:string};
+export type BundleOptions={date:string;centerPhone:string;schedule:Schedule;caregiver:string|null};
+export type BundleValues={values:Record<FieldKey,string>;blanks:{key:FieldKey;label:string}[];differs:{key:FieldKey;label:string;prospect:string;recipient:string}[]};
+export type BundleExclusion={id:string;label:string;copy:'r'|'c';reason:'na'|'monthly'|'drive'|'paper'|'no-pdf'};
+export type BundlePlan={copies:{copy:'r'|'c';items:{id:string;label:string;group:string}[]}[];excluded:BundleExclusion[]};
+export const bundleForms:Record<string,BundleForm>;
+export function blankSchedule():Schedule;
+export function normalizeSchedule(x:unknown):Schedule;
+export function bundleValues(prospect:Record<string,any>,recipient:Record<string,any>|null,opts:BundleOptions):BundleValues;
+export function bundlePlan(person:unknown,progress:{cells?:Record<string,{na?:boolean}>}|null|undefined,available:Set<string>):BundlePlan;

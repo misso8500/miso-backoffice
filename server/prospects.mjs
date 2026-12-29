@@ -69,6 +69,8 @@ function delegation(value,assignees){
  if(result.staffId){const staff=assignees.find(person=>person.id===result.staffId);if(!staff)throw workError(400,'위임장 대리인은 명부에 있는 직원으로 골라 주세요.');result.staffName=staff.name;}else result.staffName='';
  return result;
 }
+// 묶음 인쇄가 쓰는 연결 수급자 기초정보(카드 화면은 grade·number만 쓴다).
+const linkedBasics=row=>({name:row.name??'',birthDate:row.birth_date??'',phone:row.phone??'',address:row.address??'',representativeName:row.representative_name??'',representativeRelation:row.representative_relation??'',representativePhone:row.representative_phone??'',reductionType:row.reduction_type??'',serviceStartDate:row.service_start_date??'',serviceEndDate:row.service_end_date??''});
 export function createProspectStore(transaction,dependencies={}){
  const reader=dependencies.reader??prospectReader,env=dependencies.env??process.env;
  const open=row=>{const {secure,...person}=openSecrets(prospectFromRow(row),row.id,env);return person;};
@@ -81,7 +83,7 @@ export function createProspectStore(transaction,dependencies={}){
   const events=(await q('SELECT e.*,m.name AS actor_name FROM work_prospect_events e JOIN work_members m ON m.id=e.actor_id WHERE e.prospect_id=$1 ORDER BY e.created_at DESC,e.id DESC',[id])).rows;
   const progress=(await loadProspectProgress(q,[person])).get(person.id);
   return {
-   prospect:{...person,linkedRecipientName:linked?.name||person.linkedRecipientName||'',linkedRecipient:linked?{grade:String(linked.care_grade??'').trim(),number:String(linked.long_term_care_number??'').trim()}:null,progress},
+   prospect:{...person,linkedRecipientName:linked?.name||person.linkedRecipientName||'',linkedRecipient:linked?{grade:String(linked.care_grade??'').trim(),number:String(linked.long_term_care_number??'').trim(),...linkedBasics(linked)}:null,progress},
    events:events.map(e=>({id:e.id,kind:e.kind,...eventPayload(e),actorName:e.actor_name,createdAt:e.created_at})).sort((a,b)=>(b.recordVersion??0)-(a.recordVersion??0))
   };
  }
