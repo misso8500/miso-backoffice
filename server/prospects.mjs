@@ -72,6 +72,13 @@ function delegation(value,assignees){
 }
 // 묶음 인쇄가 쓰는 연결 수급자 기초정보(카드 화면은 grade·number만 쓴다).
 const linkedBasics=row=>({name:row.name??'',birthDate:row.birth_date??'',phone:row.phone??'',address:row.address??'',representativeName:row.representative_name??'',representativeRelation:row.representative_relation??'',representativePhone:row.representative_phone??'',reductionType:row.reduction_type??'',serviceStartDate:row.service_start_date??'',serviceEndDate:row.service_end_date??''});
+// 묶음 인쇄의 담당 요양보호사: 연결 수급자에게 지금 유효한 배정(사용 중·초안 아님·계약 기간 안)이 정확히 한 명일 때만 이름, 아니면 null.
+async function soleCaregiver(q,recipientId,today=recurrenceToday()){
+ const rows=(await q('SELECT c.worker_name,c.enabled,c.is_draft,c.contract_start_date,c.contract_end_date FROM employment_contract_recipient_assignments a JOIN employment_contracts c ON c.id=a.employment_contract_id WHERE a.recipient_id=$1',[recipientId])).rows;
+ const valid=rows.filter(r=>Boolean(r.enabled)&&!r.is_draft&&(!r.contract_start_date||r.contract_start_date<=today)&&(!r.contract_end_date||r.contract_end_date>=today));
+ const names=[...new Set(valid.map(r=>String(r.worker_name||'').trim()).filter(Boolean))];
+ return valid.length===1&&names.length===1?names[0]:null;
+}
 export function createProspectStore(transaction,dependencies={}){
  const reader=dependencies.reader??prospectReader,env=dependencies.env??process.env;
  const open=row=>{const {secure,...person}=openSecrets(prospectFromRow(row),row.id,env);return person;};
@@ -83,8 +90,9 @@ export function createProspectStore(transaction,dependencies={}){
    : undefined;
   const events=(await q('SELECT e.*,m.name AS actor_name FROM work_prospect_events e JOIN work_members m ON m.id=e.actor_id WHERE e.prospect_id=$1 ORDER BY e.created_at DESC,e.id DESC',[id])).rows;
   const progress=(await loadProspectProgress(q,[person])).get(person.id);
+  const caregiverName=linked?await soleCaregiver(q,linked.id):null;
   return {
-   prospect:{...person,linkedRecipientName:linked?.name||person.linkedRecipientName||'',linkedRecipient:linked?{grade:String(linked.care_grade??'').trim(),number:String(linked.long_term_care_number??'').trim(),...linkedBasics(linked)}:null,progress},
+   prospect:{...person,caregiverName,linkedRecipientName:linked?.name||person.linkedRecipientName||'',linkedRecipient:linked?{grade:String(linked.care_grade??'').trim(),number:String(linked.long_term_care_number??'').trim(),...linkedBasics(linked)}:null,progress},
    events:events.map(e=>({id:e.id,kind:e.kind,...eventPayload(e),actorName:e.actor_name,createdAt:e.created_at})).sort((a,b)=>(b.recordVersion??0)-(a.recordVersion??0))
   };
  }

@@ -52,6 +52,11 @@ test('duplex item이면 모든 서류가 홀수 쪽에서 시작', async () => {
   for(const s of starts)assert.equal(s%2,0,`시작 ${s}`);
   const out=await build({duplex:'item'});
   assert.equal(out.pages,sum(r)+sum(c)+2+blanks.length);
+  // layout: 단위마다 시작 쪽이 홀수(1부터)이고 빈 쪽 수가 blanks와 같다.
+  const units=out.layout.flatMap(p=>p.units);
+  assert.deepEqual(units.map(u=>u.start%2),units.map(()=>1));
+  assert.equal(units.filter(u=>u.blankAfter).length,blanks.length);
+  assert.equal(out.layout[0].units[0].id,'cover');assert.equal(units.at(-1).start+units.at(-1).pages-1,out.pages);
   assert.deepEqual(padForDuplex([[1,1]],'none'),[]);
 });
 

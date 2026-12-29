@@ -19,3 +19,4 @@ export function blankSchedule():Schedule;
 export function normalizeSchedule(x:unknown):Schedule;
 export function bundleValues(prospect:Record<string,any>,recipient:Record<string,any>|null,opts:BundleOptions):BundleValues;
 export function bundlePlan(person:unknown,progress:{cells?:Record<string,{na?:boolean}>}|null|undefined,available:Set<string>):BundlePlan;
+export const keyLabels:Record<string,string>;

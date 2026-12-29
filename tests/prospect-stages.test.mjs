@@ -9,7 +9,7 @@ import {recurrenceToday} from '../shared/work-recurrence.mjs';
 import {blankSchedule} from '../shared/bundle-forms.mjs';
 const env={PROSPECT_IDENTITY_KEY:Buffer.alloc(32,7).toString('base64')},actor={me:{id:'actor'},assignees:[]};
 const sql=readFileSync(new URL('../server/postgres/schema.sql',import.meta.url),'utf8'),table=name=>sql.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${name} \\([\\s\\S]*?\\n\\);`))[0];
-const schema=table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '',contract_schedule TEXT NOT NULL DEFAULT '');")+['recipient_plans','recipient_service_calendars','employment_contract_recipient_assignments'].map(table).join('\n')+'CREATE TABLE employment_contracts(id TEXT PRIMARY KEY);';
+const schema=table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '',contract_schedule TEXT NOT NULL DEFAULT '');")+['recipient_plans','recipient_service_calendars','employment_contract_recipient_assignments'].map(table).join('\n')+"CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT NOT NULL DEFAULT '',contract_start_date TEXT NOT NULL DEFAULT '',contract_end_date TEXT,enabled INTEGER NOT NULL DEFAULT 1,is_draft INTEGER NOT NULL DEFAULT 0);";
 const folder='prospect_folder_12345',fileId=kind=>`file_${kind}_12345`;
 const fileKinds=[...new Set(newRecipientTasks.map(t=>t.file).filter(Boolean)),'guardianIdentity'];
 function setup(t,mode='sqlite'){
@@ -99,7 +99,7 @@ for(const mode of modes){
  });
  test(`${mode}: 연결 수급자의 계획서·달력이 있으면 해당 할 일이 auto`,async t=>{
   const {store,db,addRecipient}=setup(t,mode);addRecipient('r1',{care_grade:'3등급'});addRecipient('r2');
-  db.exec("INSERT INTO recipient_plans(id,recipient_id,revision,payload,change_reason,change_kind,author_name,created_at) VALUES('p1','r1',1,'{}','','new','a','t');INSERT INTO recipient_service_calendars VALUES('2027-01','r1',1,'{}','a','t');INSERT INTO employment_contracts VALUES('c1');INSERT INTO employment_contract_recipient_assignments VALUES('c1','r1','t')");
+  db.exec("INSERT INTO recipient_plans(id,recipient_id,revision,payload,change_reason,change_kind,author_name,created_at) VALUES('p1','r1',1,'{}','','new','a','t');INSERT INTO recipient_service_calendars VALUES('2027-01','r1',1,'{}','a','t');INSERT INTO employment_contracts(id) VALUES('c1');INSERT INTO employment_contract_recipient_assignments VALUES('c1','r1','t')");
   const a=await store.saveProspect(null,input(),actor),b=await store.saveProspect(null,input({name:'둘째'}),actor);link(db,a.prospect.id,'r1');link(db,b.prospect.id,'r2');
   const cells=(await store.prospect(a.prospect.id)).prospect.progress.cells;
   for(const id of ['gradeReceived','servicePlan','calendar','matching'])assert.equal(cells[id].done,'auto',id);
@@ -234,6 +234,22 @@ for(const mode of modes){
   let saved=await finishAndLink(store,db,await store.saveProspect(null,input(),actor),'r1');
   const done=await store.convertProspect(saved.prospect.id,{version:saved.prospect.version,requestId:randomUUID()},actor);
   assert.equal(done.notice,undefined);assert.equal(db.prepare("SELECT contract_schedule FROM recipients WHERE id='r1'").get().contract_schedule,'');
+ });
+}
+for(const mode of modes){
+ test(`${mode}: 담당 요양보호사는 지금 유효한 배정이 한 명일 때만 이름`,async t=>{
+  const {store,db,addRecipient}=setup(t,mode);addRecipient('r1');
+  const saved=await store.saveProspect(null,input(),actor);
+  assert.equal((await store.prospect(saved.prospect.id)).prospect.caregiverName,null);
+  link(db,saved.prospect.id,'r1');
+  const name=async()=>(await store.prospect(saved.prospect.id)).prospect.caregiverName;
+  assert.equal(await name(),null);
+  db.exec("INSERT INTO employment_contracts(id,worker_name,contract_start_date) VALUES('c1','김보호','2020-01-01');INSERT INTO employment_contract_recipient_assignments VALUES('c1','r1','t')");
+  assert.equal(await name(),'김보호');
+  db.exec("INSERT INTO employment_contracts(id,worker_name,contract_start_date,contract_end_date) VALUES('c2','끝난사람','2020-01-01','2020-12-31');INSERT INTO employment_contracts(id,worker_name,contract_start_date,is_draft) VALUES('c3','초안','2020-01-01',1);INSERT INTO employment_contracts(id,worker_name,contract_start_date,enabled) VALUES('c4','중지','2020-01-01',0);INSERT INTO employment_contract_recipient_assignments VALUES('c2','r1','t'),('c3','r1','t'),('c4','r1','t')");
+  assert.equal(await name(),'김보호');
+  db.exec("INSERT INTO employment_contracts(id,worker_name,contract_start_date) VALUES('c5','이보호','2020-01-01');INSERT INTO employment_contract_recipient_assignments VALUES('c5','r1','t')");
+  assert.equal(await name(),null);
  });
 }
 test('기존 DB에 열이 없어도 시작 시 추가된다(양쪽 DB 갱신 경로에 있다)',()=>{

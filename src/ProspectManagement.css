@@ -130,6 +130,7 @@ button.prospect-step-marker { cursor:pointer; }
 .prospect-folder-panel { background:var(--surface);border:1px solid var(--brand-line);border-radius:0 14px 14px 14px;padding:20px;min-height:200px;position:relative;z-index:2; }
 .prospect-panel-title { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px; }
 .prospect-panel-title h3 { display:flex;align-items:center;gap:6px;margin:0;font-size:var(--text-body);color:var(--ink,var(--ink)); }.prospect-panel-title span { font-size:var(--text-caption);color:var(--ink-muted); }
+.prospect-panel-tools { display:flex;align-items:center;gap:10px;flex-wrap:wrap; }.prospect-panel-tools>button { width:auto;display:inline-flex;align-items:center;gap:6px; }
 .prospect-docs { display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px; }
 .prospect-doc { position:relative;background:var(--r8-fffdf7);border:1px solid var(--r8-e2d9bd);border-left:5px solid var(--r8-e2d9bd);border-radius:4px;padding:14px 14px 12px;box-shadow:2px 3px 0 rgba(120,100,50,.1);clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,0 100%);color:var(--ink); }
 .prospect-doc::after { content:"";position:absolute;right:0;top:0;width:26px;height:26px;background:linear-gradient(225deg,var(--surface) 50%,var(--r8-e6dcb8) 50%);box-shadow:-2px 2px 3px rgba(0,0,0,.08); }

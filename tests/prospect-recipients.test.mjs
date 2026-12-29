@@ -9,7 +9,7 @@ import {blankApplication} from '../shared/care-application.mjs';
 import {recurrenceToday} from '../shared/work-recurrence.mjs';
 const env={PROSPECT_IDENTITY_KEY:Buffer.alloc(32,7).toString('base64')},actor={me:{id:'actor'},assignees:[]};
 const sql=readFileSync(new URL('../server/postgres/schema.sql',import.meta.url),'utf8'),table=name=>sql.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${name} \\([\\s\\S]*?\\n\\);`))[0];
-const schema=table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '');")+'CREATE TABLE employment_contracts(id TEXT PRIMARY KEY);'+['recipient_plans','recipient_service_calendars','employment_contract_recipient_assignments'].map(table).join('\n');
+const schema=table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '');")+'CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,contract_start_date TEXT,contract_end_date TEXT,is_draft INTEGER,enabled INTEGER);'+['recipient_plans','recipient_service_calendars','employment_contract_recipient_assignments'].map(table).join('\n');
 function setup(t,mode='sqlite',storeEnv=env){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
  db.exec(schema+"CREATE TABLE recipient_deletions(recipient_id TEXT PRIMARY KEY);CREATE TABLE work_members(id TEXT PRIMARY KEY,name TEXT);INSERT INTO work_members VALUES('actor','작성자');"+readFileSync(new URL('../server/prospects-schema.sql',import.meta.url),'utf8'));

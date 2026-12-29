@@ -44,7 +44,7 @@ export function normalizeSchedule(x){
  return out;
 }
 
-const keyLabels={name:'수급자 성명',birth:'수급자 생년월일',address:'수급자 주소',phone:'수급자 연락처',grade:'장기요양 등급',number:'장기요양 인정번호','guardian.name':'보호자 성명','guardian.relation':'보호자 관계','guardian.phone':'보호자 연락처','guardian.address':'보호자 주소','guardian.birth':'보호자 생년월일','period.start.y':'계약 시작일','period.end.y':'계약 종료일',caregiver:'담당 요양보호사'};
+export const keyLabels={name:'수급자 성명',birth:'수급자 생년월일',address:'수급자 주소',phone:'수급자 연락처',grade:'장기요양 등급',number:'장기요양 인정번호','guardian.name':'보호자 성명','guardian.relation':'보호자 관계','guardian.phone':'보호자 연락처','guardian.address':'보호자 주소','guardian.birth':'보호자 생년월일','period.start.y':'계약 시작일','period.end.y':'계약 종료일',caregiver:'담당 요양보호사'};
 const diffKeys=['name','birth','address','phone','guardian.name','guardian.relation','guardian.phone'];
 const plain=v=>(v||'').replace(/\s/g,''),digits=v=>(v||'').replace(/\D/g,'');
 const same=(key,a,b)=>/phone$|^phone$/.test(key)?digits(a)===digits(b):plain(a)===plain(b);

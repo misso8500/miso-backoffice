@@ -109,13 +109,18 @@ export async function buildBundlePdf({plan,values,forms,duplex='none',cover},loa
  }
  const sections=copies.map(c=>[1,...c.items.map(i=>stamped.get(i.id).getPageCount())]);
  const blanks=new Set(padForDuplex(sections,duplex));
- const pad=()=>{if(blanks.has(doc.getPageCount()))doc.addPage(A4);};
+ // layout: 미리보기가 부·서류별로 쪽을 묶어 보이도록 각 단위의 시작 쪽(1부터)·쪽 수·뒤에 붙은 빈 쪽을 남긴다.
+ const layout=[];let unit=null;
+ const pad=()=>{if(blanks.has(doc.getPageCount())){doc.addPage(A4);if(unit)unit.blankAfter=true;}};
  for(const c of copies){
-  pad();drawCover(doc,coverFont,logo,{copy:c.copy,rows:c.rows,...cover});
+  const part={copy:c.copy,units:[]};layout.push(part);
+  pad();unit={id:'cover',label:`${bundleTitles[c.copy]} 목차 표지`,start:doc.getPageCount()+1,pages:1,blankAfter:false};part.units.push(unit);
+  drawCover(doc,coverFont,logo,{copy:c.copy,rows:c.rows,...cover});
   for(const item of c.items){
    pad();const src=stamped.get(item.id);
+   unit={id:item.id,label:item.label,start:doc.getPageCount()+1,pages:src.getPageCount(),blankAfter:false};part.units.push(unit);
    for(const p of await doc.copyPages(src,src.getPageIndices()))doc.addPage(p);
   }
  }
- return {bytes:await doc.save(),overflow,pages:doc.getPageCount()};
+ return {bytes:await doc.save(),overflow,pages:doc.getPageCount(),layout};
 }
