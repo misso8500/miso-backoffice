@@ -50,13 +50,25 @@ export function readCfb(buf){
   const miniFat=[];
   if(miniStart>=0){const mf=readFat(miniStart);for(let i=0;i+4<=mf.length;i+=4)miniFat.push(mf.readInt32LE(i));}
   const streams=new Map();
+  // segments: 스트림 바이트가 파일 어디에 있는지(테스트에서 제자리 수정용)
+  const segments=new Map();
+  const rootSectors=root0?chain(root0.start,fat):[];
   for(const e of entries){
     if(e.type!==2)continue;
-    let data;
-    if(e.size<cutoff)data=Buffer.concat(chain(e.start,miniFat).map(id=>miniStream.subarray(id*mss,(id+1)*mss)));
-    else data=readFat(e.start);
+    let data,segs;
+    if(e.size<cutoff){
+      const ids=chain(e.start,miniFat);
+      data=Buffer.concat(ids.map(id=>miniStream.subarray(id*mss,(id+1)*mss)));
+      segs=ids.map(id=>({off:off(rootSectors[Math.floor(id*mss/ss)])+(id*mss)%ss,len:mss}));
+    }else{
+      const ids=chain(e.start,fat);
+      data=Buffer.concat(ids.map(sector));
+      segs=ids.map(id=>({off:off(id),len:ss}));
+    }
     streams.set(e.name,data.subarray(0,e.size));
+    segments.set(e.name,segs);
   }
+  streams.segments=segments;
   return streams;
 }
 
@@ -112,10 +124,14 @@ async function pdfText(buf){
 export async function checkTemplatePrivacy(file,{denylist=loadDenylist()}={}){
   const buf=fs.readFileSync(file);
   const hits=[];const notes=[];
+  const unreadable=()=>hits.push({pattern:'읽기 실패',text:'본문을 읽지 못함'});
   const ext=path.extname(file).toLowerCase();
   if(ext==='.hwp'){
     const streams=readCfb(buf);
-    scanText(hwpBodyText(streams),denylist,'BodyText',hits);
+    const hasSection=[...streams.keys()].some(n=>/^Section\d+$/.test(n));
+    const body=hasSection?hwpBodyText(streams):'';
+    if(!body.trim())unreadable();
+    scanText(body,denylist,'BodyText',hits);
     const prv=streams.get('PrvText');
     if(prv)scanText(prv.toString('utf16le'),denylist,'PrvText',hits);
     const img=streams.get('PrvImage');
@@ -123,10 +139,13 @@ export async function checkTemplatePrivacy(file,{denylist=loadDenylist()}={}){
     scanRaw(buf,denylist,hits);
   }else if(ext==='.hwpx'||ext==='.zip'){
     const zip=await JSZip.loadAsync(buf);
+    const skipped=[];
     for(const name of Object.keys(zip.files)){
-      if(zip.files[name].dir||!/\.(xml|hml|txt|hpf)$|^Preview\/PrvText/i.test(name))continue;
+      if(zip.files[name].dir)continue;
+      if(!/\.(xml|hml|txt|hpf)$|^Preview\/PrvText/i.test(name)){skipped.push(name);continue;}
       scanText(await zip.files[name].async('string'),denylist,name,hits);
     }
+    if(skipped.length)notes.push(`검사하지 않은 항목 ${skipped.length}개: ${skipped.slice(0,5).join(', ')}`);
   }else if(ext==='.hml'||ext==='.xml'||ext==='.txt'){
     scanText(buf.toString('utf8'),denylist,path.basename(file),hits);
   }else if(ext==='.pdf'){
