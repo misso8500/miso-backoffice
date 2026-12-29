@@ -100,16 +100,22 @@ test('기존 7단계 변환표',()=>{
  const stages=['intake','consulting','visit_planned','waiting','deferred','lost','contracted'];
  const r=Object.fromEntries(stages.map(s=>[s,legacyStageToState(s,'사유')]));
  assert.deepEqual(r.intake.checklist,{});assert.equal(r.intake.hold,undefined);
- assert.ok(r.consulting.checklist.contact.doneAt);
- assert.ok(r.visit_planned.checklist.fax.doneAt&&!r.visit_planned.checklist.surveyNotice);
- for(const t of [...tasksOf('call'),...tasksOf('application'),...tasksOf('survey')])assert.ok(r.waiting.checklist[t.id].doneAt,t.id);
- assert.equal(r.waiting.checklist.fax.filedAt!==undefined,true);
+ assert.deepEqual(r.consulting.checklist.contact,{legacy:true});
+ assert.ok(r.visit_planned.checklist.fax.legacy&&!r.visit_planned.checklist.surveyNotice);
+ for(const t of [...tasksOf('call'),...tasksOf('application'),...tasksOf('survey')])assert.deepEqual(r.waiting.checklist[t.id],{legacy:true},t.id);
  assert.equal(r.waiting.checklist.gradeReceived,undefined);
  assert.equal(r.deferred.hold.reason,'consultOnly');assert.equal(r.deferred.hold.note,'사유');
  assert.equal(r.lost.closed,'lost');assert.equal(r.contracted.closed,'converted');
- // waiting + 파일 근거가 있으면 판정 대기로 보인다
- const p=newRecipientProgress(r.waiting.checklist,ev({files:filesFor(['application']),legacyWaitingAt:'2026-12-01'}),'2026-12-10');
- assert.equal(p.step,'gradeWait');assert.equal(p.waitDays,9);
+});
+test('기존 점검 완료·대기는 판정 대기로, 실사 방문 예정은 ③으로 보인다',()=>{
+ const w=legacyStageToState('waiting','');
+ const p=newRecipientProgress(w.checklist,ev({legacyWaitingAt:'2026-12-01'}),'2026-12-10');
+ assert.equal(p.step,'gradeWait');assert.deepEqual(p.missing.filter(m=>['call','application','survey'].includes(newRecipientTasks.find(t=>t.id===m.taskId).step)),[]);assert.equal(p.waitDays,9);
+ assert.equal(p.cells.fax.legacy,true);assert.equal(p.cells.fax.file,true);assert.equal(p.cells.surveyDate.done,'manual');
+ assert.equal(newRecipientProgress(w.checklist,ev(),'2026-12-10').waitStart,null);
+ const v=newRecipientProgress(legacyStageToState('visit_planned','').checklist,ev(),'2026-12-10');
+ assert.equal(v.step,'survey');assert.ok(!v.missing.some(m=>['contact','fax','customerId','agentId'].includes(m.taskId)));
+ assert.equal(newRecipientProgress({},ev(),'2026-12-10').cells.fax.legacy,false);
 });
 test('재신청 문구에 이름이 들어간다',()=>{
  for(const r of Object.keys(holdReasons)){assert.ok(holdReasons[r]);assert.ok(reapplyMessage(r,'홍길동').includes('홍길동'),r);}

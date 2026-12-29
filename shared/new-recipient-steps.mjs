@@ -33,9 +33,9 @@ export function newRecipientProgress(checklist,evidence,today){
  const cells={},missing=[],touched={};
  for(const t of newRecipientTasks){
   const e=checklist?.[t.id]||{},na=Boolean(e.na)||(t.id==='agentId'&&!evidence.hasAgent);
-  const manual=t.date?Boolean(e.date):Boolean(e.doneAt),done=manual?'manual':t.auto&&autoOn[t.auto]?'auto':null;
-  const filed=t.filed?Boolean(e.filedAt):null,file=t.file?Boolean(evidence.files?.[t.file]):null;
-  cells[t.id]={done,filed,file,na};
+  const legacy=Boolean(e.legacy),manual=legacy||(t.date?Boolean(e.date):Boolean(e.doneAt)),done=manual?'manual':t.auto&&autoOn[t.auto]?'auto':null;
+  const filed=t.filed?legacy||Boolean(e.filedAt):null,file=t.file?legacy||Boolean(evidence.files?.[t.file]):null;
+  cells[t.id]={done,filed,file,na,legacy};
   if(Boolean(e.na)||done||filed||file)touched[t.step]=true;
   if(na)continue;
   if(!done)missing.push({taskId:t.id,field:'done'});
@@ -58,7 +58,7 @@ export function newRecipientProgress(checklist,evidence,today){
  return {step,waitStart,waitDays,missing,cells,complete};
 }
 export function legacyStageToState(stage,stageReason){
- const mark=(checklist,steps)=>{for(const t of newRecipientTasks)if(steps.includes(t.step)){const e=checklist[t.id]={doneAt:'legacy'};if(t.filed)e.filedAt='legacy';if(t.date)e.date='legacy';}return checklist;};
+ const mark=(checklist,steps)=>{for(const t of newRecipientTasks)if(steps.includes(t.step)){checklist[t.id]={legacy:true};}return checklist;};
  if(stage==='consulting')return {checklist:mark({},['call'])};
  if(stage==='visit_planned')return {checklist:mark({},['call','application'])};
  if(stage==='waiting')return {checklist:mark({},['call','application','survey'])};
