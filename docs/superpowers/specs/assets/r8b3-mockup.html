@@ -1,0 +1,306 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>R8b-3 위임장·파일 묶음 시안</title>
+<style>
+
+:root{--ink:#1f2328;--mut:#57606a;--surface:#fff;--canvas:#f5f5f7;--sunken:#f1f2f4;--line:#e5e7eb;--ls:#d0d4da;--brand:#6f5a9f;--soft:#f2eefa;--bl:#9585bd;--bar:#f6f3fb;--danger:#b42318;--warn:#8a5a00;--warns:#fff8e6;--ok:#1a7f37;--oks:#edf7ef;--miss:#f2c230;--miss-s:#fff7d1}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font-family:Inter,Pretendard,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.5}
+button{font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}:focus-visible{outline:3px solid var(--bl);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 60px}
+.pb{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:600}
+.sb{background:#fff;color:var(--ink);border:1px solid var(--ls);border-radius:8px;padding:8px 12px}
+.db{background:#fff;color:var(--danger);border:1px solid #f1c4c0;border-radius:8px;padding:8px 12px}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}.top h1{font-size:18px;margin:0 8px 0 0}
+.top select{font:inherit;padding:8px 10px;border:1px solid var(--ls);border-radius:8px;background:#fff;min-width:230px}
+.hero{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap;margin-bottom:26px}
+/* ID card */
+.idc{position:relative;width:min(100%,600px);aspect-ratio:85.6/54;border-radius:18px;border:1px solid #cfc6e3;overflow:hidden;color:#2b2540;
+ background:
+ repeating-radial-gradient(circle at 12% 120%,transparent 0 7px,rgba(111,90,159,.07) 7px 8px),
+ repeating-radial-gradient(circle at 92% -20%,transparent 0 9px,rgba(149,133,189,.09) 9px 10px),
+ repeating-linear-gradient(135deg,rgba(111,90,159,.035) 0 2px,transparent 2px 6px),
+ linear-gradient(135deg,#f7f3fd,#ebe3f7 55%,#f3effa);
+ box-shadow:0 10px 30px rgba(70,50,110,.16),inset 0 0 0 5px rgba(255,255,255,.55);display:flex;flex-direction:column}
+.idh{display:flex;align-items:center;gap:8px;padding:11px 20px 9px;font-size:12.5px;font-weight:700;color:var(--brand);letter-spacing:.02em;border-bottom:2px solid rgba(111,90,159,.28);background:rgba(255,255,255,.4)}
+.idh i{margin-left:auto;font-style:normal;font-weight:500;font-size:11px;color:var(--mut)}
+.idb{flex:0 0 auto;display:grid;grid-template-columns:128px 1fr;gap:22px;padding:18px 24px 12px;min-height:0}
+.photo{width:128px;height:128px;border-radius:12px;background:#fff;border:1px solid #cfc6e3;display:grid;place-items:center;padding:6px}.photo svg{width:100%;height:100%}
+.photo+small{display:block;text-align:center;font-size:10px;color:var(--mut);margin-top:5px}
+.nm{font-size:34px;font-weight:800;letter-spacing:.08em;line-height:1.15;margin:0 0 6px}.nm small{font-size:12px;font-weight:500;letter-spacing:0;color:var(--mut);margin-left:6px}
+.fl{display:grid;grid-template-columns:74px 1fr;gap:7px 8px;font-size:14px;margin:0}.fl dt{color:var(--mut)}.fl dd{margin:0;font-weight:500;min-width:0;overflow-wrap:anywhere}
+.iss{margin-top:auto;display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:0 24px 10px;font-size:12px;color:var(--mut)}.seal{width:34px;height:34px;border-radius:50%;border:2px solid #c0392b88;color:#c0392b99;display:grid;place-items:center;font-size:10px;font-weight:800;transform:rotate(-10deg)}.strip{display:flex;align-items:center;gap:10px;padding:9px 20px;background:var(--brand);color:#fff;font-size:13px;font-weight:600}
+.strip.wait{background:#8a6a1c}.strip.ok{background:var(--ok)}.strip.hold{background:#6b6577}
+.strip b{margin-left:auto;font-size:15px}
+.stamp{position:absolute;right:26px;top:52px;transform:rotate(-14deg);border:4px double #b42318;color:#b42318;font-weight:900;font-size:30px;letter-spacing:.3em;padding:2px 14px 2px 20px;border-radius:8px;background:rgba(255,255,255,.55);pointer-events:none;mix-blend-mode:multiply}
+.side{display:grid;gap:10px;min-width:210px;flex:1;max-width:300px}.side .hint{font-size:12px;color:var(--mut)}
+.side .pb,.side .sb{width:100%}
+.sumbox{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}.sumbox b{display:block;font-size:22px}
+/* folder tabs */
+.tabsw{overflow-x:auto;padding-top:6px;margin-bottom:-1px;scrollbar-width:thin}
+.tabs{display:flex;align-items:flex-end;gap:0;min-width:max-content}
+.tab{position:relative;border:1px solid var(--ls);border-bottom:0;background:#e9e4f2;color:var(--mut);padding:10px 16px 9px;border-radius:12px 12px 0 0;margin-right:-6px;font-weight:600;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.tab:hover{background:#efeaf7}
+.tab.on{background:#fff;color:var(--brand);z-index:3;padding-top:13px;margin-top:-6px;border-color:var(--bl);box-shadow:0 -2px 0 var(--brand) inset}
+.tab.done{color:var(--ok)}.tab.done::before{content:"";}
+.bd{font-size:11px;border-radius:10px;padding:1px 7px;font-weight:700}
+.bd.m{background:var(--miss);color:#4a3600}.bd.k{background:var(--oks);color:var(--ok)}.bd.z{background:var(--sunken);color:var(--mut)}
+.mk{font:inherit;font-size:11px;cursor:default;align-self:center;margin:0 10px 0 12px;font-size:11px;padding:3px 9px;border-radius:12px;border:1px dashed var(--ls);background:#fff;color:var(--mut);white-space:nowrap;z-index:1}
+.mk.cur{border-color:#d9b25a;background:var(--warns);color:var(--warn);font-weight:700}.mk.dn{color:var(--ok);border-color:#b9dcc4;background:var(--oks)}.mk.fut{opacity:.6}button.mk{cursor:pointer}.mk.on{outline:2px solid var(--brand);outline-offset:1px}
+.panel{background:#fff;border:1px solid var(--bl);border-radius:0 14px 14px 14px;padding:20px;min-height:200px;position:relative;z-index:2}
+.pt{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}.pt h2{margin:0;font-size:16px}.pt span{font-size:13px;color:var(--mut)}
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.doc{position:relative;background:#fffdf7;border:1px solid #e2d9bd;border-left:5px solid #e2d9bd;border-radius:4px 4px 4px 4px;padding:14px 14px 12px;box-shadow:2px 3px 0 rgba(120,100,50,.1);
+ clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,0 100%)}
+.doc::after{content:"";position:absolute;right:0;top:0;width:26px;height:26px;background:linear-gradient(225deg,#fff 50%,#e6dcb8 50%);box-shadow:-2px 2px 3px rgba(0,0,0,.08)}
+.doc.miss{border-left-color:var(--miss);background:var(--miss-s);border-color:#ecd98a}
+.doc.ok{border-left-color:#7fbf90}
+.doc.na{background:#f3f3f4;border-color:#ddd;border-left-color:#ccc;color:#888}.doc.na .dt{text-decoration:line-through}
+.dt{font-weight:700;font-size:14px;padding-right:22px;margin-bottom:4px}.ds{font-size:11px;color:var(--mut);margin-bottom:8px;min-height:15px}
+.lines{height:26px;margin:4px 0 12px;background:repeating-linear-gradient(to bottom,transparent 0 7px,rgba(110,100,70,.28) 7px 8px);width:78%;opacity:.7}
+.doc.na .lines{opacity:.3}
+.tg{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.tgl{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ls);background:#fff;border-radius:16px;padding:5px 11px;font-size:13px;color:var(--ink)}
+.tgl .bx{width:16px;height:16px;border-radius:4px;border:2px solid var(--bl);display:grid;place-items:center;font-size:11px;color:#fff;line-height:1}
+.tgl.on{background:var(--soft);border-color:var(--brand);color:var(--brand);font-weight:600}.tgl.on .bx{background:var(--brand);border-color:var(--brand)}
+.tgl.lock{background:var(--sunken);color:var(--mut);border-color:var(--ls);cursor:default}.tgl.lock .bx{background:#9aa0a8;border-color:#9aa0a8}
+.tgl.gap{border-color:var(--miss);box-shadow:0 0 0 2px #f2c23055}
+.tgl:disabled{opacity:.45}
+.auto{font-size:10.5px;background:var(--sunken);border:1px solid var(--ls);color:var(--mut);border-radius:5px;padding:0 5px;margin-left:2px}
+.drive{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;border-top:1px dashed #d8cfae;padding-top:8px}
+.drive .okk{color:var(--ok);font-weight:600}.drive .no{color:#9a5b00;font-weight:600}
+.drive .fb{border:1px dashed var(--bl);background:#fff;color:var(--brand);border-radius:6px;padding:3px 8px;font-size:12px}
+.nab{margin-left:auto;border:0;background:none;color:var(--mut);text-decoration:underline;font-size:12px;padding:2px}
+.sec{margin-top:22px}.sec h3{font-size:13px;color:var(--mut);margin:0 0 8px;font-weight:600}
+.rowt{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 12px;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;margin-bottom:8px;background:#fff}
+.rowt.miss{border-left-color:var(--miss);background:var(--miss-s)}.rowt.ok{border-left-color:#7fbf90}.rowt.na{background:#f3f3f4;color:#888}.rowt.na .rn{text-decoration:line-through}
+.rn{flex:1;min-width:150px}.rn small{display:block;color:var(--mut);font-size:11.5px}
+input[type=date],input[type=text],textarea{font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--ls);border-radius:8px;background:#fff;color:var(--ink);width:100%}
+.rowt input[type=date]{width:auto}
+.waitbox{padding:26px;text-align:center;background:var(--warns);border:1px dashed #d9b25a;border-radius:12px;color:var(--warn)}.waitbox b{display:block;font-size:24px;margin-bottom:4px}
+.banner{background:var(--warns);border:1px solid #ead9bc;color:var(--warn);border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px}
+.phrase{background:var(--bar);border:1px solid var(--ls);border-radius:10px;padding:12px;font-size:13.5px;line-height:1.8;margin:8px 0}
+label.f{display:grid;gap:6px;font-size:13px;color:var(--mut);margin:14px 0}
+.foot{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+dialog{border:1px solid var(--ls);border-radius:16px;padding:0;width:min(480px,calc(100vw - 16px));box-shadow:0 16px 60px #45305f35;color:var(--ink)}dialog::backdrop{background:#35274438}
+.dh{padding:16px 20px;background:var(--soft);border-bottom:1px solid var(--ls)}.dh h2{margin:4px 0 0;font-size:18px}.dh small{color:var(--mut)}
+.db2{padding:20px;display:grid;gap:14px}.da{display:flex;gap:8px;justify-content:flex-end;padding:0 20px 20px}
+.radios{display:grid;gap:6px}.radios label{display:flex;gap:8px;align-items:center;padding:9px 11px;border:1px solid var(--line);border-radius:9px}.radios input{accent-color:var(--brand)}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 14px;border-radius:8px;font-size:13px;display:none;z-index:50}
+@media(max-width:620px){.wrap{padding:12px}.idc{aspect-ratio:auto;border-radius:14px}.idh{padding:9px 12px;font-size:11.5px}.idh i{display:none}.idb{grid-template-columns:76px 1fr;gap:10px;padding:10px 12px}.photo{width:76px;height:76px}.nm{font-size:20px}.fl{grid-template-columns:54px 1fr;font-size:11.5px}.strip{padding:8px 12px;font-size:12px}.stamp{font-size:22px;top:44px;right:10px}.side{max-width:none;width:100%}.panel{padding:14px;border-radius:0 12px 12px 12px}.files{grid-template-columns:1fr}.top select{min-width:0;flex:1}}
+
+.photo img{width:100%;height:100%;object-fit:contain;border-radius:6px}
+.mini{font-size:12px;padding:5px 10px;border-radius:7px}
+.nbadge{font-size:10.5px;background:var(--brand);color:#fff;border-radius:5px;padding:0 6px;margin-left:6px;font-weight:700;vertical-align:1px}
+.dact{display:flex;gap:6px;margin:2px 0 8px;flex-wrap:wrap}
+.dact .sb{font-size:12px;padding:4px 10px;border-color:var(--bl);color:var(--brand);font-weight:600}
+/* bundles */
+.bundles{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+.binder{position:relative;background:#e9e4f2;border:1px solid var(--bl);border-radius:10px 14px 14px 10px;padding:10px 10px 10px 34px;box-shadow:2px 3px 0 rgba(70,50,110,.1)}
+.binder::before{content:"";position:absolute;left:8px;top:0;bottom:0;width:18px;background:radial-gradient(circle at 9px 50%,#fff 0 5px,#b9aed4 5px 6px,transparent 6.5px) 0 0/18px 120px repeat-y}
+.bh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 2px 9px}
+.bh h3{margin:0;font-size:15px;color:var(--brand)}.bh .cnt{font-size:12.5px;font-weight:700;background:var(--miss);color:#4a3600;border-radius:10px;padding:1px 9px}.bh .cnt.z{background:var(--oks);color:var(--ok)}
+.bh .sb{margin-left:auto;font-size:12.5px;padding:6px 10px}
+.sheet{background:#fffdf7;border:1px solid #e2d9bd;border-radius:4px;box-shadow:1px 2px 0 rgba(120,100,50,.1);padding:4px 0 6px}
+.gh{margin:8px 10px 2px;font-size:11.5px;font-weight:700;color:var(--mut);letter-spacing:.14em;display:flex;align-items:center;gap:8px}.gh::after{content:"";flex:1;border-top:1px solid #d8cfae}
+.tr{display:grid;grid-template-columns:26px minmax(0,1fr) auto auto auto;grid-template-areas:"no nm src chk na" "no sub sub sub sub";align-items:center;gap:0 10px;padding:6px 10px;border-bottom:1px dotted #d3c9a4;font-size:13px}
+.tr:last-child{border-bottom:0}
+.tr .no{grid-area:no;color:var(--mut);font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
+.tr .nm2{grid-area:nm;font-weight:600;min-width:0}.tr .nm2 small{display:block;font-weight:400;color:var(--mut);font-size:11px}
+.tr .src{grid-area:src;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;font-size:12px}
+.tr .chk{grid-area:chk}.tr .nal{grid-area:na;justify-self:end}
+.tr .sub{grid-area:sub;padding-top:2px;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;font-size:11.5px}
+.tr .sub:empty{display:none}
+.lk{border:1px solid var(--bl);background:#fff;color:var(--brand);border-radius:6px;padding:2px 8px;font-size:12px}
+.lk:disabled{border-color:var(--ls);color:var(--mut);background:var(--sunken)}
+.ok2{color:var(--ok);font-weight:600}.no2{color:#9a5b00;font-weight:600}
+.ptxt{color:var(--mut)}
+.ck{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--ls);background:#fff;border-radius:14px;padding:2px 9px;font-size:12.5px;white-space:nowrap}
+.ck .bx{width:15px;height:15px;border-radius:4px;border:2px solid var(--bl);display:grid;place-items:center;font-size:10px;color:#fff;line-height:1}
+.ck.on{background:var(--soft);border-color:var(--brand);color:var(--brand);font-weight:600}.ck.on .bx{background:var(--brand);border-color:var(--brand)}
+.tr.mo{background:#faf8f1;color:#6b7078}.tr.mo .nm2{font-weight:500}
+.tag{font-size:10.5px;border:1px dashed #c9bd93;border-radius:8px;padding:0 6px;color:#85785a;background:#fff;margin-left:6px;white-space:nowrap;font-weight:500}
+.tr.na{background:#f3f3f4;color:#999}.tr.na .nm2 b{text-decoration:line-through;font-weight:500}
+.tr .nab{margin:0}
+.note{font-size:12px;color:var(--mut);margin:10px 2px 0}
+/* delegation dialog */
+dialog.wide{width:min(1120px,calc(100vw - 16px));max-height:calc(100vh - 16px)}
+.dg{display:grid;grid-template-columns:360px minmax(0,1fr);gap:0;min-height:0}
+.dg .in{padding:18px 20px;display:grid;gap:12px;align-content:start;border-right:1px solid var(--line)}
+.dg .in h3{margin:0;font-size:13px;color:var(--mut)}
+.dg select{font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--ls);border-radius:8px;background:#fff;width:100%}
+.dg .hint2{font-size:12px;color:var(--mut);background:var(--bar);border-radius:8px;padding:7px 10px}
+.cbs{display:grid;gap:6px}.cbs label{display:flex;gap:8px;align-items:center;padding:7px 10px;border:1px solid var(--line);border-radius:9px;font-size:13px}.cbs input{accent-color:var(--brand)}
+.pv{background:#d9d6df;padding:18px;display:grid;justify-items:center;align-content:start;overflow:auto}
+.paper{container-type:inline-size;width:100%;max-width:470px;aspect-ratio:210/297;background:#fff;box-shadow:0 4px 18px rgba(40,30,70,.25);color:#111}.pi{padding:6cqw 7cqw;font-family:"Nanum Gothic","Malgun Gothic",Pretendard,sans-serif;font-size:2.6cqw;line-height:1.5}
+.paper h4{margin:0 0 1.5cqw;text-align:center;font-size:6cqw;letter-spacing:.9em;text-indent:.9em}
+.paper .sub0{text-align:center;font-size:2.2cqw;color:#444;margin-bottom:3cqw}
+.paper table{width:100%;border-collapse:collapse;margin-bottom:2.5cqw}
+.paper td,.paper th{border:1px solid #222;padding:.9cqw 1.4cqw;vertical-align:middle;font-weight:400}
+.paper th{background:#f0f0f0;text-align:center;width:13cqw}
+.paper th.sec{width:7cqw;writing-mode:vertical-rl;letter-spacing:.3em;background:#e7e7e7}
+.paper .v{font-weight:700;color:#0a2a7a}.paper .em{color:#bbb}
+.paper .sig{text-align:right;margin-top:6cqw;line-height:2.4}
+.paper .sig span{display:inline-block;border-bottom:1px solid #222;width:26cqw;margin-left:2cqw}
+.paper .to{margin-top:6cqw;font-size:3.2cqw;font-weight:700}
+.paper .dt3{text-align:center;margin-top:5cqw;font-size:3cqw}
+/* print preview overlay */
+#po{position:fixed;inset:0;background:#8d8a96;z-index:40;display:none;flex-direction:column}
+#po.on{display:flex}
+.pob{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#2a2433;color:#fff}.pob b{font-size:15px}.pob .sp{flex:1}
+.pob .sb{padding:6px 12px}
+.pos{flex:1;overflow:auto;padding:22px 14px;display:flex;gap:22px;justify-content:center;flex-wrap:wrap;align-content:flex-start}
+.pg{container-type:inline-size;width:min(100%,460px);aspect-ratio:210/297;background:#fff;color:#111;box-shadow:0 6px 24px rgba(0,0,0,.35);position:relative;flex:0 0 auto}.pgi{padding:7cqw 9cqw;font-family:"Nanum Gothic","Malgun Gothic",Pretendard,sans-serif;font-size:2.7cqw}
+.pg .lg{display:flex;align-items:center;gap:2.5cqw;border-bottom:.5cqw solid #6f5a9f;padding-bottom:2.5cqw}.pg .lg img{width:11cqw;height:11cqw;object-fit:contain}.pg .lg b{font-size:3.6cqw}
+.pg .who{position:absolute;right:9cqw;top:7.5cqw;font-size:2.6cqw;border:.4cqw solid #6f5a9f;color:#6f5a9f;border-radius:1cqw;padding:.4cqw 2cqw;font-weight:700}
+.pg h5{margin:5cqw 0 3cqw;text-align:center;font-size:6.4cqw;letter-spacing:.2em}
+.pg .info{width:100%;border-collapse:collapse;margin-bottom:3cqw}.pg .info td,.pg .info th{border:1px solid #333;padding:1cqw 1.8cqw;font-weight:400}.pg .info th{background:#f0f0f0;width:14cqw}
+.pg ol{list-style:none;margin:0;padding:0}
+.pg .g{font-weight:800;font-size:3cqw;margin:1.8cqw 0 .5cqw;padding:.4cqw 1.5cqw;background:#efeaf7;border-left:1cqw solid #6f5a9f}
+.pg li{display:flex;gap:2cqw;padding:.3cqw 1cqw;border-bottom:.2cqw dotted #999;font-size:2.9cqw}.pg li i{font-style:normal;width:5cqw;text-align:right;font-weight:700}.pg li s{margin-left:auto;text-decoration:none;font-size:2.1cqw;color:#777}
+.pg .ft{position:absolute;left:9cqw;right:9cqw;bottom:3cqw;text-align:center;font-size:2.2cqw;color:#777}
+@media(max-width:900px){.bundles{grid-template-columns:1fr}.dg{grid-template-columns:1fr}.dg .in{border-right:0;border-bottom:1px solid var(--line)}}
+@media(max-width:620px){.tr{grid-template-columns:22px minmax(0,1fr) auto auto;grid-template-areas:"no nm chk na" "no src src src" "no sub sub sub";gap:3px 8px}.tr .src{justify-content:flex-start}.tr .sub{justify-content:flex-start}.binder{padding:8px 8px 8px 28px}.binder::before{left:5px}.bh .sb{margin-left:0;width:100%}.pv{padding:10px}.dg .in{padding:14px}}
+@media print{body>*:not(#po){display:none!important}#po{position:static;display:block!important;background:#fff}.pob{display:none}.pos{padding:0;display:block}.pg{box-shadow:none;width:210mm;height:297mm;page-break-after:always;margin:0}}
+</style></head><body><div class="wrap">
+<div class="top"><h1>신규 수급자</h1><span style="font-size:13px;color:var(--mut)">R8b-3 시안 · ④ 위임장 / ⑥ 파일 묶음 / 목차 표지</span></div>
+<div id="app"></div></div>
+<dialog id="dlg" class="wide"><div class="dh"><small>④ 판정 · 장기요양인정서</small><h2>위임장 작성 — <span id="dnm">이시험</span>님</h2></div>
+<div class="dg"><div class="in">
+ <h3>대리인</h3>
+ <label class="f" style="margin:0">대리인 직원<select id="dl-staff" onchange="pv()"><option value="신수연">신수연 · 담당 사회복지사</option><option value="김복지">김복지 · 사회복지사</option><option value="박지원">박지원 · 사무국</option></select></label>
+ <div class="hint2">관계: 기타(장기요양기관 직원), 주소·전화: 센터. 직원 개인 휴대전화는 서식에 넣지 않습니다.</div>
+ <label class="f" style="margin:0">위임사유<input type="text" id="dl-why" value="거동이 불편하여 직접 수령이 어려움" oninput="pv()"></label>
+ <h3>위임내용</h3>
+ <div class="cbs"><label><input type="checkbox" id="dl-c1" checked onchange="pv()"> 장기요양인정서</label><label><input type="checkbox" id="dl-c2" checked onchange="pv()"> 개인별장기요양이용계획서</label><label><input type="checkbox" id="dl-c3" onchange="pv()"> 복지용구급여확인서</label></div>
+ <label class="f" style="margin:0">날짜<input type="date" id="dl-date" value="2026-12-29" onchange="pv()"></label>
+ <div class="hint2">수급자 칸은 고객 정보와 같은 값입니다. 고치면 고객 정보도 바뀝니다. 서명란은 비워 둡니다.</div>
+ <div class="foot" style="margin-top:2px"><button class="pb" onclick="toast('위임장 값을 저장했습니다');">저장</button><button class="sb" onclick="toast('인쇄 창을 엽니다 (시안)')">인쇄</button><button class="sb" onclick="dlg.close()">닫기</button></div>
+</div>
+<div class="pv"><div class="paper" id="paper"></div></div></div></dialog>
+<div id="po"><div class="pob"><b>목차 표지 인쇄 미리보기</b><span style="font-size:12px;opacity:.8">A4 세로 · 2쪽 (수급자용·센터용)</span><span class="sp"></span><button class="pb" onclick="toast('브라우저 인쇄 창을 엽니다 (시안)')">인쇄</button><button class="sb" onclick="closePO()">닫기</button></div><div class="pos" id="pos"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const LOGO='<img src="../../../../public/brand/miso-logo.jpg" alt="미소 노인재가복지센터 로고">';
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const P={name:'이시험',birth:'1944.03.12',age:82,addr:'서울 가상구 시험로 12, 301호',tel:'02-000-1234',mob:'010-2345-0000',grade:'2등급 · L1234567890',guard:'이보호(자녀) 010-2345-6789',staff:'신수연'};
+const CEN={addr:'광주광역시 가상구 미소로 100',tel:'062-952-8500'};
+/* drive connection state (read-only here, set in ④/⑤) */
+const DR={certificate:1,carePlanUse:1,contract:0,welfareEquipment:0,servicePlan:1,assessment:1};
+const DRN={certificate:'④ 판정',carePlanUse:'④ 판정',welfareEquipment:'④ 판정',contract:'⑤ 계약 준비',servicePlan:'⑤ 계약 준비',assessment:'⑤ 계약 준비'};
+const HW=(n,o={})=>({t:'hwp',file:n,...o});
+const R=[ // group 0 이용계획서 1~8 / 1 수급자 제공 자료 9~17
+{n:'비상 연락망',src:{t:'paper'},sub:'디자인 파일'},
+{n:'응급상황 대응지침',src:HW('5.응급상황 대응지침.hwp')},
+{n:'계약서 (개인정보동의서 포함)',src:HW('4. 재가급여계약서_빈서식_대표번호.hwp',{off:1}),dr:'contract'},
+{n:'장기요양 인정서',dr:'certificate'},
+{n:'개인별 장기요양 계획서',dr:'carePlanUse'},
+{n:'복지용구 급여확인서',dr:'welfareEquipment'},
+{n:'장기요양급여 제공계획서',dr:'servicePlan'},
+{n:'장기요양요원 개인위치 동의서',src:HW('위치동의서.hwp')},
+{n:'수급자 급여 제공자료 11종 (동의서 포함)',src:HW('6.…11종…_빈서식.hwp')},
+{n:'수급자 교육 확인서',src:HW('11.수급자자료제공 교육 확인서')},
+{n:'수급자 RFID 태그 정보 이용 동의서',src:HW('8.RFID 수급자 태그정보 이용 동의서.hwp')},
+{n:'월별 방문요양 제공달력',mo:1,src:{t:'service',l:'달력 화면'}},
+{n:'월별 급여비용 명세서',mo:1,src:{t:'service',l:'본인부담금'}},
+{n:'제공기록지 사본 (RFID)',mo:1,src:{t:'paper'},sub:'롱텀케어에서 출력'},
+{n:'미제공기록지 – 원본 대조필',mo:1,src:HW('9.급여제공기록지.hwp')},
+{n:'상태변화',mo:1,src:HW('상태변화 기록지 예제.hwp')},
+{n:'본인부담금 영수증',mo:1,src:{t:'service',l:'본인부담금'}}];
+const Cn=[
+{n:'계약서',src:HW('4. 재가급여계약서_빈서식_대표번호.hwp',{off:1}),dr:'contract'},
+{n:'장기요양 인정서',dr:'certificate'},
+{n:'개인별 장기요양 계획서',dr:'carePlanUse'},
+{n:'복지용구 급여확인서',dr:'welfareEquipment'},
+{n:'장기요양급여 제공계획서',dr:'servicePlan'},
+{n:'장기요양요원 개인위치 동의서',src:HW('위치동의서.hwp')},
+{n:'욕구사정·CIST·낙상·욕창',src:HW('7. 욕구사정기록지….hwp'),dr:'assessment'},
+{n:'월별 방문요양 제공달력',mo:1,src:{t:'service',l:'달력 화면'}},
+{n:'제공기록지 사본 (매월)',mo:1,src:{t:'paper'},sub:'롱텀케어에서 출력'},
+{n:'미제공기록지 원본',mo:1,src:HW('9.급여제공기록지.hwp')},
+{n:'상태변화',mo:1,src:HW('상태변화 기록지 예제.hwp')}];
+const BUN={r:{title:'수급자용',rows:R,cut:8,g:['이용계획서','수급자 제공 자료'],st:{}},c:{title:'센터용',rows:Cn,cut:6,g:['이용계획서','수급자 제공자료'],st:{}}};
+BUN.r.st={0:{d:1},1:{d:1},3:{d:1},4:{d:1}};BUN.c.st={1:{d:1}};
+const remain=b=>b.rows.reduce((a,r,i)=>a+(r.mo||b.st[i]&&(b.st[i].na||b.st[i].d)?0:1),0);
+/* ④ state */
+const T={c1:{d:1,auto:1},c2:{d:1,f:1,x:1},c3:{d:1,f:1,x:1},c5:{d:1},c4:{},c6:{}};
+let tab=6,cardTab=null;
+const STEPS=[[2,'② 신청서',0],[3,'③ 실사',0],['w1','판정 대기'],[4,'④ 판정',1],[5,'⑤ 계약 준비',1],['w2','태그 수령'],[6,'⑥ 파일 묶음',null],[7,'⑦ 첫 방문',1]];
+function t4miss(){let n=0;if(!T.c1.d)n++;['c2','c3','c5'].forEach(i=>{const k=T[i];if(k.na)return;if(!k.d)n++;else{if(!k.f)n++;if(!k.x)n++}});if(!T.c4.d&&!T.c4.na)n++;if(!T.c6.d&&!T.c6.na)n++;return n}
+function render(){const m6=remain(BUN.r)+remain(BUN.c),m4=t4miss();
+ const badge=(m)=>`<span class="bd ${m?'m':'k'}">${m?'남은 '+m:'✓'}</span>`;
+ const ms={2:0,3:0,4:m4,5:2,6:m6,7:1};
+ let tabs=`<div class="tabsw"><div class="tabs" role="tablist"><span class="mk dn">① 첫 전화 · 완료</span>`;
+ STEPS.forEach(s=>{if(typeof s[0]==='string'){tabs+=`<span class="mk ${s[0]==='w1'?'dn':'cur'}">⏳ ${s[1]}${s[0]==='w1'?' · 완료':' · 3일째'}</span>`;return}
+  const id=s[0];tabs+=`<button class="tab ${id===tab?'on':''} ${ms[id]?'':'done'}" role="tab" aria-selected="${id===tab}" onclick="tab=${id};render()">${s[1]}${badge(ms[id])}</button>`});
+ tabs+='</div></div>';
+ document.getElementById('app').innerHTML=`<div class="hero"><div class="idc" role="group" aria-label="센터용 계약자 카드">
+ <div class="idh"><span>미소노인재가복지센터 · 계약자 카드</span><i>No. 2026-041</i></div>
+ <div class="idb"><div><div class="photo">${LOGO}</div><small>센터 로고</small></div><div><h2 class="nm">${P.name}<small>님</small></h2>
+ <dl class="fl"><dt>생년월일</dt><dd>${P.birth} (만 ${P.age}세)</dd><dt>주소</dt><dd>${P.addr}</dd><dt>장기요양</dt><dd>${P.grade}</dd><dt>보호자</dt><dd>${P.guard}</dd><dt>담당</dt><dd>${P.staff} 사회복지사</dd></dl></div></div>
+ <div class="iss">발급 전 · 센터장 <span class="seal">직인</span></div>
+ <div class="strip"><span>⑥ 파일 묶음</span><b>남은 ${m6}</b></div></div>
+ <div class="side"><div class="sumbox">전체 남은 칸<b>${m4+m6+3}</b><span style="font-size:12px;color:var(--mut)">매월 서류는 세지 않습니다</span></div><button class="sb">보류</button><button class="pb" disabled>수급자 카드 발급</button><span class="hint">모든 칸이 끝나야 누를 수 있습니다.</span></div></div>
+ ${tabs}<div class="panel" role="tabpanel">${tab===6?panel6():tab===4?panel4():`<div class="pt"><h2>${(STEPS.find(s=>s[0]===tab)||[])[1]}</h2></div><div class="waitbox" style="background:var(--sunken);border-color:var(--ls);color:var(--mut)">R8b-2 시안과 같은 화면입니다. 이 시안은 ④와 ⑥을 보여줍니다.</div>`}</div>`}
+/* ⑥ */
+function dstat(r){if(!r.dr)return '';const ok=DR[r.dr];return ok?'<span class="ok2">📎 연결됨</span>':`<span class="no2">⚠ 파일 없음 → ${DRN[r.dr]}</span>`}
+function srcHtml(r){const s=r.src;let a='';
+ if(s){if(s.t==='hwp')a=s.off?`<button class="lk" disabled>서식 준비 중</button>`:`<button class="lk" title="${esc(s.file)}" onclick="toast('한글 서식을 내려받습니다 (시안)')">서식 받기</button>`;
+  else if(s.t==='service')a=`<button class="lk" onclick="toast('${s.l} 화면으로 이동 (시안)')">${s.l}</button>`;
+  else a=`<span class="ptxt">종이${r.sub?' · '+r.sub:''}</span>`}
+ const dd=dstat(r);return {main:a||dd,sub:a&&dd?dd:''}}
+function rowHtml(k,b,r,i,no){const st=b.st[i]||{};const cls=st.na?'na':r.mo?'mo':'';const sh=srcHtml(r);
+ const sub=(r.sub&&r.src&&r.src.t!=='paper'?r.sub:'');
+ return `<div class="tr ${cls}"><span class="no">${no}</span><div class="nm2"><b>${r.n}</b>${r.mo?'<span class="tag">매월 · 꽂을 자리</span>':''}${sub?`<small>${sub}</small>`:''}</div>
+ ${st.na?'<div class="src" style="color:#999">해당 없음</div>':`<div class="src">${sh.main}</div>`}
+ ${st.na?'':`<button class="ck ${st.d?'on':''}" aria-pressed="${!!st.d}" onclick="ckd('${k}',${i})"><span class="bx">${st.d?'✓':''}</span>넣음</button>`}
+ <div class="sub">${st.na?'':sh.sub}</div><button class="nab nal" onclick="nad('${k}',${i})">${st.na?'되돌리기':'해당 없음'}</button></div>`}
+function bunHtml(k){const b=BUN[k],n=remain(b);let h='',last=-1;
+ b.rows.forEach((r,i)=>{const g=i<b.cut?0:1;if(g!==last){h+=`<div class="gh">${b.g[g]}</div>`;last=g}h+=rowHtml(k,b,r,i,i+1)});
+ return `<section class="binder" aria-label="${b.title} 파일 묶음"><div class="bh"><h3>${b.title}</h3><span class="cnt ${n?'':'z'}">${n?'남은 '+n:'✓ 완료'}</span><button class="sb" onclick="openPO()">목차 표지 인쇄</button></div><div class="sheet">${h}</div></section>`}
+function panel6(){const m=remain(BUN.r)+remain(BUN.c);
+ return `<div class="pt"><h2>⑥ 파일 묶음</h2><span>${m?'남은 '+m:'이 단계는 모두 끝났습니다'}</span></div>
+ <div class="bundles">${bunHtml('r')}${bunHtml('c')}</div>
+ <p class="note">체크는 “이 부에 넣음” 하나입니다. 드라이브 연결은 ④·⑤에서 챙기고 여기서는 상태만 보입니다. 매월 줄은 남은 칸에 세지 않고, 체크하면 넣음으로만 표시됩니다.</p>`}
+function ckd(k,i){const s=BUN[k].st;s[i]=s[i]||{};s[i].d=s[i].d?0:1;render()}
+function nad(k,i){const s=BUN[k].st;s[i]=s[i]||{};s[i].na=s[i].na?0:1;if(s[i].na)s[i].d=0;toast(s[i].na?'해당 없음으로 돌렸습니다':'되돌렸습니다');render()}
+/* ④ */
+function tg(id,x,l){const k=T[id];const on=!!k[x];const gap=k.d&&!on;return `<button class="tgl ${on?'on':''} ${gap?'gap':''}" aria-pressed="${on}" ${x!=='d'&&!k.d?'disabled':''} onclick="t4('${id}','${x}')"><span class="bx">${on?'✓':''}</span>${l}</button>`}
+function d4(id,name,o={}){const k=T[id],na=k.na;const m=na?[]:!k.d?['d']:[!k.f&&'f',!k.x&&'x'].filter(Boolean);const cls=na?'na':m.length?'miss':'ok';
+ return `<div class="doc ${cls}"><div class="dt">${name}${o.isNew?'<span class="nbadge">새로</span>':''}</div><div class="ds">${o.sub||''}</div><div class="lines"></div>
+ ${na?`<div class="ds">해당 없음 (이력에 남음)</div><div class="drive"><button class="nab" style="margin:0" onclick="t4na('${id}')">해당 없음 되돌리기</button></div>`:`
+ <div class="tg">${tg(id,'d','했음')}${tg(id,'f','철함')}</div>${o.btn?`<div class="dact">${o.btn}</div>`:''}
+ <div class="drive">${k.x?'<span class="okk">📎 연결됨</span><span class="auto">자동</span>':'<span class="no">⚠ 파일 없음</span><button class="fb" onclick="t4(\''+id+'\',\'x\',1)">파일 고르기</button>'}${o.na?`<button class="nab" onclick="t4na('${id}')">해당 없음</button>`:''}</div>`}</div>`}
+function panel4(){const m=t4miss();const k1=T.c1,k4=T.c4;
+ return `<div class="pt"><h2>④ 판정</h2><span>${m?'남은 '+m:'이 단계는 모두 끝났습니다'}</span></div>
+ <div class="files">${d4('c2','장기요양인정서',{sub:'대리 발급이면 위임장 필요',btn:'<button class="sb" onclick="openDlg()">위임장</button>'})}${d4('c3','개인별장기요양이용계획서')}${d4('c5','복지용구 급여확인서',{isNew:1,na:1,sub:'복지용구를 쓰지 않으면 해당 없음'})}</div>
+ <div class="sec"><h3>서류가 아닌 할 일</h3>
+ <div class="rowt ${k1.d?'ok':'miss'}"><div class="rn"><b>등급·인정번호·유효기간 받음</b></div><span class="tgl lock"><span class="bx">✓</span>했음<span class="auto">자동</span></span></div>
+ <div class="rowt ${k4.d?'ok':'miss'}"><div class="rn"><b>요양보호사 구인 시작</b></div><button class="tgl ${k4.d?'on':''}" onclick="t4('c4','d')"><span class="bx">${k4.d?'✓':''}</span>했음</button></div></div>`}
+function t4(id,x,v){const k=T[id];k[x]=v!==undefined?v:(k[x]?0:1);if(x==='d'&&!k.d){k.f=0}render()}
+function t4na(id){T[id].na=T[id].na?0:1;render()}
+/* fix id mapping: welfare card uses c5 slot */
+/* dialog */
+function openDlg(){dlg.showModal();pv()}
+function fd(v){const d=new Date(v);return isNaN(d)?'':`${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일`}
+function pv(){const st=document.getElementById('dl-staff').value,why=document.getElementById('dl-why').value,c=[1,2,3].map(i=>document.getElementById('dl-c'+i).checked);
+ const V=x=>x?`<span class="v">${esc(x)}</span>`:'<span class="em">　</span>';
+ const bx=on=>on?'☑':'☐';
+ document.getElementById('paper').innerHTML=`<div class="pi"><div class="sub0">■ 노인장기요양보험법 시행규칙 [별지 서식]</div><h4>위 임 장</h4>
+ <table><tr><th class="sec" rowspan="4">수급자</th><th>성명</th><td>${V(P.name)}</td><th>생년월일</th><td>${V(P.birth)}</td></tr>
+ <tr><th>주소</th><td colspan="3">${V(P.addr)}</td></tr><tr><th>전화번호</th><td>${V(P.tel)}</td><th>휴대전화</th><td>${V(P.mob)}</td></tr>
+ <tr><th>위임사유</th><td colspan="3">${V(why)}</td></tr></table>
+ <table><tr><th class="sec" rowspan="4">대리인</th><th>성명</th><td>${V(st)}</td><th>생년월일</th><td>${V('1985.05.20')}</td></tr>
+ <tr><th>관계</th><td colspan="3">${bx(0)} 친족　${bx(0)} 이해관계인　<span class="v">☑ 기타(장기요양기관 직원)</span></td></tr>
+ <tr><th>주소</th><td colspan="3">${V(CEN.addr)}</td></tr><tr><th>전화번호</th><td>${V(CEN.tel)}</td><th>휴대전화</th><td><span class="em">(비워 둠)</span></td></tr></table>
+ <table><tr><th class="sec">위임내용</th><td style="line-height:2.1">${bx(c[0])} <span class="${c[0]?'v':''}">장기요양인정서</span><br>${bx(c[1])} <span class="${c[1]?'v':''}">개인별장기요양이용계획서</span><br>${bx(c[2])} <span class="${c[2]?'v':''}">복지용구급여확인서</span><br><span style="font-size:.9em">위 사항의 발급·수령에 관한 권한을 위임합니다.</span></td></tr></table>
+ <div class="dt3">${V(fd(document.getElementById('dl-date').value))}</div>
+ <div class="sig">위임인(수급자)　${P.name}　<span></span> (서명 또는 인)<br>대리인　<span></span> (서명 또는 인)</div>
+ <div class="to">국민건강보험공단 이사장 귀하</div></div>`}
+/* print preview */
+function tocPage(k){const b=BUN[k];let li='',no=0,last=-1;
+ b.rows.forEach((r,i)=>{if(b.st[i]&&b.st[i].na)return;const g=i<b.cut?0:1;if(g!==last){li+=`<div class="g">${b.g[g]}</div>`;last=g}no++;li+=`<li><i>${no}</i><span>${r.n}</span>${r.mo?'<s>매월 꽂을 자리</s>':''}</li>`});
+ return `<div class="pg"><div class="pgi"><div class="lg">${LOGO}<b>미소 노인재가복지센터</b></div><div class="who">${b.title}</div><h5>수급자 파일 목차</h5>
+ <table class="info"><tr><th>수급자</th><td><b>${P.name}</b></td><th>등급</th><td>2등급</td></tr><tr><th>생년월일</th><td colspan="3">${P.birth}</td></tr></table><ol>${li}</ol></div><div class="ft">${b.title} · 해당 없음 줄은 뺀 목록입니다</div></div>`}
+function openPO(){document.getElementById('pos').innerHTML=tocPage('r')+tocPage('c');po.classList.add('on')}
+function closePO(){po.classList.remove('on')}
+let tt;function toast(m){const e=document.getElementById('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2200)}
+render();
+</script></body></html>
