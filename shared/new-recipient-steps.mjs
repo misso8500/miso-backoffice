@@ -1,5 +1,31 @@
 export const newRecipientSteps=[{id:'call',label:'첫 전화'},{id:'application',label:'신청서'},{id:'survey',label:'실사'},{id:'gradeWait',label:'판정 대기',wait:true},{id:'grade',label:'판정'},{id:'contract',label:'계약 준비'},{id:'tagWait',label:'태그 수령',wait:true},{id:'bundle',label:'파일 묶음'},{id:'firstVisit',label:'첫 방문'}];
 const T=(id,step,label,filed,file,extra={})=>({id,step,label,filed,file,...extra});
+const B=(id,label,source,extra={})=>({id,label,source,...extra});
+const bundleBase={
+ emergencyContact:B('emergencyContact','비상 연락망','paper'),
+ emergencyGuide:B('emergencyGuide','응급상황 대응지침','hwp',{template:'emergency-guide.hwp',templateName:'응급상황 대응지침.hwp'}),
+ contract:B('contract','계약서(개인정보동의서 포함)','hwp',{template:'contract.hwp',templateName:'재가급여계약서.hwp',kind:'contract'}),
+ certificate:B('certificate','장기요양 인정서','drive',{kind:'certificate'}),
+ carePlanUse:B('carePlanUse','개인별 장기요양 계획서','drive',{kind:'carePlanUse'}),
+ welfareEquipment:B('welfareEquipment','복지용구 급여확인서','drive',{kind:'welfareEquipment'}),
+ servicePlan:B('servicePlan','장기요양급여 제공계획서','drive',{kind:'servicePlan'}),
+ locationConsent:B('locationConsent','장기요양요원 개인위치 동의서','hwp',{template:'location-consent.hwp',templateName:'장기요양요원 개인위치 동의서.hwp'}),
+ careGuide11:B('careGuide11','수급자 급여 제공자료 11종(동의서 포함)','hwp',{template:'care-guide-11.hwp',templateName:'수급자 급여 제공자료 11종.hwp'}),
+ educationConfirm:B('educationConfirm','수급자 교육 확인서','hwp',{template:'education-confirm.hwp',templateName:'수급자 교육 확인서.hwp'}),
+ rfidConsent:B('rfidConsent','수급자 RFID 태그 정보 이용 동의서','hwp',{template:'rfid-consent.hwp',templateName:'RFID 태그정보 이용 동의서.hwp'}),
+ calendar:B('calendar','월별 방문요양 제공달력','service',{monthly:true,view:'recipientServices'}),
+ statement:B('statement','월별 급여비용 명세서','service',{monthly:true,view:'copay'}),
+ recordCopy:B('recordCopy','제공기록지 사본(RFID)','paper',{monthly:true}),
+ unprovidedRecord:B('unprovidedRecord','미제공기록지 – 원본 대조필','hwp',{monthly:true,template:'service-record.hwp',templateName:'급여제공기록지.hwp'}),
+ statusChange:B('statusChange','상태변화','hwp',{monthly:true,template:'status-change.hwp',templateName:'상태변화 기록지.hwp'}),
+ receipt:B('receipt','본인부담금 영수증','service',{monthly:true,view:'copay'}),
+ needsAssessment:B('needsAssessment','욕구사정·CIST·낙상·욕창','hwp',{template:'needs-assessment.hwp',templateName:'욕구사정기록지·CIST.hwp',kind:'assessment'})};
+const bundleOrder={
+ r:['emergencyContact','emergencyGuide','contract','certificate','carePlanUse','welfareEquipment','servicePlan','locationConsent','careGuide11','educationConfirm','rfidConsent','calendar','statement','recordCopy','unprovidedRecord','statusChange','receipt'],
+ c:['contract','certificate','carePlanUse','welfareEquipment','servicePlan','locationConsent','needsAssessment','calendar','recordCopy','unprovidedRecord','statusChange']};
+const planCount={r:8,c:6};
+// 수급자용(r) 17줄·센터용(c) 11줄. group은 목차 구분 머리(이용계획서 / 수급자 제공 자료)다.
+export const bundleItems=['r','c'].flatMap(copy=>bundleOrder[copy].map((key,i)=>({...bundleBase[key],copy,group:i<planCount[copy]?'plan':'provided'})));
 export const newRecipientTasks=[
  T('contact','call','연락처·필요 서비스 받기',false,null,{auto:'contact'}),
  T('fax','application','장기요양신청서 팩스',true,'application',{auto:'fax'}),
@@ -10,6 +36,7 @@ export const newRecipientTasks=[
  T('gradeReceived','grade','등급·인정번호·유효기간 받음',false,null,{auto:'grade'}),
  T('certificate','grade','장기요양인정서',true,'certificate'),
  T('carePlanUse','grade','개인별장기요양이용계획서',true,'carePlanUse'),
+ T('welfareEquipment','grade','복지용구 급여확인서',true,'welfareEquipment'),
  T('recruit','grade','요양보호사 구인 시작',false,null),
  T('contract','contract','장기요양급여 계약서',true,'contract'),
  T('privacyConsent','contract','개인정보 수집·이용 동의서',true,'privacyConsent'),
@@ -19,7 +46,7 @@ export const newRecipientTasks=[
  T('servicePlan','contract','급여제공계획서',true,'servicePlan',{auto:'plan'}),
  T('calendar','contract','첫 달 서비스 달력',false,null,{auto:'calendar'}),
  T('matching','contract','요양보호사 매칭',false,null,{auto:'assignee'}),
- T('bundlePrint','bundle','목차 2부 인쇄·철함',true,null),
+ ...bundleItems.map(b=>T('bundle.'+b.copy+'.'+b.id,'bundle',b.label,false,null,{monthly:Boolean(b.monthly)})),
  T('signTag','firstVisit','서명·간인 받음, 태그 부착',true,null)];
 export const holdReasons={ungraded:'등급외',dropped:'중도 포기',consultOnly:'상담만'};
 const messages={ungraded:name=>`${name}님, 지난번 장기요양 등급 판정 결과가 아쉬웠습니다. 상태가 달라지셨다면 언제든 다시 신청을 도와드리겠습니다. 편하실 때 연락 주세요.`,dropped:name=>`${name}님, 안녕하세요. 지난번 진행하던 장기요양 서비스 이용은 어떻게 되셨는지 안부 여쭙니다. 다시 진행하시려면 신청부터 도와드리겠습니다.`,consultOnly:name=>`${name}님, 안녕하세요. 지난 상담 이후 장기요양 서비스 이용을 다시 생각해 보셨는지 연락드렸습니다. 재신청을 원하시면 말씀해 주세요.`};
@@ -33,13 +60,15 @@ const waitSteps={gradeWait:{prev:'survey',next:'grade'},tagWait:{prev:'contract'
 export function newRecipientProgress(checklist,evidence,today){
  const rec=evidence.recipient,autoOn={contact:Boolean(evidence.created),fax:Boolean(evidence.faxedAt),grade:Boolean(rec?.grade),plan:Boolean(rec?.plan),calendar:Boolean(rec?.calendar),assignee:Boolean(rec?.assignee)};
  const cells={},missing=[],touched={};
+ // 예전 카드(⑥을 이미 지났거나 계약 완료)는 묶음 줄을 모두 이전 기록으로 본다.
+ const legacyBundle=Boolean(checklist?.bundlePrint?.doneAt||checklist?.bundlePrint?.legacy||checklist?.signTag?.doneAt||checklist?.signTag?.filedAt||checklist?.signTag?.legacy||evidence.stage==='contracted'||evidence.closed==='converted');
  for(const t of newRecipientTasks){
-  const e=checklist?.[t.id]||{},na=Boolean(e.na)||(t.id==='agentId'&&!evidence.hasAgent);
+  const e=t.step==='bundle'&&legacyBundle?{...(checklist?.[t.id]||{}),legacy:true}:checklist?.[t.id]||{},na=Boolean(e.na)||(t.id==='agentId'&&!evidence.hasAgent);
   const legacy=Boolean(e.legacy),manual=legacy||(t.date?Boolean(e.date):Boolean(e.doneAt)),done=t.auto&&autoOn[t.auto]?'auto':manual?'manual':null;
   const filed=t.filed?legacy||Boolean(e.filedAt):null,file=t.file?legacy||Boolean(evidence.files?.[t.file]):null;
   cells[t.id]={done,filed,file,na,legacy};
   if(Boolean(e.na)||done||filed||file)touched[t.step]=true;
-  if(na)continue;
+  if(na||t.monthly)continue;
   if(!done)missing.push({taskId:t.id,field:'done'});
   else{if(t.filed&&!filed)missing.push({taskId:t.id,field:'filed'});if(t.file&&!file)missing.push({taskId:t.id,field:'file'});}
  }
@@ -57,7 +86,9 @@ export function newRecipientProgress(checklist,evidence,today){
   else waitStart=ymd(own('tagApply').doneAt)||maxDate(inStep('contract').flatMap(t=>[own(t.id).doneAt,own(t.id).filedAt]));
   if(waitStart&&waitStart<=today)waitDays=dayNumber(today)-dayNumber(waitStart);
  }
- return {step,waitStart,waitDays,missing,cells,complete};
+ const bundle={r:{missing:0},c:{missing:0}};
+ for(const m of missing){const mm=/^bundle\.([rc])\./.exec(m.taskId);if(mm)bundle[mm[1]].missing++;}
+ return {step,waitStart,waitDays,missing,cells,complete,bundle};
 }
 export function legacyStageToState(stage,stageReason){
  const mark=(checklist,steps)=>{for(const t of newRecipientTasks)if(steps.includes(t.step)){checklist[t.id]={legacy:true};}return checklist;};

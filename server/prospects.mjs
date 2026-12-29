@@ -40,7 +40,7 @@ export async function loadProspectProgress(q,rows,today=recurrenceToday()){
  }
  for(const row of rows){
   const files=Object.fromEntries((row.documents||[]).map(d=>[d.kind,true])),recipient=!prospectClosed(row.stage)&&recipients.get(row.linkedRecipientId)||undefined;
-  result.set(row.id,newRecipientProgress(row.checklist||{},{created:true,faxedAt:fax.get(row.id),legacyWaitingAt:waiting.get(row.id),files,recipient,hasAgent:row.application?.agent?row.application.agent!=='none':true},today));
+  result.set(row.id,newRecipientProgress(row.checklist||{},{created:true,faxedAt:fax.get(row.id),legacyWaitingAt:waiting.get(row.id),stage:row.stage,files,recipient,hasAgent:row.application?.agent?row.application.agent!=='none':true},today));
  }
  return result;
 }

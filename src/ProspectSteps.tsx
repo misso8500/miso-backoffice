@@ -20,7 +20,7 @@ export function progressSummary(progress:Progress){
 }
 const isDoc=(t:NewRecipientTask)=>Boolean(t.file||t.filed);
 const autoReason:Record<string,string>={contact:'고객 등록',fax:'팩스 보냄 기록',grade:'수급자 기초정보',plan:'계획서 작성됨',calendar:'달력 등록됨',assignee:'담당 직원 지정됨'};
-const notes:Record<string,string>={fax:'R8b-1 신청서 · 팩스',agentId:'대리인이 있을 때만',notice:'포털 입력은 하지 않고 했음만',matching:'계약 담당 직원 지정',bundlePrint:'인쇄 기능은 R8b-3'};
+const notes:Record<string,string>={fax:'R8b-1 신청서 · 팩스',agentId:'대리인이 있을 때만',notice:'포털 입력은 하지 않고 했음만',matching:'계약 담당 직원 지정'};
 
 type Props={progress:Progress;checklist:Checklist;disabled:boolean;onTask:(taskId:string,field:TaskField,value:boolean|string)=>void;onPickFile:()=>void};
 /** 계약자 카드 아래 서류철 탭(②~⑦)과 업무 서류 파일 카드·할 일 줄. */

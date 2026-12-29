@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {newRecipientSteps,newRecipientTasks,newRecipientProgress,legacyStageToState,holdReasons,reapplyMessage} from '../shared/new-recipient-steps.mjs';
+import {bundleItems,newRecipientSteps,newRecipientTasks,newRecipientProgress,legacyStageToState,holdReasons,reapplyMessage} from '../shared/new-recipient-steps.mjs';
 import {prospectDocumentKinds} from '../shared/prospect-details.mjs';
 
 const ev=(o={})=>({files:{},hasAgent:true,...o});
@@ -49,7 +49,7 @@ test('자동 근거는 했음을 auto로 채운다',()=>{
  assert.equal(newRecipientProgress({fax:{doneAt:D}},ev(),'2026-12-29').cells.fax.done,'manual');
  assert.equal(newRecipientProgress({},ev(),'2026-12-29').cells.fax.done,null);
 });
-function throughSurvey(extra={}){const cl={};for(const s of ['call','application','survey'])fill(cl,s);return {cl,e:ev({files:filesFor(['application']),...extra})};}
+function throughSurvey(extra={}){const cl={};for(const s of ['call','application','survey'])fill(cl,s);cl['bundle.r.recordCopy']={doneAt:D};return {cl,e:ev({files:filesFor(['application']),...extra})};}
 test('판정 대기 일수는 실사일부터 센다',()=>{
  const {cl,e}=throughSurvey();cl.surveyDate={doneAt:'2026-12-05',date:'2026-12-01'};
  const p=newRecipientProgress(cl,e,'2026-12-13');
@@ -86,7 +86,7 @@ test('태그 대기는 태그 신청 체크한 날부터',()=>{
 });
 test('태그 대기 그다음 단계에 체크가 생기면 ⑥으로 간다',()=>{
  const cl={};for(const s of ['call','application','survey','grade','contract'])fill(cl,s);
- cl.bundlePrint={doneAt:D};
+ cl['bundle.r.contract']={doneAt:D};
  const p=newRecipientProgress(cl,ev({files:filesFor(['application','grade','contract'])}),'2026-12-20');
  assert.equal(p.step,'bundle');
 });
@@ -146,4 +146,62 @@ test('m4: 대리인이 없으면 대리인 신분증 없이 ②가 끝난다',()
  const cl=fill(fill({},'call'),'application');delete cl.agentId;
  const p=newRecipientProgress(cl,ev({hasAgent:false,files:filesFor(['application'])}),'2026-12-29');
  assert.notEqual(p.step,'application');assert.ok(!p.missing.some(m=>m.taskId==='agentId'));assert.equal(p.cells.agentId.na,true);
+});
+
+// ---- R8b-3 묶음 줄
+const upTo5=()=>{const cl={};for(const s of ['call','application','survey','grade','contract'])fill(cl,s);cl['bundle.r.recordCopy']={doneAt:D};return {cl,e:ev({files:filesFor(['application','grade','contract']),recipient:{grade:true,plan:true,calendar:true,assignee:true}})};};
+const bt=copy=>newRecipientTasks.filter(t=>t.id.startsWith('bundle.'+copy+'.'));
+test('묶음 줄은 수급자용 17·센터용 11개다',()=>{
+ assert.equal(bundleItems.filter(b=>b.copy==='r').length,17);assert.equal(bundleItems.filter(b=>b.copy==='c').length,11);
+ assert.equal(bt('r').length,17);assert.equal(bt('c').length,11);
+ for(const [c,n] of [['r',8],['c',6]])assert.deepEqual(bundleItems.filter(b=>b.copy===c).map(b=>b.group),bundleItems.filter(b=>b.copy===c).map((_,i)=>i<n?'plan':'provided'));
+ for(const t of bt('r'))assert.deepEqual([t.step,t.filed,t.file],['bundle',false,null]);
+ assert.equal(bundleItems.filter(b=>b.copy==='r'&&b.monthly).length,6);assert.equal(bundleItems.filter(b=>b.copy==='c'&&b.monthly).length,4);
+ assert.equal(newRecipientTasks.some(t=>t.id==='bundlePrint'),false);
+ for(const b of bundleItems)if(b.kind)assert.ok(Object.hasOwn(prospectDocumentKinds,b.kind),b.kind);
+});
+test('welfareEquipment는 ④ 할 일이고 na 가능',()=>{
+ const t=newRecipientTasks.find(x=>x.id==='welfareEquipment');assert.deepEqual([t.step,t.filed,t.file],['grade',true,'welfareEquipment']);
+ assert.equal(prospectDocumentKinds.delegation,'위임장');
+ const cl=fill({},'call');fill(cl,'application');fill(cl,'survey');fill(cl,'grade');delete cl.welfareEquipment;cl.welfareEquipment={na:true};
+ const p=newRecipientProgress(cl,ev({files:filesFor(['application','grade'])}),'2026-12-29');
+ assert.equal(p.cells.welfareEquipment.na,true);assert.equal(p.step,'contract');
+});
+test('monthly 줄은 missing과 complete에 영향이 없다',()=>{
+ const {cl,e}=upTo5();
+ for(const t of newRecipientTasks.filter(t=>t.step==='bundle'&&!t.monthly))cl[t.id]={doneAt:D};
+ cl.signTag={doneAt:D,filedAt:D};
+ const p=newRecipientProgress(cl,e,'2026-12-29');
+ assert.equal(p.complete,true);assert.deepEqual(p.bundle,{r:{missing:0},c:{missing:0}});
+ assert.ok(!p.missing.some(m=>newRecipientTasks.find(t=>t.id===m.taskId).monthly));
+});
+test('bundle.r.missing은 monthly를 세지 않는다',()=>{
+ const {cl,e}=upTo5();const p=newRecipientProgress(cl,e,'2026-12-29');
+ assert.equal(p.step,'bundle');assert.equal(p.bundle.r.missing,11);assert.equal(p.bundle.c.missing,7);
+ assert.equal(p.missing.filter(m=>m.taskId.startsWith('bundle.')).length,18);
+});
+test('묶음 줄 na는 빠짐에서 빠진다',()=>{
+ const {cl,e}=upTo5();cl['bundle.r.welfareEquipment']={na:true};
+ const p=newRecipientProgress(cl,e,'2026-12-29');
+ assert.equal(p.bundle.r.missing,10);assert.equal(p.bundle.c.missing,7);
+});
+test('⑥이 현재 단계가 아니면 묶음 줄은 오늘 탭 missing에 안 잡힌다',()=>{
+ const p=newRecipientProgress({},ev(),'2026-12-29');
+ assert.equal(p.step,'call');
+ // 오늘 탭은 현재 단계의 missing만 센다(server/work-today.mjs)
+ const cur=p.missing.filter(m=>newRecipientTasks.find(t=>t.id===m.taskId).step===p.step);
+ assert.ok(cur.length>0&&!cur.some(m=>m.taskId.startsWith('bundle.')));
+});
+test('bundlePrint가 끝난 예전 기록은 묶음 줄이 legacy',()=>{
+ const {cl,e}=upTo5();cl.bundlePrint={doneAt:D};
+ const p=newRecipientProgress(cl,e,'2026-12-29');
+ for(const t of bt('r').concat(bt('c')))assert.equal(p.cells[t.id].legacy,true,t.id);
+ assert.deepEqual(p.bundle,{r:{missing:0},c:{missing:0}});assert.equal(p.step,'firstVisit');
+});
+test('firstVisit까지 간 예전 기록은 묶음 줄이 legacy',()=>{
+ const {cl,e}=upTo5();cl.signTag={doneAt:D,filedAt:D};
+ const p=newRecipientProgress(cl,e,'2026-12-29');
+ assert.equal(p.cells['bundle.c.contract'].legacy,true);assert.equal(p.complete,true);
+ const q=newRecipientProgress({},ev({stage:'contracted'}),'2026-12-29');
+ assert.equal(q.cells['bundle.r.contract'].legacy,true);
 });
