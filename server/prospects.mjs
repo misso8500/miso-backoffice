@@ -4,6 +4,7 @@ import {workDate,workRequestId} from './work-journal.mjs';
 import {recurrenceToday} from '../shared/work-recurrence.mjs';
 import {prospectStages,prospectActivityKinds,prospectClosed} from '../shared/prospects.mjs';
 import {recipientNotDeleted} from './recipient-deletions.mjs';
+import {normalizeDelegation} from '../shared/delegation.mjs';
 import {applicationChoices,applicationTexts,blankApplication} from '../shared/care-application.mjs';
 import {maskedSecrets,openSecrets,sameSecrets,sealSecrets,withoutSecrets} from './prospect-secrets.mjs';
 import {newRecipientTasks,newRecipientProgress,legacyStageToState,holdReasons} from '../shared/new-recipient-steps.mjs';
@@ -18,7 +19,7 @@ export function upgradeProspect(value){
  if(stage==='deferred'&&!hold)hold=legacyStageToState('deferred',value.stageReason||'').hold;
  return {...value,stage,checklist,hold:hold??null};
 }
-export const prospectFromRow=row=>({residentRegistrationNumber:'',contactResidentRegistrationNumber:'',registeredAddress:'',driveFolderId:'',documents:[],application:null,id:row.id,...upgradeProspect(JSON.parse(row.payload)),version:Number(row.version),createdAt:row.created_at,updatedAt:row.updated_at});
+export const prospectFromRow=row=>({residentRegistrationNumber:'',contactResidentRegistrationNumber:'',registeredAddress:'',driveFolderId:'',documents:[],application:null,delegation:null,id:row.id,...upgradeProspect(JSON.parse(row.payload)),version:Number(row.version),createdAt:row.created_at,updatedAt:row.updated_at});
 const inList=(values,offset=0)=>values.map((_,i)=>'$'+(i+offset+1)).join(',');
 const eventDate=payload=>typeof payload.date==='string'?payload.date:'';
 /** 자동 근거를 모아 progress를 계산한다. 근거는 테이블마다 한 번씩만 조회한다. 반환: Map(prospect id → progress) */
@@ -40,7 +41,7 @@ export async function loadProspectProgress(q,rows,today=recurrenceToday()){
  }
  for(const row of rows){
   const files=Object.fromEntries((row.documents||[]).map(d=>[d.kind,true])),recipient=!prospectClosed(row.stage)&&recipients.get(row.linkedRecipientId)||undefined;
-  result.set(row.id,newRecipientProgress(row.checklist||{},{created:true,faxedAt:fax.get(row.id),legacyWaitingAt:waiting.get(row.id),files,recipient,hasAgent:row.application?.agent?row.application.agent!=='none':true},today));
+  result.set(row.id,newRecipientProgress(row.checklist||{},{created:true,faxedAt:fax.get(row.id),legacyWaitingAt:waiting.get(row.id),stage:row.stage,files,recipient,hasAgent:row.application?.agent?row.application.agent!=='none':true},today));
  }
  return result;
 }
@@ -59,6 +60,13 @@ function careApplication(value){
  for(const [key,choices]of Object.entries(applicationChoices)){const choice=value[key]??'';if(choice!==''&&!Object.hasOwn(choices,choice)||choice===''&&['kind','agent'].includes(key))throw workError(400,'신청서에서 고른 항목을 확인해 주세요.');result[key]=choice;}
  for(const [key,max]of Object.entries(applicationTexts))result[key]=string(value[key]??'',max);
  result.agentResidentNumber=residentNumber(value.agentResidentNumber,'대리인 주민번호');result.date=value.date?workDate(value.date):'';
+ return result;
+}
+// 위임장은 직원 id와 이름만 담는다. 이름은 명부에서 다시 읽는다.
+function delegation(value,assignees){
+ let result;try{result=normalizeDelegation(value);}catch(error){throw workError(400,error.message);}
+ if(!result)return null;
+ if(result.staffId){const staff=assignees.find(person=>person.id===result.staffId);if(!staff)throw workError(400,'위임장 대리인은 명부에 있는 직원으로 골라 주세요.');result.staffName=staff.name;}else result.staffName='';
  return result;
 }
 export function createProspectStore(transaction,dependencies={}){
@@ -82,7 +90,7 @@ export function createProspectStore(transaction,dependencies={}){
  function normalize(body,current,previous){
   if(!Object.hasOwn(prospectStages,body.stage)||typeof body.archived!=='boolean')throw workError(400,'진행 단계와 보관 상태를 확인해 주세요.');
   const value={name:string(body.name,100),phone:string(body.phone,60),contactName:string(body.contactName,100),contactRelation:string(body.contactRelation,100),contactPhone:string(body.contactPhone,60),address:string(body.address,500),source:string(body.source,200),needs:string(body.needs,5000),stage:body.stage,stageReason:string(body.stageReason,1000),ownerId:string(body.ownerId,100),receivedDate:workDate(body.receivedDate),nextAction:string(body.nextAction,500),nextDate:body.nextDate?workDate(body.nextDate):'',linkedRecipientId:string(body.linkedRecipientId,100),archived:body.archived};
-  Object.assign(value,{residentRegistrationNumber:residentNumber(body.residentRegistrationNumber,'고객 주민번호'),contactResidentRegistrationNumber:residentNumber(body.contactResidentRegistrationNumber,'보호자 주민번호'),registeredAddress:string(body.registeredAddress??'',500),application:careApplication(body.application)},normalizeProspectDocuments(body));
+  Object.assign(value,{residentRegistrationNumber:residentNumber(body.residentRegistrationNumber,'고객 주민번호'),contactResidentRegistrationNumber:residentNumber(body.contactResidentRegistrationNumber,'보호자 주민번호'),registeredAddress:string(body.registeredAddress??'',500),application:careApplication(body.application),delegation:delegation(body.delegation,current.assignees)},normalizeProspectDocuments(body));
   if(!value.name)throw workError(400,'잠재고객 이름을 입력해 주세요.');
   if(value.receivedDate>recurrenceToday())throw workError(400,'접수일은 오늘까지 입력할 수 있습니다.');
   if(value.ownerId&&!current.assignees.some(person=>person.id===value.ownerId))throw workError(400,'명부에 있는 담당자를 선택해 주세요.');

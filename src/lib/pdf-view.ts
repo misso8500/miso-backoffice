@@ -13,10 +13,10 @@ export async function showPdfPage(bytes:Uint8Array,number:number,canvas:HTMLCanv
 }
 
 let frame:HTMLIFrameElement|null=null,frameUrl='';
-export function printPdf(bytes:Uint8Array){
+export function printPdf(bytes:Uint8Array,title='인쇄할 신청서'){
  frame?.remove();if(frameUrl)URL.revokeObjectURL(frameUrl);
  frameUrl=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'application/pdf'}));
- const url=frameUrl,next=document.createElement('iframe');next.title='인쇄할 신청서';next.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0';
+ const url=frameUrl,next=document.createElement('iframe');next.title=title;next.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0';
  next.onload=()=>setTimeout(()=>{try{next.contentWindow!.focus();next.contentWindow!.print();}catch{window.open(url,'_blank');}},200);
  next.src=url;document.body.append(next);frame=next;
 }

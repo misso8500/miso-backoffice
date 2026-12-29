@@ -1,0 +1,31 @@
+/* 목차 표지: 화면 미리보기와 인쇄용 iframe이 같이 쓴다. 쪽 안 크기는 쪽 폭(cqw) 기준이라 미리보기와 A4가 같은 모양이다. */
+.bundle-toc-dialog { position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#8d8a96;color:#111;display:flex;flex-direction:column; }
+.bundle-toc-dialog:not([open]) { display:none; }
+.bundle-toc-dialog::backdrop { background:#35274438; }
+.bundle-toc-bar { display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:#2a2433;color:#fff; }
+.bundle-toc-bar b { font-size:15px; }
+.bundle-toc-bar span { flex:1;font-size:12px;color:#d9d3e4; }
+.bundle-toc-pages { flex:1;overflow:auto;padding:22px 14px;display:flex;gap:22px;justify-content:center;flex-wrap:wrap;align-content:flex-start; }
+.bundle-toc-empty { margin:40px auto;padding:22px 26px;background:#fff;border-radius:12px;font-size:15px;font-weight:700;color:#57606a; }
+.bundle-toc-page { container-type:inline-size;width:min(100%,460px);aspect-ratio:210/297;background:#fff;color:#111;box-shadow:0 6px 24px rgba(0,0,0,.35);position:relative;flex:0 0 auto;box-sizing:border-box; }
+.bundle-toc-inner { padding:7cqw 9cqw;font-family:"Nanum Gothic","Malgun Gothic",Pretendard,sans-serif;font-size:2.7cqw;line-height:1.5; }
+.bundle-toc-logo { display:flex;align-items:center;gap:2.5cqw;border-bottom:.5cqw solid #6f5a9f;padding-bottom:2.5cqw; }
+.bundle-toc-logo img { width:11cqw;height:11cqw;object-fit:contain; }
+.bundle-toc-logo b { font-size:3.6cqw; }
+.bundle-toc-who { position:absolute;right:9cqw;top:7.5cqw;font-size:2.6cqw;border:.4cqw solid #6f5a9f;color:#6f5a9f;border-radius:1cqw;padding:.4cqw 2cqw;font-weight:700; }
+.bundle-toc-page h2 { margin:5cqw 0 3cqw;text-align:center;font-size:6.4cqw;letter-spacing:.2em; }
+.bundle-toc-info { width:100%;border-collapse:collapse;margin-bottom:3cqw; }
+.bundle-toc-info td,.bundle-toc-info th { border:1px solid #333;padding:1cqw 1.8cqw;font-weight:400;text-align:left; }
+.bundle-toc-info th { background:#f0f0f0;width:14cqw;text-align:center; }
+.bundle-toc-page ol { list-style:none;margin:0;padding:0; }
+.bundle-toc-page li { display:flex;gap:2cqw;padding:.3cqw 1cqw;border-bottom:.2cqw dotted #999;font-size:2.9cqw; }
+.bundle-toc-page li i { font-style:normal;width:5cqw;text-align:right;font-weight:700;flex:0 0 auto; }
+.bundle-toc-page li small { margin-left:auto;font-size:2.1cqw;color:#777;white-space:nowrap; }
+.bundle-toc-page li.bundle-toc-group { display:block;font-weight:800;font-size:3cqw;margin:1.8cqw 0 .5cqw;padding:.4cqw 1.5cqw;background:#efeaf7;border-bottom:0;border-left:1cqw solid #6f5a9f; }
+.bundle-toc-foot { position:absolute;left:9cqw;right:9cqw;bottom:3cqw;text-align:center;font-size:2.2cqw;color:#777; }
+@page { size:A4 portrait;margin:0; }
+.bundle-toc-printing { margin:0;background:#fff; }
+.bundle-toc-printing .bundle-toc-page { width:210mm;height:297mm;aspect-ratio:auto;box-shadow:none;break-after:page;page-break-after:always;overflow:hidden; }
+.bundle-toc-printing .bundle-toc-page:last-child { break-after:auto;page-break-after:auto; }
+@media print { .bundle-toc-page { -webkit-print-color-adjust:exact;print-color-adjust:exact; } }
+@media(max-width:620px) { .bundle-toc-pages { padding:12px 10px; } .bundle-toc-bar span { flex-basis:100%;order:3; } }
