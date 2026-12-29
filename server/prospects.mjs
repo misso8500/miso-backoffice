@@ -67,12 +67,12 @@ export function createProspectStore(transaction,dependencies={}){
  async function detail(q,id){
   const person=open(await record(q,id));
   const linked=person.linkedRecipientId
-   ? (await q(`SELECT name FROM recipients WHERE id=$1 AND ${recipientNotDeleted()}`,[person.linkedRecipientId])).rows[0]
+   ? (await q(`SELECT * FROM recipients WHERE id=$1 AND ${recipientNotDeleted()}`,[person.linkedRecipientId])).rows[0]
    : undefined;
   const events=(await q('SELECT e.*,m.name AS actor_name FROM work_prospect_events e JOIN work_members m ON m.id=e.actor_id WHERE e.prospect_id=$1 ORDER BY e.created_at DESC,e.id DESC',[id])).rows;
   const progress=(await loadProspectProgress(q,[person])).get(person.id);
   return {
-   prospect:{...person,linkedRecipientName:linked?.name||person.linkedRecipientName||'',progress},
+   prospect:{...person,linkedRecipientName:linked?.name||person.linkedRecipientName||'',linkedRecipient:linked?{grade:String(linked.care_grade??'').trim(),number:String(linked.long_term_care_number??'').trim()}:null,progress},
    events:events.map(e=>({id:e.id,kind:e.kind,...eventPayload(e),actorName:e.actor_name,createdAt:e.created_at})).sort((a,b)=>(b.recordVersion??0)-(a.recordVersion??0))
   };
  }
