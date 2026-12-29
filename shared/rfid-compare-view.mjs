@@ -22,12 +22,14 @@ export function visitResult(entry) {
 }
 
 export function recipientSummary(cases) {
-  const out={planDays:0,ok:0,edit:0,miss:0,open:0};
+  const out={planDays:0,ok:0,edit:0,miss:0,open:0,cancel:0};
   const days=new Set();
   for(const entry of cases) {
     if(entry.item.plan)days.add(entry.item.date);
     const {kind}=visitResult(entry);
-    if(kind!=='wait')out[kind]++;
+    // 기록된 취소는 정상 전송으로 세지 않고 따로 센다.
+    if(entry.item.plan?.cancelled)out.cancel++;
+    else if(kind!=='wait')out[kind]++;
     if(entry.open)out.open++;
   }
   out.planDays=days.size;

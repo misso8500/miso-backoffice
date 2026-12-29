@@ -153,3 +153,80 @@
 .rfid-cmp-quiet { margin: 0; color: var(--ink-muted); }
 .rfid-cmp-log { margin: 0; padding: 0; list-style: none; color: var(--ink-muted); font-size: var(--text-small); display: grid; gap: 2px; }
 .rfid-cmp-log li::before { content: "기록 "; color: var(--ink); font-weight: var(--weight-strong); }
+/* 일정 변경 */
+.rfid-cmp-hchg { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.rfid-cmp-hchg + .rfid-cmp-tabs { margin-left: 0; }
+.rfid-cmp-cnt { font-weight: var(--weight-strong); color: var(--state-danger); background: var(--state-danger-surface); border-radius: 999px; padding: 3px 11px; font-size: var(--text-small); white-space: nowrap; }
+.rfid-cmp-cnt[data-zero] { color: var(--ink-muted); background: var(--surface-sunken); }
+.rfid-cmp-btn { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 6px; padding: 5px 12px; white-space: nowrap; }
+.rfid-cmp-btn:disabled { color: var(--ink-muted); cursor: not-allowed; }
+.rfid-cmp-btn.rfid-cmp-primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.rfid-cmp-btn.rfid-cmp-primary:disabled { background: var(--surface-sunken-strong); border-color: var(--surface-sunken-strong); color: var(--ink-muted); }
+.rfid-cmp-legend .rfid-cmp-lg-chg { font-style: normal; }
+.rfid-cmp-legend .rfid-cmp-lg-chg::before { display: none; }
+.rfid-cmp-legend b { color: var(--state-danger); }
+.rfid-cmp-cell { position: relative; }
+.rfid-cmp-cell[data-changed] { border-color: var(--state-danger); background: var(--state-danger-surface); }
+.rfid-cmp-tag { position: absolute; top: 0; right: 0; background: var(--state-danger); color: var(--on-brand); font-size: var(--text-caption); font-weight: var(--weight-strong); padding: 1px 6px; border-radius: 0 5px 0 6px; }
+.rfid-cmp-cell .rfid-cmp-old { color: var(--ink-muted); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.rfid-cmp-cell .rfid-cmp-new { color: var(--state-danger); font-weight: var(--weight-strong); }
+.rfid-cmp-who { color: var(--state-danger); font-size: var(--text-caption); font-weight: var(--weight-strong); }
+.rfid-cmp-mk { display: none; font-size: var(--text-caption); font-weight: var(--weight-strong); color: var(--state-danger); }
+.rfid-cmp-cell .rfid-cmp-warn { color: var(--state-warning); font-size: var(--text-caption); font-weight: var(--weight-strong); }
+.rfid-cmp-chip[data-tone=cancel] { background: var(--surface-sunken-strong); color: var(--ink-muted); }
+.rfid-cmp-tally:has([data-k=cancel]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.rfid-cmp-side s { color: var(--ink-muted); }
+.rfid-cmp-side .rfid-cmp-new { color: var(--state-danger); }
+.rfid-cmp-side .rfid-cmp-warn { margin: 0; font-size: var(--text-small); color: var(--state-warning); background: var(--state-warning-surface); border-radius: 6px; padding: 6px 9px; }
+.sc-hist-wrap h4 { margin: 6px 0 8px; font-size: var(--text-small); color: var(--ink-muted); font-weight: var(--weight-strong); }
+.sc-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sc-hist li { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; font-size: var(--text-small); }
+.sc-k { display: flex; align-items: center; gap: 6px; font-weight: var(--weight-strong); }
+.sc-k i { font-style: normal; background: var(--state-warning-surface); color: var(--state-warning); border-radius: 999px; padding: 0 8px; font-size: var(--text-caption); }
+.sc-ba { font-variant-numeric: tabular-nums; }
+.sc-meta { color: var(--ink-muted); font-size: var(--text-caption); }
+.sc-link { justify-self: start; color: var(--brand); font-size: var(--text-caption); text-decoration: underline; background: none; border: 0; padding: 0; }
+.sc-link:disabled { color: var(--ink-muted); cursor: not-allowed; }
+.sc-hist li.is-rev { background: var(--surface-sunken); color: var(--ink-muted); border-style: dashed; }
+.sc-hist li.is-rev .sc-k i { background: var(--surface-sunken-strong); color: var(--ink-muted); }
+.sc-hist li.is-rev .sc-ba { text-decoration: line-through; }
+.sc-hist li.is-rev em { font-style: normal; font-weight: var(--weight-strong); }
+.sc-quiet { margin: 0; color: var(--ink-muted); }
+.sc-dlg { border: 0; border-radius: 12px; width: min(440px, calc(100vw - 32px)); box-sizing: border-box; padding: 18px 20px; display: grid; gap: 14px; box-shadow: 0 10px 40px color-mix(in srgb, var(--ink) 25%, transparent); background: var(--surface); color: var(--ink); }
+.sc-dlg:not([open]) { display: none; }
+.sc-dlg::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
+.sc-dlg h3 { margin: 0; font-size: var(--text-subtitle); font-weight: var(--weight-strong); }
+.sc-sub { color: var(--ink-muted); font-size: var(--text-small); margin-top: -10px; }
+.sc-fld { display: grid; gap: 4px; }
+.sc-fld > label, .sc-label { font-size: var(--text-small); font-weight: var(--weight-strong); }
+.sc-req { color: var(--state-danger); }
+.sc-fld input, .sc-fld select { font: inherit; border: 1px solid var(--line-strong); border-radius: 6px; padding: 7px 9px; background: var(--surface); width: 100%; box-sizing: border-box; }
+.sc-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; background: var(--surface-sunken); border-radius: 8px; padding: 3px; }
+.sc-seg button { border: 0; background: none; border-radius: 6px; padding: 7px 2px; font-size: var(--text-small); }
+.sc-seg button[aria-checked=true] { background: var(--surface); font-weight: var(--weight-strong); box-shadow: 0 0 0 1px var(--brand-line); color: var(--brand); }
+.sc-seg button:disabled { color: var(--ink-muted); cursor: not-allowed; }
+.sc-tm { display: flex; align-items: center; gap: 8px; }
+.sc-tm input { width: 150px; }
+.sc-note { color: var(--ink-muted); font-size: var(--text-caption); background: var(--surface-sunken); border-radius: 6px; padding: 6px 9px; }
+.sc-error { margin: 0; color: var(--state-danger); background: var(--state-danger-surface); border-radius: 6px; padding: 6px 9px; font-size: var(--text-small); }
+.sc-act { display: flex; justify-content: flex-end; gap: 8px; }
+.sc-btn { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 6px; padding: 5px 12px; }
+.sc-btn.sc-primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.sc-btn.sc-primary:disabled { background: var(--surface-sunken-strong); border-color: var(--surface-sunken-strong); color: var(--ink-muted); cursor: not-allowed; }
+@media (max-width: 760px) {
+  .rfid-cmp-hchg { margin-left: 0; width: 100%; }
+  .rfid-cmp-hchg .rfid-cmp-btn { margin-left: auto; }
+  .rfid-cmp-tally:has([data-k=cancel]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rfid-cmp-tally [data-k=cancel] { display: none; }
+  .rfid-cmp-mk, .rfid-cmp-cell .rfid-cmp-who { display: block; font-size: var(--text-caption); }
+  /* 좁은 칸에서는 날짜를 가리지 않게 모서리 표시만 남긴다(글자는 읽기 도구용). */
+  .rfid-cmp-tag { width: 10px; height: 10px; padding: 0; overflow: hidden; color: transparent; border-radius: 0 5px 0 6px; }
+  .rfid-cmp-cell .rfid-cmp-warn { display: none; }
+  .sc-tm input { width: auto; flex: 1; min-width: 0; }
+  .sc-seg button { font-size: var(--text-caption); }
+}
+.rfid-cmp-side dd s, .rfid-cmp-side dd b { white-space: nowrap; }
+.sc-seg button { white-space: nowrap; }
+@media (max-width: 760px) {
+  .rfid-cmp-cell .rfid-cmp-chip[data-tone=cancel] { display: none; }
+}

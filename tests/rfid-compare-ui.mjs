@@ -254,5 +254,133 @@ try{
     await page.getByRole('region',{name:'RFID 업무 관리'}).waitFor();
     assert.deepEqual(errors,[]);await page.close();
   }
-  console.log('PASS: rfid compare view materials, roster, tally filter, calendar/list tabs, day actions and history, per-recipient calendar/RFID upload, empty month, legacy menu (1400, 390)');
+  // 일정 변경: 시간 변경·취소·대체·되돌리기, 사유 없으면 저장 막힘, 서버 409 안내, 같은 시간 충돌(클라이언트 검사)
+  for(const viewport of [{width:1400,height:1000},{width:390,height:844}]){
+    const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+    const people=[person('a','가상하나','L1111111111',[plan('01','09:00','12:00'),plan('03','09:00','12:00'),plan('08','09:00','12:00'),plan('10','09:00','12:00')])];
+    const transfers=[sent('L1111111111','가상하나','01','09:00','12:00'),sent('L1111111111','가상하나','03','14:00','17:00'),sent('L1111111111','가상하나','10','09:00','12:00')];
+    const changes=[],posts=[];let clock=0;
+    await page.clock.install({time:new Date('2026-12-20T03:00:00Z')});
+    await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";'}));
+    await page.route('**/api/recipients',r=>r.fulfill({json:[]}));
+    await page.route('**/api/employment-contracts',r=>r.fulfill({json:[]}));
+    await page.route('**/api/backoffice-users',r=>r.fulfill({json:{users:[]}}));
+    await page.route('**/api/work/**',async route=>{
+      const url=new URL(route.request().url()),p=url.pathname,month=url.searchParams.get('month'),method=route.request().method();
+      if(p.endsWith('/schedule-changes')){
+        if(method==='GET'){assert.equal(url.searchParams.get('recipientId'),'a');return route.fulfill({json:{changes:month===M?changes:[]}});}
+        const body=route.request().postDataJSON();posts.push(body);
+        if(body.reason==='충돌')return route.fulfill({status:409,json:{error:'이 변경 요청은 이미 다른 내용으로 처리되었습니다.'}});
+        const change={id:body.requestId,month:body.month,recipientId:body.recipientId,date:body.date,kind:body.kind,before:body.before,after:body.after,...(body.targetId?{targetId:body.targetId}:{}),reason:body.reason,actorId:'u',actorName:'담당자',createdAt:new Date(Date.UTC(2026,11,20,3,10+clock++)).toISOString()};
+        changes.push(change);return route.fulfill({json:{change}});
+      }
+      if(p.endsWith('/rfid'))return route.fulfill({json:{month,rows:month===M?people:people.map(r=>({...r,schedule:[]}))}});
+      if(p.endsWith('/rfid-imports'))return route.fulfill({json:month===M?{version:1,updatedAt:'2026-12-19T01:00:00Z',through:`${M}-19T23:59`,rows:transfers,replacements:[]}:{version:0,updatedAt:null,rows:[],replacements:[]}});
+      if(p.endsWith('/calendar-reviews'))return route.fulfill({json:[]});
+      if(p.endsWith('/service-month'))return route.fulfill({json:{month,version:1,updatedAt:null,rows:people.map(r=>({id:r.id,name:r.name,schedule:month===M?r.schedule:[]}))}});
+      if(p.endsWith('/claim-prep'))return route.fulfill({json:{month,through:'',rfidVersion:1,recipients:[]}});
+      if(p.endsWith('/manual-records'))return route.fulfill({json:[]});
+      if(p.endsWith('/inbox/summary'))return route.fulfill({json:{unreviewed:0,failures:[],lastSuccessAt:{mail:null,notices:null,digest:null}}});
+      if(p.endsWith('/context'))return route.fulfill({json:{me:{id:'u',name:'담당자'},assignees:[],members:[],references:[]}});
+      if(p.endsWith('/today'))return route.fulfill({json:{todo:[],duties:[],rfidUnchecked:0}});
+      if(p.endsWith('/quick-memos'))return route.fulfill({json:{items:[],next:null}});
+      if(p.endsWith('/task-maps'))return route.fulfill({json:{templates:[],runs:[],nodes:[],today:'2026-12-20'}});
+      if(p.endsWith('/day'))return route.fulfill({json:{date:url.searchParams.get('date'),assignee:'all',plans:[],executions:[]}});
+      if(p.endsWith('/month-overview'))return route.fulfill({json:{month,provided:false,payroll:null,missing:0,calendarCount:0}});
+      return route.fulfill({json:p.endsWith('/tasks')||p.endsWith('/scheduled-recipients')||p.endsWith('/recipient-document-register')?[]:{rows:[]}});
+    });
+    await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);
+    await openScreen(page,'RFID 확인');
+    const screen=page.getByRole('region',{name:'RFID 대조'}),cal=screen.locator('.rfid-cmp-cal'),cell=d=>cal.locator(`[data-date="${M}-${d}"]`);
+    const side=screen.getByRole('complementary',{name:'그날 패널'}),dlg=page.getByRole('dialog',{name:'일정 변경'});
+    const tally=screen.getByRole('group',{name:'결과 숫자'});
+    const value=async label=>(await tally.getByRole('button').filter({hasText:label}).locator('strong').textContent()).trim();
+    await screen.getByText('이번 달 변경 0건').waitFor({timeout:15000});
+    assert.notEqual(await cell('03').getAttribute('data-tone'),'ok');
+    // 시간 변경
+    await cell('03').click();
+    await side.getByText('이 날의 변경 기록은 없습니다.').waitFor();
+    await side.getByRole('button',{name:'일정 변경'}).click();
+    await dlg.waitFor();
+    await dlg.getByText('지난 날짜도 기록할 수 있어요 · 기록한 시각이 함께 남습니다').waitFor();
+    assert.equal(await dlg.getByRole('radio',{name:'시간 변경'}).getAttribute('aria-checked'),'true');
+    const save=dlg.getByRole('button',{name:'저장'});
+    assert.equal(await save.isDisabled(),true);
+    await dlg.getByLabel('시작').fill('14:00');await dlg.getByLabel('끝').fill('17:00');
+    assert.equal(await save.isDisabled(),true);
+    await dlg.getByLabel(/사유/).fill('   ');
+    assert.equal(await save.isDisabled(),true);
+    await dlg.getByLabel(/사유/).fill('보호자 병원 동행');
+    if(viewport.width===1400)await page.screenshot({path:'tmp/schedule-change-impl-1440-dialog.png'});
+    await save.click();
+    await dlg.waitFor({state:'hidden'});
+    assert.equal(posts.at(-1).kind,'time');assert.deepEqual(posts.at(-1).after,{date:`${M}-03`,start:'14:00',end:'17:00'});
+    await screen.getByText('이번 달 변경 1건').waitFor();
+    await cell('03').locator('.rfid-cmp-tag').getByText('변경').waitFor();
+    assert.equal(await cell('03').getAttribute('data-tone'),'ok','verdict uses the new time');
+    if(viewport.width===1400){
+      assert.equal((await cell('03').locator('.rfid-cmp-old').textContent()).trim(),'09:00–12:00');
+      assert.equal(await cell('03').locator('.rfid-cmp-old').evaluate(e=>getComputedStyle(e).textDecorationLine),'line-through');
+      assert.equal((await cell('03').locator('.rfid-cmp-new').textContent()).trim(),'14:00–17:00');
+    }else assert.equal((await cell('03').locator('.rfid-cmp-mk').textContent()).trim(),'시간');
+    const hist=side.locator('.sc-hist li');
+    assert.equal(await hist.count(),1);
+    assert.match(await hist.first().textContent(),/시간 변경적용 중09:00–12:00 → 14:00–17:00사유 보호자 병원 동행바꾼 사람 담당자 · 기록 12\/20 12:10/);
+    // 같은 시간 충돌은 저장 전에 막는다
+    await side.getByRole('button',{name:'일정 변경'}).click();
+    await dlg.getByRole('radio',{name:'방문 추가'}).click();
+    await dlg.getByLabel('시작').fill('14:00');await dlg.getByLabel('끝').fill('17:00');
+    await dlg.getByLabel(/사유/).fill('중복');
+    const count=posts.length;
+    await dlg.getByRole('button',{name:'저장'}).click();
+    await dlg.getByRole('alert').getByText('같은 날 같은 시간 방문이 이미 있어요').waitFor();
+    assert.equal(posts.length,count);
+    // 서버 409 안내
+    await dlg.getByLabel('시작').fill('18:00');await dlg.getByLabel('끝').fill('19:00');
+    await dlg.getByLabel(/사유/).fill('충돌');
+    await dlg.getByRole('button',{name:'저장'}).click();
+    await dlg.getByRole('alert').getByText('이 변경 요청은 이미 다른 내용으로 처리되었습니다.').waitFor();
+    await dlg.getByRole('button',{name:'취소'}).click();
+    await dlg.waitFor({state:'hidden'});
+    // 방문 취소
+    await cell('08').click();
+    await side.getByRole('button',{name:'일정 변경'}).click();
+    await dlg.getByRole('radio',{name:'방문 취소'}).click();
+    assert.equal(await dlg.getByLabel('시작').count(),0);
+    await dlg.getByLabel(/사유/).fill('보호자 입원');
+    await dlg.getByRole('button',{name:'저장'}).click();
+    await dlg.waitFor({state:'hidden'});
+    if(viewport.width===1400)await cell('08').getByText('취소됨').waitFor();else await cell('08').locator('.rfid-cmp-mk').getByText('취소').waitFor();
+    if(viewport.width===1400)assert.equal(await value('취소'),'1');
+    assert.equal(await value('미전송'),'0');
+    // 요양보호사 대체
+    await cell('10').click();
+    await side.getByRole('button',{name:'일정 변경'}).click();
+    await dlg.getByRole('radio',{name:'요양보호사 대체'}).click();
+    await dlg.getByLabel('요양보호사').selectOption({label:'박준규'});
+    await dlg.getByLabel(/사유/).fill('요양보호사 병가');
+    await dlg.getByRole('button',{name:'저장'}).click();
+    await dlg.waitFor({state:'hidden'});
+    assert.deepEqual(posts.at(-1).after.worker,{id:'staff-park-jungyu',name:'박준규'});
+    await cell('10').getByText('요원 박준규').waitFor();
+    await screen.getByText('이번 달 변경 3건').waitFor();
+    await cell('03').click();
+    await page.screenshot({path:viewport.width===1400?'tmp/schedule-change-impl-1440-main.png':'tmp/schedule-change-impl-390.png',fullPage:viewport.width!==1400});
+    // 되돌리기
+    let asked='';page.once('dialog',d=>{asked=d.message();void d.accept();});
+    await side.locator('.sc-hist li').first().getByRole('button',{name:'되돌리기'}).click();
+    await side.locator('.sc-hist li.is-rev').waitFor();
+    assert.match(asked,/되돌릴까요/);
+    assert.equal(posts.at(-1).kind,'revert');assert.equal(posts.at(-1).targetId,posts[0].requestId);
+    assert.match(await side.locator('.sc-hist li.is-rev').textContent(),/되돌림 12\/20 12:/);
+    assert.equal(await side.locator('.sc-hist li').count(),1,'revert records are not listed');
+    assert.equal(await side.getByRole('button',{name:'되돌리기'}).count(),0);
+    await screen.getByText('이번 달 변경 2건').waitFor();
+    assert.equal(await cell('03').locator('.rfid-cmp-tag').count(),0);
+    assert.notEqual(await cell('03').getAttribute('data-tone'),'ok');
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
+    assert.ok(overflow<=1,`horizontal overflow ${overflow}px at ${viewport.width}`);
+    assert.deepEqual(errors,[]);await page.close();
+  }
+  console.log('PASS: rfid compare view materials, roster, tally filter, calendar/list tabs, day actions and history, per-recipient calendar/RFID upload, empty month, legacy menu, schedule changes (1400, 390)');
 }finally{await browser?.close();await server.close();}
