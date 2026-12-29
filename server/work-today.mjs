@@ -5,6 +5,8 @@ import { validBasicDate } from '../shared/recipient-basic-info.mjs';
 import { syncServiceMemos } from './service-change-memos.mjs';
 import { insertQuickMemo } from './work-quick-memos.mjs';
 import { recipientNotDeleted } from './recipient-deletions.mjs';
+import { loadProspectProgress, prospectFromRow } from './prospects.mjs';
+import { newRecipientSteps } from '../shared/new-recipient-steps.mjs';
 import { workError } from './work-tasks.mjs';
 import { workRequestId } from './work-journal.mjs';
 import { resolveHolidays } from '../shared/care-rates.mjs';
@@ -120,6 +122,26 @@ async function basicsMissing(q) {
   return Number((await q(basicsMissingSql, [])).rows[0]?.n ?? 0);
 }
 
+// 열린 신규 고객은 한 줄(단계·남은 칸 수), 보류 고객은 다시 연락할 날부터 재신청 안내로 오른다. 대기 단계·보관·종결·전환은 오르지 않는다.
+export async function prospectTodos(q, date) {
+  const rows = (await q('SELECT * FROM work_prospects', [])).rows.map(prospectFromRow).filter(p => !p.archived && ['intake', 'deferred'].includes(p.stage));
+  const open = rows.filter(p => p.stage === 'intake'), progress = await loadProspectProgress(q, open, date), todo = [];
+  for (const p of open) {
+    const pr = progress.get(p.id);
+    if (!pr) continue;
+    const base = { kind: 'prospect', id: 'prospect:' + p.id, due: null, tone: 'warn', mine: false, target: 'prospects', ref: p.id };
+    if (pr.complete) { todo.push({ ...base, title: p.linkedRecipientId ? `${p.name} 수급자 카드 발급` : `${p.name} 수급자 연결 후 카드 발급` }); continue; }
+    const step = newRecipientSteps.find(x => x.id === pr.step);
+    if (!step || step.wait) continue;
+    todo.push({ ...base, title: `${p.name} ${step.label} · 남은 ${pr.missing.length}` });
+  }
+  for (const p of rows) {
+    const day = p.stage === 'deferred' ? p.hold?.recontactDate : '';
+    if (day && day <= date) todo.push({ kind: 'prospect', id: 'prospect:' + p.id, title: `${p.name} 재신청 안내`, due: day, tone: date > day ? 'late' : 'warn', mine: false, target: 'prospects', ref: p.id });
+  }
+  return todo;
+}
+
 export function createTodayStore(transaction) {
   return {
     async today(dateValue, current) {
@@ -166,6 +188,7 @@ export function createTodayStore(transaction) {
         if (over) todo.push({ kind: 'limit', id: 'limit', title: `한도 초과 예상 ${over}명`, due: null, tone: 'late', mine: false, target: 'recipientServices' });
         const basics = await basicsMissing(q);
         if (basics) todo.push({ kind: 'basics', id: 'basics', title: `기초정보 보완 ${basics}명`, due: null, tone: 'warn', mine: false, target: 'recipients' });
+        todo.push(...await prospectTodos(q, date));
         const requests = await unappliedPayrollRequests(q);
         if (requests) todo.push({ kind: 'payroll', id: 'payroll-requests', title: `급여 적용 요청 ${requests}건`, due: null, tone: 'warn', mine: false, target: 'payroll' });
         return { todo: sortTodo(todo, date), duties, rfidUnchecked: missing.length };

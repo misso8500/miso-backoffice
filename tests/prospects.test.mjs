@@ -25,22 +25,25 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: prospects persist
  await assert.rejects(store.saveProspect(person.id,{...person,version:1,requestId:randomUUID()},a),{status:409});
  const activity={requestId:randomUUID(),version:person.version,kind:'visit',date:recurrenceToday(),content:'실사 방문 완료. 보호자와 서비스 시작일을 논의함.',completeFollowUp:true};
  result=await store.addProspectActivity(person.id,activity,a);person=result.prospect;
- assert.equal(person.stage,'visit_planned','activity completion must not change the business stage');assert.equal(person.nextDate,'');assert.equal(person.nextAction,'');assert.equal(person.lastContactDate,recurrenceToday());
+ assert.equal(person.stage,'intake','activity completion must not change the business stage');assert.equal(person.progress.step,'survey','legacy visit_planned is carried as ①② done');assert.equal(person.nextDate,'');assert.equal(person.nextAction,'');assert.equal(person.lastContactDate,recurrenceToday());
  assert.equal(result.events[0].completedFollowUp.action,'센터장 실사 방문');
  const retry=await store.addProspectActivity(person.id,activity,a);assert.equal(retry.events.length,result.events.length);
  await assert.rejects(store.addProspectActivity(person.id,{...activity,content:'다른 내용'},a),{status:409});
  await assert.rejects(store.addProspectActivity(person.id,{...activity,requestId:randomUUID(),version:person.version,date:'9999-01-01'},a),{status:400});
  await assert.rejects(store.saveProspect(person.id,{...person,stage:'deferred',stageReason:'',requestId:randomUUID()},a),{status:400});
- result=await store.saveProspect(person.id,{...person,stage:'deferred',stageReason:'보호자와 재논의',nextAction:'보호자 연락',nextDate:'2026-01-02',requestId:randomUUID()},a);person=result.prospect;
+ result=await store.saveProspect(person.id,{...person,nextAction:'보호자 연락',nextDate:'2026-01-02',requestId:randomUUID()},a);person=result.prospect;
+ await assert.rejects(store.saveProspect(person.id,{...person,stage:'deferred',stageReason:'보호자와 재논의',requestId:randomUUID()},a),{status:400});
+ result=await store.holdProspect(person.id,{reason:'consultOnly',note:'보호자와 재논의',recontactDate:'',version:person.version,requestId:randomUUID()},a);person=result.prospect;
  assert.equal(prospectAttention(person,'2026-01-03'),'overdue');
  result=await store.saveProspect(person.id,{...person,archived:true,requestId:randomUUID()},a);person=result.prospect;assert.equal(prospectAttention(person,recurrenceToday()),false);
  await assert.rejects(store.addProspectActivity(person.id,{...activity,requestId:randomUUID(),version:person.version,completeFollowUp:false},a),{status:409});
  result=await store.saveProspect(person.id,{...person,archived:false,requestId:randomUUID()},b);person=result.prospect;
  await assert.rejects(store.saveProspect(person.id,{...person,stage:'contracted',linkedRecipientId:'draft',requestId:randomUUID()},a),{status:400});
- result=await store.saveProspect(person.id,{...person,stage:'contracted',linkedRecipientId:'contract',requestId:randomUUID()},a);person=result.prospect;
+ {const row=db.prepare('SELECT payload FROM work_prospects WHERE id=?').get(person.id);db.prepare('UPDATE work_prospects SET payload=? WHERE id=?').run(JSON.stringify({...JSON.parse(row.payload),stage:'contracted',stageReason:'',hold:null,linkedRecipientId:'contract',linkedRecipientName:'계약 고객',nextAction:'',nextDate:''}),person.id);}
+ person=(await store.prospect(person.id)).prospect;
  assert.equal(person.linkedRecipientName,'계약 고객');assert.equal(person.nextDate,'');assert.equal(prospectAttention(person,recurrenceToday()),false);
  const second=await store.saveProspect(null,{...input,requestId:randomUUID()},b);
- await assert.rejects(store.saveProspect(second.prospect.id,{...second.prospect,stage:'contracted',linkedRecipientId:'contract',requestId:randomUUID()},b),{status:409});
+ await assert.rejects(store.saveProspect(second.prospect.id,{...second.prospect,stage:'contracted',linkedRecipientId:'contract',requestId:randomUUID()},b),{status:400});
  // Failed writes roll back the record and event as a unit.
  const before=await store.prospect(second.prospect.id);
  db.exec("CREATE TRIGGER fail_prospect_event BEFORE INSERT ON work_prospect_events BEGIN SELECT RAISE(ABORT,'event failure'); END;");

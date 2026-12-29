@@ -10,6 +10,7 @@ import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {createServer} from 'vite';
 import {openScreen} from './ui-navigation.mjs';
+import {viewTitles} from '../src/lib/navigation.ts';
 import {recurrenceToday} from '../shared/work-recurrence.mjs';
 const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileURL(process.env.WORK_UI_PLAYWRIGHT_MODULE).href:'playwright-core');
 const dir=await mkdtemp(join(tmpdir(),'miso-prospects-ui-')),dbPath=join(dir,'prospects.sqlite');
@@ -27,6 +28,34 @@ try{
  const recipientCount=(await call('recipients')).length;
  server=await createServer({server:{host:'127.0.0.1',port:0,proxy:{'/api':`http://127.0.0.1:${port}`}},logLevel:'error'});await server.listen();
  browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+ if(process.argv.includes('--shots')){
+  // 시안 비교용 스크린샷: tmp/r8b2-impl-{detail,hold,list}-{1440,390}.png
+  const base={residentRegistrationNumber:'',contactResidentRegistrationNumber:'',registeredAddress:'',driveFolderId:'',documents:[],phone:'010-1111-2222',contactName:'',contactRelation:'',contactPhone:'',address:'',source:'보호자 문의',needs:'',stage:'intake',stageReason:'',ownerId:'staff-shin-suyeon',receivedDate:recurrenceToday(),nextAction:'',nextDate:'',linkedRecipientId:'',archived:false,version:0};
+  const make=async(name,extra)=>(await call('work/prospects','POST',{...base,...extra,name,requestId:randomUUID()})).prospect;
+  const a=await make('이시험',{residentRegistrationNumber:'4403122345678',address:'서울 가상구 시험로 12, 301호',contactName:'이보호',contactRelation:'자녀',contactPhone:'010-2345-6789'});
+  const b=await make('윤테스트',{residentRegistrationNumber:'4609092345678',address:'서울 가상구 테스트로 21',contactName:'윤보호',contactRelation:'자녀',contactPhone:'010-8901-2345'});
+  const c=await make('최샘플',{residentRegistrationNumber:'3911022345678',address:'서울 가상구 샘플길 7'});
+  const done=(ids,extra={})=>Object.fromEntries(ids.map(id=>[id,{doneAt:'2026-12-10T01:00:00Z',filedAt:'2026-12-10T01:00:00Z',...extra}]));
+  const early=['fax','customerId','agentId','surveyNotice','gradeReceived','certificate','carePlanUse','recruit'];
+  const docs=kinds=>kinds.map((kind,i)=>({fileId:'file_'+kind+'_'+i,kind,name:kind+'.pdf',mimeType:'application/pdf'}));
+  const seed=new DatabaseSync(dbPath);try{const put=(id,checklist,documents)=>{const row=seed.prepare('SELECT payload FROM work_prospects WHERE id=?').get(id),payload=JSON.parse(row.payload);Object.assign(payload,{checklist,documents});seed.prepare('UPDATE work_prospects SET payload=?,version=version+1 WHERE id=?').run(JSON.stringify(payload),id);};
+   put(a.id,{...done(early),surveyDate:{date:'2026-11-20'},...done(['contract','assessment','servicePlan']),privacyConsent:{doneAt:'2026-12-10T01:00:00Z'},calendar:{doneAt:'2026-12-10T01:00:00Z'},matching:{na:true}},docs(['application','customerIdentity','agentIdentity','certificate','carePlanUse','contract','privacyConsent','servicePlan']));
+   put(b.id,{...done(['fax','customerId','agentId','surveyNotice']),surveyDate:{date:'2026-11-20'}},docs(['application','customerIdentity','agentIdentity']));
+   put(c.id,{...done(['fax','customerId','agentId','surveyNotice']),surveyDate:{date:'2026-12-17'}},docs(['application','customerIdentity','agentIdentity']));
+  }finally{seed.close();}
+  const held=await call('work/prospects/'+b.id);await call('work/prospects/'+b.id+'/hold','POST',{reason:'ungraded',note:'등급외 판정 (12/20 통보)',recontactDate:recurrenceToday(),version:held.prospect.version,requestId:randomUUID()});
+  for(const viewport of [{width:1440,height:1100},{width:390,height:844}]){
+   const page=await browser.newPage({viewport});await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
+   await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);await openScreen(page,'잠재고객 관리');await page.getByRole('button',{name:'이시험 잠재고객 상세',exact:true}).waitFor();
+   await page.screenshot({path:`tmp/r8b2-impl-list-${viewport.width}.png`,fullPage:true,animations:'disabled'});
+   const detail=page.getByRole('dialog',{name:'잠재고객 상세',exact:true});
+   for(const [who,file]of [['이시험','detail'],['윤테스트','hold']]){await page.getByRole('button',{name:who+' 잠재고객 상세',exact:true}).click();await detail.getByRole('group',{name:'센터용 계약자 카드'}).waitFor();await page.waitForTimeout(400);
+    const body=detail.locator('.prospect-dialog-body');const h=await body.evaluate(n=>{const end=n.querySelector('.prospect-steps,.prospect-hold-panel');return end.offsetTop+end.offsetHeight+30;});await body.evaluate((n,h)=>{n.style.height=h+'px';n.style.flex='none';n.closest('dialog').style.height='auto';},h);await page.setViewportSize({width:viewport.width,height:Math.max(viewport.height,h+120)});
+    await detail.screenshot({path:`tmp/r8b2-impl-${file}-${viewport.width}.png`,animations:'disabled'});await page.setViewportSize(viewport);await body.evaluate(n=>{n.style.height='';n.style.flex='';n.closest('dialog').style.height='';});await detail.getByRole('button',{name:'잠재고객 창 닫기',exact:true}).click();}
+   await page.close();
+  }
+  console.log('SHOTS tmp/r8b2-impl-*.png');process.exitCode=0;
+ }else
  for(const [index,viewport]of [{width:1400,height:900},{width:390,height:844}].entries()){
   const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>dialog.accept());
   await page.route('**/src/auth.ts',route=>route.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
@@ -41,7 +70,6 @@ try{
   await dialog.getByLabel('고객 이름',{exact:true}).fill(name);const phone=dialog.getByLabel('고객 연락처',{exact:true});await phone.pressSequentially('0101234');assert.equal(await phone.inputValue(),'010-1234');await phone.pressSequentially('5678');assert.equal(await phone.inputValue(),'010-1234-5678');await dialog.getByText('보호자·주요 연락자',{exact:true}).click();await dialog.getByLabel('연락자 전화번호',{exact:true}).fill('01000001111');assert.equal(await dialog.getByLabel('연락자 전화번호',{exact:true}).inputValue(),'010-0000-1111');
   await dialog.getByLabel('유입 경로',{exact:true}).fill('병원 소개');await dialog.getByLabel('잠재고객 담당자',{exact:true}).selectOption('staff-shin-suyeon');
   await dialog.getByLabel('상담 요청·현재 상황',{exact:true}).fill('방문요양 문의. 보호자 상담 필요.');
-  await dialog.getByLabel('잠재고객 현재 단계',{exact:true}).selectOption('visit_planned');
   await dialog.getByLabel('다음 업무',{exact:true}).fill('센터장 실사 방문');const followUp=dialog.getByLabel('다음 확인일',{exact:true});await followUp.fill('123456-11-04');assert.equal(await followUp.inputValue(),'1234-11-04');assert.equal(await followUp.getAttribute('max'),'9999-12-31');await followUp.fill(recurrenceToday());
   if(process.argv.includes('--details-qa')){
    await dialog.getByLabel('고객 주민번호',{exact:true}).fill('9001011234567');assert.equal(await dialog.getByLabel('고객 주민번호',{exact:true}).inputValue(),'900101-1234567');await dialog.getByLabel('보호자 주민번호',{exact:true}).fill('6001012345678');
@@ -49,7 +77,7 @@ try{
   }
   await dialog.getByRole('button',{name:'잠재고객 저장',exact:true}).click();
   const detail=page.getByRole('dialog',{name:'잠재고객 상세',exact:true});await detail.getByText('잠재고객을 등록했습니다.',{exact:true}).waitFor();
-  const initial=(await call('work/prospects')).prospects.find(row=>row.name===name);assert(initial);assert.equal(initial.stage,'visit_planned');assert.equal(initial.phone,'010-1234-5678');assert.equal(initial.contactPhone,'010-0000-1111');assert.equal(initial.nextDate,recurrenceToday());
+  const initial=(await call('work/prospects')).prospects.find(row=>row.name===name);assert(initial);assert.equal(initial.stage,'intake');assert.equal(initial.progress.step,'application');assert.equal(initial.phone,'010-1234-5678');assert.equal(initial.contactPhone,'010-0000-1111');assert.equal(initial.nextDate,recurrenceToday());
   assert.equal((await call('recipients')).length,recipientCount,'prospect registration must not create recipient records');
   if(process.argv.includes('--details-qa')){
    assert.equal(initial.residentRegistrationNumber,'');
@@ -72,26 +100,48 @@ try{
   await detail.getByLabel('잠재고객 기록 종류',{exact:true}).selectOption('visit');await detail.getByLabel('활동 내용',{exact:true}).fill('실사 방문 완료. 보호자와 상담한 후 대기하기로 함.');
   await detail.getByRole('checkbox',{name:/이 기록으로/}).check();await detail.getByRole('button',{name:'활동 기록 저장',exact:true}).click();
   await detail.getByText('활동 기록을 저장했습니다. 진행 단계는 변경하지 않았습니다.',{exact:true}).waitFor();
-  let saved=await call('work/prospects/'+initial.id);assert.equal(saved.prospect.stage,'visit_planned');assert.equal(saved.prospect.nextAction,'');assert.equal(saved.events[0].kind,'visit');
-  await detail.getByRole('button',{name:'정보·일정 수정',exact:true}).click();
-  const edit=page.getByRole('dialog',{name:'잠재고객 수정',exact:true});await edit.getByLabel('잠재고객 현재 단계',{exact:true}).selectOption('waiting');await edit.getByLabel('단계 변경·유보·종결 사유',{exact:true}).fill('가족 논의 후 다시 연락하기로 함.');
-  await edit.getByRole('button',{name:'잠재고객 저장',exact:true}).click();await detail.getByText('정보를 저장했습니다.',{exact:true}).waitFor();
+  let saved=await call('work/prospects/'+initial.id);assert.equal(saved.prospect.stage,'intake');assert.equal(saved.prospect.nextAction,'');assert.equal(saved.events[0].kind,'visit');
+  // R8b-2: 계약자 카드 + 서류철 탭. 체크 → 남은 수 감소, 해당 없음 → 다음 단계, 보류 → 보류 탭, 재신청 → ②.
+  const card=detail.getByRole('group',{name:'센터용 계약자 카드',exact:true});await card.getByText('판정 전',{exact:true}).waitFor();assert(!(await card.innerText()).includes('1234567'));
+  const tab=label=>detail.getByRole('tab',{name:new RegExp('^'+label)});assert.equal(await tab('② 신청서').getAttribute('aria-selected'),'true');
+  const left=async()=>(await call('work/prospects/'+initial.id)).prospect.progress.missing.length,before=await left();
+  await card.getByText(/남은 3 \(전체/).waitFor();
+  await detail.getByRole('button',{name:'고객 신분증 했음',exact:true}).click();await detail.getByRole('button',{name:'고객 신분증 했음',exact:true,pressed:true}).waitFor();assert.equal(await left(),before);await card.getByText(/남은 3 \(전체/).waitFor();
+  await detail.getByRole('button',{name:'장기요양신청서 팩스 했음',exact:true}).click();await card.getByText(/남은 4 \(전체/).waitFor();
+  await detail.getByRole('button',{name:'장기요양신청서 팩스 철함',exact:true}).click();await card.getByText(/남은 3 \(전체/).waitFor();assert.equal(await left(),before);
+  await detail.getByRole('button',{name:'고객 신분증 파일 고르기',exact:true}).waitFor();
+  for(const label of ['장기요양신청서 팩스','고객 신분증','대리인 신분증']){await detail.getByRole('button',{name:label+' 해당 없음',exact:true}).click();await detail.getByRole('button',{name:label+' 해당 없음 되돌리기',exact:true}).waitFor();}
+  await card.getByText('③ 실사',{exact:true}).waitFor();assert.equal((await call('work/prospects/'+initial.id)).prospect.progress.step,'survey');
+  await detail.getByRole('button',{name:'장기요양신청서 팩스 해당 없음 되돌리기',exact:true}).click();await card.getByText('② 신청서',{exact:true}).waitFor();await detail.getByRole('button',{name:'장기요양신청서 팩스 해당 없음',exact:true}).click();await card.getByText('③ 실사',{exact:true}).waitFor();
+  await tab('③ 실사').click();await detail.getByRole('button',{name:'실사 안내 문자 보냄 했음',exact:true}).click();await card.getByText(/남은 1 \(전체/).waitFor();
+  assert(await detail.getByRole('button',{name:'수급자 카드 발급',exact:true}).isDisabled());
+  await detail.getByRole('button',{name:'보류',exact:true}).click();const holdDialog=page.getByRole('dialog',{name:'보류',exact:true});await holdDialog.getByLabel('등급외',{exact:true}).check();await holdDialog.getByLabel('메모',{exact:true}).fill('등급외 판정 통보');await holdDialog.getByRole('button',{name:'보류하기',exact:true}).click();
+  await detail.getByLabel('보류 도장',{exact:true}).waitFor();await detail.getByText(/님, 지난번 장기요양 등급 판정 결과가 아쉬웠습니다/).waitFor();
+  await page.evaluate(()=>{window.__copiedPhrase='';Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.__copiedPhrase=text;}},configurable:true});});await detail.getByRole('button',{name:'문구 복사',exact:true}).click();await detail.getByText('문구를 복사했습니다.',{exact:true}).waitFor();assert.match(await page.evaluate(()=>window.__copiedPhrase),new RegExp('^'+name+'님'));
+  await detail.getByRole('button',{name:'잠재고객 창 닫기',exact:true}).click();await page.getByRole('navigation',{name:'잠재고객 진행 단계'}).getByRole('button',{name:/^보류/}).click();await page.getByRole('button',{name:name+' 잠재고객 상세',exact:true}).waitFor();assert.match(await page.locator('.prospect-row',{hasText:name}).innerText(),/보류 · 등급외/);
+  await page.getByRole('navigation',{name:'잠재고객 진행 단계'}).getByRole('button',{name:/^전체/}).click();
+  await page.getByRole('button',{name:name+' 잠재고객 상세',exact:true}).click();await detail.getByLabel('결과 한 줄',{exact:true}).fill('재통화, 재신청 원함');await detail.getByRole('button',{name:'재신청 → ②',exact:true}).click();await detail.getByText('② 신청서로 돌아갔습니다.',{exact:true}).waitFor();
+  assert.equal(await tab('② 신청서').getAttribute('aria-selected'),'true');saved=await call('work/prospects/'+initial.id);assert.equal(saved.prospect.stage,'intake');assert.equal(saved.prospect.progress.step,'application');assert(saved.events.some(e=>e.kind==='reapplied'));
+  await detail.getByText('재신청',{exact:true}).first().waitFor();await detail.getByText('할 일 체크',{exact:true}).first().waitFor();
+  assert(await detail.evaluate(node=>node.querySelector('.prospect-dialog-body').scrollWidth<=node.querySelector('.prospect-dialog-body').clientWidth+2),'detail horizontal overflow');
+  if(viewport.width===390){const box=await card.boundingBox();assert(box.width>=330,'card full width on mobile');assert.equal(await detail.locator('.prospect-docs').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),1);}
   await detail.getByRole('button',{name:'보관',exact:true}).click();await detail.getByRole('button',{name:'복원',exact:true}).waitFor();
   await detail.getByRole('button',{name:'잠재고객 창 닫기',exact:true}).click();
   await page.getByLabel('잠재고객 명단 범위',{exact:true}).selectOption('archived');await page.getByRole('button',{name:name+' 잠재고객 상세',exact:true}).click();
   await detail.getByRole('button',{name:'복원',exact:true}).click();await detail.getByRole('status').filter({hasText:'명단을 복원했습니다.'}).waitFor();
   // A stale edit cannot overwrite another user's work, and the typed values remain visible.
-  await detail.getByRole('button',{name:'정보·일정 수정',exact:true}).click();await edit.getByLabel('상담 요청·현재 상황',{exact:true}).fill('현재 화면의 작성 내용');
+  await detail.getByRole('button',{name:'정보·일정 수정',exact:true}).click();const edit=page.getByRole('dialog',{name:'잠재고객 수정',exact:true});await edit.getByLabel('상담 요청·현재 상황',{exact:true}).fill('현재 화면의 작성 내용');
   saved=await call('work/prospects/'+initial.id);await call('work/prospects/'+initial.id,'PUT',{...saved.prospect,source:'다른 화면에서 수정',requestId:randomUUID()});
   await edit.getByRole('button',{name:'잠재고객 저장',exact:true}).click();await edit.getByRole('alert').waitFor();assert.equal(await edit.getByLabel('상담 요청·현재 상황',{exact:true}).inputValue(),'현재 화면의 작성 내용');
   await edit.getByRole('button',{name:'최신 기록 다시 불러오기',exact:true}).click();await detail.getByRole('button',{name:'정보·일정 수정',exact:true}).waitFor();
-  if(!index){await detail.getByRole('button',{name:'계약 수급자 연결',exact:true}).click();await edit.getByLabel('계약 수급자 연결',{exact:true}).selectOption(recipientId);await edit.getByRole('button',{name:'잠재고객 저장',exact:true}).click();await detail.getByText('정보를 저장했습니다.',{exact:true}).waitFor();saved=await call('work/prospects/'+initial.id);assert.equal(saved.prospect.stage,'contracted');assert.equal(saved.prospect.linkedRecipientId,recipientId);}
   await detail.getByRole('button',{name:'잠재고객 창 닫기',exact:true}).click();await page.getByLabel('잠재고객 명단 범위',{exact:true}).selectOption('all');
   await page.getByLabel('잠재고객 검색',{exact:true}).fill(name);assert.equal(await page.locator('.prospect-row').count(),1);
   await page.screenshot({path:`/private/tmp/miso-prospects-${viewport.width}.png`,fullPage:true,animations:'disabled'});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'mobile horizontal overflow');assert.deepEqual(errors,[]);
   await page.reload();await openScreen(page,'잠재고객 관리');await page.getByRole('button',{name:name+' 잠재고객 상세',exact:true}).waitFor();
-  console.log(`PASS ${viewport.width}px: prospect menu, create, independent visit/follow-up completion, stages, archive/restore, conflict preservation, contract linkage, reload, no overflow`);await page.close();
+  // 오늘 탭의 신규 고객 줄을 누르면 그 고객 상세가 열린다(ref 전달).
+  if(!index){await openScreen(page,viewTitles.work);const line=page.locator('.today-board-todo li',{hasText:name});await line.getByRole('button',{name:'잠재고객 관리 열기',exact:true}).click();await page.getByRole('dialog',{name:'잠재고객 상세',exact:true}).getByRole('heading',{name,exact:true}).waitFor();}
+  console.log(`PASS ${viewport.width}px: prospect menu, create, independent visit/follow-up completion, card, folder tabs, check/na/hold/reapply, archive/restore, conflict preservation, reload, no overflow`);await page.close();
  }
  const before=await call('work/prospects');api.kill();await once(api,'exit');await startApi();const after=await call('work/prospects');assert.deepEqual(after.prospects,before.prospects);console.log('PASS API restart: prospect records and history persist');
 }finally{await browser?.close();await server?.close();if(api&&api.exitCode===null){api.kill();await once(api,'exit');}await new Promise(resolve=>auth.close(resolve));await rm(dir,{recursive:true,force:true});}

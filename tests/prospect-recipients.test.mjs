@@ -8,7 +8,8 @@ import {migrateProspectSecrets} from '../server/prospect-secrets.mjs';
 import {blankApplication} from '../shared/care-application.mjs';
 import {recurrenceToday} from '../shared/work-recurrence.mjs';
 const env={PROSPECT_IDENTITY_KEY:Buffer.alloc(32,7).toString('base64')},actor={me:{id:'actor'},assignees:[]};
-const schema=readFileSync(new URL('../server/postgres/schema.sql',import.meta.url),'utf8').match(/CREATE TABLE IF NOT EXISTS recipients \([\s\S]*?\n\);/)[0].replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '');");
+const sql=readFileSync(new URL('../server/postgres/schema.sql',import.meta.url),'utf8'),table=name=>sql.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${name} \\([\\s\\S]*?\\n\\);`))[0];
+const schema=table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '');")+'CREATE TABLE employment_contracts(id TEXT PRIMARY KEY);'+['recipient_plans','recipient_service_calendars','employment_contract_recipient_assignments'].map(table).join('\n');
 function setup(t,mode='sqlite',storeEnv=env){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
  db.exec(schema+"CREATE TABLE recipient_deletions(recipient_id TEXT PRIMARY KEY);CREATE TABLE work_members(id TEXT PRIMARY KEY,name TEXT);INSERT INTO work_members VALUES('actor','작성자');"+readFileSync(new URL('../server/prospects-schema.sql',import.meta.url),'utf8'));
@@ -74,6 +75,6 @@ test('새 수급자는 작성 중 상태로 만들고, 같은 사람이 있으�
  assert.equal((await store.connectProspectRecipient(id,body,actor)).prospect.version,2);assert.equal(db.prepare('SELECT count(*) n FROM recipients').get().n,2);
  await assert.rejects(store.saveProspect(id,again(saved,{stage:'contracted'}),actor),{status:400});
  db.prepare("UPDATE recipients SET is_draft=0,service_start_date='2026-01-01',service_end_date='2026-12-31' WHERE id=?").run(body.recipientId);
- saved=await store.saveProspect(id,again(saved,{stage:'contracted'}),actor);assert.equal(saved.prospect.linkedRecipientId,body.recipientId);
+ {const row=db.prepare('SELECT payload FROM work_prospects WHERE id=?').get(id);db.prepare('UPDATE work_prospects SET payload=? WHERE id=?').run(JSON.stringify({...JSON.parse(row.payload),stage:'contracted'}),id);}saved=await store.prospect(id);assert.equal(saved.prospect.linkedRecipientId,body.recipientId);
  await assert.rejects(store.connectProspectRecipient(id,{action:'unlink',version:saved.prospect.version,requestId:randomUUID()},actor),{status:400});
 });

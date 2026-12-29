@@ -79,8 +79,8 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
   prospects: {
     steps: [
       '첫 연락이 오면 [새 잠재고객]을 누릅니다.',
-      '상담·방문 뒤 [활동 기록 저장]을 누릅니다.',
-      '계약하면 [계약 수급자 연결]을 누릅니다.',
+      '고객 카드 아래 서류철 탭에서 했음·철함을 체크합니다.',
+      '칸이 모두 끝나면 [수급자 카드 발급]을 누릅니다.',
     ],
   },
   periodicChecks: {

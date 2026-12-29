@@ -11,7 +11,7 @@ const actionLabel=(t:TodoItem)=>t.kind==='rfid'?'RFID 확인':t.kind==='memo'?'�
 const shortDate=(iso:string)=>iso.slice(5,10).replace('-','/');
 
 /** 오늘 탭: 해야 할 것(급한 순)과 이번 달 진행표. */
-export default function TodayBoard({navigate}:{navigate:(view:ViewId)=>void}){
+export default function TodayBoard({navigate}:{navigate:(view:ViewId,ref?:string)=>void}){
   const [date,setDate]=useState(workToday);
   const [data,setData]=useState<TodayData|null>(null);
   const [error,setError]=useState('');
@@ -51,7 +51,7 @@ export default function TodayBoard({navigate}:{navigate:(view:ViewId)=>void}){
               {t.related&&<span className="today-board-related">{t.related}</span>}
               <span className="today-board-due">{t.due?shortDate(t.due):'기한 없음'}</span>
               <span className="today-board-actions">
-                <button type="button" className="secondary-button" onClick={()=>navigate(t.target)}>{actionLabel(t)}</button>
+                <button type="button" className="secondary-button" onClick={()=>navigate(t.target,t.kind==='prospect'?t.ref:undefined)}>{actionLabel(t)}</button>
                 {dismissable(t,date)&&closing?.id!==t.id&&<button type="button" className="secondary-button" onClick={()=>setClosing({id:t.id,reason:''})}>사유 달고 닫기</button>}
               </span>
             </div>
