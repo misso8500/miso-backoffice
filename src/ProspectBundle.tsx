@@ -15,7 +15,8 @@ const kindStepLabel:Record<string,string>={grade:'④ 판정',contract:'⑤ 계�
 
 // 서식 파일이 실제로 있는지 한 번만 확인한다. 개발 서버는 없는 파일에 index.html(200)을 주므로 HTML 응답도 없음으로 본다.
 const templateState=new Map<string,Promise<boolean>>();
-function templateExists(file:string){
+/** file은 templates/new-recipient/ 아래 경로(예: 'pdf/contract.pdf'). */
+export function templateExists(file:string){
  let found=templateState.get(file);
  if(!found){found=fetch(`/templates/new-recipient/${file}`,{method:'HEAD'}).then(r=>r.ok&&!(r.headers.get('content-type')||'').includes('text/html'),()=>{templateState.delete(file);return false;});templateState.set(file,found);}
  return found;
@@ -63,7 +64,7 @@ export default function ProspectBundle({progress,checklist,documents,disabled,co
  };
  return <>
   <div className="prospect-bundles">{binder('r')}{binder('c')}</div>
-  <p className="prospect-bundle-note">체크는 “이 부에 넣음” 하나입니다. 드라이브 연결은 ④·⑤에서 챙기고 여기서는 상태만 보입니다. 매월 줄은 남은 칸에 세지 않고, 체크하면 넣음으로만 표시됩니다.</p>
+  <p className="prospect-bundle-note">[묶음 인쇄] 한 번으로 수급자용 → 센터용 PDF 한 묶음을 만들어 인쇄합니다. 체크는 “이 부에 넣음” 하나입니다. 드라이브 연결은 ④·⑤에서 챙기고 여기서는 상태만 보입니다. 매월 줄은 남은 칸에 세지 않고, 체크하면 넣음으로만 표시됩니다.</p>
   {printing&&<ProspectBundlePrint progress={progress} cover={cover} onClose={()=>setPrinting(false)}/>}
  </>;
 }

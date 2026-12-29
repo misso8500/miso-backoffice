@@ -106,3 +106,11 @@ export function legacyStageToState(stage,stageReason){
  if(stage==='contracted')return {checklist:{},closed:'converted'};
  return {checklist:{}};
 }
+
+// 목차 표지(HTML 인쇄와 묶음 PDF가 같이 쓴다). 구분 머리는 사용자 샘플 문구 그대로(센터용은 띄어쓰기 없음).
+export const bundleTitles={r:'수급자용',c:'센터용'};
+export const bundleGroups={r:{plan:'이용계획서',provided:'수급자 제공 자료'},c:{plan:'이용계획서',provided:'수급자 제공자료'}};
+/** 목차 표지에 넣을 줄: 해당 없음은 빼고 1부터 다시 번호를 매긴다. 줄이 모두 빠진 구분 머리는 나오지 않는다. */
+export function tocRows(progress,copy){
+ return bundleItems.filter(b=>b.copy===copy&&!progress?.cells?.[`bundle.${copy}.${b.id}`]?.na).map((b,i)=>({no:i+1,id:b.id,label:b.label,group:b.group,monthly:Boolean(b.monthly)}));
+}

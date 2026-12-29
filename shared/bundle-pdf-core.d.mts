@@ -1,0 +1,12 @@
+import type {BundleForm,BundlePlan} from './bundle-forms.mjs';
+import type {TocRow} from './new-recipient-steps.mjs';
+export type Duplex='none'|'copy'|'item';
+export type BundleCoverInfo={center:string;recipient:string;birth:string;grade:string};
+export type BundleBuildInput={plan:BundlePlan;values:Record<string,string>;forms:Record<string,BundleForm>;duplex?:Duplex;cover:BundleCoverInfo};
+export type BundleLayoutUnit={id:string;label:string;start:number;pages:number;blankAfter:boolean};
+export type BundleBuildResult={bytes:Uint8Array;overflow:{item:string;key:string}[];pages:number;layout:{copy:'r'|'c';units:BundleLayoutUnit[]}[]};
+export const FORM_DIR:string;
+export const LOGO_PATH:string;
+export function planTocRows(plan:BundlePlan,copy:'r'|'c'):TocRow[];
+export function padForDuplex(sections:number[][],mode:Duplex):number[];
+export function buildBundlePdf(input:BundleBuildInput,load:(path:string)=>Promise<Uint8Array>,font:Uint8Array):Promise<BundleBuildResult>;

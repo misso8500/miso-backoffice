@@ -20,3 +20,18 @@ export function printPdf(bytes:Uint8Array,title='인쇄할 신청서'){
  next.onload=()=>setTimeout(()=>{try{next.contentWindow!.focus();next.contentWindow!.print();}catch{window.open(url,'_blank');}},200);
  next.src=url;document.body.append(next);frame=next;
 }
+
+/** 여러 쪽을 그릴 때 문서를 한 번만 연다(묶음 인쇄 미리보기 썸네일). 다 쓰면 close(). */
+export async function openPdf(bytes:Uint8Array){
+ const pdfjs=await import('pdfjs-dist');pdfjs.GlobalWorkerOptions.workerSrc=workerUrl;
+ const pdf=await pdfjs.getDocument({data:bytes.slice()}).promise;
+ return {
+  pages:pdf.numPages,
+  async render(number:number,canvas:HTMLCanvasElement,scale:number,isStale:()=>boolean){
+   const page=await pdf.getPage(number),viewport=page.getViewport({scale}),buffer=document.createElement('canvas');buffer.width=viewport.width;buffer.height=viewport.height;
+   await page.render({canvasContext:buffer.getContext('2d')!,viewport}).promise;if(isStale())return;
+   canvas.width=buffer.width;canvas.height=buffer.height;canvas.getContext('2d')!.drawImage(buffer,0,0);canvas.dataset.page=String(number);
+  },
+  close:()=>pdf.destroy(),
+ };
+}

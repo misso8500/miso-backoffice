@@ -182,6 +182,7 @@ ALTER TABLE recipient_documents ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE recipient_documents FROM anon, authenticated;
 
 ALTER TABLE recipients ADD COLUMN IF NOT EXISTS medical_history TEXT NOT NULL DEFAULT '';
+ALTER TABLE recipients ADD COLUMN IF NOT EXISTS contract_schedule TEXT NOT NULL DEFAULT '';
 
 -- Immutable care-plan revisions, attributed only to a verified application user.
 CREATE TABLE IF NOT EXISTS recipient_plans (
