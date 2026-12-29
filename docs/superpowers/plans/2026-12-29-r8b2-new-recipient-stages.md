@@ -30,8 +30,8 @@
 
 ### Task 0: 할 일 표 확인과 화면 시안 (코드 없음)
 
-- [ ] **Step 1:** 설계의 "단계와 할 일" 표를 사용자에게 보여 고칠 곳을 받는다. 받은 결과로 설계 문서 표를 고치고 커밋한다.
-- [ ] **Step 2:** 클릭 가능한 HTML 시안(목록 단계 탭 + 상세 체크리스트 + 보류 대화상자)을 `tmp/mockups/r8b2.html`(git 밖)에 만들어 사용자 확인을 받는다. 확인된 시안 스크린샷을 `docs/superpowers/specs/assets/r8b2-mockup.png`로 커밋.
+- [x] **Step 1:** (완료: 표대로) 설계의 "단계와 할 일" 표를 사용자에게 보여 고칠 곳을 받는다. 받은 결과로 설계 문서 표를 고치고 커밋한다.
+- [x] **Step 2:** (완료: v2 확정) 클릭 가능한 HTML 시안(목록 단계 탭 + 상세 체크리스트 + 보류 대화상자)을 `tmp/mockups/r8b2.html`(git 밖)에 만들어 사용자 확인을 받는다. 확인된 시안 스크린샷을 `docs/superpowers/specs/assets/r8b2-mockup.png`로 커밋.
 
 ### Task 1: 단계·할 일 정의와 진행 계산
 
@@ -114,11 +114,13 @@
 ### Task 4: 화면 — 단계 탭, 체크리스트, 보류
 
 **Files:**
-- Create: `src/ProspectSteps.tsx` (체크리스트 패널), `src/ProspectHold.tsx` (보류·결과 대화상자)
+- Create: `src/ProspectCard.tsx` (계약자 카드), `src/ProspectSteps.tsx` (서류철 탭 + 파일 카드 + 할 일 줄), `src/ProspectHold.tsx` (보류 대화상자·보류 패널)
+- 기준 시안: `docs/superpowers/specs/assets/r8b2-mockup.html` — 모양·문구·배치를 이 시안에 맞춘다(설계 "화면" 절)
 - Modify: `src/ProspectManagement.tsx` (단계 탭을 `newRecipientSteps`+보류+닫힘으로, 목록 줄 요약, 상세에 패널 끼우기, 오늘 탭에서 `ref`로 열기), `src/ProspectManagement.css`, `src/lib/screen-guides.ts`(안내 3줄)
 - Test: `tests/prospects-ui.mjs` 확장
 
 **Interfaces:** Consumes Task 2 응답의 `progress`와 store 메서드 API 경로.
+- 상세는 카드 + 서류철 탭(설계 "화면" 절). 전환 버튼 문구는 [수급자 카드 발급].
 - 줄 요약: 대기면 `판정 대기 12일째`/`대기 중`, 아니면 `⑤ 계약 준비 · 남은 3`.
 - 셀: 했음 체크(auto면 "자동" 잠금), 철함 체크, 파일 칸은 기존 `ProspectDocuments`의 종류 선택으로 이동, [해당 없음] 토글, `date` 할 일은 날짜 입력.
 - 문구 복사 버튼: `navigator.clipboard.writeText(reapplyMessage(...))`.
