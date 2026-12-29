@@ -61,13 +61,13 @@ export function newRecipientProgress(checklist,evidence,today){
  const rec=evidence.recipient,autoOn={contact:Boolean(evidence.created),fax:Boolean(evidence.faxedAt),grade:Boolean(rec?.grade),plan:Boolean(rec?.plan),calendar:Boolean(rec?.calendar),assignee:Boolean(rec?.assignee)};
  const cells={},missing=[],touched={};
  // 예전 카드(⑥을 이미 지났거나 계약 완료)는 묶음 줄을 모두 이전 기록으로 본다.
- const legacyBundle=Boolean(checklist?.bundlePrint?.doneAt||checklist?.bundlePrint?.legacy||checklist?.signTag?.doneAt||checklist?.signTag?.filedAt||checklist?.signTag?.legacy||evidence.stage==='contracted'||evidence.closed==='converted');
+ const legacyBundle=Boolean(checklist?.bundlePrint?.doneAt||checklist?.bundlePrint?.legacy||checklist?.signTag?.doneAt||checklist?.signTag?.filedAt||checklist?.signTag?.legacy||evidence.stage==='contracted'); // signTag는 "⑦ 이후"를 대신하는 근거다.
  for(const t of newRecipientTasks){
   const e=t.step==='bundle'&&legacyBundle?{...(checklist?.[t.id]||{}),legacy:true}:checklist?.[t.id]||{},na=Boolean(e.na)||(t.id==='agentId'&&!evidence.hasAgent);
   const legacy=Boolean(e.legacy),manual=legacy||(t.date?Boolean(e.date):Boolean(e.doneAt)),done=t.auto&&autoOn[t.auto]?'auto':manual?'manual':null;
   const filed=t.filed?legacy||Boolean(e.filedAt):null,file=t.file?legacy||Boolean(evidence.files?.[t.file]):null;
   cells[t.id]={done,filed,file,na,legacy};
-  if(Boolean(e.na)||done||filed||file)touched[t.step]=true;
+  if(!t.monthly&&(Boolean(e.na)||done||filed||file))touched[t.step]=true;
   if(na||t.monthly)continue;
   if(!done)missing.push({taskId:t.id,field:'done'});
   else{if(t.filed&&!filed)missing.push({taskId:t.id,field:'filed'});if(t.file&&!file)missing.push({taskId:t.id,field:'file'});}
