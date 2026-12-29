@@ -31,6 +31,14 @@ async function compareFile(name,rows){
   for(const r of rows)sheet.addRow(r);
   return {name,mimeType:xlsxType,buffer:Buffer.from(await book.xlsx.writeBuffer())};
 }
+// 롱텀 요양요원 전송내역 견본 모양: 두 줄 머리글, 칸 안 줄바꿈, 전송수정일 열.
+async function workerFile(name,rows){
+  const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('전송');
+  sheet.addRow(['NO','구분','수급자\n성명\n(서명)','인정관리번호','요양\n요원\n(서명)','급여계약통보','급여계약통보','서비스제공','서비스제공','전송\n수정일']);
+  sheet.addRow(['NO','구분','수급자\n성명\n(서명)','인정관리번호','요양\n요원\n(서명)','시작','종료','시작','종료','전송\n수정일']);
+  rows.forEach(([kind,who,number,d,fixed],i)=>sheet.addRow([i+1,kind,who+'\n\n(N)',number,'가상요원\n\n(Y)',...[`09:00`,`12:00`,`09:00`,`12:00`].map(t=>`2026.12.${d}\n\n${t}`),fixed?`2026.12.${fixed}\n\n18:53`:'']));
+  return {name,mimeType:xlsxType,buffer:Buffer.from(await book.xlsx.writeBuffer())};
+}
 const row=(name,number,d,ps,pe,as,ae)=>[name,number,'가상요원','정상',`2026.12.${d} ${ps}`,`2026.12.${d} ${pe}`,`2026.12.${d} ${as}`,`2026.12.${d} ${ae}`];
 let browser;
 try{
@@ -236,6 +244,22 @@ try{
     assert.equal(await value('정상 전송'),'3');
     assert.equal(await value('일정 수정'),'1');
     assert.equal(await value('미전송'),'0');
+    // 수정 전송: 전송수정일이 있는 종료미전송 건은 누락이 아니라 수정 전송으로 따로 센다
+    await who('가상하나').click();
+    await pick('이 수급자 RFID 올리기',await workerFile('worker.xlsx',[['자동전송','가상하나','L1111111111','01'],['종료미전송','가상하나','L1111111111','02','04'],['자동전송','가상하나','L1111111111','03'],['자동전송','가상하나','L1111111111','08']]));
+    await tally.getByRole('button').filter({hasText:'수정 전송'}).locator('strong').getByText('1').waitFor();
+    assert.equal(await value('정상 전송'),'3');
+    assert.equal(await value('미전송'),'0');
+    assert.equal(recipientPuts.at(-1).rows[1].correctedAt,'2026-12-04 18:53');
+    assert.equal(await cell('02').getAttribute('data-tone'),'fixed');
+    await cell('02').getByText('수정 12/4').waitFor();
+    await cell('02').click();
+    await side.getByText('수정 전송 · 12/4').waitFor();
+    await page.screenshot({path:`tmp/rfid-corrected-${viewport.width}.png`,fullPage:true});
+    await cell('02').click();
+    await screen.getByRole('tab',{name:'목록'}).click();
+    await screen.locator('.rfid-cmp-table tbody tr.rfid-cmp-row').filter({hasText:'12/02'}).getByText('수정 전송 · 12/4').waitFor();
+    await screen.getByRole('tab',{name:'달력'}).click();
     // 이 수급자 달력 올리기: 다른 수급자 달력은 등록 대상에서 뺀다
     await who('가상하나').click();
     await pick('이 수급자 달력 올리기',await calendarBundle([{month:12,name:'가상하나',number:'L1111111111',time:'07:00'},{month:12,name:'가상둘',number:'L2222222222',time:'07:00'}]));
@@ -254,5 +278,5 @@ try{
     await page.getByRole('region',{name:'RFID 업무 관리'}).waitFor();
     assert.deepEqual(errors,[]);await page.close();
   }
-  console.log('PASS: rfid compare view materials, roster, tally filter, calendar/list tabs, day actions and history, per-recipient calendar/RFID upload, empty month, legacy menu (1400, 390)');
+  console.log('PASS: rfid compare view materials, roster, tally filter, calendar/list tabs, day actions and history, per-recipient calendar/RFID upload, corrected transmissions, empty month, legacy menu (1400, 390)');
 }finally{await browser?.close();await server.close();}

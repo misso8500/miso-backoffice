@@ -1,7 +1,9 @@
 import { normalizeName, normalizeNumber } from './service-calendar.mjs';
 import { checkRfid } from './rfid-review.mjs';
 export const pendingFlags = ['예정', '진행 중', '자료 범위 미확인', '전송자료 없음'];
-export const needsReview = (item) => item.flags.some(flag => flag !== '정상' && !pendingFlags.includes(flag));
+// '수정 전송'은 롱텀에서 이미 고친 건이라 그것만으로는 열린 건이 아니다.
+export const correctedFlag = '수정 전송';
+export const needsReview = (item) => item.flags.some(flag => flag !== '정상' && flag !== correctedFlag && !pendingFlags.includes(flag));
 const seconds = (stamp) => Date.parse(stamp.replace(' ', 'T') + 'Z') / 1000;
 const start = (plan) => seconds(plan.date + ' ' + plan.start + ':00');
 const end = (plan) => seconds(plan.date + ' ' + plan.end + ':00');
@@ -90,8 +92,8 @@ export function compareCalendar(people, rows, now, through) {
                 continue;
             }
             const a = seconds(actual.start), b = actual.end ? seconds(actual.end) : null;
-            const status = checkRfid({ from, to, start: a, end: b, kind: actual.kind, worker: actual.worker, line: 0 });
-            const flags = [];
+            const status = checkRfid({ from, to, start: a, end: b, kind: actual.correctedAt ? '' : actual.kind, worker: actual.worker, line: 0 });
+            const flags = actual.correctedAt && b !== null ? [correctedFlag] : [];
             if (status !== '정상')
                 flags.push(status === '계획 불일치' || status === '초과전송' ? '시간 차이' : status);
             if (b === null && Math.abs(a - from) > 1800)

@@ -2,7 +2,7 @@ import type {Entry} from './rfid-check.ts'
 
 export type RecipientTransfer = {
   number:string; name:string; worker:string; service:string; kind:string
-  minutes:number|null; start:string; end:string|null; active:boolean
+  minutes:number|null; start:string; end:string|null; active:boolean; correctedAt?:string
 }
 
 const stamp = (seconds:number) => new Date(seconds*1000).toISOString().slice(0,19).replace('T',' ')
@@ -30,6 +30,7 @@ export function entriesToTransfers(entries:Entry[], month:string, number:string,
     rows.push({
       number:entry.number, name:entry.name, worker:entry.worker, service, kind:entry.kind,
       minutes:entry.end===null ? null : Math.round((entry.end-entry.start)/60), start, end, active:true,
+      ...(entry.correctedAt ? {correctedAt:entry.correctedAt} : {}),
     })
   }
   return {rows, skipped}
