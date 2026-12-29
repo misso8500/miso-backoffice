@@ -1,0 +1,15 @@
+import type {ProspectDocumentKind} from './prospect-details.mjs';
+export type StepId='call'|'application'|'survey'|'gradeWait'|'grade'|'contract'|'tagWait'|'bundle'|'firstVisit';
+export type AutoKey='fax'|'grade'|'plan'|'calendar'|'assignee';
+export type NewRecipientTask={id:string;step:StepId;label:string;filed:boolean;file:ProspectDocumentKind|null;auto?:AutoKey;date?:boolean};
+export type Checklist=Record<string,{doneAt?:string;filedAt?:string;na?:boolean;date?:string}>;
+export type Evidence={faxedAt?:string;files:Partial<Record<ProspectDocumentKind,true>>;recipient?:{grade:boolean;plan:boolean;calendar:boolean;assignee:boolean};hasAgent:boolean;legacyWaitingAt?:string};
+export type HoldReason='ungraded'|'dropped'|'consultOnly';
+export type Hold={reason:HoldReason;note:string;recontactDate:string;result:string};
+export type NewRecipientProgress={step:StepId;waitStart:string|null;waitDays:number|null;missing:{taskId:string;field:'done'|'filed'|'file'}[];cells:Record<string,{done:'manual'|'auto'|null;filed:boolean|null;file:boolean|null;na:boolean}>;complete:boolean};
+export const newRecipientSteps:{id:StepId;label:string;wait?:boolean}[];
+export const newRecipientTasks:NewRecipientTask[];
+export const holdReasons:Record<HoldReason,string>;
+export function reapplyMessage(reason:HoldReason,name:string):string;
+export function newRecipientProgress(checklist:Checklist,evidence:Evidence,today:string):NewRecipientProgress;
+export function legacyStageToState(stage:string,stageReason:string):{checklist:Checklist;hold?:Hold;closed?:'lost'|'converted'};

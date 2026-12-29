@@ -1,0 +1,116 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {newRecipientSteps,newRecipientTasks,newRecipientProgress,legacyStageToState,holdReasons,reapplyMessage} from '../shared/new-recipient-steps.mjs';
+import {prospectDocumentKinds} from '../shared/prospect-details.mjs';
+
+const ev=(o={})=>({files:{},hasAgent:true,...o});
+const D='2026-12-01T09:00:00.000Z';
+const tasksOf=step=>newRecipientTasks.filter(t=>t.step===step);
+// fill every task of a step as fully done
+function fill(cl,step,at=D){for(const t of tasksOf(step)){const e=cl[t.id]={doneAt:at};if(t.filed)e.filedAt=at;if(t.date)e.date='2026-12-01';}return cl;}
+const filesFor=steps=>Object.fromEntries(newRecipientTasks.filter(t=>steps.includes(t.step)&&t.file).map(t=>[t.file,true]));
+
+test('정의: 단계 순서와 파일 종류가 맞다',()=>{
+ assert.deepEqual(newRecipientSteps.map(s=>s.id),['call','application','survey','gradeWait','grade','contract','tagWait','bundle','firstVisit']);
+ assert.deepEqual(newRecipientSteps.filter(s=>s.wait).map(s=>s.id),['gradeWait','tagWait']);
+ for(const t of newRecipientTasks)if(t.file)assert.ok(Object.hasOwn(prospectDocumentKinds,t.file),t.file);
+ assert.equal(new Set(newRecipientTasks.map(t=>t.id)).size,newRecipientTasks.length);
+});
+test('빈 체크리스트는 ① 첫 전화에서 시작한다',()=>{assert.equal(newRecipientProgress({},ev(),'2026-12-29').step,'call');});
+test('단계 안 모든 칸이 끝나야 다음으로 간다',()=>{
+ const cl=fill({},'call');cl.fax={doneAt:D};
+ const p=newRecipientProgress(cl,ev(),'2026-12-29');
+ assert.equal(p.step,'application');
+ assert.ok(p.missing.some(m=>m.taskId==='fax'&&m.field==='filed'));
+ assert.ok(p.missing.some(m=>m.taskId==='fax'&&m.field==='file'));
+});
+test('철함·파일은 했음이 켜진 뒤에만 빠짐으로 센다',()=>{
+ const p=newRecipientProgress({},ev(),'2026-12-29');
+ assert.ok(p.missing.every(m=>m.field==='done'));
+});
+test('해당 없음은 빠짐에서 빠지고 진행을 막지 않는다',()=>{
+ let cl={};for(const s of ['call','application','survey','grade'])fill(cl,s);fill(cl,'contract');
+ cl.privacyConsent={na:true};
+ const files=filesFor(['application','grade','contract']);delete files.privacyConsent;
+ const p=newRecipientProgress(cl,ev({files}),'2026-12-29');
+ assert.equal(p.step,'tagWait');
+ assert.ok(!p.missing.some(m=>m.taskId==='privacyConsent'));
+});
+test('대리인이 없으면 대리인 신분증은 자동 해당 없음',()=>{
+ const p=newRecipientProgress({},ev({hasAgent:false}),'2026-12-29');
+ assert.equal(p.cells.agentId.na,true);assert.equal(p.cells.customerId.na,false);
+ assert.equal(newRecipientProgress({},ev(),'2026-12-29').cells.agentId.na,false);
+ assert.ok(!p.missing.some(m=>m.taskId==='agentId'));
+});
+test('자동 근거는 했음을 auto로 채운다',()=>{
+ const p=newRecipientProgress({},ev({faxedAt:D,files:{application:true},recipient:{grade:true,plan:true,calendar:true,assignee:true}}),'2026-12-29');
+ assert.equal(p.cells.fax.done,'auto');assert.equal(p.cells.fax.file,true);
+ for(const id of ['gradeReceived','servicePlan','calendar','matching'])assert.equal(p.cells[id].done,'auto',id);
+ assert.equal(newRecipientProgress({fax:{doneAt:D}},ev(),'2026-12-29').cells.fax.done,'manual');
+ assert.equal(newRecipientProgress({},ev(),'2026-12-29').cells.fax.done,null);
+});
+function throughSurvey(extra={}){const cl={};for(const s of ['call','application','survey'])fill(cl,s);return {cl,e:ev({files:filesFor(['application']),...extra})};}
+test('판정 대기 일수는 실사일부터 센다',()=>{
+ const {cl,e}=throughSurvey();cl.surveyDate={doneAt:'2026-12-05',date:'2026-12-01'};
+ const p=newRecipientProgress(cl,e,'2026-12-13');
+ assert.equal(p.step,'gradeWait');assert.equal(p.waitStart,'2026-12-01');assert.equal(p.waitDays,12);
+});
+test('실사일이 없으면 ③ 완료일, 그다음 legacyWaitingAt',()=>{
+ const {cl,e}=throughSurvey();cl.surveyDate={na:true};cl.surveyNotice={doneAt:'2026-12-03T01:00:00Z'};
+ assert.equal(newRecipientProgress(cl,e,'2026-12-13').waitStart,'2026-12-03');
+ const c2={...cl,surveyNotice:{doneAt:'legacy'}};
+ assert.equal(newRecipientProgress(c2,{...e,legacyWaitingAt:'2026-11-20T00:00:00Z'},'2026-12-13').waitStart,'2026-11-20');
+ const p=newRecipientProgress(c2,e,'2026-12-13');assert.equal(p.waitStart,null);assert.equal(p.waitDays,null);
+});
+test('시작일이 없거나 미래면 일수는 null',()=>{
+ const {cl,e}=throughSurvey();cl.surveyDate={doneAt:D,date:'2027-01-01'};
+ assert.equal(newRecipientProgress(cl,e,'2026-12-13').waitDays,null);
+ assert.equal(newRecipientProgress(cl,e,'2026-12-13').waitStart,'2027-01-01');
+});
+test('대기 단계는 다음 단계에 체크가 생기면 끝난 것으로 본다',()=>{
+ const {cl,e}=throughSurvey();cl.surveyDate={doneAt:D,date:'2026-12-01'};
+ assert.equal(newRecipientProgress(cl,e,'2026-12-13').step,'gradeWait');
+ cl.gradeReceived={doneAt:D};
+ const p=newRecipientProgress(cl,e,'2026-12-13');
+ assert.equal(p.step,'grade');assert.equal(p.waitStart,null);assert.equal(p.waitDays,null);
+ // 자동 근거만 있어도 대기는 끝
+ const {cl:c2,e:e2}=throughSurvey({recipient:{grade:true,plan:false,calendar:false,assignee:false}});c2.surveyDate={doneAt:D,date:'2026-12-01'};
+ assert.equal(newRecipientProgress(c2,e2,'2026-12-13').step,'grade');
+});
+test('태그 대기는 태그 신청 체크한 날부터',()=>{
+ const cl={};for(const s of ['call','application','survey','grade','contract'])fill(cl,s);
+ cl.tagApply={doneAt:'2026-12-10T05:00:00Z'};
+ const e=ev({files:filesFor(['application','grade','contract']),recipient:{grade:true,plan:true,calendar:true,assignee:true}});
+ const p=newRecipientProgress(cl,e,'2026-12-20');
+ assert.equal(p.step,'tagWait');assert.equal(p.waitStart,'2026-12-10');assert.equal(p.waitDays,10);
+});
+test('태그 대기 그다음 단계에 체크가 생기면 ⑥으로 간다',()=>{
+ const cl={};for(const s of ['call','application','survey','grade','contract'])fill(cl,s);
+ cl.bundlePrint={doneAt:D};
+ const p=newRecipientProgress(cl,ev({files:filesFor(['application','grade','contract'])}),'2026-12-20');
+ assert.equal(p.step,'bundle');
+});
+test('⑦까지 끝나면 complete',()=>{
+ const cl={};for(const s of ['call','application','survey','grade','contract','bundle','firstVisit'])fill(cl,s);
+ const p=newRecipientProgress(cl,ev({files:filesFor(newRecipientSteps.map(s=>s.id))}),'2026-12-29');
+ assert.equal(p.complete,true);assert.equal(p.step,'firstVisit');assert.deepEqual(p.missing,[]);
+ assert.equal(newRecipientProgress({},ev(),'2026-12-29').complete,false);
+});
+test('기존 7단계 변환표',()=>{
+ const stages=['intake','consulting','visit_planned','waiting','deferred','lost','contracted'];
+ const r=Object.fromEntries(stages.map(s=>[s,legacyStageToState(s,'사유')]));
+ assert.deepEqual(r.intake.checklist,{});assert.equal(r.intake.hold,undefined);
+ assert.ok(r.consulting.checklist.contact.doneAt);
+ assert.ok(r.visit_planned.checklist.fax.doneAt&&!r.visit_planned.checklist.surveyNotice);
+ for(const t of [...tasksOf('call'),...tasksOf('application'),...tasksOf('survey')])assert.ok(r.waiting.checklist[t.id].doneAt,t.id);
+ assert.equal(r.waiting.checklist.fax.filedAt!==undefined,true);
+ assert.equal(r.waiting.checklist.gradeReceived,undefined);
+ assert.equal(r.deferred.hold.reason,'consultOnly');assert.equal(r.deferred.hold.note,'사유');
+ assert.equal(r.lost.closed,'lost');assert.equal(r.contracted.closed,'converted');
+ // waiting + 파일 근거가 있으면 판정 대기로 보인다
+ const p=newRecipientProgress(r.waiting.checklist,ev({files:filesFor(['application']),legacyWaitingAt:'2026-12-01'}),'2026-12-10');
+ assert.equal(p.step,'gradeWait');assert.equal(p.waitDays,9);
+});
+test('재신청 문구에 이름이 들어간다',()=>{
+ for(const r of Object.keys(holdReasons)){assert.ok(holdReasons[r]);assert.ok(reapplyMessage(r,'홍길동').includes('홍길동'),r);}
+});
