@@ -18,7 +18,7 @@ export function upgradeProspect(value){
  if(stage==='deferred'&&!hold)hold=legacyStageToState('deferred',value.stageReason||'').hold;
  return {...value,stage,checklist,hold:hold??null};
 }
-const fromRow=row=>({residentRegistrationNumber:'',contactResidentRegistrationNumber:'',registeredAddress:'',driveFolderId:'',documents:[],application:null,id:row.id,...upgradeProspect(JSON.parse(row.payload)),version:Number(row.version),createdAt:row.created_at,updatedAt:row.updated_at});
+export const prospectFromRow=row=>({residentRegistrationNumber:'',contactResidentRegistrationNumber:'',registeredAddress:'',driveFolderId:'',documents:[],application:null,id:row.id,...upgradeProspect(JSON.parse(row.payload)),version:Number(row.version),createdAt:row.created_at,updatedAt:row.updated_at});
 const inList=(values,offset=0)=>values.map((_,i)=>'$'+(i+offset+1)).join(',');
 const eventDate=payload=>typeof payload.date==='string'?payload.date:'';
 /** 자동 근거를 모아 progress를 계산한다. 근거는 테이블마다 한 번씩만 조회한다. 반환: Map(prospect id → progress) */
@@ -62,7 +62,7 @@ function careApplication(value){
 }
 export function createProspectStore(transaction,dependencies={}){
  const reader=dependencies.reader??prospectReader,env=dependencies.env??process.env;
- const open=row=>{const {secure,...person}=openSecrets(fromRow(row),row.id,env);return person;};
+ const open=row=>{const {secure,...person}=openSecrets(prospectFromRow(row),row.id,env);return person;};
  async function record(q,id,lock=false){const row=(await q(`SELECT * FROM work_prospects WHERE id=$1${lock?q.forUpdate??'':''}`,[id])).rows[0];if(!row)throw workError(404,'잠재고객을 찾을 수 없습니다.');return row;}
  async function detail(q,id){
   const person=open(await record(q,id));
@@ -123,7 +123,7 @@ export function createProspectStore(transaction,dependencies={}){
   prospects(current){return transaction(async q=>{
    const people=(await q(`SELECT id,name,is_draft,service_start_date,service_end_date FROM recipients WHERE ${recipientNotDeleted()} ORDER BY name,id`,[])).rows;
    const names=new Map(people.map(person=>[person.id,person.name]));
-   const rows=(await q('SELECT * FROM work_prospects ORDER BY updated_at DESC,id',[])).rows.map(row=>withoutSecrets(fromRow(row)));
+   const rows=(await q('SELECT * FROM work_prospects ORDER BY updated_at DESC,id',[])).rows.map(row=>withoutSecrets(prospectFromRow(row)));
    const progress=await loadProspectProgress(q,rows);
    return {
     prospects:rows.map(person=>({...person,linkedRecipientName:names.get(person.linkedRecipientId)||person.linkedRecipientName||'',progress:progress.get(person.id)})),
@@ -186,7 +186,7 @@ export function createProspectStore(transaction,dependencies={}){
    const value=field==='date'&&body.value?workDate(body.value):body.value;
    return change(id,body,current,'task_changed',{taskId:task.id,field,value},async(stored,q)=>{
     if(stored.stage==='deferred')throw workError(409,'보류 중인 고객입니다. 재신청한 뒤 체크해 주세요.');
-    if(field==='done'){const cell=(await loadProspectProgress(q,[{...stored,id}])).get(id).cells[task.id];if(cell.done==='auto')throw workError(409,'자동으로 확인된 칸은 손으로 바꿀 수 없습니다.');}
+    if(field==='done'||field==='na'){const cell=(await loadProspectProgress(q,[{...stored,id}])).get(id).cells[task.id];if(cell.done==='auto')throw workError(409,'자동으로 확인된 칸은 손으로 바꿀 수 없습니다.');}
     const now=new Date().toISOString(),checklist={...stored.checklist};let entry={...checklist[task.id]};
     // 예전 단계에서 옮겨 온 칸을 고치면 그때부터 실제 기록으로 바꾼다.
     if(entry.legacy){entry={doneAt:now,...(task.filed?{filedAt:now}:{}),...(task.date?{date:recurrenceToday()}:{}),...(entry.na?{na:true}:{})};}
@@ -220,8 +220,8 @@ export function createProspectStore(transaction,dependencies={}){
   async convertProspect(id,body,current){
    return change(id,body,current,'converted',{},async(stored,q)=>{
     if(stored.stage==='deferred')throw workError(409,'보류 중인 고객은 재신청한 뒤 발급해 주세요.');
-    if(!(await loadProspectProgress(q,[{...stored,id}])).get(id).complete)throw workError(400,'⑦ 첫 방문까지 모든 칸이 끝나야 수급자 카드를 발급할 수 있습니다.');
     if(!stored.linkedRecipientId)throw workError(400,'수급자 연결에서 연결 수급자를 먼저 정해 주세요.');
+    if(!(await loadProspectProgress(q,[{...stored,id}])).get(id).complete)throw workError(400,'⑦ 첫 방문까지 모든 칸이 끝나야 수급자 카드를 발급할 수 있습니다.');
     const linked=(await q(`SELECT * FROM recipients WHERE id=$1 AND ${recipientNotDeleted()}`,[stored.linkedRecipientId])).rows[0];
     if(!linked||linked.is_draft||!linked.service_start_date||!linked.service_end_date)throw workError(400,'계약 정보가 등록된 수급자를 연결해 주세요.');
     return {...stored,stage:'contracted',issuedAt:recurrenceToday(),nextAction:'',nextDate:'',linkedRecipientName:linked.name,eventExtra:{recipient:{id:linked.id,name:linked.name}}};
