@@ -1,0 +1,62 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import {createScheduleChangeStore} from '../server/schedule-changes.mjs';
+const read=name=>readFileSync(new URL('../server/'+name,import.meta.url),'utf8');
+const sql=read('postgres/schema.sql'),table=name=>sql.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${name} \\([\\s\\S]*?\\n\\);`))[0];
+const actor={me:{id:'actor'},assignees:[{id:'actor',name:'작성자'},{id:'w2',name:'김요양'}]};
+const month='2026-12',recipient='r1',visitA={date:'2026-12-07',start:'09:00',end:'12:00',worker:'박요양',kind:'방문'};
+function setup(t,mode){
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+ db.exec(table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '',contract_schedule TEXT NOT NULL DEFAULT '');")+table('recipient_service_calendars')+"CREATE TABLE recipient_deletions(recipient_id TEXT PRIMARY KEY);CREATE TABLE work_members(id TEXT PRIMARY KEY,name TEXT);INSERT INTO work_members VALUES('actor','작성자');"+read('schedule-changes-schema.sql'));
+ db.prepare("INSERT INTO recipients(id,name,birth_date,long_term_care_number,care_grade,phone,address,representative_name,representative_relation,representative_phone,service_start_date,service_end_date,contract_registered_date,contract_expired_date,created_at,updated_at) VALUES('r1','홍길동','','L1','','','','','','','2026-01-01','2026-12-31','','','t','t')").run();
+ db.prepare("INSERT INTO recipient_service_calendars VALUES(?,?,?,?,?,?)").run(month,recipient,1,JSON.stringify([visitA,{...visitA,date:'2026-12-08'}]),'actor','t');
+ const q=async(text,args=[])=>{const values=[],converted=text.replace(/ FOR UPDATE/g,'').replace(/\$(\d+)/g,(_,n)=>{values.push(args[n-1]);return '?';});const rows=db.prepare(converted).all(...values);return {rows,rowCount:rows.length};};if(mode!=='sqlite')q.forUpdate=' FOR UPDATE';
+ const transaction=async fn=>{db.exec('BEGIN');try{const v=await fn(q);db.exec('COMMIT');return v;}catch(e){db.exec('ROLLBACK');throw e;}};
+ return {db,store:createScheduleChangeStore(transaction)};
+}
+const cancel=(extra={})=>({month,recipientId:recipient,date:'2026-12-07',kind:'cancel',before:{date:'2026-12-07',start:'09:00',end:'12:00'},after:null,reason:'입원',requestId:randomUUID(),...extra});
+const move=(extra={})=>cancel({kind:'time',after:{date:'2026-12-07',start:'13:00',end:'16:00'},...extra});
+for(const mode of ['sqlite','postgres-adapter']){
+ test(`${mode}: 저장 왕복과 작성자 이름`,async t=>{
+  const {store}=setup(t,mode);const {change}=await store.addScheduleChange(move(),actor);
+  assert.equal(change.actorName,'작성자');assert.equal(change.kind,'time');assert.ok(change.createdAt);assert.equal(change.after.start,'13:00');
+  const {changes}=await store.scheduleChanges(month,recipient);assert.deepEqual(changes,[change]);
+  assert.deepEqual((await store.scheduleChanges(month,'other')).changes,[]);
+ });
+ test(`${mode}: 사유 없음 400, 월 밖 날짜 400, 시간 순서 400, 없는 직원 400`,async t=>{
+  const {store}=setup(t,mode);
+  await assert.rejects(store.addScheduleChange(cancel({reason:' '}),actor),{status:400});
+  await assert.rejects(store.addScheduleChange(cancel({date:'2027-01-07',before:{date:'2027-01-07',start:'09:00',end:'12:00'}}),actor),{status:400});
+  await assert.rejects(store.addScheduleChange(move({after:{date:'2026-12-07',start:'16:00',end:'13:00'}}),actor),{status:400});
+  await assert.rejects(store.addScheduleChange(cancel({kind:'substitute',after:{date:'2026-12-07',start:'09:00',end:'12:00',worker:{id:'nobody',name:'x'}}}),actor),{status:400});
+  const ok=await store.addScheduleChange(cancel({kind:'substitute',after:{date:'2026-12-07',start:'09:00',end:'12:00',worker:{id:'w2',name:'무시'}}}),actor);
+  assert.equal(ok.change.after.worker.name,'김요양');
+  await assert.rejects(store.addScheduleChange(cancel({before:{date:'2026-12-07',start:'10:00',end:'11:00'}}),actor),{status:400});
+ });
+ test(`${mode}: 같은 requestId는 한 번만 저장된다`,async t=>{
+  const {store}=setup(t,mode),body=cancel();
+  const first=await store.addScheduleChange(body,actor),second=await store.addScheduleChange(body,actor);
+  assert.deepEqual(second,first);assert.equal((await store.scheduleChanges(month,recipient)).changes.length,1);
+  await assert.rejects(store.addScheduleChange({...body,date:'2026-12-08',before:{date:'2026-12-08',start:'09:00',end:'12:00'}},actor),{status:409});
+ });
+ test(`${mode}: 되돌리기는 사유 없이 가능하고 막힌 되돌리기는 409`,async t=>{
+  const {store}=setup(t,mode);
+  const first=(await store.addScheduleChange(move(),actor)).change;
+  const second=(await store.addScheduleChange(move({before:{date:'2026-12-07',start:'13:00',end:'16:00'},after:{date:'2026-12-07',start:'14:00',end:'17:00'}}),actor)).change;
+  const rev=id=>({month,recipientId:recipient,date:'2026-12-07',kind:'revert',targetId:id,reason:'',requestId:randomUUID()});
+  await assert.rejects(store.addScheduleChange(rev(first.id),actor),{status:409});
+  const done=await store.addScheduleChange(rev(second.id),actor);assert.equal(done.change.kind,'revert');assert.equal(done.change.targetId,second.id);
+  await store.addScheduleChange(rev(first.id),actor);
+  await assert.rejects(store.addScheduleChange(rev(first.id),actor),{status:409});
+  await assert.rejects(store.addScheduleChange(rev('missing'),actor),{status:409});
+ });
+ test(`${mode}: 수정·삭제 경로가 없다`,async t=>{
+  const {store}=setup(t,mode);assert.deepEqual(Object.keys(store).sort(),['addScheduleChange','scheduleChanges']);
+  const routes=readFileSync(new URL('../server/work-tasks.mjs',import.meta.url),'utf8');
+  const block=routes.match(/path==='\/api\/work\/schedule-changes'\) \{[\s\S]*?\n    \}/)[0];
+  assert.ok(!/PUT|PATCH|DELETE/.test(block));
+ });
+}

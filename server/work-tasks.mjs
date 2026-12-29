@@ -453,6 +453,12 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       else throw workError(405,'지원하지 않는 요청입니다.');
       return true;
     }
+    if(path==='/api/work/schedule-changes') {
+      if(request.method==='GET'){const params=new URL(request.url,'http://localhost').searchParams;sendJson(response,200,await store.scheduleChanges(params.get('month'),params.get('recipientId')));}
+      else if(request.method==='POST')sendJson(response,200,await store.addScheduleChange(await readWorkBody(request),current));
+      else throw workError(405,'일정 변경 기록은 조회와 추가만 할 수 있습니다.');
+      return true;
+    }
     if(path==='/api/work/rfid') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.rfidMonth(month));

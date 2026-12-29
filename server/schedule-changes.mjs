@@ -1,0 +1,81 @@
+import {workError} from './work-tasks.mjs';
+import {workDate,workRequestId} from './work-journal.mjs';
+import {currentCalendars} from './service-calendars.mjs';
+import {recipientNotDeleted} from './recipient-deletions.mjs';
+import {canRevert,effectivePlan,validateChange} from '../shared/schedule-changes.mjs';
+
+const kinds=['time','cancel','add','substitute','revert'];
+const monthValid=v=>typeof v==='string'&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(v);
+const time=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const recipientId=v=>{if(typeof v!=='string'||!v||v.length>200)throw workError(400,'수급자를 확인해 주세요.');return v;};
+// 같은 밀리초에 저장돼도 순서가 뒤바뀌지 않도록 마지막 기록보다 항상 뒤로 잡는다.
+const stamp=changes=>{const last=changes.reduce((m,c)=>c.createdAt>m?c.createdAt:m,'');let now=Date.now();if(last&&new Date(last).getTime()>=now)now=new Date(last).getTime()+1;return new Date(now).toISOString();};
+const parse=v=>v?JSON.parse(v):null;
+const fromRow=row=>({id:row.id,month:row.month,recipientId:row.recipient_id,date:row.date,kind:row.kind,before:parse(row.before_visit),after:parse(row.after_visit),
+  ...(row.target_id?{targetId:row.target_id}:{}),reason:row.reason,actorId:row.actor_id,actorName:row.actor_name??'',createdAt:row.created_at});
+const select=`SELECT c.*,m.name AS actor_name FROM schedule_changes c LEFT JOIN work_members m ON m.id=c.actor_id`;
+const list=async(q,month,recipient,lock='')=>(await q(`${select} WHERE c.month=$1 AND c.recipient_id=$2 ORDER BY c.created_at,c.id${lock}`,[month,recipient])).rows.map(fromRow);
+
+// 방문 입력을 {date,start,end,worker?}로 정리한다. 담당자는 직원 목록에 있어야 한다.
+function visit(value,date,current,needWorker,check=true){
+ const bad=()=>{throw workError(400,'방문 날짜와 시간을 확인해 주세요.');};
+ if(!value||typeof value!=='object'||value.date!==date||!time(value.start)||!time(value.end))bad();
+ const out={date,start:value.start,end:value.end};
+ if(value.worker!==undefined||needWorker){
+  const w=value.worker,id=w?.id,staff=current.assignees.find(m=>m.id===id);
+  if(!check){if(typeof w?.name==='string'&&w.name.length<=200)out.worker={...(typeof id==='string'?{id}:{}),name:w.name};}
+  else{if(!staff)throw workError(400,'대신할 직원을 직원 목록에서 선택해 주세요.');
+  out.worker={id,name:staff.name??w.name??''};}
+ }
+ return out;
+}
+
+export function createScheduleChangeStore(transaction){
+ return {
+  async scheduleChanges(month,recipient){
+   if(!monthValid(month))throw workError(400,'월을 확인해 주세요.');recipientId(recipient);
+   return transaction(async q=>({changes:await list(q,month,recipient)}));
+  },
+  async addScheduleChange(body,current){
+   const id=workRequestId(body?.requestId),{month,kind}=body;
+   if(!monthValid(month)||!kinds.includes(kind))throw workError(400,'월과 변경 종류를 확인해 주세요.');
+   const recipient=recipientId(body.recipientId),date=workDate(body.date);
+   if(!date.startsWith(month+'-'))throw workError(400,'날짜가 선택한 달 안에 있어야 해요.');
+   const reason=typeof body.reason==='string'?body.reason.trim():'';
+   if(reason.length>2000||(kind!=='revert'&&!reason))throw workError(400,'변경 사유를 적어 주세요.');
+   let before=null,after=null,targetId=null;
+   if(kind==='revert'){
+    if(typeof body.targetId!=='string'||!body.targetId)throw workError(400,'되돌릴 변경을 선택해 주세요.');
+    targetId=body.targetId;
+   }else{
+    before=kind==='add'?null:visit(body.before,date,current,false,false);
+    after=kind==='cancel'?null:visit(body.after,date,current,kind==='substitute');
+    if(kind==='substitute'&&(before.start!==after.start||before.end!==after.end))throw workError(400,'담당 직원만 바꾸는 변경은 시간이 같아야 해요.');
+    for(const v of [before,after])if(v&&v.start>=v.end)throw workError(400,'시작 시간이 끝 시간보다 앞이어야 해요.');
+   }
+   return transaction(async q=>{
+    const saved=(await q(`${select} WHERE c.id=$1`,[id])).rows[0];
+    if(saved){
+     const old=fromRow(saved);
+     if(old.month!==month||old.recipientId!==recipient||old.date!==date||old.kind!==kind||old.actorId!==current.me.id)throw workError(409,'이 변경 요청은 이미 다른 내용으로 처리되었습니다.');
+     return {change:old};
+    }
+    if(!(await q(`SELECT id FROM recipients WHERE id=$1 AND ${recipientNotDeleted()}`,[recipient])).rows[0])throw workError(404,'수급자를 찾을 수 없습니다.');
+    const changes=await list(q,month,recipient,q.forUpdate??'');
+    const draft={id,month,recipientId:recipient,date,kind,before,after,...(targetId?{targetId}:{}),reason,actorId:current.me.id,createdAt:stamp(changes)};
+    if(kind==='revert'){
+     const target=changes.find(c=>c.id===targetId);
+     if(!target||target.date!==date)throw workError(409,'되돌릴 변경을 찾을 수 없어요');
+     const verdict=canRevert(changes,targetId);if(!verdict.ok)throw workError(409,verdict.reason);
+    }else{
+     const calendar=(await q(currentCalendars,[month])).rows.find(r=>r.recipient_id===recipient);
+     const plan=effectivePlan(calendar?JSON.parse(calendar.payload):[],changes).visits;
+     const verdict=validateChange(plan,draft);if(!verdict.ok)throw workError(400,verdict.reason);
+    }
+    await q('INSERT INTO schedule_changes(id,month,recipient_id,date,kind,before_visit,after_visit,target_id,reason,actor_id,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+     [id,month,recipient,date,kind,before&&JSON.stringify(before),after&&JSON.stringify(after),targetId,reason,draft.actorId,draft.createdAt]);
+    return {change:fromRow((await q(`${select} WHERE c.id=$1`,[id])).rows[0])};
+   });
+  }
+ };
+}
