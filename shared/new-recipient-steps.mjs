@@ -62,8 +62,11 @@ export function newRecipientProgress(checklist,evidence,today){
  const cells={},missing=[],touched={};
  // 예전 카드(⑥을 이미 지났거나 계약 완료)는 묶음 줄을 모두 이전 기록으로 본다.
  const legacyBundle=Boolean(checklist?.bundlePrint?.doneAt||checklist?.bundlePrint?.legacy||checklist?.signTag?.doneAt||checklist?.signTag?.filedAt||checklist?.signTag?.legacy||evidence.stage==='contracted'); // signTag는 "⑦ 이후"를 대신하는 근거다.
+ // ④ 복지용구 급여확인서는 나중에 생긴 칸이다. ⑤ 이후 진행 흔적이 있는 카드는 이 칸을 이전 기록으로 본다(사용자가 직접 적은 값은 그대로 둔다).
+ const pastGrade=legacyBundle||Boolean(checklist?.bundlePrint)||Boolean(checklist?.signTag)||newRecipientTasks.some(t=>['contract','tagWait','bundle','firstVisit'].includes(t.step)&&(x=>x&&(x.doneAt||x.filedAt||x.na||x.legacy))(checklist?.[t.id]));
  for(const t of newRecipientTasks){
-  const e=t.step==='bundle'&&legacyBundle?{...(checklist?.[t.id]||{}),legacy:true}:checklist?.[t.id]||{},na=Boolean(e.na)||(t.id==='agentId'&&!evidence.hasAgent);
+  const own=checklist?.[t.id]||{};
+  const e=t.step==='bundle'&&legacyBundle?{...own,legacy:true}:t.id==='welfareEquipment'&&pastGrade&&!(own.doneAt||own.filedAt||own.na)?{...own,legacy:true}:own,na=Boolean(e.na)||(t.id==='agentId'&&!evidence.hasAgent);
   const legacy=Boolean(e.legacy),manual=legacy||(t.date?Boolean(e.date):Boolean(e.doneAt)),done=t.auto&&autoOn[t.auto]?'auto':manual?'manual':null;
   const filed=t.filed?legacy||Boolean(e.filedAt):null,file=t.file?legacy||Boolean(evidence.files?.[t.file]):null;
   cells[t.id]={done,filed,file,na,legacy};

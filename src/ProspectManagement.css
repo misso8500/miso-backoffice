@@ -116,13 +116,13 @@ nav.prospect-stage-tabs { padding:12px;border-radius:12px;background:var(--surfa
 .prospect-steps { margin-bottom:26px; }
 .prospect-folder-scroll { overflow-x:auto;padding-top:6px;margin-bottom:-1px;scrollbar-width:thin; }
 .prospect-folder-tabs { display:flex;align-items:flex-end;min-width:max-content;padding-right:16px; }
-.prospect-folder-tab { position:relative;border:1px solid var(--line-strong);border-bottom:0;background:var(--r8-e9e4f2);color:var(--ink-muted);padding:10px 11px 9px;border-radius:12px 12px 0 0;margin-right:-6px;font:inherit;font-weight:var(--weight-strong);display:flex;gap:8px;align-items:center;white-space:nowrap;cursor:pointer; }
+.prospect-folder-tab { position:relative;border:1px solid var(--line-strong);border-bottom:0;background:var(--r8-e9e4f2);color:var(--ink-muted);padding:10px 8px 9px;border-radius:12px 12px 0 0;margin-right:-6px;font:inherit;font-weight:var(--weight-strong);display:flex;gap:5px;align-items:center;white-space:nowrap;cursor:pointer; }
 .prospect-folder-tab:hover { background:var(--r8-efeaf7); }
 .prospect-folder-tab.is-done { color:var(--state-success); }
 .prospect-folder-tab[aria-selected="true"] { background:var(--surface);color:var(--brand);z-index:3;padding-top:13px;margin-top:-6px;border-color:var(--brand-line);box-shadow:0 -2px 0 var(--brand) inset; }
 .prospect-badge { display:inline-flex;align-items:center;font-size:var(--text-caption);border-radius:10px;padding:1px 7px;font-weight:var(--weight-strong); }
 .prospect-badge.is-missing { background:var(--r8-f2c230);color:var(--r8-4a3600); }.prospect-badge.is-ok { background:var(--state-success-surface);color:var(--state-success); }
-.prospect-step-marker { display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:var(--text-caption);align-self:center;margin:0 8px 0 10px;padding:3px 9px;border-radius:12px;border:1px dashed var(--line-strong);background:var(--surface);color:var(--ink-muted);white-space:nowrap;z-index:1; }
+.prospect-step-marker { display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:var(--text-caption);align-self:center;margin:0 4px 0 6px;padding:3px 6px;border-radius:12px;border:1px dashed var(--line-strong);background:var(--surface);color:var(--ink-muted);white-space:nowrap;z-index:1; }
 button.prospect-step-marker { cursor:pointer; }
 .prospect-step-marker.is-cur { border-color:var(--r8-d9b25a);background:var(--state-warning-surface);color:var(--state-warning);font-weight:var(--weight-strong); }
 .prospect-step-marker.is-done { color:var(--state-success);border-color:var(--r8-b9dcc4);background:var(--state-success-surface); }

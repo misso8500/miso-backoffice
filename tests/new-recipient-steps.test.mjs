@@ -217,6 +217,33 @@ test('monthly 줄만 체크하면 태그 대기가 안 끝난다',()=>{
 test('예전 기록(bundlePrint·signTag)은 태그 대기를 지난다',()=>{
  for(const mark of [{bundlePrint:{doneAt:D}},{signTag:{doneAt:D}}]){
   const {cl,e}=upTo5();delete cl['bundle.r.contract'];Object.assign(cl,mark);
-  assert.notEqual(newRecipientProgress(cl,e,'2026-12-20').step,'tagWait');
+  assert.equal(newRecipientProgress(cl,e,'2026-12-20').step,'firstVisit');
  }
+});
+// 복지용구 급여확인서는 나중에 생긴 ④ 칸이다. ⑤ 이후 카드는 이 칸 때문에 ④로 돌아가면 안 된다.
+const noWelfare=(cl,e)=>{delete cl.welfareEquipment;return newRecipientProgress(cl,e,'2026-12-20');};
+const assertNoWelfare=p=>assert.ok(!p.missing.some(m=>m.taskId==='welfareEquipment'),'welfareEquipment missing');
+test('⑤ 계약 준비 카드는 복지용구 칸 때문에 ④로 돌아가지 않는다',()=>{
+ const {cl,e}=upTo5();delete cl['bundle.r.contract'];delete cl.assessment;
+ const p=noWelfare(cl,e);assertNoWelfare(p);assert.equal(p.step,'contract');
+});
+test('태그 대기 카드는 복지용구 칸 때문에 ④로 돌아가지 않는다',()=>{
+ const {cl,e}=upTo5();delete cl['bundle.r.contract'];
+ const p=noWelfare(cl,e);assertNoWelfare(p);assert.equal(p.step,'tagWait');
+});
+test('⑥ 카드는 복지용구 칸 때문에 ④로 돌아가지 않는다',()=>{
+ const {cl,e}=upTo5();
+ const p=noWelfare(cl,e);assertNoWelfare(p);assert.equal(p.step,'bundle');
+});
+test('⑦ 카드는 복지용구 칸 때문에 ④로 돌아가지 않는다',()=>{
+ const {cl,e}=upTo5();cl.bundlePrint={doneAt:D};
+ const p=noWelfare(cl,e);assertNoWelfare(p);assert.equal(p.step,'firstVisit');
+});
+test('④ 이전 새 카드는 복지용구 칸을 그대로 요구하고, 직접 적은 값은 이전 기록 표시보다 우선한다',()=>{
+ const cl={};for(const s of ['call','application','survey'])fill(cl,s);
+ const e=ev({files:filesFor(['application']),recipient:{grade:true}});
+ const p=newRecipientProgress(cl,e,'2026-12-29');
+ assert.equal(p.step,'grade');assert.ok(p.missing.some(m=>m.taskId==='welfareEquipment'&&m.field==='done'));
+ const {cl:c5,e:e5}=upTo5();c5.welfareEquipment={na:true};
+ const q=newRecipientProgress(c5,e5,'2026-12-29');assert.equal(q.cells.welfareEquipment.na,true);assert.equal(q.cells.welfareEquipment.legacy,false);
 });

@@ -17,7 +17,7 @@ const kindStepLabel:Record<string,string>={grade:'④ 판정',contract:'⑤ 계�
 const templateState=new Map<string,Promise<boolean>>();
 function templateExists(file:string){
  let found=templateState.get(file);
- if(!found){found=fetch(`/templates/new-recipient/${file}`,{method:'HEAD'}).then(r=>r.ok&&!(r.headers.get('content-type')||'').includes('text/html')).catch(()=>false);templateState.set(file,found);}
+ if(!found){found=fetch(`/templates/new-recipient/${file}`,{method:'HEAD'}).then(r=>r.ok&&!(r.headers.get('content-type')||'').includes('text/html'),()=>{templateState.delete(file);return false;});templateState.set(file,found);}
  return found;
 }
 function useMissingTemplates(){
