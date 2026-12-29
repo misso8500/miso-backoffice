@@ -13,7 +13,7 @@ test('public/templates/new-recipient의 모든 파일은 개인정보 패턴이 
   const denylist=loadDenylist();
   if(!denylist)console.warn('denylist 없음: 이름 검사 건너뜀');
   const files=fs.readdirSync(dir);
-  assert.ok(files.length>=8);
+  assert.ok(files.length>=7);
   for(const f of files){
     const r=await checkTemplatePrivacy(path.join(dir,f),{denylist});
     assert.deepEqual(r.hits,[],f);
@@ -22,8 +22,8 @@ test('public/templates/new-recipient의 모든 파일은 개인정보 패턴이 
   assert.deepEqual(r.hits,[]);
 });
 
-// 이전 수급자 기록이 남아 빼 둔 서식: 빈 서식을 다시 받으면 목록에서 지운다(화면은 '서식 준비 중').
-const withheld=new Set(['needs-assessment.hwp']);
+// 개인정보·직인이 남아 빼 둔 서식: 빈 서식을 다시 받으면 목록에서 지운다(화면은 '서식 준비 중').
+const withheld=new Set(['needs-assessment.hwp','care-guide-11.hwp']);
 test('묶음 항목의 모든 template 파일이 있다',()=>{
   for(const it of Object.values(bundleItems)){
     if(it.template&&!withheld.has(it.template))assert.ok(fs.existsSync(path.join(dir,it.template)),it.template);
