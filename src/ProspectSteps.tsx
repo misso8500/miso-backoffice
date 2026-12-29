@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Check,Hourglass,Paperclip,TriangleAlert} from 'lucide-react';
 import {newRecipientSteps,newRecipientTasks,type NewRecipientProgress,type StepId,type Checklist,type NewRecipientTask} from '../shared/new-recipient-steps.mjs';
 import DateInput from './DateInput';
@@ -26,6 +26,9 @@ type Props={progress:Progress;checklist:Checklist;disabled:boolean;onTask:(taskI
 /** 계약자 카드 아래 서류철 탭(②~⑦)과 업무 서류 파일 카드·할 일 줄. */
 export default function ProspectSteps({progress,checklist,disabled,onTask,onPickFile}:Props){
  const [tab,setTab]=useState<StepId>(progress.step==='call'?'application':progress.step);
+ const tabs=useRef<HTMLDivElement>(null);
+ // 켜진 탭이 가려지지 않게 가로 스크롤을 맞춘다.
+ useEffect(()=>{const el=tabs.current?.querySelector<HTMLElement>('[aria-selected="true"],.is-open');if(el&&typeof el.scrollIntoView==='function')el.scrollIntoView({block:'nearest',inline:'nearest'});},[tab]);
  const missingOf=(id:string)=>progress.missing.filter(m=>m.taskId===id).map(m=>m.field);
  const waitState=(id:StepId)=>{const i=newRecipientSteps.findIndex(s=>s.id===id),cur=newRecipientSteps.findIndex(s=>s.id===progress.step);return progress.complete||cur>i?'done':cur===i?'cur':'fut';};
  const marker=(id:StepId)=>{const st=waitState(id),label=id==='gradeWait'?'판정 대기':'태그 대기';return <button type="button" key={id} className={`prospect-step-marker is-${st} ${tab===id?'is-open':''}`} aria-pressed={tab===id} onClick={()=>setTab(id)}><Hourglass size={12}/>{label}{st==='done'?' · 완료':st==='cur'?` · ${progress.waitDays!=null?progress.waitDays+'일째':'대기 중'}`:''}</button>;};
@@ -54,7 +57,7 @@ export default function ProspectSteps({progress,checklist,disabled,onTask,onPick
  };
  const callDone=!stepMissing(progress,'call');
  return <section className="prospect-steps" aria-label="서류철">
-  <div className="prospect-folder-scroll"><div className="prospect-folder-tabs" role="tablist" aria-label="진행 단계 서류철">
+  <div className="prospect-folder-scroll"><div ref={tabs} className="prospect-folder-tabs" role="tablist" aria-label="진행 단계 서류철">
    <span className={`prospect-step-marker ${callDone?'is-done':'is-cur'}`}>① 첫 전화{callDone?' · 완료':''}</span>
    {newRecipientSteps.filter(s=>s.id!=='call').map(s=>{if(s.wait)return marker(s.id);const m=stepMissing(progress,s.id);return <button type="button" role="tab" key={s.id} aria-selected={tab===s.id} className={`prospect-folder-tab ${m?'':'is-done'}`} onClick={()=>setTab(s.id)}>{stepLabel(s.id)}<span className={`prospect-badge ${m?'is-missing':'is-ok'}`}>{m?`남은 ${m}`:<Check size={11} aria-label="완료"/>}</span></button>;})}
   </div></div>
