@@ -249,6 +249,14 @@ test('④에 있는 카드는 출시 뒤에 미리 체크한 ⑤ 줄 때문에 �
  const c5=base();c5.signTag={doneAt:'2026-12-31T01:00:00Z',filedAt:'2026-12-31T01:00:00Z'};
  assert.equal(newRecipientProgress(c5,e,'2027-01-02').cells.welfareEquipment.legacy,false);
 });
+test('출시 뒤에 미리 체크한 ⑦ signTag는 ⑥ 묶음 줄을 이전 기록으로 만들지 않는다',()=>{
+ const {cl,e}=upTo5();delete cl['bundle.r.contract'];cl.signTag={doneAt:'2026-12-31T01:00:00Z',filedAt:'2026-12-31T01:00:00Z'};
+ const p=newRecipientProgress(cl,e,'2027-01-02');
+ for(const t of bt('r').concat(bt('c')))assert.equal(p.cells[t.id].legacy,false,t.id);
+ assert.equal(p.step,'tagWait');
+ cl['bundle.c.contract']={doneAt:'2026-12-31T02:00:00Z'};
+ const q=newRecipientProgress(cl,e,'2027-01-02');assert.equal(q.step,'bundle');assert.equal(q.cells['bundle.r.emergencyContact'].legacy,false);
+});
 test('④ 이전 새 카드는 복지용구 칸을 그대로 요구하고, 직접 적은 값은 이전 기록 표시보다 우선한다',()=>{
  const cl={};for(const s of ['call','application','survey'])fill(cl,s);
  const e=ev({files:filesFor(['application']),recipient:{grade:true}});

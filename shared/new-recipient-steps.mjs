@@ -56,16 +56,16 @@ const seoulDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'num
 const ymd=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}/.test(v))return null;if(v.length===10)return v;const t=new Date(v);return Number.isNaN(t.getTime())?v.slice(0,10):seoulDate.format(t);};
 const maxDate=list=>list.map(ymd).filter(Boolean).sort().at(-1)||null;
 const dayNumber=s=>{const[y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)/86400000;};
-// 복지용구 급여확인서 칸이 생긴 날(서울). 이 날짜 전에 한 ⑤ 이후 체크만 "④를 이미 지남"으로 본다.
-const welfareEquipmentSince='2026-12-30';
+// 이 날(서울) 전에 한 ⑤ 이후·signTag 체크만 이전 기록 근거로 본다(복지용구 칸·묶음 줄).
+const bundleRulesSince='2026-12-30';
 const waitSteps={gradeWait:{prev:'survey',next:'grade'},tagWait:{prev:'contract',next:'bundle'}};
 export function newRecipientProgress(checklist,evidence,today){
  const rec=evidence.recipient,autoOn={contact:Boolean(evidence.created),fax:Boolean(evidence.faxedAt),grade:Boolean(rec?.grade),plan:Boolean(rec?.plan),calendar:Boolean(rec?.calendar),assignee:Boolean(rec?.assignee)};
  const cells={},missing=[],touched={};
  // 예전 카드(⑥을 이미 지났거나 계약 완료)는 묶음 줄을 모두 이전 기록으로 본다.
- const legacyBundle=Boolean(checklist?.bundlePrint?.doneAt||checklist?.bundlePrint?.legacy||checklist?.signTag?.doneAt||checklist?.signTag?.filedAt||checklist?.signTag?.legacy||evidence.stage==='contracted'); // signTag는 "⑦ 이후"를 대신하는 근거다.
+ const pastMark=x=>Boolean(x&&(x.legacy||[x.doneAt,x.filedAt].some(v=>{const d=ymd(v);return d&&d<bundleRulesSince;})));
+ const legacyBundle=Boolean(checklist?.bundlePrint?.doneAt||checklist?.bundlePrint?.legacy||pastMark(checklist?.signTag)||evidence.stage==='contracted'); // signTag는 "⑦ 이후"를 대신하는 근거다.
  // ④ 복지용구 급여확인서는 나중에 생긴 칸이다. ⑤ 이후 진행 흔적이 있는 카드는 이 칸을 이전 기록으로 본다(사용자가 직접 적은 값은 그대로 둔다).
- const pastMark=x=>Boolean(x&&(x.legacy||[x.doneAt,x.filedAt].some(v=>{const d=ymd(v);return d&&d<welfareEquipmentSince;})));
  const pastGrade=evidence.stage==='contracted'||pastMark(checklist?.bundlePrint)||newRecipientTasks.some(t=>!t.monthly&&['contract','tagWait','bundle','firstVisit'].includes(t.step)&&pastMark(checklist?.[t.id]));
  for(const t of newRecipientTasks){
   const own=checklist?.[t.id]||{};
