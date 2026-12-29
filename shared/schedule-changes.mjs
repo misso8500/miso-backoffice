@@ -85,5 +85,8 @@ export function canRevert(changes,id) {
   if(!change)return {ok:false,reason:'되돌릴 수 없는 변경입니다'};
   const later=active.filter(c=>order(c,change)>0&&c.date===change.date);
   const blocked=later.some(c=>change.after?sameTime(c.before,change.after):sameTime(c.before,change.before));
-  return blocked?{ok:false,reason:'나중 변경을 먼저 되돌리세요'}:{ok:true};
+  if(blocked)return {ok:false,reason:'나중 변경을 먼저 되돌리세요'};
+  if(change.kind==='cancel'&&later.some(c=>sameTime(c.after,change.before)))
+    return {ok:false,reason:'그 시간에 다른 방문이 들어와 있어 되돌릴 수 없어요'};
+  return {ok:true};
 }

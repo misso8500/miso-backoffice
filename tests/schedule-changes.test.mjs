@@ -142,3 +142,10 @@ test('새 판 다른 방문이 둘 이상이거나 다른 변경 대상이면 vi
   const none=effectivePlan([],[change('cancel',v('09:00','10:00'),null)]);
   assert.equal(none.visits.length,0);
 });
+test('canRevert: 취소한 시간에 다른 방문이 들어오면 취소 되돌리기를 막고, 그 이동을 되돌리면 풀린다',()=>{
+  const c=change('cancel',v('09:00','10:00'),null);
+  const m=change('time',v('11:00','12:00'),v('09:00','10:00'));
+  assert.deepEqual(canRevert([c,m],c.id),{ok:false,reason:'그 시간에 다른 방문이 들어와 있어 되돌릴 수 없어요'});
+  const r=change('revert',null,null,{targetId:m.id});
+  assert.deepEqual(canRevert([c,m,r],c.id),{ok:true});
+});
