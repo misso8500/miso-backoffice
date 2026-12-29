@@ -15,3 +15,7 @@ export const holdReasons:Record<HoldReason,string>;
 export function reapplyMessage(reason:HoldReason,name:string):string;
 export function newRecipientProgress(checklist:Checklist,evidence:Evidence,today:string):NewRecipientProgress;
 export function legacyStageToState(stage:string,stageReason:string):{checklist:Checklist;hold?:Hold;closed?:'lost'|'converted'};
+export type TocRow={no:number;id:string;label:string;group:'plan'|'provided';monthly:boolean};
+export const bundleTitles:{readonly r:'수급자용';readonly c:'센터용'};
+export const bundleGroups:{r:{plan:string;provided:string};c:{plan:string;provided:string}};
+export function tocRows(progress:{cells?:Record<string,{na?:boolean}>}|null|undefined,copy:'r'|'c'):TocRow[];

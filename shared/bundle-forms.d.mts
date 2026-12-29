@@ -1,3 +1,5 @@
+// lines:2 → pdf-stamp text2로 찍는다(한 줄에 안 들어가면 띄어쓰기나 ~ 뒤에서 두 줄).
+// mark:true → 체크 칸. 값이 '1'일 때만 at 자리에 check를 찍고, 다른 값이면 아무것도 찍지 않는다.
 export type BundleField={page:number;key:FieldKey;at:[number,number];width:number;size?:number;lines?:2;mark?:boolean};
 export type BundleForm={pdf:string;pages:number|null;fields:BundleField[];cover?:{page:number;at:[number,number];w:number;h:number}[]};
 export type ScheduleDay='mon'|'tue'|'wed'|'thu'|'fri'|'sat'|'sun';

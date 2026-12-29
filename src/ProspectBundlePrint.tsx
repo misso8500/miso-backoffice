@@ -1,21 +1,14 @@
 import {useEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
-import {bundleItems} from '../shared/new-recipient-steps.mjs';
+import {bundleTitles,bundleGroups,tocRows} from '../shared/new-recipient-steps.mjs';
 import type {Progress} from './ProspectSteps';
 import printCss from './ProspectBundlePrint.css?inline';
 import './ProspectBundlePrint.css';
 
 export type BundleCover={name:string;birthDate:string;grade:string};
-export const bundleTitles={r:'수급자용',c:'센터용'} as const;
-// 목차 구분 머리는 사용자 샘플 문구 그대로(센터용은 띄어쓰기 없음).
-export const bundleGroups={r:{plan:'이용계획서',provided:'수급자 제공 자료'},c:{plan:'이용계획서',provided:'수급자 제공자료'}} as const;
+export {bundleTitles,bundleGroups,tocRows};
 const titles=bundleTitles,groups=bundleGroups;
 const dot=(ymd:string)=>ymd.replaceAll('-','.');
-
-/** 목차 표지에 넣을 줄: 해당 없음은 빼고 1부터 다시 번호를 매긴다. 줄이 모두 빠진 구분 머리는 나오지 않는다. */
-export function tocRows(progress:Progress,copy:'r'|'c'){
- return bundleItems.filter(b=>b.copy===copy&&!progress.cells[`bundle.${copy}.${b.id}`]?.na).map((b,i)=>({no:i+1,label:b.label,group:b.group,monthly:Boolean(b.monthly)}));
-}
 
 function Page({copy,rows,cover}:{copy:'r'|'c';rows:ReturnType<typeof tocRows>;cover:BundleCover}){
  let last='';
