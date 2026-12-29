@@ -2,6 +2,8 @@ import {useEffect,useRef,useState} from 'react';
 import {Check,Hourglass,Paperclip,TriangleAlert} from 'lucide-react';
 import {newRecipientSteps,newRecipientTasks,type NewRecipientProgress,type StepId,type Checklist,type NewRecipientTask} from '../shared/new-recipient-steps.mjs';
 import DateInput from './DateInput';
+import ProspectBundle from './ProspectBundle';
+import type {BundleCover} from './ProspectBundlePrint';
 
 export type Progress=NewRecipientProgress;
 export type TaskField='done'|'filed'|'na'|'date';
@@ -20,11 +22,11 @@ export function progressSummary(progress:Progress){
 }
 const isDoc=(t:NewRecipientTask)=>Boolean(t.file||t.filed);
 const autoReason:Record<string,string>={contact:'고객 등록',fax:'팩스 보냄 기록',grade:'수급자 기초정보',plan:'계획서 작성됨',calendar:'달력 등록됨',assignee:'담당 직원 지정됨'};
-const notes:Record<string,string>={fax:'R8b-1 신청서 · 팩스',agentId:'대리인이 있을 때만',notice:'포털 입력은 하지 않고 했음만',matching:'계약 담당 직원 지정'};
+const notes:Record<string,string>={fax:'R8b-1 신청서 · 팩스',agentId:'대리인이 있을 때만',notice:'포털 입력은 하지 않고 했음만',certificate:'대리 발급이면 위임장 필요',welfareEquipment:'복지용구를 쓰지 않으면 해당 없음',matching:'계약 담당 직원 지정'};
 
-type Props={progress:Progress;checklist:Checklist;disabled:boolean;onTask:(taskId:string,field:TaskField,value:boolean|string)=>void;onPickFile:()=>void};
+type Props={progress:Progress;checklist:Checklist;disabled:boolean;onTask:(taskId:string,field:TaskField,value:boolean|string)=>void;onPickFile:()=>void;documents?:{kind:string}[];cover?:BundleCover;onNavigate?:(view:string)=>void;onDelegation?:()=>void};
 /** 계약자 카드 아래 서류철 탭(②~⑦)과 업무 서류 파일 카드·할 일 줄. */
-export default function ProspectSteps({progress,checklist,disabled,onTask,onPickFile}:Props){
+export default function ProspectSteps({progress,checklist,disabled,onTask,onPickFile,documents=[],cover={name:'',birthDate:'',grade:''},onNavigate,onDelegation}:Props){
  const [tab,setTab]=useState<StepId>(progress.step==='call'?'application':progress.step);
  const tabs=useRef<HTMLDivElement>(null);
  // 켜진 탭이 가려지지 않게 가로 스크롤을 맞춘다.
@@ -43,6 +45,7 @@ export default function ProspectSteps({progress,checklist,disabled,onTask,onPick
  const doc=(t:NewRecipientTask)=>{const cell=progress.cells[t.id];return <article key={t.id} className={`prospect-doc ${state(t)}`} aria-label={t.label}>
   <h4>{t.label}</h4><p className="prospect-doc-sub">{notes[t.id]||''}{t.auto&&cell.done==='auto'?` 자동 근거: ${autoReason[t.auto]}`:''}{legacy(t)}</p><div className="prospect-doc-lines" aria-hidden="true"/>
   {cell.na?<p className="prospect-doc-sub">해당 없음 (이력에 남음)</p>:<div className="prospect-toggles">{toggle(t,'done','했음')}{t.filed&&toggle(t,'filed','철함')}</div>}
+  {t.id==='certificate'&&onDelegation&&<div className="prospect-doc-actions"><button type="button" className="secondary-button" disabled={disabled} onClick={onDelegation}>위임장</button></div>}
   <div className="prospect-doc-drive">{cell.na?null:t.file?cell.file?<><span className="prospect-linked"><Paperclip size={12}/>연결됨</span><span className="prospect-auto">자동</span></>:<><span className="prospect-nofile"><TriangleAlert size={12}/>파일 없음</span><button type="button" className="prospect-pick" disabled={disabled} aria-label={`${t.label} 파일 고르기`} onClick={onPickFile}>파일 고르기</button></>:<span className="prospect-paper">디지털 파일 없음 (종이만)</span>}{naButton(t)}</div>
  </article>;};
  const row=(t:NewRecipientTask)=>{const cell=progress.cells[t.id];return <div key={t.id} className={`prospect-task ${state(t)}`}><div className="prospect-task-name"><strong>{t.label}</strong>{(t.date||notes[t.id])&&<small>{t.date?'판정 대기 일수의 시작일':notes[t.id]}</small>}{legacy(t)}</div>
@@ -50,6 +53,8 @@ export default function ProspectSteps({progress,checklist,disabled,onTask,onPick
  const panel=()=>{
   const s=newRecipientSteps.find(row=>row.id===tab)!;
   if(s.wait){const st=waitState(tab),from=tab==='gradeWait'?'실사일':'RFID 태그 신청 체크한 날';return <><div className="prospect-panel-title"><h3><Hourglass size={15}/>{s.label}</h3></div><div className="prospect-waitbox">{st==='cur'?<><b>{progress.waitDays!=null?progress.waitDays+'일째':'대기 중'}</b>{from}부터 세는 대기 단계입니다. 내가 할 일은 없습니다.</>:st==='done'?<><b>완료</b>이 대기 단계는 끝났습니다.</>:<><b>아직 아님</b>앞 단계를 먼저 끝내면 대기가 시작됩니다.</>}</div></>;}
+  if(tab==='bundle'){const m=stepMissing(progress,tab);return <><div className="prospect-panel-title"><h3>{stepLabel(tab)}</h3><span>{m?`남은 ${m}`:'이 단계는 모두 끝났습니다'}</span></div>
+   <ProspectBundle progress={progress} checklist={checklist} documents={documents} disabled={disabled} cover={cover} onTask={onTask} onOpenTab={setTab} onNavigate={onNavigate}/></>;}
   const tasks=newRecipientTasks.filter(t=>t.step===tab),docs=tasks.filter(isDoc),rest=tasks.filter(t=>!isDoc(t)),m=stepMissing(progress,tab);
   return <><div className="prospect-panel-title"><h3>{stepLabel(tab)}</h3><span>{m?`남은 ${m}`:'이 단계는 모두 끝났습니다'}</span></div>
    {docs.length>0&&<div className="prospect-docs">{docs.map(doc)}</div>}

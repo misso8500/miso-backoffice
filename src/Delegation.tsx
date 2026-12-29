@@ -63,7 +63,7 @@ export default function Delegation<P extends Person>({person,staffList,onSaved,o
   if(dirty||!person.delegation)await store();
   const result=await buildDelegation(print);
   if(result.overflow.length)throw Error(`칸보다 글이 길어 인쇄하지 않았습니다. 줄여 주세요: ${result.overflow.join(', ')}`);
-  printPdf(result.bytes);
+  printPdf(result.bytes,'인쇄할 위임장');
  });
  const close=()=>{if(busy||(dirty&&!window.confirm('저장하지 않은 위임장 입력을 닫을까요?')))return;onClose();};
  return <dialog ref={dialog} className="care-app" aria-label="위임장" onCancel={event=>{event.preventDefault();event.stopPropagation();close();}}>

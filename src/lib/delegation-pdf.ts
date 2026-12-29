@@ -16,7 +16,7 @@ export async function fillDelegationPdf(print:DelegationPrint,form:ArrayBuffer|U
  text(page,'대리인 성명',a.name,LEFT,465,HALF);text(page,'대리인 생년월일',a.birthDate,RIGHT,465,SHORT);
  check(page,relationMarks[a.relation]);if(a.relation==='other')text(page,'대리인 관계',a.relationText,718,524,92,9);
  text(page,'대리인 주소',a.address,LEFT,557,WIDE);
- text(page,'대리인 전화번호',a.phone,LEFT,603,HALF);text(page,'대리인 휴대전화번호',a.mobile,RIGHT+27,603,SHORT-27);
+ text(page,'대리인 전화번호',a.phone,LEFT,603,HALF);
  for(const [key,on]of Object.entries(print.scopes))if(on)check(page,scopeMarks[key]);
  if(print.date){const [year,month,day]=print.date.split('-');text(page,'날짜',year,610,862,45);text(page,'날짜',String(Number(month)),692,862,22);text(page,'날짜',String(Number(day)),747,862,22);}
  return save();

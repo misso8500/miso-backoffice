@@ -28,7 +28,7 @@ async function scenario(label,viewport,index){
  await page.addInitScript(()=>{const make=URL.createObjectURL.bind(URL);URL.createObjectURL=blob=>{if(blob.type!=='application/pdf')return make(blob);window.__printed=blob;return make(new Blob(['<p>pdf</p>'],{type:'text/html'}));};});
  await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/center-practice-ui.html`);await openScreen(page,'잠재고객 관리');
  await page.getByRole('button',{name:name+' 잠재고객 상세',exact:true}).click();const detail=page.getByRole('dialog',{name:'잠재고객 상세',exact:true});
- await detail.getByRole('button',{name:'위임장',exact:true}).click();
+ await detail.getByRole('tab',{name:/^④ 판정/}).click();await detail.getByRole('article',{name:'장기요양인정서',exact:true}).getByRole('button',{name:'위임장',exact:true}).click();
  const form=page.getByRole('dialog',{name:'위임장',exact:true});
  await form.locator('canvas[data-page="1"]').waitFor({timeout:30000});
  assert.equal(await form.getByLabel('대리인 직원',{exact:true}).inputValue(),'staff-shin-suyeon');
@@ -42,7 +42,7 @@ async function scenario(label,viewport,index){
  await page.waitForTimeout(1200);
  assert(await form.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'dialog must not scroll sideways');
  if(shots)await page.screenshot({path:join(shots,`delegation-${label}.png`)});
- await form.getByRole('button',{name:'저장하고 인쇄',exact:true}).click();await page.locator('iframe[title="인쇄할 신청서"]').waitFor({state:'attached'});
+ await form.getByRole('button',{name:'저장하고 인쇄',exact:true}).click();await page.locator('iframe[title="인쇄할 위임장"]').waitFor({state:'attached'});
  const printed=await PDFDocument.load(new Uint8Array(await page.evaluate(async()=>[...new Uint8Array(await window.__printed.arrayBuffer())])));assert.equal(printed.getPageCount(),1);
  const id=(await call('work/prospects')).prospects.find(row=>row.name===name).id,saved=await call('work/prospects/'+id);
  assert.equal(saved.prospect.address,'가상시 견본구 바뀐로 '+index);
