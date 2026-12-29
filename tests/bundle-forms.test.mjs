@@ -101,3 +101,35 @@ test('bundlePlan 순서는 목차 순서', () => {
   assert.deepEqual(plan.copies[0].items[0], {id:'contract',label:'계약서(개인정보동의서 포함)',group:'plan'});
   assert.equal(plan.copies[0].items[1].group, 'provided');
 });
+
+// R8b-3b Task 2: 칸 좌표
+import fs from 'node:fs';
+import {PDFDocument} from 'pdf-lib';
+const pdfDir='public/templates/new-recipient/pdf';
+test('4종 서식은 모두 fields가 있고 page는 PDF 쪽 수 안이다(PDF가 없는 서식은 칸도 없다)',async()=>{
+  assert.deepEqual(Object.keys(bundleForms).sort(),['careGuide11','contract','needsAssessment','rfidConsent']);
+  const keys=new Set(Object.keys(bundleValues(person(),recipient(),opts()).values));
+  for(const [id,form] of Object.entries(bundleForms)){
+    const file=`${pdfDir}/${form.pdf}`;
+    if(!fs.existsSync(file)){assert.deepEqual(form.fields,[],id);continue;}
+    assert.ok(form.fields.length>0,id);
+    const count=(await PDFDocument.load(fs.readFileSync(file))).getPageCount();
+    for(const f of form.fields){
+      assert.ok(Number.isInteger(f.page)&&f.page>=1&&f.page<=count,`${id} ${f.key} 쪽 ${f.page}`);
+      assert.ok(keys.has(f.key),`${id} 모르는 키 ${f.key}`);
+      assert.ok(f.at[0]>=0&&f.at[0]+f.width<=924&&f.at[1]>0,`${id} ${f.key} 위치`);
+    }
+  }
+});
+test('cover 칸은 미리 찍힌 값 목록과 개수가 같다',()=>{
+  // r8b3b-prefilled.md: 덮을 값 없음(계약서 방문요양 체크는 그대로 둔다).
+  const prefilled={contract:0,careGuide11:0,rfidConsent:0,needsAssessment:0};
+  for(const [id,form] of Object.entries(bundleForms))assert.equal((form.cover||[]).length,prefilled[id],id);
+});
+test('계약서 칸: 서명·방문요양 체크 자리는 찍지 않고 갑·을·병, 기간, 이용시간 14칸, 4쪽 날짜 2벌을 찍는다',()=>{
+  const f=bundleForms.contract.fields,k=f.map(x=>x.key);
+  assert.equal(k.filter(x=>x.startsWith('schedule.')).length,14);
+  assert.equal(k.filter(x=>x==='date.y').length,2);
+  for(const key of ['name','grade','number','birth','phone','address','centerPhone','guardian.name','guardian.relation','guardian.birth','guardian.phone','guardian.address','period.start.y','period.end.d'])assert.ok(k.includes(key),key);
+  assert.deepEqual(f.filter(x=>x.mark).map(x=>x.key),['reduction.general','reduction.reduced','reduction.basic']);
+});

@@ -1,7 +1,11 @@
-export type FieldKey=string;
-export type BundleField={page:number;key:FieldKey;at:[number,number];width:number;size?:number;mark?:boolean};
+export type BundleField={page:number;key:FieldKey;at:[number,number];width:number;size?:number;lines?:2;mark?:boolean};
 export type BundleForm={pdf:string;pages:number|null;fields:BundleField[];cover?:{page:number;at:[number,number];w:number;h:number}[]};
 export type ScheduleDay='mon'|'tue'|'wed'|'thu'|'fri'|'sat'|'sun';
+type DateKey<P extends string>=`${P}.y`|`${P}.m`|`${P}.d`;
+export type FieldKey='name'|'birth'|'address'|'phone'|'grade'|'number'|'centerPhone'|'caregiver'
+ |'guardian.name'|'guardian.relation'|'guardian.phone'|'guardian.address'|'guardian.birth'
+ |'reduction.general'|'reduction.reduced'|'reduction.basic'
+ |DateKey<'period.start'>|DateKey<'period.end'>|DateKey<'date'>|`schedule.${1|2}.${ScheduleDay}`;
 export type Schedule={rows:{label:'이용시간1'|'이용시간2';days:Record<ScheduleDay,string>}[];note:string};
 export type BundleOptions={date:string;centerPhone:string;schedule:Schedule;caregiver:string|null};
 export type BundleValues={values:Record<FieldKey,string>;blanks:{key:FieldKey;label:string}[];differs:{key:FieldKey;label:string;prospect:string;recipient:string}[]};

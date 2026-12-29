@@ -12,8 +12,9 @@ const dir='public/templates/new-recipient';
 test('public/templates/new-recipient의 모든 파일은 개인정보 패턴이 없다',async()=>{
   const denylist=loadDenylist();
   if(!denylist)console.warn('denylist 없음: 이름 검사 건너뜀');
-  const files=fs.readdirSync(dir);
+  const files=fs.readdirSync(dir,{recursive:true}).filter(f=>fs.statSync(path.join(dir,f)).isFile());
   assert.ok(files.length>=7);
+  assert.ok(files.some(f=>f.endsWith('.pdf')),'하위 폴더 PDF도 검사한다');
   for(const f of files){
     const r=await checkTemplatePrivacy(path.join(dir,f),{denylist});
     assert.deepEqual(r.hits,[],f);
@@ -46,7 +47,7 @@ test('hwp 본문을 실제로 읽는다(빈 결과로 통과하지 않는다)',(
   const read=f=>{const st=readCfb(fs.readFileSync(path.join(dir,f)));return {st,body:hwpBodyText(st)};};
   assert.ok(read('contract.hwp').body.includes('계약'));
   assert.ok(read('location-consent.hwp').body.includes('위치'));
-  const prv=fs.readdirSync(dir).filter(f=>read(f).st.get('PrvText')?.length>0);
+  const prv=fs.readdirSync(dir).filter(f=>fs.statSync(path.join(dir,f)).isFile()).filter(f=>read(f).st.get('PrvText')?.length>0);
   assert.ok(prv.length>=1);
 });
 

@@ -4,13 +4,35 @@ import {residentBirthDate} from './care-application.mjs';
 import {bundleItems} from './new-recipient-steps.mjs';
 
 const F=(pdf,pages=null,fields=[],cover)=>({pdf,pages,fields,...(cover?{cover}:{})});
-export const bundleForms={
- contract:F('contract.pdf'),
- careGuide11:F('care-guide-11.pdf'),
- needsAssessment:F('needs-assessment.pdf'),
- rfidConsent:F('rfid-consent.pdf')};
-
+// 칸 하나: [쪽(1부터), 키, x, y(글자 바닥선), 너비, 글자 크기?, lines?]. lines:2면 안 들어갈 때 두 줄(pdf-stamp text2). 체크는 mark:true이고 at이 체크 표시 자리다.
+const t=(page,key,x,y,width,size,lines)=>({page,key,at:[x,y],width,...(size?{size}:{}),...(lines?{lines}:{})});
+const m=(page,key,x,y)=>({page,key,at:[x,y],width:0,mark:true});
+const ymd=(page,pre,y,[yx,yw],[mx,mw],[dx,dw],size)=>[t(page,`${pre}.y`,yx,y,yw,size),t(page,`${pre}.m`,mx,y,mw,size),t(page,`${pre}.d`,dx,y,dw,size)];
 const days=['mon','tue','wed','thu','fri','sat','sun'],rowLabels=['이용시간1','이용시간2'];
+export const bundleForms={
+ // 가로 5쪽. 1쪽 갑·을·병, 계약기간, 이용시간 표 / 4쪽 계약일, 개인정보 동의서. 서명·도장 칸과 미리 찍힌 방문요양 체크는 손대지 않는다.
+ contract:F('contract.pdf',null,[
+  t(1,'name',143,180,68),t(1,'grade',314,177,110,10),t(1,'number',314,193,110,10),
+  t(1,'birth',143,214,104),t(1,'phone',314,214,110),t(1,'address',143,248,282,10,2),
+  m(1,'reduction.general',154,280),m(1,'reduction.reduced',204,280),m(1,'reduction.basic',286,280),
+  t(1,'centerPhone',314,351,110),
+  t(1,'guardian.name',143,423,68),t(1,'guardian.relation',314,423,110),
+  t(1,'guardian.birth',143,456,104),t(1,'guardian.phone',314,456,110),t(1,'guardian.address',143,490,282,10,2),
+  ...ymd(1,'period.start',85,[546,32],[595,21],[630,14]),...ymd(1,'period.end',102,[546,32],[595,21],[630,14]),
+  ...[322,347].flatMap((y,i)=>days.map((d,j)=>t(1,`schedule.${i+1}.${d}`,522+j*39,y,36,9,2))),
+  ...ymd(4,'date',245,[174,34],[225,15],[257,20]),
+  t(4,'name',518,96,310),t(4,'address',518,114,310,10,2),
+  ...ymd(4,'date',555,[590,36],[642,20],[679,16])]),
+ // 22쪽 중 마지막 상호협력 동의서 쪽만.
+ careGuide11:F('care-guide-11.pdf',null,[
+  ...ymd(22,'date',1082,[372,56],[476,40],[564,40],12),
+  t(22,'guardian.name',208,1125,114,12),t(22,'caregiver',650,1125,120,12)]),
+ needsAssessment:F('needs-assessment.pdf'),
+ rfidConsent:F('rfid-consent.pdf',null,[
+  t(1,'name',262,679,156,13),t(1,'birth',526,679,206,13),
+  t(1,'guardian.name',320,738,92,13),t(1,'guardian.relation',612,738,125,13),
+  ...ymd(1,'date',798,[290,62],[388,40],[466,34],13)])};
+
 export const blankSchedule=()=>({rows:rowLabels.map(label=>({label,days:Object.fromEntries(days.map(d=>[d,'']))})),note:''});
 /** 받은 값에서 이용시간 표만 골라 확인한다. 모르는 칸은 버리고 칸은 40자로 자른다. */
 export function normalizeSchedule(x){
