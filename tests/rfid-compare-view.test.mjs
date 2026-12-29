@@ -36,7 +36,7 @@ const cases = () => [
 ];
 
 test('recipientSummary', () => {
-  assert.deepEqual(recipientSummary(cases()), { planDays: 3, ok: 1, edit: 1, miss: 1, open: 1 });
+  assert.deepEqual(recipientSummary(cases()), { planDays: 3, ok: 1, fixed: 0, edit: 1, miss: 1, open: 1 });
 });
 
 test('dayCells', () => {

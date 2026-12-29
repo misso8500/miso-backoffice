@@ -7,5 +7,6 @@ export type Comparison={
   flags:string[];startDelta?:number;endDelta?:number;
 };
 export const pendingFlags:string[];
+export const correctedFlag:string;
 export function needsReview(item:Comparison):boolean;
 export function compareCalendar(people:Person[],rows:Transfer[],now:string,through:string):Comparison[];
