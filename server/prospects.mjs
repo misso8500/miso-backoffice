@@ -5,6 +5,7 @@ import {recurrenceToday} from '../shared/work-recurrence.mjs';
 import {prospectStages,prospectActivityKinds,prospectClosed} from '../shared/prospects.mjs';
 import {recipientNotDeleted} from './recipient-deletions.mjs';
 import {normalizeDelegation} from '../shared/delegation.mjs';
+import {blankSchedule,normalizeSchedule} from '../shared/bundle-forms.mjs';
 import {applicationChoices,applicationTexts,blankApplication} from '../shared/care-application.mjs';
 import {maskedSecrets,openSecrets,sameSecrets,sealSecrets,withoutSecrets} from './prospect-secrets.mjs';
 import {newRecipientTasks,newRecipientProgress,legacyStageToState,holdReasons} from '../shared/new-recipient-steps.mjs';
@@ -19,7 +20,7 @@ export function upgradeProspect(value){
  if(stage==='deferred'&&!hold)hold=legacyStageToState('deferred',value.stageReason||'').hold;
  return {...value,stage,checklist,hold:hold??null};
 }
-export const prospectFromRow=row=>({residentRegistrationNumber:'',contactResidentRegistrationNumber:'',registeredAddress:'',driveFolderId:'',documents:[],application:null,delegation:null,id:row.id,...upgradeProspect(JSON.parse(row.payload)),version:Number(row.version),createdAt:row.created_at,updatedAt:row.updated_at});
+export const prospectFromRow=row=>({residentRegistrationNumber:'',contactResidentRegistrationNumber:'',registeredAddress:'',driveFolderId:'',documents:[],application:null,delegation:null,contractSchedule:blankSchedule(),id:row.id,...upgradeProspect(JSON.parse(row.payload)),version:Number(row.version),createdAt:row.created_at,updatedAt:row.updated_at});
 const inList=(values,offset=0)=>values.map((_,i)=>'$'+(i+offset+1)).join(',');
 const eventDate=payload=>typeof payload.date==='string'?payload.date:'';
 /** 자동 근거를 모아 progress를 계산한다. 근거는 테이블마다 한 번씩만 조회한다. 반환: Map(prospect id → progress) */
@@ -92,7 +93,7 @@ export function createProspectStore(transaction,dependencies={}){
  function normalize(body,current,previous){
   if(!Object.hasOwn(prospectStages,body.stage)||typeof body.archived!=='boolean')throw workError(400,'진행 단계와 보관 상태를 확인해 주세요.');
   const value={name:string(body.name,100),phone:string(body.phone,60),contactName:string(body.contactName,100),contactRelation:string(body.contactRelation,100),contactPhone:string(body.contactPhone,60),address:string(body.address,500),source:string(body.source,200),needs:string(body.needs,5000),stage:body.stage,stageReason:string(body.stageReason,1000),ownerId:string(body.ownerId,100),receivedDate:workDate(body.receivedDate),nextAction:string(body.nextAction,500),nextDate:body.nextDate?workDate(body.nextDate):'',linkedRecipientId:string(body.linkedRecipientId,100),archived:body.archived};
-  Object.assign(value,{residentRegistrationNumber:residentNumber(body.residentRegistrationNumber,'고객 주민번호'),contactResidentRegistrationNumber:residentNumber(body.contactResidentRegistrationNumber,'보호자 주민번호'),registeredAddress:string(body.registeredAddress??'',500),application:careApplication(body.application),delegation:delegation(body.delegation,current.assignees)},normalizeProspectDocuments(body));
+  Object.assign(value,{residentRegistrationNumber:residentNumber(body.residentRegistrationNumber,'고객 주민번호'),contactResidentRegistrationNumber:residentNumber(body.contactResidentRegistrationNumber,'보호자 주민번호'),registeredAddress:string(body.registeredAddress??'',500),application:careApplication(body.application),delegation:delegation(body.delegation,current.assignees),contractSchedule:normalizeSchedule(body.contractSchedule)},normalizeProspectDocuments(body));
   if(!value.name)throw workError(400,'잠재고객 이름을 입력해 주세요.');
   if(value.receivedDate>recurrenceToday())throw workError(400,'접수일은 오늘까지 입력할 수 있습니다.');
   if(value.ownerId&&!current.assignees.some(person=>person.id===value.ownerId))throw workError(400,'명부에 있는 담당자를 선택해 주세요.');
@@ -117,19 +118,20 @@ export function createProspectStore(transaction,dependencies={}){
   const saved=JSON.parse(original.payload).value;
   return JSON.stringify(maskedSecrets(saved))===JSON.stringify(maskedSecrets(value))&&(Number(row.version)!==1||sameSecrets(open(row),value));
  }
+ const withNotice=(result,notice)=>notice?{...result,notice}:result;
  async function change(id,body,current,kind,request,apply){
   const requestId=workRequestId(body.requestId);
   return transaction(async q=>{
    const old=await record(q,id,true),retry=(await q('SELECT * FROM work_prospect_events WHERE id=$1',[requestId])).rows[0];
-   if(retry){const saved=JSON.parse(retry.payload);if(retry.prospect_id===id&&retry.actor_id===current.me.id&&retry.kind===kind&&Object.entries(request).every(([key,value])=>JSON.stringify(saved[key])===JSON.stringify(value)))return detail(q,id);throw workError(409,'이 요청은 이미 처리되었습니다. 다시 불러와 주세요.');}
+   if(retry){const saved=JSON.parse(retry.payload);if(retry.prospect_id===id&&retry.actor_id===current.me.id&&retry.kind===kind&&Object.entries(request).every(([key,value])=>JSON.stringify(saved[key])===JSON.stringify(value)))return withNotice(await detail(q,id),saved.notice);throw workError(409,'이 요청은 이미 처리되었습니다. 다시 불러와 주세요.');}
    version(old,body.version);
    const stored=upgradeProspect(JSON.parse(old.payload));
    if(stored.archived)throw workError(409,'보관된 잠재고객은 복원한 뒤 바꿔 주세요.');
    if(prospectClosed(stored.stage))throw workError(409,'닫힌 카드는 바꿀 수 없습니다.');
-   const {eventExtra,...next}=await apply(stored,q);
+   const {eventExtra,notice,...next}=await apply(stored,q);
    await q('UPDATE work_prospects SET payload=$1,version=version+1,updated_at=$2 WHERE id=$3 RETURNING id',[JSON.stringify(next),new Date().toISOString(),id]);
-   await event(q,id,kind,{recordVersion:Number(old.version)+1,date:recurrenceToday(),...request,...eventExtra},current,requestId);
-   return detail(q,id);
+   await event(q,id,kind,{recordVersion:Number(old.version)+1,date:recurrenceToday(),...request,...eventExtra,...(notice?{notice}:{})},current,requestId);
+   return withNotice(await detail(q,id),notice);
   });
  }
  return {
@@ -238,7 +240,14 @@ export function createProspectStore(transaction,dependencies={}){
     if(!(await loadProspectProgress(q,[{...stored,id}])).get(id).complete)throw workError(400,'⑦ 첫 방문까지 모든 칸이 끝나야 수급자 카드를 발급할 수 있습니다.');
     const linked=(await q(`SELECT * FROM recipients WHERE id=$1 AND ${recipientNotDeleted()}`,[stored.linkedRecipientId])).rows[0];
     if(!linked||linked.is_draft||!linked.service_start_date||!linked.service_end_date)throw workError(400,'계약 정보가 등록된 수급자를 연결해 주세요.');
-    return {...stored,stage:'contracted',issuedAt:recurrenceToday(),nextAction:'',nextDate:'',linkedRecipientName:linked.name,eventExtra:{recipient:{id:linked.id,name:linked.name}}};
+    // 이용시간: 수급자 쪽이 비어 있을 때만 넘기고, 이미 있으면 덮지 않고 알린다.
+    const mine=normalizeSchedule(stored.contractSchedule),blank=JSON.stringify(blankSchedule());let notice;
+    if(JSON.stringify(mine)!==blank){
+     let theirs='';try{const raw=String(linked.contract_schedule??'');theirs=raw?JSON.stringify(normalizeSchedule(JSON.parse(raw))):'';}catch{theirs='';}
+     if(!theirs||theirs===blank)await q('UPDATE recipients SET contract_schedule=$1 WHERE id=$2 RETURNING id',[JSON.stringify(mine),linked.id]);
+     else if(theirs!==JSON.stringify(mine))notice='수급자에 이용시간이 이미 있어 그대로 두었습니다';
+    }
+    return {...stored,stage:'contracted',issuedAt:recurrenceToday(),nextAction:'',nextDate:'',linkedRecipientName:linked.name,notice,eventExtra:{recipient:{id:linked.id,name:linked.name}}};
    });
   },
   async addProspectActivity(id,body,current){const requestId=workRequestId(body.requestId),date=workDate(body.date),content=string(body.content,5000);if(!Object.hasOwn(prospectActivityKinds,body.kind)||!content||date>recurrenceToday()||typeof body.completeFollowUp!=='boolean')throw workError(400,'기록 종류·실제 활동일·내용을 확인해 주세요.');return transaction(async q=>{

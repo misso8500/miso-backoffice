@@ -6,9 +6,10 @@ import {randomUUID} from 'node:crypto';
 import {createProspectStore} from '../server/prospects.mjs';
 import {newRecipientTasks} from '../shared/new-recipient-steps.mjs';
 import {recurrenceToday} from '../shared/work-recurrence.mjs';
+import {blankSchedule} from '../shared/bundle-forms.mjs';
 const env={PROSPECT_IDENTITY_KEY:Buffer.alloc(32,7).toString('base64')},actor={me:{id:'actor'},assignees:[]};
 const sql=readFileSync(new URL('../server/postgres/schema.sql',import.meta.url),'utf8'),table=name=>sql.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${name} \\([\\s\\S]*?\\n\\);`))[0];
-const schema=table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '');")+['recipient_plans','recipient_service_calendars','employment_contract_recipient_assignments'].map(table).join('\n')+'CREATE TABLE employment_contracts(id TEXT PRIMARY KEY);';
+const schema=table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '',contract_schedule TEXT NOT NULL DEFAULT '');")+['recipient_plans','recipient_service_calendars','employment_contract_recipient_assignments'].map(table).join('\n')+'CREATE TABLE employment_contracts(id TEXT PRIMARY KEY);';
 const folder='prospect_folder_12345',fileId=kind=>`file_${kind}_12345`;
 const fileKinds=[...new Set(newRecipientTasks.map(t=>t.file).filter(Boolean)),'guardianIdentity'];
 function setup(t,mode='sqlite'){
@@ -189,3 +190,57 @@ for(const mode of modes){
   assert.equal(saved.prospect.delegation.reason,'거동 불편');
  });
 }
+
+// ---- R8b-3b: 요일별 이용시간 저장과 카드 발급 때 넘기기 ----
+const mySchedule=()=>{const s=blankSchedule();s.rows[0].days.mon='09:00~12:00';s.rows[0].days.wed='09:00~12:00';s.rows[1].days.fri='14:00~16:00';s.note='메모';return s;};
+const finishAndLink=async(store,db,saved,recipientId)=>{
+ saved=await store.saveProspect(saved.prospect.id,{...saved.prospect,driveFolderId:folder,documents:fileKinds.map(kind=>({fileId:fileId(kind),kind})),version:saved.prospect.version,requestId:randomUUID()},actor);
+ for(const task of newRecipientTasks){if(task.auto==='contact')continue;saved=await set(store,saved,task.id,task.date?'date':'done',task.date?'2026-12-01':true);if(task.filed)saved=await set(store,saved,task.id,'filed');}
+ link(db,saved.prospect.id,recipientId);return store.prospect(saved.prospect.id);
+};
+for(const mode of modes){
+ test(`${mode}: contractSchedule 저장 왕복`,async t=>{
+  const {store}=setup(t,mode);
+  let saved=await store.saveProspect(null,input(),actor);
+  assert.deepEqual(saved.prospect.contractSchedule,blankSchedule());
+  saved=await store.saveProspect(saved.prospect.id,{...saved.prospect,contractSchedule:{...mySchedule(),extra:'x',rows:[{label:'가짜',days:{...mySchedule().rows[0].days,mon:'가'.repeat(60)}},mySchedule().rows[1]]},version:saved.prospect.version,requestId:randomUUID()},actor);
+  assert.equal(saved.prospect.contractSchedule.rows[0].label,'이용시간1');assert.equal(saved.prospect.contractSchedule.rows[0].days.mon.length,40);
+  assert.equal(saved.prospect.contractSchedule.rows[1].days.fri,'14:00~16:00');assert.ok(!('extra' in saved.prospect.contractSchedule));
+  const again=await store.saveProspect(saved.prospect.id,{...saved.prospect,name:'홍길순',version:saved.prospect.version,requestId:randomUUID()},actor);
+  assert.equal(again.prospect.contractSchedule.rows[1].days.fri,'14:00~16:00');
+  assert.equal((await store.prospect(saved.prospect.id)).prospect.contractSchedule.note,'메모');
+ });
+ test(`${mode}: 카드 발급 때 수급자 contract_schedule이 비어 있으면 넘긴다`,async t=>{
+  const {store,db,addRecipient}=setup(t,mode);addRecipient('r1');
+  let saved=await store.saveProspect(null,input(),actor);
+  saved=await store.saveProspect(saved.prospect.id,{...saved.prospect,contractSchedule:mySchedule(),version:saved.prospect.version,requestId:randomUUID()},actor);
+  saved=await finishAndLink(store,db,saved,'r1');
+  const done=await store.convertProspect(saved.prospect.id,{version:saved.prospect.version,requestId:randomUUID()},actor);
+  assert.equal(done.prospect.stage,'contracted');assert.equal(done.notice,undefined);
+  assert.deepEqual(JSON.parse(db.prepare("SELECT contract_schedule FROM recipients WHERE id='r1'").get().contract_schedule),mySchedule());
+ });
+ test(`${mode}: 수급자에 이용시간이 이미 있으면 덮지 않고 notice를 돌려준다`,async t=>{
+  const {store,db,addRecipient}=setup(t,mode),existing=JSON.stringify({...blankSchedule(),note:'기존'});addRecipient('r1',{contract_schedule:existing});
+  let saved=await store.saveProspect(null,input(),actor);
+  saved=await store.saveProspect(saved.prospect.id,{...saved.prospect,contractSchedule:mySchedule(),version:saved.prospect.version,requestId:randomUUID()},actor);
+  saved=await finishAndLink(store,db,saved,'r1');
+  const done=await store.convertProspect(saved.prospect.id,{version:saved.prospect.version,requestId:randomUUID()},actor);
+  assert.equal(done.prospect.stage,'contracted');assert.equal(done.notice,'수급자에 이용시간이 이미 있어 그대로 두었습니다');
+  assert.equal(done.events[0].notice,'수급자에 이용시간이 이미 있어 그대로 두었습니다');
+  assert.equal(db.prepare("SELECT contract_schedule FROM recipients WHERE id='r1'").get().contract_schedule,existing);
+ });
+ test(`${mode}: 고객 이용시간이 비어 있으면 수급자 칸을 건드리지 않는다`,async t=>{
+  const {store,db,addRecipient}=setup(t,mode);addRecipient('r1');
+  let saved=await finishAndLink(store,db,await store.saveProspect(null,input(),actor),'r1');
+  const done=await store.convertProspect(saved.prospect.id,{version:saved.prospect.version,requestId:randomUUID()},actor);
+  assert.equal(done.notice,undefined);assert.equal(db.prepare("SELECT contract_schedule FROM recipients WHERE id='r1'").get().contract_schedule,'');
+ });
+}
+test('기존 DB에 열이 없어도 시작 시 추가된다(양쪽 DB 갱신 경로에 있다)',()=>{
+ const pg=readFileSync(new URL('../server/postgres/schema.sql',import.meta.url),'utf8'),lite=readFileSync(new URL('../server/api.mjs',import.meta.url),'utf8');
+ assert.match(pg,/ALTER TABLE recipients ADD COLUMN IF NOT EXISTS contract_schedule TEXT NOT NULL DEFAULT ''/);
+ assert.match(lite,/ensureRecipientColumn\("contract_schedule", "TEXT NOT NULL DEFAULT ''"\)/);
+ // SQLite 갱신문이 실제로 옛 테이블에 열을 더한다.
+ const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE recipients(id TEXT)');db.exec("ALTER TABLE recipients ADD COLUMN contract_schedule TEXT NOT NULL DEFAULT ''");
+ db.exec("INSERT INTO recipients(id) VALUES('a')");assert.equal(db.prepare('SELECT contract_schedule FROM recipients').get().contract_schedule,'');db.close();
+});

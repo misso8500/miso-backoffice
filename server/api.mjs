@@ -334,6 +334,7 @@ ensureRecipientColumn("caregiver_requirements", "TEXT NOT NULL DEFAULT ''");
 ensureRecipientColumn("reduction_type", "TEXT NOT NULL DEFAULT '일반'");
 ensureRecipientColumn("related_people", "TEXT NOT NULL DEFAULT ''");
 ensureRecipientColumn("medical_history", "TEXT NOT NULL DEFAULT ''");
+ensureRecipientColumn("contract_schedule", "TEXT NOT NULL DEFAULT ''");
 ensureRecipientColumn("assigned_backoffice_user_id", "TEXT");
 
 const ensureEmploymentColumn = (name, definition) => {
