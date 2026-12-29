@@ -1,7 +1,7 @@
 export const newRecipientSteps=[{id:'call',label:'첫 전화'},{id:'application',label:'신청서'},{id:'survey',label:'실사'},{id:'gradeWait',label:'판정 대기',wait:true},{id:'grade',label:'판정'},{id:'contract',label:'계약 준비'},{id:'tagWait',label:'태그 수령',wait:true},{id:'bundle',label:'파일 묶음'},{id:'firstVisit',label:'첫 방문'}];
 const T=(id,step,label,filed,file,extra={})=>({id,step,label,filed,file,...extra});
 export const newRecipientTasks=[
- T('contact','call','연락처·필요 서비스 받기',false,null),
+ T('contact','call','연락처·필요 서비스 받기',false,null,{auto:'contact'}),
  T('fax','application','장기요양신청서 팩스',true,'application',{auto:'fax'}),
  T('customerId','application','고객 신분증',false,'customerIdentity'),
  T('agentId','application','대리인 신분증',false,'agentIdentity'),
@@ -24,16 +24,18 @@ export const newRecipientTasks=[
 export const holdReasons={ungraded:'등급외',dropped:'중도 포기',consultOnly:'상담만'};
 const messages={ungraded:name=>`${name}님, 지난번 장기요양 등급 판정 결과가 아쉬웠습니다. 상태가 달라지셨다면 언제든 다시 신청을 도와드리겠습니다. 편하실 때 연락 주세요.`,dropped:name=>`${name}님, 안녕하세요. 지난번 진행하던 장기요양 서비스 이용은 어떻게 되셨는지 안부 여쭙니다. 다시 진행하시려면 신청부터 도와드리겠습니다.`,consultOnly:name=>`${name}님, 안녕하세요. 지난 상담 이후 장기요양 서비스 이용을 다시 생각해 보셨는지 연락드렸습니다. 재신청을 원하시면 말씀해 주세요.`};
 export const reapplyMessage=(reason,name)=>(messages[reason]||messages.consultOnly)(name);
-const ymd=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10):null;
+const seoulDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
+// 시각이 붙은 값은 서울 날짜로 바꾼다(UTC 자르기는 밤 9시 이후 하루가 밀린다).
+const ymd=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}/.test(v))return null;if(v.length===10)return v;const t=new Date(v);return Number.isNaN(t.getTime())?v.slice(0,10):seoulDate.format(t);};
 const maxDate=list=>list.map(ymd).filter(Boolean).sort().at(-1)||null;
 const dayNumber=s=>{const[y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)/86400000;};
 const waitSteps={gradeWait:{prev:'survey',next:'grade'},tagWait:{prev:'contract',next:'bundle'}};
 export function newRecipientProgress(checklist,evidence,today){
- const rec=evidence.recipient,autoOn={fax:Boolean(evidence.faxedAt),grade:Boolean(rec?.grade),plan:Boolean(rec?.plan),calendar:Boolean(rec?.calendar),assignee:Boolean(rec?.assignee)};
+ const rec=evidence.recipient,autoOn={contact:Boolean(evidence.created),fax:Boolean(evidence.faxedAt),grade:Boolean(rec?.grade),plan:Boolean(rec?.plan),calendar:Boolean(rec?.calendar),assignee:Boolean(rec?.assignee)};
  const cells={},missing=[],touched={};
  for(const t of newRecipientTasks){
   const e=checklist?.[t.id]||{},na=Boolean(e.na)||(t.id==='agentId'&&!evidence.hasAgent);
-  const legacy=Boolean(e.legacy),manual=legacy||(t.date?Boolean(e.date):Boolean(e.doneAt)),done=manual?'manual':t.auto&&autoOn[t.auto]?'auto':null;
+  const legacy=Boolean(e.legacy),manual=legacy||(t.date?Boolean(e.date):Boolean(e.doneAt)),done=t.auto&&autoOn[t.auto]?'auto':manual?'manual':null;
   const filed=t.filed?legacy||Boolean(e.filedAt):null,file=t.file?legacy||Boolean(evidence.files?.[t.file]):null;
   cells[t.id]={done,filed,file,na,legacy};
   if(Boolean(e.na)||done||filed||file)touched[t.step]=true;

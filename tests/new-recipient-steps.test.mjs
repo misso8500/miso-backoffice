@@ -120,3 +120,30 @@ test('기존 점검 완료·대기는 판정 대기로, 실사 방문 예정은 
 test('재신청 문구에 이름이 들어간다',()=>{
  for(const r of Object.keys(holdReasons)){assert.ok(holdReasons[r]);assert.ok(reapplyMessage(r,'홍길동').includes('홍길동'),r);}
 });
+test('m1: 자동 근거가 있으면 손 체크가 있어도 자동(잠김)이다',()=>{
+ const p=newRecipientProgress({servicePlan:{doneAt:D}},ev({recipient:{grade:false,plan:true,calendar:false,assignee:false}}),'2026-12-29');
+ assert.equal(p.cells.servicePlan.done,'auto');
+});
+test('m2: 시각은 서울 날짜로 바꿔 센다',()=>{
+ const cl={...fill(fill({},'call'),'application'),surveyNotice:{doneAt:'2026-12-01T16:00:00.000Z'},surveyDate:{date:''}};
+ const p=newRecipientProgress(cl,ev({files:filesFor(['application']),created:true}),'2026-12-29');
+ assert.equal(p.step,'survey');
+ cl.surveyDate={na:true};
+ const q=newRecipientProgress(cl,ev({files:filesFor(['application'])}),'2026-12-29');
+ assert.equal(q.step,'gradeWait');assert.equal(q.waitStart,'2026-12-02');
+});
+test('m3: 카드가 있으면 ① 연락처 받기는 자동이다',()=>{
+ const p=newRecipientProgress({},ev({created:true}),'2026-12-29');
+ assert.equal(p.cells.contact.done,'auto');assert.notEqual(p.step,'call');
+});
+test('m4: 태그 대기는 태그 신청일이 없으면 ⑤ 완료일부터 센다',()=>{
+ let cl={};for(const s of ['call','application','survey','grade','contract'])fill(cl,s);
+ cl.tagApply={na:true};cl.privacyConsent={doneAt:'2026-12-10T01:00:00.000Z',filedAt:'2026-12-11T01:00:00.000Z'};
+ const p=newRecipientProgress(cl,ev({files:filesFor(['application','grade','contract'])}),'2026-12-29');
+ assert.equal(p.step,'tagWait');assert.equal(p.waitStart,'2026-12-11');assert.equal(p.waitDays,18);
+});
+test('m4: 대리인이 없으면 대리인 신분증 없이 ②가 끝난다',()=>{
+ const cl=fill(fill({},'call'),'application');delete cl.agentId;
+ const p=newRecipientProgress(cl,ev({hasAgent:false,files:filesFor(['application'])}),'2026-12-29');
+ assert.notEqual(p.step,'application');assert.ok(!p.missing.some(m=>m.taskId==='agentId'));assert.equal(p.cells.agentId.na,true);
+});
