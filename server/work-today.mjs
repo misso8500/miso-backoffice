@@ -130,7 +130,7 @@ export async function prospectTodos(q, date) {
     const pr = progress.get(p.id);
     if (!pr) continue;
     const base = { kind: 'prospect', id: 'prospect:' + p.id, due: null, tone: 'warn', mine: false, target: 'prospects', ref: p.id };
-    if (pr.complete) { todo.push({ ...base, title: `${p.name} 수급자 카드 발급` }); continue; }
+    if (pr.complete) { todo.push({ ...base, title: p.linkedRecipientId ? `${p.name} 수급자 카드 발급` : `${p.name} 수급자 연결 후 카드 발급` }); continue; }
     const step = newRecipientSteps.find(x => x.id === pr.step);
     if (!step || step.wait) continue;
     todo.push({ ...base, title: `${p.name} ${step.label} · 남은 ${pr.missing.length}` });

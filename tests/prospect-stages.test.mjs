@@ -120,6 +120,37 @@ for(const mode of modes){
   const listed=(await store.prospects(actor)).prospects[0];assert.equal(listed.residentRegistrationNumber,'');assert.equal(listed.progress.step,'application');
  });
 }
+for(const mode of modes){
+ test(`${mode}: 재신청 뒤에는 이전 팩스·대기·수급자 근거가 세지 않는다`,async t=>{
+  const {store,db,addRecipient}=setup(t,mode);addRecipient('r1',{care_grade:'3등급'});
+  let saved=await store.saveProspect(null,input(),actor);const id=saved.prospect.id;
+  saved=await store.addProspectActivity(id,{requestId:randomUUID(),version:saved.prospect.version,kind:'application_sent',date:recurrenceToday(),content:'팩스',completeFollowUp:false},actor);
+  assert.equal(saved.prospect.progress.cells.fax.done,'auto');link(db,id,'r1');
+  saved=await store.holdProspect(id,{reason:'ungraded',note:'',recontactDate:'',version:saved.prospect.version,requestId:randomUUID()},actor);
+  await new Promise(r=>setTimeout(r,5));
+  saved=await store.resolveHold(id,{result:'',action:'reapply',version:saved.prospect.version,requestId:randomUUID()},actor);
+  assert.notEqual(saved.prospect.progress.cells.fax.done,'auto');assert.equal(saved.prospect.progress.step,'application');assert.equal(saved.prospect.linkedRecipientId,'');
+    assert.equal(saved.events[0].before.linkedRecipientId,'r1');assert.equal(saved.events[0].before.linkedRecipientName,'홍길동');
+  const again=await store.saveProspect(id,{...saved.prospect,requestId:randomUUID()},actor);assert.equal(again.prospect.progress.cells.fax.done!=='auto',true);
+  await new Promise(r=>setTimeout(r,5));
+  saved=await store.addProspectActivity(id,{requestId:randomUUID(),version:again.prospect.version,kind:'application_sent',date:recurrenceToday(),content:'팩스',completeFollowUp:false},actor);
+  assert.equal(saved.prospect.progress.cells.fax.done,'auto');
+ });
+ test(`${mode}: 재신청 전의 판정 대기 기록은 재신청 뒤 대기 시작일이 되지 않는다`,async t=>{
+  const {store}=setup(t,mode);let saved=await store.saveProspect(null,input(),actor);const id=saved.prospect.id;
+  saved=await store.saveProspect(id,{...saved.prospect,stage:'waiting',requestId:randomUUID()},actor);assert.equal(saved.prospect.progress.step,'gradeWait');assert.ok(saved.prospect.progress.waitStart);
+  saved=await store.holdProspect(id,{reason:'ungraded',note:'',recontactDate:'',version:saved.prospect.version,requestId:randomUUID()},actor);
+  await new Promise(r=>setTimeout(r,5));
+  saved=await store.resolveHold(id,{result:'',action:'reapply',version:saved.prospect.version,requestId:randomUUID()},actor);
+  for(const task of newRecipientTasks.filter(x=>['application','survey'].includes(x.step)&&x.auto!=='contact'))saved=await set(store,saved,task.id,'na');
+  assert.equal(saved.prospect.progress.step,'gradeWait');assert.equal(saved.prospect.progress.waitStart,null);
+ });
+ test(`${mode}: 일반 저장은 계약·종결·보류로 옮기지 못한다`,async t=>{
+  const {store}=setup(t,mode);const saved=await store.saveProspect(null,input(),actor);
+  for(const stage of ['contracted','lost','deferred'])await assert.rejects(store.saveProspect(saved.prospect.id,{...saved.prospect,stage,stageReason:'사유',linkedRecipientId:'r1',requestId:randomUUID()},actor),{status:400});
+  let cur=saved;for(const stage of ['consulting','visit_planned']){cur=await store.saveProspect(saved.prospect.id,{...cur.prospect,stage,requestId:randomUUID()},actor);assert.equal(cur.prospect.stage,'intake');}
+ });
+}
 test('신규 카드 API 경로는 각 저장 메서드로 간다',async t=>{
  const {Readable}=await import('node:stream'),{handleWorkTasks}=await import('../server/work-tasks.mjs');
  const before=process.env.AUTH_ALLOWED_EMAILS;process.env.AUTH_ALLOWED_EMAILS='api@example.com';t.after(()=>{if(before===undefined)delete process.env.AUTH_ALLOWED_EMAILS;else process.env.AUTH_ALLOWED_EMAILS=before;});

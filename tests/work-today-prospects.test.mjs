@@ -53,10 +53,15 @@ test(`${mode}: 보관·종결·전환 고객은 오르지 않는다`,async t=>{
  assert.ok(a.prospect.archived);
  assert.deepEqual(await prospectTodos(q,today),[]);
 });
+test(`${mode}: 연결된 완료 고객은 수급자 카드 발급으로 오른다`,async t=>{
+ const {store,q,patch}=setup(t,mode);const saved=await store.saveProspect(null,input(),actor),id=saved.prospect.id;
+ patch(id,p=>({...p,linkedRecipientId:'r1',checklist:Object.fromEntries(newRecipientTasks.map(k=>[k.id,{legacy:true}]))}));
+ assert.equal((await prospectTodos(q,today))[0].title,'홍길동 수급자 카드 발급');
+});
 test(`${mode}: 다 채워졌지만 전환 전인 고객은 카드 발급이 오른다`,async t=>{
  const {store,q,patch}=setup(t,mode);const saved=await store.saveProspect(null,input(),actor),id=saved.prospect.id;
  patch(id,p=>({...p,checklist:Object.fromEntries(newRecipientTasks.map(k=>[k.id,{legacy:true}]))}));
  assert.equal((await store.prospect(id)).prospect.progress.complete,true);
- assert.deepEqual(await prospectTodos(q,today),[{kind:'prospect',id:'prospect:'+id,title:'홍길동 수급자 카드 발급',due:null,tone:'warn',mine:false,target:'prospects',ref:id}]);
+ assert.deepEqual(await prospectTodos(q,today),[{kind:'prospect',id:'prospect:'+id,title:'홍길동 수급자 연결 후 카드 발급',due:null,tone:'warn',mine:false,target:'prospects',ref:id}]);
 });
 }

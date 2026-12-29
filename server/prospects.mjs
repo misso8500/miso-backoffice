@@ -24,10 +24,11 @@ const eventDate=payload=>typeof payload.date==='string'?payload.date:'';
 /** 자동 근거를 모아 progress를 계산한다. 근거는 테이블마다 한 번씩만 조회한다. 반환: Map(prospect id → progress) */
 export async function loadProspectProgress(q,rows,today=recurrenceToday()){
  const result=new Map();if(!rows.length)return result;
- const ids=rows.map(row=>row.id),fax=new Map(),waiting=new Map();
- for(const e of (await q(`SELECT prospect_id,kind,payload FROM work_prospect_events WHERE kind IN ('application_sent','stage_changed') AND prospect_id IN (${inList(ids)})`,ids)).rows){
+ const ids=rows.map(row=>row.id),fax=new Map(),waiting=new Map(),reappliedAt=new Map(rows.filter(row=>row.reappliedAt).map(row=>[row.id,row.reappliedAt]));
+ for(const e of (await q(`SELECT prospect_id,kind,payload,created_at FROM work_prospect_events WHERE kind IN ('application_sent','stage_changed') AND prospect_id IN (${inList(ids)})`,ids)).rows){
   const payload=JSON.parse(e.payload),date=eventDate(payload),target=e.kind==='application_sent'?fax:(payload.legacyStage??payload.value?.stage)==='waiting'?waiting:null;
-  if(target&&date>(target.get(e.prospect_id)||''))target.set(e.prospect_id,date);
+  // 재신청 전에 쌓인 팩스·대기 근거는 새 판정 흐름에 세지 않는다.
+  if(target&&!(reappliedAt.has(e.prospect_id)&&!(e.created_at>reappliedAt.get(e.prospect_id)))&&date>(target.get(e.prospect_id)||''))target.set(e.prospect_id,date);
  }
  // 닫힌 카드는 자동 근거가 필요 없다. 연결 수급자가 삭제되었으면 근거 없이 손 체크로 둔다.
  const linkedIds=[...new Set(rows.filter(row=>row.linkedRecipientId&&!prospectClosed(row.stage)).map(row=>row.linkedRecipientId))],recipients=new Map();
@@ -88,13 +89,15 @@ export function createProspectStore(transaction,dependencies={}){
   if(value.nextDate&&!value.nextAction)throw workError(400,'다음 확인일에 할 업무도 함께 입력해 주세요.');
   if(['deferred','lost'].includes(value.stage)&&!value.stageReason)throw workError(400,'유보·종결 사유를 입력해 주세요.');
   if(value.stage==='contracted'&&!value.linkedRecipientId)throw workError(400,'계약을 완료한 수급자를 선택해 연결해 주세요.');
+  // 계약·종결·보류로 옮기는 일은 전용 요청(전환·보류·재신청)만 한다. 같은 단계 저장과 예전 단계 값만 받는다.
+  if(['contracted','lost','deferred'].includes(value.stage)&&previous?.stage!==value.stage)throw workError(400,'계약·종결·보류는 전용 버튼으로만 바꿀 수 있습니다.');
   // 계약 전 단계의 연결은 연결 전용 요청으로만 바뀐다. 여기서는 기존 연결을 지킨다.
   if(value.stage!=='contracted')value.linkedRecipientId=previous?.linkedRecipientId||'';
   if(prospectClosed(value.stage)){value.nextDate='';value.nextAction='';}
   // 체크리스트·보류·발급일은 전용 요청으로만 바뀐다. 예전 단계로 저장하면 새 형태로 바꿔 기록한다.
   const kept=upgradeProspect({stage:previous?.stage??'intake',stageReason:previous?.stageReason??'',checklist:previous?.checklist??{},hold:previous?.hold??null});
   const legacy=currentStages.includes(value.stage)?null:legacyStageToState(value.stage,value.stageReason);
-  Object.assign(value,{checklist:{...legacy?.checklist,...kept.checklist},hold:value.stage==='deferred'?kept.hold:null,issuedAt:previous?.issuedAt||''});
+  Object.assign(value,{checklist:{...legacy?.checklist,...kept.checklist},hold:value.stage==='deferred'?kept.hold:null,issuedAt:previous?.issuedAt||'',...(previous?.reappliedAt?{reappliedAt:previous.reappliedAt}:{})});
   if(legacy)value.stage='intake';
   return value;
  }
@@ -213,8 +216,9 @@ export function createProspectStore(transaction,dependencies={}){
     if(body.action==='close')return {...stored,stage:'lost',stageReason:result||holdReasons[hold.reason]||stored.stageReason,hold,nextAction:'',nextDate:''};
     // 재신청: ②~⑦ 체크·해당 없음과 그 단계의 파일 연결을 비워 이전 판정분 서류가 다시 세지지 않게 한다.
     const checklist=Object.fromEntries(Object.entries(stored.checklist).filter(([taskId])=>taskById.get(taskId)?.step==='call'));
-    return {...stored,stage:'intake',stageReason:'',hold:null,checklist,documents:(stored.documents||[]).filter(d=>!reapplyKinds.has(d.kind)),
-     eventExtra:{before:{checklist:stored.checklist,documents:stored.documents||[]},hold}};
+    // 수급자는 날짜로 거를 수 없으므로 연결도 풀고, 새 판정 뒤에 다시 연결하게 한다.
+    return {...stored,stage:'intake',stageReason:'',hold:null,checklist,documents:(stored.documents||[]).filter(d=>!reapplyKinds.has(d.kind)),reappliedAt:new Date().toISOString(),linkedRecipientId:'',linkedRecipientName:'',
+     eventExtra:{before:{checklist:stored.checklist,documents:stored.documents||[],linkedRecipientId:stored.linkedRecipientId||'',linkedRecipientName:stored.linkedRecipientName||''},hold}};
    });
   },
   async convertProspect(id,body,current){

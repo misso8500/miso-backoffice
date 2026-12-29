@@ -75,6 +75,6 @@ test('새 수급자는 작성 중 상태로 만들고, 같은 사람이 있으�
  assert.equal((await store.connectProspectRecipient(id,body,actor)).prospect.version,2);assert.equal(db.prepare('SELECT count(*) n FROM recipients').get().n,2);
  await assert.rejects(store.saveProspect(id,again(saved,{stage:'contracted'}),actor),{status:400});
  db.prepare("UPDATE recipients SET is_draft=0,service_start_date='2026-01-01',service_end_date='2026-12-31' WHERE id=?").run(body.recipientId);
- saved=await store.saveProspect(id,again(saved,{stage:'contracted'}),actor);assert.equal(saved.prospect.linkedRecipientId,body.recipientId);
+ {const row=db.prepare('SELECT payload FROM work_prospects WHERE id=?').get(id);db.prepare('UPDATE work_prospects SET payload=? WHERE id=?').run(JSON.stringify({...JSON.parse(row.payload),stage:'contracted'}),id);}saved=await store.prospect(id);assert.equal(saved.prospect.linkedRecipientId,body.recipientId);
  await assert.rejects(store.connectProspectRecipient(id,{action:'unlink',version:saved.prospect.version,requestId:randomUUID()},actor),{status:400});
 });
