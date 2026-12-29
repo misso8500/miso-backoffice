@@ -32,7 +32,11 @@ export function effectivePlan(calendarVisits,changes) {
     if(!target) {
       const fresh=visits.filter(v=>v.date===c.date&&!v.changeId);
       if(c.after&&fresh.some(v=>matchesAfter(v,c.after)))warnings.push({changeId:c.id,kind:'applied-in-calendar'});
-      else warnings.push({changeId:c.id,kind:fresh.length?'calendar-differs':'visit-missing'});
+      else {
+        warnings.push({changeId:c.id,kind:fresh.length?'calendar-differs':'visit-missing'});
+        // The record wins over the new calendar: keep showing the changed visit.
+        if(c.after)visits.push(entry(c.after,{kind:'방문',changeId:c.id,original:entry(c.before)}));
+      }
       continue;
     }
     if(!target.changeId&&c.kind==='substitute'&&matchesAfter(target,c.after)) {

@@ -83,3 +83,24 @@ test('canRevert: 나중 변경이 같은 방문을 가리키면 막는다',()=>{
   assert.deepEqual(canRevert([a,b,r],a.id),{ok:true});
   assert.equal(canRevert([a,b,r],b.id).ok,false);
 });
+test('같은 날 두 방문 중 하나만 바꾸면 다른 방문은 그대로다',()=>{
+  const late={...plan,start:'14:00',end:'15:00'};
+  const {visits}=effectivePlan([plan,late],[time()]);
+  assert.equal(visits[0].start,'11:00');
+  assert.deepEqual(visits[1],late);
+});
+test('두 번 바꾼 뒤 첫 변경 되돌리기는 막히고, 둘째를 되돌리면 풀린다',()=>{
+  const a=time(),b=change('time',v('11:00','12:00'),v('13:00','14:00'));
+  assert.deepEqual(canRevert([a,b],a.id),{ok:false,reason:'나중 변경을 먼저 되돌리세요'});
+  const r=change('revert',null,null,{targetId:b.id});
+  assert.deepEqual(canRevert([a,b,r],a.id),{ok:true});
+});
+test('새 판에 바꾼 방문이 없어도 변경은 적용하고 visit-missing 경고',()=>{
+  const a=time();
+  const {visits,warnings}=effectivePlan([],[a]);
+  assert.deepEqual(warnings,[{changeId:a.id,kind:'visit-missing'}]);
+  assert.equal(visits.length,1);
+  assert.equal(visits[0].start,'11:00');
+  assert.equal(visits[0].changeId,a.id);
+  assert.equal(visits[0].original.start,'09:00');
+});
