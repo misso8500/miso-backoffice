@@ -1,6 +1,8 @@
 import { normalizeNumber } from '../shared/service-calendar.mjs';
 import { evidence } from '../shared/calendar-exceptions.mjs';
-import { judgeManagerVisits } from '../shared/manager-rfid.mjs';
+import { reasonFlags } from '../shared/calendar-exceptions.mjs';
+import { judgeManagerVisits, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
+import { claimRulesFor, correctedFlag } from '../shared/calendar-comparison.mjs';
 // 청구 밑작업(§7.5 step 9): 수급자별로 그 달의 계획·RFID 판정·수정 전송·일정 변경·관리자 방문을 한 달력에 모은다.
 // RFID 판정과 사유는 RFID 확인과 같은 대조·처리 이력을 쓴다. 관리자 방문과 수정 전송 사유는 work_claim_prep_notes에 있다.
 const hm = v => v ? String(v).slice(11, 16) || String(v).slice(0, 5) : '';
@@ -19,13 +21,17 @@ const planOf = p => {
   if (p.changeId) out.changeId = p.changeId;
   return out;
 };
+const DIRECT = '직접 입력';
+const byDate = (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time);
+const visitTime = item => item.actual ? `${hm(item.actual.start)}–${item.actual.end ? hm(item.actual.end) : '(롱텀 입력 필요)'}` : item.plan ? `${item.plan.start}–${item.plan.end}` : '';
 const changeOf = c => ({ id: c.id, date: c.date, kind: c.kind, before: c.before, after: c.after, reason: c.reason, actorName: c.actorName || '', createdAt: c.createdAt });
 
 export function claimPrepFrom(month, people, cases, batch, extra = {}) {
   const { changes = new Map(), manager = null, notes = new Map() } = extra;
+  const claimRules = claimRulesFor(month);
   const byKey = new Map();
   const keyOf = (number, name) => normalizeNumber(number) || `name:${name}`;
-  const blank = (k, name, careNumber, hasCalendar) => ({ key: k, name, careNumber, hasCalendar, days: [], changes: [], manager: [], open: 0, reasoned: 0, corrected: 0, managerOpen: 0, managerReasoned: 0 });
+  const blank = (k, name, careNumber, hasCalendar) => ({ key: k, name, careNumber, hasCalendar, days: [], claims: [], reasonLog: [], autoIncluded: [], missingReasons: 0, changes: [], manager: [], open: 0, reasoned: 0, corrected: 0, managerOpen: 0, managerReasoned: 0 });
   for (const p of people) {
     const k = keyOf(p.careNumber, p.name);
     if (!byKey.has(k)) byKey.set(k, blank(k, p.name, p.careNumber || '', (p.schedule ?? []).length > 0));
@@ -36,6 +42,12 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
     const k = keyOf(item.number, item.name);
     if (!byKey.has(k)) byKey.set(k, blank(k, item.name, item.number || '', false));
     const r = byKey.get(k);
+    const last = history.at(-1);
+    // 2026-12~: 급여청구 직접 입력(태그·시작 미전송 기입과 일정 없는 날 직접 입력)은 청구 표로 모은다.
+    if (claimRules && last?.claim) r.claims.push({ date: item.date, kind: last.claim.kind, start: last.claim.start, end: last.claim.end, worker: last.claim.worker?.name ?? '',
+      reason: last.reason ?? '', note: last.note ?? '', direct: item.flags.includes(DIRECT) });
+    // 직접 입력은 계획도 전송도 없어 달력 칸(days)에 넣지 않는다. 인쇄·화면 달력은 claims로 그린다.
+    if (claimRules && orphan && item.flags.includes(DIRECT)) continue;
     if (orphan && !open && !lastReason(history)) continue;
     const marked = item.flags.length > 0;
     const reason = marked ? lastReason(history) : '';
@@ -55,6 +67,17 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
       const n = notes.get(noteKey.corrected(item));
       day.corrected = { at: correctedAt, key: noteKey.corrected(item), reason: n?.reason ?? '', note: n?.note ?? '' };
     }
+    if (claimRules && !last?.claim) {
+      const need = reasonFlags(item);
+      if (need.length) {
+        const kept = !open && last?.reason;
+        r.reasonLog.push({ date: item.date, flags: item.flags.filter(f => need.includes(f) || f === correctedFlag), time: visitTime(item),
+          reason: kept ? last.reason : '', note: kept ? last.note ?? '' : '', actor: kept ? last.actor ?? '' : '', at: kept ? last.at ?? '' : '' });
+      } else if (correctedAt) {
+        const n = notes.get(noteKey.corrected(item));
+        r.autoIncluded.push({ date: item.date, time: visitTime(item), correctedAt, ...(n?.reason ? { note: n.note ? `${n.reason} · ${n.note}` : n.reason } : {}) });
+      }
+    }
     r.days.push(day);
   }
   let managerInfo = null, missingManager = [];
@@ -67,19 +90,28 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
       const r = byKey.get(k);
       r.manager.push({ ...v, noteKey: noteKey.manager(v.key) });
       if (v.mark === 'open') r.managerOpen++; else if (v.mark === 'reason') r.managerReasoned++;
+      if (claimRules && v.result !== 'ok') {
+        const n = notes.get(noteKey.manager(v.key));
+        r.reasonLog.push({ date: v.date, flags: [`관리자 방문 · ${MANAGER_RESULT_LABEL[v.result]}`], time: `${v.start}–${v.end} · ${v.manager}`,
+          reason: v.reason, note: v.note, actor: '', at: v.reason ? n?.updatedAt ?? '' : '' });
+      }
     }
     for (const r of byKey.values()) r.manager.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     missingManager = judged.missing;
     managerInfo = { version: manager.version, fileName: manager.fileName, updatedAt: manager.updatedAt, counts: judged.counts };
   }
   const missingKeys = new Set(missingManager.map(m => keyOf(m.careNumber, m.name)));
-  const recipients = [...byKey.values()].filter(r => r.days.length || r.hasCalendar || r.manager.length);
+  const recipients = [...byKey.values()].filter(r => r.days.length || r.hasCalendar || r.manager.length || r.claims.length);
   for (const r of recipients) {
+    r.claims.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+    r.reasonLog.sort(byDate);
+    r.autoIncluded.sort(byDate);
+    r.missingReasons = r.reasonLog.filter(x => !x.reason).length;
     r.days.sort((a, b) => a.date.localeCompare(b.date) || (a.plan?.start ?? a.actual?.start ?? '').localeCompare(b.plan?.start ?? b.actual?.start ?? ''));
     r.changes.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
     r.managerMissing = !!manager && missingKeys.has(r.key);
   }
-  const rank = r => r.open || r.managerOpen ? 0 : r.reasoned || r.managerReasoned ? 1 : r.managerMissing ? 2 : 3;
+  const rank = r => r.open || r.managerOpen || r.missingReasons ? 0 : r.reasoned || r.managerReasoned ? 1 : r.managerMissing ? 2 : 3;
   recipients.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ko'));
   return { month, through: batch.through || '', rfidVersion: batch.version || 0, manager: managerInfo, missingManager, recipients };
 }

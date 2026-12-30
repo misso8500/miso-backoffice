@@ -138,3 +138,9 @@ test('claimPrep adds the longterm boxes and saves 처리 checks only for items s
   await assert.rejects(store.saveClaimCheck('2000-02',{key:'laborCost',done:true,doneOn:'3월'},current),e=>e.status===400);
   await assert.rejects(store.saveClaimCheck('2000-02',{key:'laborCost',done:true,doneOn:'2000-02-30'},current),e=>e.status===400);
 });
+
+test('corrected transmissions take no reason in claim months; earlier months keep checking the key',async t=>{
+  const store=await setup(t);const current={me:{id:'tester'}};
+  await assert.rejects(store.saveClaimNote('2026-12',{key:'corrected|x',reason:'롱텀에서 수정함',note:''},current),e=>e.status===400&&e.message==='전송수정은 자동 포함되어 사유를 받지 않습니다.');
+  await assert.rejects(store.saveClaimNote('2000-02',{key:'corrected|x',reason:'롱텀에서 수정함',note:''},current),e=>e.status===409);
+});

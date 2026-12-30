@@ -116,6 +116,8 @@ export function createCalendarReviewStore(transaction) {
       if(typeof key!=='string'||!/^(manager|corrected)\|/.test(key)||key.length>2000||typeof reason!=='string'||typeof note!=='string'||note.length>500||
         (reason&&!MANAGER_REASONS.includes(reason))||(reason==='기타'&&!note.trim()))
         throw workError(400,'사유와 메모를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
+      // 2026-12~: 전송수정은 사유 없이 청구에 자동 포함된다. 예전에 남긴 메모는 읽기만 한다.
+      if(claimRulesFor(month)&&key.startsWith('corrected|'))throw workError(400,'전송수정은 자동 포함되어 사유를 받지 않습니다.');
       return transaction(async q=>{
         const data=await claimPrepIn(q,month);
         const keys=new Set(data.recipients.flatMap(r=>[...r.manager.filter(v=>v.result!=='ok').map(v=>v.noteKey),...r.days.filter(d=>d.corrected).map(d=>d.corrected.key)]));
