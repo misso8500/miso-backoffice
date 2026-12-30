@@ -40,3 +40,13 @@ test('정상과 확인된 대체 근무는 사용하고 미전송, 수기 및 �
     assert.equal(preview(hourEvidence([entry,problem])).status,'확인 필요');
   assert.equal(hourEvidence([{...resolved('서비스 취소'),item:{...item,actual:null}}]).length,0);
 });
+test('청구 입력이 있는 방문은 사유와 상관없이 수기·미전송 확인 줄로 남는다',()=>{
+  const claim={kind:'태그미전송',start:'09:00',end:'10:30',worker:{id:'w',name:'청구 요원'}};
+  const item={number,name:visit.name,date,plan:{worker:'계획 요원',kind:'방문'},actual:null,flags:['전송기록 없음']};
+  const [row]=hourEvidence([{item,history:[{reason:'병원 동행',claim,done:true}],status:'예외 처리 완료',open:false,orphan:false}]);
+  assert.deepEqual([row.flag,row.worker,row.minutes,row.care,row.service],['수기·미전송 확인','청구 요원',90,'방문','']);
+  const direct={number,name:visit.name,date,plan:null,actual:null,flags:['직접 입력']};
+  const [orphan]=hourEvidence([{item:direct,history:[{reason:'수기 제공기록',claim,done:true,direct:true}],status:'예외 처리 완료',open:false,orphan:true}]);
+  assert.deepEqual([orphan.flag,orphan.worker,orphan.minutes],['수기·미전송 확인','청구 요원',90]);
+  assert.equal(hourEvidence([{item:direct,history:[{claim,done:true,direct:true,cancelled:true}],status:'예외 처리 완료',open:false,orphan:true}]).length,0);
+});

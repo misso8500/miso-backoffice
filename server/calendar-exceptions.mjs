@@ -8,12 +8,15 @@ import {workError} from './work-tasks.mjs';
 import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
 import {snapshotReader} from './read-snapshot.mjs';
-import {claimRulesFor,compareCalendar} from '../shared/calendar-comparison.mjs';
+import {CLAIM_FLAGS,claimRulesFor,compareCalendar} from '../shared/calendar-comparison.mjs';
 import {evidence,legacyReasons,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
 import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs';
 import {claimLongtermIn} from './claim-longterm.mjs';
+import {loadServiceWorkers} from './recipient-service-months.mjs';
+import {workRequestId} from './work-journal.mjs';
+import {normalizeNumber} from '../shared/service-calendar.mjs';
 import {checkKeys} from '../shared/claim-longterm.mjs';
 
 function checkMonth(month) {
@@ -32,6 +35,32 @@ async function latestManagerVisits(q,month) {
 async function claimNotes(q,month) {
   const {rows}=await q('SELECT item_key,reason,note,updated_by,updated_at FROM work_claim_prep_notes WHERE month=$1',[month]);
   return new Map(rows.map(r=>[r.item_key,{reason:r.reason,note:r.note,updatedBy:r.updated_by,updatedAt:r.updated_at}]));
+}
+
+const CLAIM_KINDS=['태그미전송','시작미전송'];
+const clock=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+// 청구 입력(롱텀에 손으로 넣을 시작·종료·요양보호사). 요양보호사는 명부에서 다시 읽는다.
+function checkClaim(claim) {
+  if(!claim||typeof claim!=='object'||!CLAIM_KINDS.includes(claim.kind)||!clock(claim.start)||!clock(claim.end)||claim.start>=claim.end||
+    typeof claim.workerId!=='string'||!claim.workerId||claim.workerId.length>200)
+    throw workError(400,'청구 입력의 종류, 시작·종료 시각과 요양보호사를 확인해 주세요.');
+}
+async function claimOf(q,claim) {
+  const staff=(await loadServiceWorkers(q)).find(w=>w.id===claim.workerId&&w.enabled&&!w.isDraft&&!w.anchorContractId);
+  if(!staff)throw workError(400,'요양보호사를 근로자 명부에서 선택해 주세요.');
+  return {kind:claim.kind,start:claim.start,end:claim.end,worker:{id:staff.id,name:staff.name}};
+}
+const claimMinutes=claim=>{const m=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5));return m(claim.end)-m(claim.start);};
+const checkReason=(reason,note)=>{
+  if(![...reasons,...legacyReasons].includes(reason)||typeof note!=='string'||note.length>500||(reason==='기타'&&!note.trim()))
+    throw workError(400,'사유와 처리 상태를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
+};
+async function append(q,month,events) {
+  for(const event of events) {
+    const saved=await q('INSERT INTO work_calendar_reviews(month,seq,payload) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING seq',
+      [month,event.seq,JSON.stringify(event)]);
+    if(!saved.rows.length)throw changed();
+  }
 }
 
 const changed=()=>workError(409,'일정, 전송자료 또는 처리 이력이 변경되었습니다. 새로고침 후 다시 확인해 주세요.');
@@ -141,8 +170,14 @@ export function createCalendarReviewStore(transaction) {
         const visits=[];
         let pending=0;
         for(const {item,history,status,orphan,open} of cases) {
-          if(orphan){if(open)pending++;continue;}
           const {name,number,date,actual}=item;
+          const claim=history.at(-1)?.claim;
+          // 청구 입력으로 닫은 미전송 방문과 직접 입력은 입력한 시작·종료를 제공시간으로 쓴다.
+          if(claim&&!open&&!actual&&!history.at(-1).cancelled){
+            visits.push({name,number,date,worker:claim.worker.name,minutes:claimMinutes(claim),flag:'수기·미전송 확인'});
+            continue;
+          }
+          if(orphan){if(open)pending++;continue;}
           const manual=status==='예외 처리 완료'&&history.at(-1)?.reason==='수기 제공기록';
           const draft=manual&&drafts.get(recordHash(item));
           if(actual)visits.push({name,number,date,worker:actual.worker,minutes:actual.end&&actual.minutes||null,
@@ -206,39 +241,105 @@ export function createCalendarReviewStore(transaction) {
       checkMonth(month);
       return transaction(q=>readEvents(q,month));
     },
-    saveCalendarReview(month,body,current) {
+    async saveCalendarReview(month,body,current) {
       checkMonth(month);
-      const {reason,note,done,version,previous,signature,orphan}=body;
-      if(![...reasons,...legacyReasons].includes(reason)||typeof note!=='string'||note.length>500||
-        (reason==='기타'&&!note.trim())||typeof done!=='boolean'||typeof orphan!=='boolean'||
+      const {reason,note,done,version,previous,signature,orphan,claim,sameDay}=body??{};
+      checkReason(reason,note);
+      if(typeof done!=='boolean'||typeof orphan!=='boolean'||
         !Number.isInteger(previous)||typeof signature!=='string')throw workError(400,'사유와 처리 상태를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
+      const claimRules=claimRulesFor(month);
+      if((claim!==undefined||sameDay!==undefined)&&!claimRules)throw workError(400,'이 달은 청구 입력을 남길 수 없습니다.');
+      if(sameDay!==undefined&&typeof sameDay!=='boolean')throw workError(400,'같은 날 방문 선택을 확인해 주세요.');
+      if(claim!==undefined)checkClaim(claim);
       return transaction(async q=>{
         const {report,at}=await comparison(q,month,version);
         const conflict=changed;
         const events=await readEvents(q,month);
-        const matches=reviewCases(report,events,{claimRules:claimRulesFor(month)}).filter(c=>c.orphan===orphan&&evidence(c.item)===signature&&
+        const cases=reviewCases(report,events,{claimRules});
+        const matches=cases.filter(c=>c.orphan===orphan&&evidence(c.item)===signature&&
           (c.history.at(-1)?.seq??0)===previous);
         if(matches.length!==1)throw conflict();
         const [entry]=matches;
         if(!entry.open&&entry.status!=='예외 처리 완료')throw workError(400,'점검이 필요한 항목만 기록할 수 있습니다.');
-        const seq=(events.at(-1)?.seq??0)+1;
-        const event={id:entry.history[0]?.id??seq,seq,item:entry.item,orphan,reason,note:note.trim(),done,at,
-          actor:current.me.name||current.me.id,actorId:current.me.id,version};
-        const saved=await q('INSERT INTO work_calendar_reviews(month,seq,payload) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING seq',
-          [month,seq,JSON.stringify(event)]);
-        if(!saved.rows.length)throw conflict();
+        if(claim!==undefined&&(orphan||!entry.item.flags.includes('전송기록 없음')))throw workError(400,'청구 입력은 미전송 방문에만 남길 수 있습니다.');
+        const saved=claim===undefined?undefined:await claimOf(q,claim);
+        let targets=[entry];
+        if(sameDay) {
+          const twice=CLAIM_FLAGS.twice;
+          if(orphan||!entry.item.flags.includes(twice))throw workError(400,'같은 날 두 번 방문한 항목에서만 한 번에 기록할 수 있습니다.');
+          targets=[entry,...cases.filter(c=>c!==entry&&!c.orphan&&c.open&&c.item.number===entry.item.number&&
+            c.item.date===entry.item.date&&c.item.flags.includes(twice))];
+        }
+        let seq=events.at(-1)?.seq??0;
+        const added=targets.map(target=>{
+          seq++;
+          return {id:target.history[0]?.id??seq,seq,item:target.item,orphan,reason,note:note.trim(),done,at,
+            actor:current.me.name||current.me.id,actorId:current.me.id,version,...(saved?{claim:saved}:{})};
+        });
+        await append(q,month,added);
+        return [...events,...added];
+      });
+    },
+    // 전송도 계획도 없는 방문을 청구용으로 직접 남긴다(짝 없는 기록). requestId로 같은 요청을 한 번만 저장한다.
+    async saveDirectEntry(month,body,current) {
+      checkMonth(month);
+      if(!claimRulesFor(month))throw workError(400,'이 달은 청구 입력을 남길 수 없습니다.');
+      const requestId=workRequestId(body?.requestId);
+      const {number,date,claim,reason,note}=body;
+      checkReason(reason,note);
+      if(typeof number!=='string'||!normalizeNumber(number)||number.length>50)throw workError(400,'인정번호를 확인해 주세요.');
+      if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!date.startsWith(month+'-')||
+        new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw workError(400,'조회 월 안의 날짜를 확인해 주세요.');
+      checkClaim(claim);
+      return transaction(async q=>{
+        const key=normalizeNumber(number);
+        const events=await readEvents(q,month);
+        // 같은 요청을 다시 보내면(응답을 못 받은 재시도) 명부가 바뀌었어도 지금 기록을 그대로 돌려준다.
+        const prior=events.find(e=>e.direct&&e.requestId===requestId);
+        if(prior) {
+          const same=JSON.stringify([prior.item.number,prior.item.date,prior.claim.kind,prior.claim.start,prior.claim.end,prior.claim.worker.id,prior.reason,prior.note,prior.actorId])===
+            JSON.stringify([key,date,claim.kind,claim.start,claim.end,claim.workerId,reason,note.trim(),current.me.id]);
+          if(!same)throw workError(409,'이 요청은 이미 다른 내용으로 처리되었습니다.');
+          return events;
+        }
+        const {people,batch,at}=await comparison(q,month,latest);
+        const found=people.filter(p=>normalizeNumber(p.careNumber??'')===key);
+        if(found.length!==1)throw workError(404,'수급자를 찾을 수 없습니다.');
+        const event={id:0,seq:0,item:{number:key,name:found[0].name,date,plan:null,actual:null,flags:['직접 입력']},orphan:true,direct:true,
+          claim:await claimOf(q,claim),reason,note:note.trim(),done:true,at,actor:current.me.name||current.me.id,actorId:current.me.id,version:batch.version,requestId};
+        event.id=event.seq=(events.at(-1)?.seq??0)+1;
+        await append(q,month,[event]);
+        return [...events,event];
+      });
+    },
+    async cancelDirectEntry(month,body,current) {
+      checkMonth(month);
+      const {id,previous}=body??{};
+      if(!Number.isInteger(id)||!Number.isInteger(previous))throw workError(400,'취소할 기록을 확인해 주세요.');
+      return transaction(async q=>{
+        const events=await readEvents(q,month);
+        const history=events.filter(e=>e.id===id);
+        if(!history.length||!history[0].direct)throw workError(404,'직접 입력 기록을 찾을 수 없습니다.');
+        const last=history.at(-1);
+        if(last.seq!==previous||last.cancelled)throw changed();
+        const event={...last,seq:(events.at(-1)?.seq??0)+1,cancelled:true,at:new Date().toISOString(),
+          actor:current.me.name||current.me.id,actorId:current.me.id};
+        await append(q,month,[event]);
         return [...events,event];
       });
     }
   };
 }
 
-
 // Keep unresolved evidence alongside actuals so a partial total cannot fill a whole row.
 export function hourEvidence(cases) {
   return cases.flatMap(({item,history,status,orphan,open})=>{
     const {name,number,date,actual,plan}=item;
-    const reason=history.at(-1)?.reason;
+    const last=history.at(-1),reason=last?.reason;
+    if(last?.cancelled)return [];
+    // 청구 입력(롱텀에 손으로 넣는 시작·종료)이 있으면 사유와 상관없이 그 시간을 확인할 근거로 남긴다.
+    if(last?.claim&&!actual)return [{number,name,date,worker:last.claim.worker.name,service:'',care:plan?.kind||'',
+      minutes:claimMinutes(last.claim),flag:'수기·미전송 확인'}];
     if(orphan&&!open)return [];
     if(!actual&&!open&&status!=='대기'&&reason!=='수기 제공기록'&&reason!=='태그 미전송')return [];
     const flag=orphan?'기록 변경 확인':open||status==='대기'?item.flags.join(' · ')||status:

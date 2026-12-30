@@ -191,6 +191,11 @@ test('work HTTP flow: verified accounts, directory drafts, shared edits, retries
     const history=(await call(reviews)).data;
     assert.equal(history.length,2);
     assert.notEqual(history[0].actorId,history[1].actorId);
+    const direct='work/calendar-reviews/direct?month=2026-11';
+    assert.equal((await call(direct,'GET')).status,405);
+    assert.equal((await call(direct,'POST',{number,date:'2026-11-02',reason:'수기 제공기록',note:'',requestId:'00000000-0000-4000-8000-000000000009',
+      claim:{kind:'태그미전송',start:'08:00',end:'09:00',workerId:'x'}})).status,400);
+    assert.equal((await call('work/calendar-reviews/direct/cancel?month=2026-11','POST',{id:999,previous:0})).status,404);
     const manual='work/manual-record?month=2026-11',request={version:1,signature:input.signature};
     assert.equal((await call(manual,'POST',request,'outsider')).status,403);
     const initial=await call(manual,'POST',request);
