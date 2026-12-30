@@ -46,6 +46,9 @@ const pool = new Pool({
       : undefined
 });
 
+// Supabase가 쉬고 있는 연결을 끊으면 pool이 'error'를 낸다. 받지 않으면 함수가 통째로 죽어 진행 중인 요청이 모두 500이 된다.
+pool.on("error", error => console.error("postgres idle client error:", error.message));
+
 // Let sign-in and the schema check overlap. Never serve data before the check succeeds.
 let schemaReady;
 function prepareSchema() {

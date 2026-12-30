@@ -111,10 +111,16 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   useEffect(() => {
     if (data?.month !== month) return;
     let live = true;
+    // 그 달 전체를 한 번에 받는다. 수급자마다 따로 부르면 서버의 DB 연결 하나에 요청이 몰려 500·503이 난다.
     const ids = data.rows.filter(r => r.selected || r.schedule?.length).map(r => r.id);
-    Promise.all(ids.map(id => requestJson<{ changes?: Change[]; shares?: Share[] }>(`/api/work/schedule-changes?month=${month}&recipientId=${encodeURIComponent(id)}`, { cache: 'no-store' })
-      .then(v => [id, Array.isArray(v?.changes) ? v.changes : [], Array.isArray(v?.shares) ? v.shares : []] as const)))
-      .then(list => { if (live) { setChangesBy({ month, map: new Map(list.map(([id, c]) => [id, c])) }); setSharesBy({ month, map: new Map(list.map(([id, , sh]) => [id, sh])) }); } })
+    requestJson<{ changes?: Change[]; shares?: (Share & { recipientId: string })[] }>(`/api/work/schedule-changes?month=${month}`, { cache: 'no-store' })
+      .then(v => {
+        if (!live) return;
+        const changes = new Map<string, Change[]>(ids.map(id => [id, []])), shares = new Map<string, Share[]>(ids.map(id => [id, []]));
+        for (const c of Array.isArray(v?.changes) ? v.changes : []) changes.get(c.recipientId)?.push(c);
+        for (const s of Array.isArray(v?.shares) ? v.shares : []) shares.get(s.recipientId)?.push(s);
+        setChangesBy({ month, map: changes }); setSharesBy({ month, map: shares });
+      })
       .catch(e => { if (live) setError(failure(e)); });
     return () => { live = false; };
   }, [data, month]);

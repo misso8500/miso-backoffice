@@ -23,7 +23,7 @@ export async function monthChanges(q,month){
 }
 export const withChanges=(rows,changes)=>rows.map(row=>{const list=changes.get(row.id);return list?.length?{...row,schedule:effectivePlan(row.schedule??[],list).visits}:row;});
 const list=async(q,month,recipient)=>(await q(`${select} WHERE c.month=$1 AND c.recipient_id=$2 ORDER BY c.created_at,c.id`,[month,recipient])).rows.map(fromRow);
-const shareRow=row=>({id:row.id,changeIds:JSON.parse(row.change_ids),actorName:row.actor_name??'',createdAt:row.created_at});
+const shareRow=row=>({id:row.id,recipientId:row.recipient_id,changeIds:JSON.parse(row.change_ids),actorName:row.actor_name??'',createdAt:row.created_at});
 const shareSelect=`SELECT s.*,m.name AS actor_name FROM schedule_change_shares s LEFT JOIN work_members m ON m.id=s.actor_id`;
 const shares=async(q,month,recipient)=>(await q(`${shareSelect} WHERE s.month=$1 AND s.recipient_id=$2 ORDER BY s.created_at,s.id`,[month,recipient])).rows.map(shareRow);
 
@@ -48,8 +48,13 @@ async function rosterWorker(q,id){
 
 export function createScheduleChangeStore(transaction){
  return {
+  // recipient를 빼면 그 달 전체를 한 번에 준다. RFID 확인이 수급자마다 따로 부르면 DB 연결 하나에 요청이 몰려 500·503이 났다.
   async scheduleChanges(month,recipient){
-   if(!monthValid(month))throw workError(400,'월을 확인해 주세요.');recipientId(recipient);
+   if(!monthValid(month))throw workError(400,'월을 확인해 주세요.');
+   if(recipient==null)return transaction(async q=>({
+    changes:(await q(`${select} WHERE c.month=$1 ORDER BY c.created_at,c.id`,[month])).rows.map(fromRow),
+    shares:(await q(`${shareSelect} WHERE s.month=$1 ORDER BY s.created_at,s.id`,[month])).rows.map(shareRow)}));
+   recipientId(recipient);
    return transaction(async q=>({changes:await list(q,month,recipient),shares:await shares(q,month,recipient)}));
   },
   // 카톡용 이미지를 내려받거나 공유할 때 그 이미지에 강조한 변경을 '보냄'으로 남긴다(추가만).
