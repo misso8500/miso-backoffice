@@ -6,8 +6,9 @@ import {compareCalendar} from '../shared/calendar-comparison.mjs';
 import {evidence} from '../shared/calendar-exceptions.mjs';
 
 // Fictional people only. 가: one unresolved anomaly; 나: one anomaly closed with a reason; 다: transfers only, no calendar.
+let lastDb;
 async function setup(t,numberA='L0000000001'){
-  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());lastDb=db;
   db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT,is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',reduction_type TEXT DEFAULT '일반',resident_number TEXT);");
   db.exec(`INSERT INTO recipients(id,name,operational_name,birth_date,service_start_date,service_end_date,enabled,long_term_care_number,resident_number) VALUES('a','가','','1940-01-01','2000-01-01','2999-12-31',1,'${numberA}','400101-2999999'),('b','나','','','2000-01-01','2999-12-31',1,'L0000000002',''),('c','다','','','2000-01-01','2999-12-31',1,'L0000000003','');`);
   db.exec("CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
@@ -143,4 +144,18 @@ test('corrected transmissions take no reason in claim months; earlier months kee
   const store=await setup(t);const current={me:{id:'tester'}};
   await assert.rejects(store.saveClaimNote('2026-12',{key:'corrected|x',reason:'롱텀에서 수정함',note:''},current),e=>e.status===400&&e.message==='전송수정은 자동 포함되어 사유를 받지 않습니다.');
   await assert.rejects(store.saveClaimNote('2000-02',{key:'corrected|x',reason:'롱텀에서 수정함',note:''},current),e=>e.status===409);
+});
+
+test('in claim months a saved manager reason shows who wrote it in the reason log',async t=>{
+  const store=await setup(t);const current={me:{id:'tester'}};
+  lastDb.prepare('INSERT INTO work_members(id,email,name,created_at) VALUES(?,?,?,?)').run('tester','t@example.com','가상담당자','2026-01-01');
+  // 2026-12 달력은 없어서 관리자 방문은 '그날 달력 없음'이 된다.
+  let d=await store.saveManagerVisits('2026-12',{version:0,rows:[mv({date:'2026-12-02'})]},current);
+  let row=d.recipients.find(r=>r.name==='가').reasonLog[0];
+  assert.equal(row.reason,'');assert.equal(row.actor,'');
+  const key=d.recipients.find(r=>r.name==='가').manager[0].noteKey;
+  d=await store.saveClaimNote('2026-12',{key,reason:'달력 수정함',note:''},current);
+  row=d.recipients.find(r=>r.name==='가').reasonLog[0];
+  assert.equal(row.reason,'달력 수정함');assert.equal(row.actor,'가상담당자');
+  assert.equal(d.recipients.find(r=>r.name==='가').missingReasons,0);
 });

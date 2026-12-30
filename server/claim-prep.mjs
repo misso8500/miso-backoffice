@@ -73,7 +73,9 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
         const kept = !open && last?.reason;
         r.reasonLog.push({ date: item.date, flags: item.flags.filter(f => need.includes(f) || f === correctedFlag), time: visitTime(item),
           reason: kept ? last.reason : '', note: kept ? last.note ?? '' : '', actor: kept ? last.actor ?? '' : '', at: kept ? last.at ?? '' : '' });
-      } else if (correctedAt) {
+      }
+      // 전송수정은 모두 자동 포함(사유가 필요한 플래그가 함께 있으면 사유 기록에도 남는다).
+      if (correctedAt) {
         const n = notes.get(noteKey.corrected(item));
         r.autoIncluded.push({ date: item.date, time: visitTime(item), correctedAt, ...(n?.reason ? { note: n.note ? `${n.reason} · ${n.note}` : n.reason } : {}) });
       }
@@ -93,7 +95,7 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
       if (claimRules && v.result !== 'ok') {
         const n = notes.get(noteKey.manager(v.key));
         r.reasonLog.push({ date: v.date, flags: [`관리자 방문 · ${MANAGER_RESULT_LABEL[v.result]}`], time: `${v.start}–${v.end} · ${v.manager}`,
-          reason: v.reason, note: v.note, actor: '', at: v.reason ? n?.updatedAt ?? '' : '' });
+          reason: v.reason, note: v.note, actor: v.reason ? n?.updatedByName ?? '' : '', at: v.reason ? n?.updatedAt ?? '' : '' });
       }
     }
     for (const r of byKey.values()) r.manager.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
@@ -111,7 +113,7 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
     r.changes.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
     r.managerMissing = !!manager && missingKeys.has(r.key);
   }
-  const rank = r => r.open || r.managerOpen || r.missingReasons ? 0 : r.reasoned || r.managerReasoned ? 1 : r.managerMissing ? 2 : 3;
+  const rank = r => r.open || r.managerOpen || r.missingReasons ? 0 : r.reasoned || r.managerReasoned || r.claims.length ? 1 : r.managerMissing ? 2 : 3;
   recipients.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ko'));
   return { month, through: batch.through || '', rfidVersion: batch.version || 0, manager: managerInfo, missingManager, recipients };
 }

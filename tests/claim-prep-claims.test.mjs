@@ -41,7 +41,9 @@ test('claimRules months list claims, reason log, auto-included visits and missin
     {date:'2026-12-11',flags:['관리자 방문 · 달력 시간 밖'],time:'08:50–09:10 · 가상관리자',reason:'',note:'',actor:'',at:''},
     {date:'2026-12-16',flags:['종료미전송','종료 입력 필요'],time:'09:01–(롱텀 입력 필요)',reason:'',note:'',actor:'',at:''},
   ]);
-  assert.deepEqual(r.autoIncluded,[{date:'2026-12-04',time:'09:02–11:58',correctedAt:'2026-12-05 10:00:00',note:'롱텀에서 수정함 · 시간 정정'}]);
+  // 전송수정이 있는 방문은 모두 자동 포함에 든다. 사유가 필요한 플래그가 함께 있으면 사유 기록에도 남는다.
+  assert.deepEqual(r.autoIncluded,[{date:'2026-12-04',time:'09:02–11:58',correctedAt:'2026-12-05 10:00:00',note:'롱텀에서 수정함 · 시간 정정'},
+    {date:'2026-12-09',time:'08:55–12:40',correctedAt:'2026-12-10 10:00:00'}]);
   assert.equal(r.missingReasons,2);
   // 직접 입력은 달력 칸(days)에 넣지 않고 claims에만 둔다.
   assert.equal(r.days.some(x=>x.date==='2026-12-27'),false);
@@ -49,8 +51,9 @@ test('claimRules months list claims, reason log, auto-included visits and missin
 });
 test('a saved manager reason fills the reason log row and is not missing', () => {
   const key='manager|'+['L0000000001','2026-12-11','08:50','09:10','가상요원'].join('|');
-  const d=claimPrepFrom(M,people,[],{through:'',version:1},{manager,notes:new Map([[key,{reason:'달력 수정함',note:'메모',updatedBy:'u1',updatedAt:'2026-12-23T00:00:00Z'}]])});
+  const d=claimPrepFrom(M,people,[],{through:'',version:1},{manager,notes:new Map([[key,{reason:'달력 수정함',note:'메모',updatedBy:'u1',updatedByName:'가상담당자',updatedAt:'2026-12-23T00:00:00Z'}]])});
   const [r]=d.recipients;
+  assert.equal(r.reasonLog[0].actor,'가상담당자');
   assert.equal(r.reasonLog[0].reason,'달력 수정함');assert.equal(r.reasonLog[0].note,'메모');assert.equal(r.reasonLog[0].at,'2026-12-23T00:00:00Z');
   assert.equal(r.missingReasons,0);
 });
@@ -68,4 +71,9 @@ test('earlier months keep the old output and leave the new fields empty', () => 
   // 예전 달: 직접 입력처럼 사유가 있는 짝 없는 기록도 달력 칸에 그대로 남는다.
   assert.deepEqual(r.days.map(x=>[x.date,x.mark]),[['2000-02-01',null],['2000-02-03','reason'],['2000-02-04',null],['2000-02-09','reason'],['2000-02-16','open'],['2000-02-17',null],['2000-02-27','reason']]);
   assert.deepEqual([r.open,r.reasoned,r.corrected],[1,3,2]);
+});
+test('a direct-entry-only recipient sorts with those needing a look, before clean ones', () => {
+  const clean=kase({...it('2026-12-01'),number:'L0000000002',name:'가나다'});
+  const d=claimPrepFrom(M,[],[clean,direct('2026-12-27',{kind:'시작미전송',start:'10:00',end:'12:00',worker:{id:'w1',name:'가상요원'}})],{through:'',version:1});
+  assert.deepEqual(d.recipients.map(r=>r.name),['가상하나','가나다']);
 });

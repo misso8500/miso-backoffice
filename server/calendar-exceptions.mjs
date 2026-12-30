@@ -33,8 +33,8 @@ async function latestManagerVisits(q,month) {
   return row?{version:row.version,fileName:row.file_name,updatedAt:row.updated_at,rows:JSON.parse(row.payload)}:null;
 }
 async function claimNotes(q,month) {
-  const {rows}=await q('SELECT item_key,reason,note,updated_by,updated_at FROM work_claim_prep_notes WHERE month=$1',[month]);
-  return new Map(rows.map(r=>[r.item_key,{reason:r.reason,note:r.note,updatedBy:r.updated_by,updatedAt:r.updated_at}]));
+  const {rows}=await q('SELECT n.item_key,n.reason,n.note,n.updated_by,n.updated_at,m.name AS updated_by_name FROM work_claim_prep_notes n LEFT JOIN work_members m ON m.id=n.updated_by WHERE n.month=$1',[month]);
+  return new Map(rows.map(r=>[r.item_key,{reason:r.reason,note:r.note,updatedBy:r.updated_by,updatedByName:r.updated_by_name??'',updatedAt:r.updated_at}]));
 }
 
 const CLAIM_KINDS=['태그미전송','시작미전송'];
