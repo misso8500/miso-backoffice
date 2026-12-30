@@ -9,7 +9,7 @@ import { ClaimPrepLongterm } from './ClaimPrepLongterm';
 import { claimSections, longtermSection, changeText, pendingCount, reasonedCount, needsLook, claimCounts, countsText, COUNT_LABELS, type ClaimCounts, type ClaimEntryRow, type ClaimDay, type ClaimManager, type ClaimPrep as ClaimData, type ClaimRecipient } from './lib/claim-prep-print';
 import { MANAGER_REASONS, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
 import { reasons as RFID_REASONS } from '../shared/calendar-exceptions.mjs';
-import { claimRulesFor } from '../shared/calendar-comparison.mjs';
+import { CLAIM_FLAGS, claimRulesFor } from '../shared/calendar-comparison.mjs';
 import { useServiceMonth } from './lib/service-month';
 import { requestJson } from './storage';
 import type { ViewId } from './lib/navigation';
@@ -227,7 +227,9 @@ function DayPanel({ r, date, busy, claimRules, onClose, saveNote, saveReview, na
           : d.mark === 'reason' ? <StatusChip tone="warn" label={`사유 있음 · ${d.flags.join(' · ')}`} />
           : <StatusChip tone="done" label={d.flags.length ? d.flags.join(' · ') : '정상'} />}</p>
         {d.reason && <p className="claim-saved">사유: {d.reason}</p>}
-        {d.review && (d.review.open || d.mark === 'reason') && <>
+        {claimRules && d.review && (d.review.open || d.mark === 'reason') && (d.flags.includes('전송기록 없음') || d.flags.includes(CLAIM_FLAGS.twice))
+          ? <p className="claim-muted">{d.flags.includes('전송기록 없음') ? '미전송 방문은 청구 시간과 함께 RFID 확인에서 남깁니다.' : '1일 2회는 RFID 확인에서 그날 방문에 한 번에 남깁니다.'} <button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인에서 기입</button></p>
+          : d.review && (d.review.open || d.mark === 'reason') && <>
           <ReasonForm options={RFID_REASONS} reason="" note="" busy={busy} withDone onSave={(reason, note, done) => saveReview(d, reason, note, done)} />
           {d.mark === 'open' && <button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인에서 수기 기록지·롱텀 수정 처리</button>}
         </>}

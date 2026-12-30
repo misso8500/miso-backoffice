@@ -596,6 +596,17 @@ try{
     assert.deepEqual(puts.at(-1).source,'worker');
     // 미전송: 태그미전송·시작미전송 → 시간·요양보호사·사유 → 저장 한 번에 claim과 사유
     await cell('03').click();
+    // 서비스 취소·입원·일시중지는 청구 입력 없이 사유만 남긴다.
+    const cancelBox=side.locator('.rfid-cmp-box[data-tone=miss]');
+    await cancelBox.getByLabel('사유',{exact:true}).selectOption('서비스 취소');
+    await cancelBox.getByText('취소한 방문은 일정 변경에서 취소로 기록해 주세요.',{exact:true}).waitFor();
+    assert.equal(await cancelBox.getByLabel('시작',{exact:true}).count(),0);
+    assert.equal(await cancelBox.getByLabel('요양보호사',{exact:true}).count(),0);
+    const puts0=reviewPuts.length;
+    await cancelBox.getByRole('button',{name:'사유 남기기',exact:true}).click();
+    await side.getByRole('button',{name:'사유 고치기'}).click();
+    assert.equal(reviewPuts.length,puts0+1);
+    assert.equal(reviewPuts.at(-1).reason,'서비스 취소');assert.equal('claim' in reviewPuts.at(-1),false);
     const missBox=side.locator('.rfid-cmp-box').filter({hasText:'롱텀 급여청구에 직접 넣을 시간'});
     await missBox.waitFor();
     const kindGroup=missBox.getByRole('group',{name:'구분'});
@@ -685,8 +696,11 @@ try{
     await dlg.getByLabel('날짜').fill(`${M}-27`);
     await dlg.getByLabel('구분').selectOption('시작미전송');
     await dlg.getByLabel('시작').fill('10:00');await dlg.getByLabel('종료').fill('12:00');
+    // 요양보호사는 미리 고르지 않는다. 고르기 전에는 저장 버튼이 막혀 있다.
+    assert.equal(await dlg.getByLabel('요양보호사').inputValue(),'');
+    assert.equal(await dlg.getByRole('button',{name:'요양보호사를 골라 주세요'}).isDisabled(),true);
     await dlg.getByLabel('요양보호사').selectOption({label:'박가상'});
-    assert.deepEqual(await dlg.getByLabel('요양보호사').locator('option').allTextContents(),['가상요원','박가상']);
+    assert.deepEqual(await dlg.getByLabel('요양보호사').locator('option').allTextContents(),['요양보호사 선택','가상요원','박가상']);
     await dlg.getByLabel('사유').selectOption('병원 동행');
     await page.screenshot({path:`${shots}/rfid-claim-direct-${viewport.width}.png`});
     await dlg.getByRole('button',{name:'기입 저장'}).click();

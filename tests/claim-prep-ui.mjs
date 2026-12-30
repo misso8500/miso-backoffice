@@ -37,7 +37,7 @@ const data=month=>({month,through:`${month}-28T23:59`,rfidVersion:1,longterm:lon
   {key:'L1',name:'가상 가',careNumber:'L0000000001',hasCalendar:true,open:1,reasoned:0,corrected:1,managerOpen:1,managerReasoned:0,
     changes:[{id:'c1',date:`${month}-05`,kind:'time',before:{date:`${month}-05`,start:'09:00',end:'10:00'},after:{date:`${month}-05`,start:'13:00',end:'14:00'},reason:'병원 동행',actorName:'직원A',createdAt:'2026-01-01T00:00:00Z'}],
     manager:[mgr(`${month}-04`,{start:'08:30',end:'08:50',result:'outside',mark:'open'}),mgr(`${month}-11`)],
-    days:[day(`${month}-02`,{mark:'open',flags:['전송 없음'],actual:null,review:{signature:'s2',previous:0,orphan:false,open:true,status:''}}),day(`${month}-04`),
+    days:[day(`${month}-02`,{mark:'open',flags:['전송기록 없음'],actual:null,review:{signature:'s2',previous:0,orphan:false,open:true,status:''}}),day(`${month}-04`),
       day(`${month}-05`,{plan:{start:'13:00',end:'14:00',worker:'직원',original:{start:'09:00',end:'10:00',worker:'직원'},changeId:'c1'}}),
       day(`${month}-08`,{corrected:{at:`${month}-09 10:00`,key:'corrected|x',reason:'',note:''}})],
     claims:[{date:`${month}-06`,kind:'시작미전송',start:'10:00',end:'12:00',worker:'가상요원',reason:'병원 동행',note:'',direct:true}],
@@ -101,6 +101,11 @@ try{
     await main.locator('.claim-day[data-date$="-06"]').click();
     await panel.getByText('급여청구 직접 입력',{exact:true}).waitFor();
     await panel.getByText('사유: 병원 동행').waitFor();
+    // 2026-12~ 미전송 방문: 여기서 사유만 닫지 않고 RFID 확인에서 청구 시간과 함께 남긴다.
+    await main.locator('.claim-day[data-date$="-02"]').click();
+    await panel.getByText('미전송 방문은 청구 시간과 함께 RFID 확인에서 남깁니다.',{exact:false}).waitFor();
+    assert.equal(await panel.locator('.claim-reason').count(),0);
+    await panel.getByRole('button',{name:'RFID 확인에서 기입',exact:true}).waitFor();
     if(process.env.CLAIM_SHOTS)await page.screenshot({path:`tmp/claim-prep-${viewport.width}.png`,fullPage:true});
     // 롱텀 청구 전 입력 네 칸.
     const lt=main.getByRole('region',{name:'롱텀 청구 전 입력'});

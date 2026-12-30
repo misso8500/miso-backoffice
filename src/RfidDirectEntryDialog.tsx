@@ -22,7 +22,8 @@ export default function RfidDirectEntryDialog({ name, month, init, workers, onSa
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
   const touched = date !== init.date || kind !== '태그미전송' || start !== (init.start ?? '09:00') || end !== (init.end ?? '12:00') || !!workerId || !!reason || !!note.trim();
   const close = () => { if (!touched || window.confirm('적은 내용을 버리고 닫을까요?')) onClose(); };
-  const picked = workers?.some(w => w.id === workerId) ? workerId : workers?.[0]?.id ?? '';
+  // 요양보호사는 미리 고르지 않는다. 골라야 저장된다.
+  const picked = workers?.some(w => w.id === workerId) ? workerId : '';
   const inMonth = date >= month + '-01' && date <= lastDay(month);
   const ready = !busy && inMonth && !!start && !!end && start < end && !!picked && !!reason && (reason !== '기타' || !!note.trim());
 
@@ -50,7 +51,7 @@ export default function RfidDirectEntryDialog({ name, month, init, workers, onSa
       <label className="rfid-cmp-f">종료<input aria-label="종료" type="time" value={end} disabled={busy} onChange={e => setEnd(e.target.value)}/></label>
     </div>
     <label className="rfid-cmp-f">요양보호사<select aria-label="요양보호사" value={picked} disabled={busy || !workers?.length} onChange={e => setWorkerId(e.target.value)}>
-      {workers ? workers.length ? workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>) : <option value="">근로자 명부에 고를 사람이 없습니다</option> : <option value="">근로자 명부를 불러오는 중</option>}
+      {workers ? workers.length ? <><option value="">요양보호사 선택</option>{workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</> : <option value="">근로자 명부에 고를 사람이 없습니다</option> : <option value="">근로자 명부를 불러오는 중</option>}
     </select></label>
     <div className="rfid-cmp-row2">
       <label className="rfid-cmp-f">사유<select aria-label="사유" value={reason} disabled={busy} onChange={e => setReason(e.target.value)}>
@@ -64,7 +65,7 @@ export default function RfidDirectEntryDialog({ name, month, init, workers, onSa
     {error && <p className="sc-error" role="alert">{error}</p>}
     <div className="sc-act">
       <button type="button" className="sc-btn" disabled={busy} onClick={close}>닫기</button>
-      <button type="button" className="sc-btn sc-primary" disabled={!ready} onClick={() => void save()}>기입 저장</button>
+      <button type="button" className="sc-btn sc-primary" disabled={!ready} onClick={() => void save()}>{workers?.length && !picked ? '요양보호사를 골라 주세요' : '기입 저장'}</button>
     </div>
   </dialog>;
 }

@@ -10,6 +10,8 @@ export type Decision = { reason: string; note: string; done: boolean; claim?: Cl
 export type Worker = { id: string; name: string };
 type Span = { start: string; end: string };
 const LONGTERM_FIX = '전산 정정';
+// 미전송 방문을 청구 입력 없이 닫는 사유. 청구하지 않는 방문이라 시간·요양보호사를 받지 않는다.
+const NO_CLAIM_REASONS = ['서비스 취소', '입원·일시중지'];
 const MANUAL_BLOCKED = ['수급자 확인', '연결 확인', '예정', '진행 중'];
 const shortDay = (iso: string) => { const d = new Date(new Date(iso).getTime() + 9 * 3600000).toISOString(); return `${d.slice(5, 7)}/${d.slice(8, 10)}`; };
 const hm = (stamp?: string | null) => stamp ? stamp.slice(11, 16) : '';
@@ -48,7 +50,8 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
   const [times, setTimes] = useState<Span>(planSpan);
   const [workerId, setWorkerId] = useState('');
   const [editing, setEditing] = useState(false);
-  const fallback = workers?.find(w => w.name === plan?.worker)?.id ?? workers?.[0]?.id ?? '';
+  // 계획의 요양보호사가 명부에 있을 때만 미리 고른다. 없으면 직접 골라야 저장된다.
+  const fallback = workers?.find(w => w.name === plan?.worker)?.id ?? '';
   // 사유·메모뿐 아니라 구분·시각·요양보호사를 바꿔도 저장 전 변경으로 본다.
   const dirty = !!reason || !!note.trim() || kind !== '태그미전송' || times.start !== planSpan.start || times.end !== planSpan.end || (!!workerId && workerId !== fallback);
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
@@ -110,11 +113,14 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
     const defaults = (k: ClaimInput['kind']) => k === '시작미전송' && outside ? outside : planSpan;
     const choose = (k: ClaimInput['kind']) => { setKind(k); setTimes(defaults(k)); };
     const picked = workers?.some(w => w.id === workerId) ? workerId : fallback;
-    const bad = invalid || !picked || !times.start || !times.end || times.start >= times.end;
+    const noClaim = NO_CLAIM_REASONS.includes(reason);
+    const bad = invalid || (!noClaim && (!picked || !times.start || !times.end || times.start >= times.end));
+    const label = noClaim ? '사유 남기기' : !picked && !invalid ? '요양보호사를 골라 주세요' : '기입하고 사유 남기기';
     return <div className="rfid-cmp-actions">
       {claimLine}
       {recorded ? fix : <div className="rfid-cmp-box" data-tone="miss">
-        <p><b>롱텀 급여청구에 직접 넣을 시간</b></p>
+        <p><b>{noClaim ? '청구하지 않는 방문' : '롱텀 급여청구에 직접 넣을 시간'}</b></p>
+        {noClaim ? <p className="rfid-cmp-note">취소한 방문은 일정 변경에서 취소로 기록해 주세요.</p> : <>
         <div className="rfid-cmp-seg" role="group" aria-label="구분">
           {(['태그미전송', '시작미전송'] as const).map(k => <button type="button" key={k} aria-pressed={kind === k} disabled={disabled} onClick={() => choose(k)}>{k}</button>)}
         </div>
@@ -124,11 +130,12 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
           <label className="rfid-cmp-f">종료<input aria-label="종료" type="time" value={times.end} disabled={disabled} onChange={e => setTimes(t => ({ ...t, end: e.target.value }))}/></label>
         </div>
         <label className="rfid-cmp-f">요양보호사<select aria-label="요양보호사" value={picked} disabled={disabled || !workers?.length} onChange={e => setWorkerId(e.target.value)}>
-          {workers ? workers.length ? workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>) : <option value="">근로자 명부에 고를 사람이 없습니다</option> : <option value="">근로자 명부를 불러오는 중</option>}
+          {workers ? workers.length ? <><option value="">요양보호사 선택</option>{workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</> : <option value="">근로자 명부에 고를 사람이 없습니다</option> : <option value="">근로자 명부를 불러오는 중</option>}
         </select></label>
+        </>}
         <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote}/>
         <div className="rfid-cmp-actrow">
-          <button type="button" className="rfid-cmp-primary" disabled={bad} onClick={() => save({ reason, note, done: true, claim: { kind, start: times.start, end: times.end, workerId: picked } })}>기입하고 사유 남기기</button>
+          <button type="button" className="rfid-cmp-primary" disabled={bad} onClick={() => save(noClaim ? { reason, note, done: true } : { reason, note, done: true, claim: { kind, start: times.start, end: times.end, workerId: picked } })}>{label}</button>
           {manual}
         </div>
       </div>}
