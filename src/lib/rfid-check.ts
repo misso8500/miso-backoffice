@@ -3,7 +3,7 @@ import type {Snapshot,Review} from '../../shared/rfid-review.mjs'
 import type {RfidRecipient} from '../../shared/work-rfid.mjs'
 export {checkRfid}
 export type Entry = {
-  line:number; name:string; worker:string; number:string; kind:string; edited?:boolean
+  line:number; name:string; worker:string; number:string; kind:string; edited?:boolean; correctedAt?:string
   from:number; to:number; start:number|null; end:number|null
 }
 
@@ -24,6 +24,12 @@ function stamp(raw:string) {
   const seconds=Date.parse(iso+'T'+m[4].padStart(2,'0')+':'+m[5]+':'+(m[6]||'00')+'Z')/1000
   if(!Number.isFinite(seconds)||day(seconds)!==iso) throw Error('날짜 오류')
   return seconds
+}
+
+// 전송수정일 "2026.12.04\n\n18:53" → "2026-12-04 18:53". 비어 있으면 없음.
+export function correctedStamp(raw:string){
+  const seconds=stamp(raw)
+  return seconds===null?undefined:new Date(seconds*1000).toISOString().slice(0,16).replace('T',' ')
 }
 
 export async function parseRfid(buffer:ArrayBuffer, plans=false){
@@ -49,7 +55,8 @@ export async function parseRfid(buffer:ArrayBuffer, plans=false){
     try{
       const from=stamp(get('급여계약통보시작')),to=stamp(get('급여계약통보종료'))
       if(!number||!name||from===null||to===null||from>=to) throw Error('수급자 또는 계획 시간 확인')
-      entries.push({line,name,number,worker:clean('요양요원(서명)'),kind:get('구분'),from,to,
+      const correctedAt=plans?undefined:correctedStamp(get('전송수정일'))
+      entries.push({...(correctedAt?{correctedAt}:{}),line,name,number,worker:clean('요양요원(서명)'),kind:get('구분'),from,to,
         edited:!plans && ['서비스제공시작','서비스제공종료'].some(k=>/\(수정\)$/.test(get(k))),
         start:plans?null:stamp(get('서비스제공시작')),end:plans?null:stamp(get('서비스제공종료'))})
     }catch(e){errors.push(line+'행 '+(e instanceof Error?e.message:'입력 오류'))}
@@ -58,16 +65,18 @@ export async function parseRfid(buffer:ArrayBuffer, plans=false){
   return {entries,errors}
 }
 
-export type Tag = Omit<Snapshot,'file'>
+// 수정 전송된 건은 원본 구분(종료미전송 등)이 아니라 수정 후 시각으로 판정한다.
+const timed=<T extends {kind:string;correctedAt?:string}>(row:T)=>row.correctedAt?{...row,kind:''}:row
+export type Tag = Omit<Snapshot,'file'> & {correctedAt?:string}
 export function tagLabel(row:Tag,reviews:Review[]=[]){
-  const result=checkRfid(row)
+  const result=checkRfid(timed(row))
   if(result.endsWith('미전송'))return result
   const corrected=reviews.some(({before,completion})=>{
     const after=completion?.after
     return after ? after.from===row.from && after.to===row.to && after.start===row.start && after.end===row.end :
       before.from===row.from && before.to===row.to && result==='정상'
   })
-  return row.edited || row.kind.includes('수정') || corrected ? '전송수정' : '전송완료'
+  return row.edited || row.correctedAt || row.kind.includes('수정') || corrected ? '전송수정' : '전송완료'
 }
 
 export function compareRfid(records:Entry[], plans:Entry[],people:RfidRecipient[]=[]){
@@ -88,7 +97,7 @@ export function compareRfid(records:Entry[], plans:Entry[],people:RfidRecipient[
     const person=byNumber.get(row.number)
     const match=person && person.name.trim()===row.name ? person : undefined
     const tag=tagLabel(row,match?.document.reviews)
-    const timing=checkRfid(row)
+    const timing=checkRfid(timed(row))
     return {...row,recipientId:match?.id,tag,status:timing==='정상'&&tag==='전송수정'?tag:timing}
   }).sort((a,b)=>a.from-b.from)
 }

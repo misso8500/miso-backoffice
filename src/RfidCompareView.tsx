@@ -317,7 +317,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
         </div>
         <div className="rfid-cmp-tallyline">
           <div className="rfid-cmp-tally" role="group" aria-label="결과 숫자">
-            {([['plan', '계획', `${summary.planDays}일`], ['ok', '정상 전송', summary.ok], ['edit', '일정 수정', summary.edit], ['miss', '미전송', summary.miss], ...(summary.cancel ? [['cancel', '취소', summary.cancel]] as const : [])] as const).map(([k, label, value]) =>
+            {([['plan', '계획', `${summary.planDays}일`], ['ok', '정상 전송', summary.ok], ['fixed', '수정 전송', summary.fixed], ['edit', '일정 수정', summary.edit], ['miss', '미전송', summary.miss], ...(summary.cancel ? [['cancel', '취소', summary.cancel]] as const : [])] as const).map(([k, label, value]) =>
               <button type="button" key={k} data-k={k} aria-pressed={k !== 'plan' && filter === k} onClick={() => { setFilter(k === 'plan' || k === 'cancel' || filter === k ? 'all' : k); setOpenDate(''); setOpenKey(''); }}>
                 <strong>{value}</strong><span>{label}</span>
               </button>)}

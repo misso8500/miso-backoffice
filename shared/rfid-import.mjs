@@ -8,14 +8,16 @@ export function normalizeTransfers(input, month) {
   if (!Array.isArray(input) || !input.length || input.length > 10000) throw Error('전송 기록은 1~10,000행까지 등록할 수 있습니다.');
   const rows = new Map();
   for (const [index, item] of input.entries()) {
-    const {number, name, worker, service, kind, minutes, start, end, active} = item ?? {};
+    const {number, name, worker, service, kind, minutes, start, end, active, correctedAt} = item ?? {};
     if (![name, worker, service, kind].every(v => typeof v === 'string' && v.trim() && v.length <= 100) ||
         typeof number !== 'string' || !/^L\d{10}$/.test(number) || !validTime(start) ||
         (end !== null && (!validTime(end) || end <= start)) ||
         !(minutes === null || (Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440)) ||
-        typeof active !== 'boolean') throw Error((index+2)+'행의 인적사항, 시간 또는 사용여부를 확인해 주세요.');
+        typeof active !== 'boolean' ||
+        (correctedAt !== undefined && (typeof correctedAt !== 'string' || !/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(correctedAt)))) throw Error((index+2)+'행의 인적사항, 시간 또는 사용여부를 확인해 주세요.');
     if (start.slice(0,7) !== month) throw Error((index+2)+'행이 조회 월과 다릅니다. '+start.slice(0,7)+' 자료입니다.');
     const row = {number,name,worker,service,kind,minutes,start,end,active};
+    if (correctedAt !== undefined) row.correctedAt = correctedAt;
     rows.set(JSON.stringify(row),row);
   }
   return [...rows.values()].sort((a,b) => a.start.localeCompare(b.start));

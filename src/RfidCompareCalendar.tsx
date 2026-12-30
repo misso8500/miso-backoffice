@@ -5,7 +5,7 @@ import type { ReviewCase } from '../shared/calendar-exceptions.mjs';
 import type { PlanVisit, PlanWarning } from '../shared/schedule-changes.mjs';
 import './design/rfid-compare.css';
 
-export type CompareFilter = 'all' | 'ok' | 'edit' | 'miss';
+export type CompareFilter = 'all' | 'ok' | 'fixed' | 'edit' | 'miss';
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 // 좁은 칸에서는 대시 앞에서 줄을 바꾼다.
 const split = (t: string) => { const i = t.indexOf('–'); return i < 0 ? t : <>{t.slice(0, i)}<wbr/>{t.slice(i)}</>; };
@@ -21,17 +21,22 @@ export function sentText(entry: ReviewCase, short = false) {
   return `${hm(actual.start)}–${actual.end ? hm(actual.end) : short ? '?' : '종료 없음'}`;
 }
 
+// 전송수정일 "2026-12-04 18:53" → "수정 12/4".
+export const fixedText = (stamp: string) => `수정 ${Number(stamp.slice(5, 7))}/${Number(stamp.slice(8, 10))}`;
+
 // 결과 칩. calendar=true면 달력 칸용 짧은 글.
 export function ResultChip({ entry, calendar = false }: { entry: ReviewCase; calendar?: boolean }) {
   const r = visitResult(entry);
   const progress = !r.progress ? '' : calendar ? <b className="rfid-cmp-prog" role="img" aria-label="처리 중" title="처리 중"/> : ' · 처리 중';
   if ((entry.item.plan as PlanVisit | null)?.cancelled) return <span className="rfid-cmp-chip" data-tone="cancel">취소됨</span>;
   if (r.kind === 'wait') return <span className="rfid-cmp-chip" data-tone="wait">예정</span>;
-  if (r.resolved && r.kind !== 'ok') return <span className="rfid-cmp-chip" data-tone="resolved"><i>✓</i>조치함</span>;
+  if (r.resolved && r.kind !== 'ok' && r.kind !== 'fixed') return <span className="rfid-cmp-chip" data-tone="resolved"><i>✓</i>조치함</span>;
+  const fixed = r.correctedAt ? <small className="rfid-cmp-fixed">{fixedText(r.correctedAt)}</small> : null;
+  if (r.kind === 'fixed') return <span className="rfid-cmp-chip" data-tone="fixed" title="롱텀에서 전송수정된 건">{!calendar && <i>✎</i>}{calendar ? fixedText(r.correctedAt ?? '') : <>수정 전송 · {fixedText(r.correctedAt ?? '').slice(3)}</>}</span>;
   if (r.kind === 'ok') return <span className="rfid-cmp-chip" data-tone="ok"><i>✓</i>정상</span>;
   if (r.kind === 'edit') return r.check
     ? <span className="rfid-cmp-chip" data-tone="wait"><i>●</i>{calendar && progress}확인 필요{!calendar && progress}</span>
-    : <span className="rfid-cmp-chip" data-tone="edit"><i>●</i>{calendar && progress}일정 수정{!calendar && progress}</span>;
+    : <span className="rfid-cmp-chip" data-tone="edit"><i>●</i>{calendar && progress}일정 수정{!calendar && progress}{fixed}</span>;
   const what = r.miss === 'end' ? '종료' : '태그';
   return <span className="rfid-cmp-chip" data-tone="miss"><i>●</i>{calendar && progress}{calendar ? `${what} 누락` : `미전송 · ${what}`}{!calendar && progress}</span>;
 }

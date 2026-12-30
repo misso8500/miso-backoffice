@@ -36,7 +36,7 @@ const cases = () => [
 ];
 
 test('recipientSummary', () => {
-  assert.deepEqual(recipientSummary(cases()), { planDays: 3, ok: 1, edit: 1, miss: 1, open: 1, cancel: 0 });
+  assert.deepEqual(recipientSummary(cases()), { planDays: 3, ok: 1, fixed: 0, edit: 1, miss: 1, open: 1, cancel: 0 });
 });
 
 test('dayCells', () => {
@@ -55,5 +55,5 @@ test('casesByRecipient groups by number', () => {
 
 test('recipientSummary counts recorded cancels apart from ok', () => {
   const entry = { status: '', open: false, item: { date: '2026-12-03', plan: { date: '2026-12-03', start: '09:00', end: '12:00', cancelled: true }, actual: null, flags: ['취소됨'] } };
-  assert.deepEqual(recipientSummary([entry]), { planDays: 1, ok: 0, edit: 0, miss: 0, open: 0, cancel: 1 });
+  assert.deepEqual(recipientSummary([entry]), { planDays: 1, ok: 0, fixed: 0, edit: 0, miss: 0, open: 0, cancel: 1 });
 });

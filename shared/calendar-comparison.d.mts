@@ -9,5 +9,6 @@ export type Comparison={
 };
 export const pendingFlags:string[];
 export const okFlags:string[];
+export const correctedFlag:string;
 export function needsReview(item:Comparison):boolean;
 export function compareCalendar(people:Person[],rows:Transfer[],now:string,through:string):Comparison[];

@@ -34,12 +34,14 @@
 .rfid-cmp-tabs button { border: 0; background: none; border-radius: 6px; padding: 5px 14px; }
 .rfid-cmp-tabs button[aria-selected=true] { background: var(--surface); font-weight: var(--weight-strong); box-shadow: 0 0 0 1px var(--line); }
 .rfid-cmp-tallyline { display: flex; border-bottom: 1px solid var(--line); }
-.rfid-cmp-tally { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rfid-cmp-tally { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .rfid-cmp-tally button { border: 0; border-right: 1px solid var(--line); background: var(--surface); padding: 10px 16px; text-align: left; display: grid; min-width: 0; }
 .rfid-cmp-tally strong { font-size: var(--text-title); font-weight: var(--weight-strong); line-height: 1.2; }
 .rfid-cmp-tally span { color: var(--ink-muted); font-size: var(--text-caption); }
 .rfid-cmp-tally [data-k=ok] { background: var(--state-success-surface); }
 .rfid-cmp-tally [data-k=ok] strong { color: var(--state-success); }
+.rfid-cmp-tally [data-k=fixed] { background: var(--info-surface); }
+.rfid-cmp-tally [data-k=fixed] strong { color: var(--info-text); }
 .rfid-cmp-tally [data-k=edit] { background: var(--state-warning-surface); }
 .rfid-cmp-tally [data-k=edit] strong { color: var(--state-warning); }
 .rfid-cmp-tally [data-k=miss] { background: var(--state-danger-surface); }
@@ -63,6 +65,8 @@
 .rfid-cmp-chip { display: inline-flex; gap: 4px; align-items: center; font-size: var(--text-caption); font-weight: var(--weight-strong); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
 .rfid-cmp-chip i { font-style: normal; }
 .rfid-cmp-chip[data-tone=ok] { background: var(--state-success-surface); color: var(--state-success); }
+.rfid-cmp-chip[data-tone=fixed] { background: var(--info-surface); color: var(--info-text); }
+.rfid-cmp-fixed { margin-left: 4px; font-weight: var(--weight-regular); }
 .rfid-cmp-chip[data-tone=edit] { background: var(--state-warning-surface); color: var(--state-warning); }
 .rfid-cmp-chip[data-tone=miss] { background: var(--state-danger-surface); color: var(--state-danger); }
 .rfid-cmp-chip[data-tone=resolved], .rfid-cmp-chip[data-tone=wait] { background: var(--surface-sunken); color: var(--ink-muted); }
@@ -82,10 +86,12 @@
 .rfid-cmp-plan { color: var(--brand); font-variant-numeric: tabular-nums; }
 .rfid-cmp-sent { font-variant-numeric: tabular-nums; }
 .rfid-cmp-cell .rfid-cmp-chip { margin-top: auto; padding: 1px 7px; align-self: flex-start; max-width: 100%; box-sizing: border-box; display: block; overflow: hidden; text-overflow: ellipsis; }
+.rfid-cmp-cell .rfid-cmp-chip[data-tone=fixed] { white-space: normal; border-radius: 8px; }
 .rfid-cmp-prog { display: inline-block; width: 9px; height: 9px; margin-right: 3px; border: 2px solid currentColor; border-radius: 50%; box-sizing: border-box; vertical-align: middle; }
 .rfid-cmp-chip i:has(+ .rfid-cmp-prog) { display: none; }
 .rfid-cmp-extra { color: var(--ink-muted); font-size: var(--text-caption); }
 .rfid-cmp-cell[data-tone=ok] { border-color: color-mix(in srgb, var(--state-success) 35%, var(--surface)); }
+.rfid-cmp-cell[data-tone=fixed] { background: var(--info-surface); border-color: color-mix(in srgb, var(--info-text) 35%, var(--surface)); }
 .rfid-cmp-cell[data-tone=edit] { background: var(--state-warning-surface); border-color: color-mix(in srgb, var(--state-warning) 35%, var(--surface)); }
 .rfid-cmp-cell[data-tone=miss] { background: var(--state-danger-surface); border-color: color-mix(in srgb, var(--state-danger) 35%, var(--surface)); }
 .rfid-cmp-cell[data-tone=resolved] { background: var(--surface-sunken); }
@@ -108,10 +114,12 @@
 .rfid-cmp-row:hover td { background: var(--canvas); }
 .rfid-cmp-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rfid-cmp-time[data-tone=miss] { color: var(--state-danger); font-weight: var(--weight-strong); }
+.rfid-cmp-time[data-tone=fixed] { color: var(--info-text); font-weight: var(--weight-strong); }
 .rfid-cmp-time[data-tone=edit] { color: var(--state-warning); font-weight: var(--weight-strong); }
 .rfid-cmp-bar { position: relative; height: 18px; width: 180px; background: var(--surface-sunken); border-radius: 3px; }
 .rfid-cmp-bar i { position: absolute; top: 2px; height: 6px; border-radius: 2px; background: var(--brand-line); }
 .rfid-cmp-bar em { position: absolute; bottom: 2px; height: 6px; border-radius: 2px; background: var(--state-success); }
+.rfid-cmp-bar em[data-tone=fixed] { background: var(--info-text); }
 .rfid-cmp-bar em[data-tone=edit] { background: var(--state-warning); }
 .rfid-cmp-bar em[data-tone=open] { background: repeating-linear-gradient(90deg, var(--state-danger) 0 4px, transparent 4px 7px); }
 .rfid-cmp-act td { background: var(--canvas); padding: 10px 16px 12px 48px; }

@@ -1,15 +1,19 @@
-import {pendingFlags,okFlags} from './calendar-comparison.mjs';
+import {pendingFlags,okFlags,correctedFlag} from './calendar-comparison.mjs';
 
 const CHECK=['수급자 확인','연결 확인','미사용 기록 있음','달력 미등록'];
 const RESOLVED=['예외 처리 완료','재점검 정상'];
 const PROGRESS=['처리 중','변경 후 재확인'];
 
-// Priority: wait > miss/tag > miss/end > edit > ok.
+// Priority: wait > miss/tag > miss/end > edit > fixed > ok.
+// fixed = 롱텀에서 전송수정된 건(수정 전송). correctedAt은 수정일 표시용.
 export function visitResult(entry) {
-  const flags=entry.item.flags;
+  const all=entry.item.flags;
   const resolved=RESOLVED.includes(entry.status);
   const progress=PROGRESS.includes(entry.status);
-  const base={resolved,progress};
+  const correctedAt=all.includes(correctedFlag)?entry.item.actual?.correctedAt:undefined;
+  const base=correctedAt?{resolved,progress,correctedAt}:{resolved,progress};
+  const flags=all.filter(f=>f!==correctedFlag);
+  if(!flags.length)return {kind:'fixed',...base};
   if(flags.some(f=>pendingFlags.includes(f)))return {kind:'wait',...base};
   if(flags.includes('전송기록 없음'))return {kind:'miss',miss:'tag',...base};
   if(flags.includes('종료미전송'))return {kind:'miss',miss:'end',...base};
@@ -22,7 +26,7 @@ export function visitResult(entry) {
 }
 
 export function recipientSummary(cases) {
-  const out={planDays:0,ok:0,edit:0,miss:0,open:0,cancel:0};
+  const out={planDays:0,ok:0,fixed:0,edit:0,miss:0,open:0,cancel:0};
   const days=new Set();
   for(const entry of cases) {
     if(entry.item.plan)days.add(entry.item.date);
@@ -36,7 +40,7 @@ export function recipientSummary(cases) {
   return out;
 }
 
-const SEVERITY={ok:0,wait:1,edit:2,miss:3};
+const SEVERITY={ok:0,fixed:1,wait:2,edit:3,miss:4};
 
 export function dayCells(cases) {
   const byDate=new Map();
