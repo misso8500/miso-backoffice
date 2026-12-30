@@ -1,9 +1,12 @@
 import { normalizeName, normalizeNumber } from './service-calendar.mjs';
 import { checkRfid } from './rfid-review.mjs';
 export const pendingFlags = ['예정', '진행 중', '자료 범위 미확인', '전송자료 없음'];
+// Schedule-change verdicts that are not errors.
+export const okFlags = ['정상', '취소됨', '요원 다름'];
 // '수정 전송'은 롱텀에서 이미 고친 건이라 그것만으로는 열린 건이 아니다.
 export const correctedFlag = '수정 전송';
-export const needsReview = (item) => item.flags.some(flag => flag !== '정상' && flag !== correctedFlag && !pendingFlags.includes(flag));
+export const needsReview = (item) => item.flags.some(flag => !okFlags.includes(flag) && flag !== correctedFlag && !pendingFlags.includes(flag));
+const workerName = (w) => typeof w === 'string' ? w : w?.name ?? '';
 const seconds = (stamp) => Date.parse(stamp.replace(' ', 'T') + 'Z') / 1000;
 const start = (plan) => seconds(plan.date + ' ' + plan.start + ':00');
 const end = (plan) => seconds(plan.date + ' ' + plan.end + ':00');
@@ -78,8 +81,12 @@ export function compareCalendar(people, rows, now, through) {
         else
             group(person, number, date).active.push(actual);
     }
-    for (const { person, number, date, plans, active, unused } of days.values()) {
+    for (let { person, number, date, plans, active, unused } of days.values()) {
         const base = { name: person.name, number, date };
+        const cancelled = plans.filter(p => p.cancelled);
+        plans = plans.filter(p => !p.cancelled);
+        for (const plan of cancelled)
+            result.push({ ...base, plan, flags: ['취소됨'] });
         const { matches, extra } = pairDay(plans, active);
         const ambiguous = extra.length > 0 && matches.size < plans.length;
         for (const plan of plans) {
@@ -98,8 +105,12 @@ export function compareCalendar(people, rows, now, through) {
                 flags.push(status === '계획 불일치' || status === '초과전송' ? '시간 차이' : status);
             if (b === null && Math.abs(a - from) > 1800)
                 flags.push('시간 차이');
-            if (normalizeName(plan.worker) !== normalizeName(actual.worker))
-                flags.push('제공자 변경');
+            const original = plan.original;
+            if (original && (original.start !== plan.start || original.end !== plan.end) && flags.includes('시간 차이') &&
+                Math.abs(a - start(original)) < Math.abs(a - from))
+                flags.push('일정 수정');
+            if (normalizeName(workerName(plan.worker)) !== normalizeName(actual.worker))
+                flags.push(original && normalizeName(workerName(original.worker)) === normalizeName(actual.worker) ? '요원 다름' : '제공자 변경');
             if (!actual.minutes)
                 flags.push('총시간 확인');
             result.push({ ...base, plan, actual, flags: flags.length ? flags : ['정상'], startDelta: a - from, endDelta: b === null ? undefined : b - to });

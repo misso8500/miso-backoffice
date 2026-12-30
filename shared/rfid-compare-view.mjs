@@ -1,4 +1,4 @@
-import {pendingFlags,correctedFlag} from './calendar-comparison.mjs';
+import {pendingFlags,okFlags,correctedFlag} from './calendar-comparison.mjs';
 
 const CHECK=['수급자 확인','연결 확인','미사용 기록 있음','달력 미등록'];
 const RESOLVED=['예외 처리 완료','재점검 정상'];
@@ -17,7 +17,7 @@ export function visitResult(entry) {
   if(flags.some(f=>pendingFlags.includes(f)))return {kind:'wait',...base};
   if(flags.includes('전송기록 없음'))return {kind:'miss',miss:'tag',...base};
   if(flags.includes('종료미전송'))return {kind:'miss',miss:'end',...base};
-  if(flags.some(f=>f!=='정상')) {
+  if(flags.some(f=>!okFlags.includes(f))) {
     const result={kind:'edit',...base};
     if(flags.some(f=>CHECK.includes(f)))result.check=true;
     return result;
@@ -26,12 +26,14 @@ export function visitResult(entry) {
 }
 
 export function recipientSummary(cases) {
-  const out={planDays:0,ok:0,fixed:0,edit:0,miss:0,open:0};
+  const out={planDays:0,ok:0,fixed:0,edit:0,miss:0,open:0,cancel:0};
   const days=new Set();
   for(const entry of cases) {
     if(entry.item.plan)days.add(entry.item.date);
     const {kind}=visitResult(entry);
-    if(kind!=='wait')out[kind]++;
+    // 기록된 취소는 정상 전송으로 세지 않고 따로 센다.
+    if(entry.item.plan?.cancelled)out.cancel++;
+    else if(kind!=='wait')out[kind]++;
     if(entry.open)out.open++;
   }
   out.planDays=days.size;

@@ -14,6 +14,7 @@ import {createStaffCounselingStore} from './staff-counseling.mjs';
 import {createInstitutionStore} from './institution-resources.mjs';
 import {createRecipientImportStore} from './recipient-import.mjs';
 import {createProspectStore} from './prospects.mjs';
+import {createScheduleChangeStore} from './schedule-changes.mjs';
 import {createServicePauseStore, heldTaskSql, assertVisitAvailable} from './service-pauses.mjs';
 import {recipientNotDeleted} from './recipient-deletions.mjs';
 import { createRfidStore } from './work-rfid.mjs';
@@ -171,6 +172,7 @@ function createWorkStore(transaction, canEdit, options = {}, pool) {
     ...createTransferStore(transaction),
     ...createCalendarReviewStore(transaction),
     ...createRfidStore(transaction, read),
+    ...createScheduleChangeStore(transaction),
     ...createCopayStore(transaction, read),
     ...createPayrollStore(transaction, read, Boolean(pool?.query)),
     ...createPayrollRequestStore(transaction),
@@ -369,6 +371,7 @@ export function createSqliteWorkStore(db, canEdit, options = {}) {
     if (!memoColumns.some(column => column.name === name)) db.exec(`ALTER TABLE work_quick_memos ADD COLUMN ${name} TEXT`);
   }
   db.exec(readFileSync(new URL('./prospects-schema.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./schedule-changes-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./institution-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./staff-counseling-schema.sql', import.meta.url), 'utf8'));
   if (!db.prepare('PRAGMA table_info(work_tasks)').all().some(column => column.name === 'roster_assignee_id')) db.exec('ALTER TABLE work_tasks ADD COLUMN roster_assignee_id TEXT REFERENCES work_assignees(id)');

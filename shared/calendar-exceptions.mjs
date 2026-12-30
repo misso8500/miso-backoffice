@@ -6,6 +6,7 @@ function canonical(values) {
   return JSON.stringify(values,(_key,value)=>value && typeof value==='object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])) : value);
 }
+// item.plan can carry schedule-change fields (changeId, original, cancelled, workerId), so a recorded change alters this hash.
 export const evidence=item=>canonical([item.number,item.name,item.date,item.plan,item.actual,item.flags]);
 
 // Follow a corrected visit only when either its original plan or its actual

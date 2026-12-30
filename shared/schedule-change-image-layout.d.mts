@@ -1,0 +1,11 @@
+import type {ScheduleEntry} from './service-calendar.mjs';
+import type {Change} from './schedule-changes.mjs';
+export type Share={id:string;changeIds:string[];createdAt:string;actorName?:string};
+export type Candidate=Change&{sent:boolean};
+export type Segment={text:string;style:'plain'|'struck'|'new'};
+export type ImageCell={date:string;day:number;dow:number;highlight:boolean;tone:''|'sun'|'sat';holiday:string;label:string;lines:Segment[][]};
+export type ImageLayout={title:string;printed:string;header:[string,string][];weeks:(ImageCell|null)[][];list:{date:string;text:string;reason:string}[]};
+export function maskPrivate(text:string):string;
+export function copayText(reductionType:string):string;
+export function imageCandidates(changes:Change[],shares:Share[]):Candidate[];
+export function buildImageLayout(input:{month:string;recipient:{name:string;grade?:string;reductionType?:string};calendar:ScheduleEntry[];changes:Change[];fresh:Iterable<string>;holidays?:string[];printedAt:string}):ImageLayout;

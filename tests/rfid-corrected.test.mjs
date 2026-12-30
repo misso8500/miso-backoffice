@@ -67,7 +67,7 @@ test('수정 전송은 누락이 아니라 따로 판정하고, 시간 차이는
   assert.deepEqual(cases.map(c=>visitResult(c).kind),['ok','fixed','edit','miss']);
   assert.equal(visitResult(cases[1]).correctedAt,'2026-12-04 18:53');
   assert.equal(visitResult(cases[2]).correctedAt,'2026-12-05 10:00');
-  assert.deepEqual(recipientSummary(cases),{planDays:4,ok:1,fixed:1,edit:1,miss:1,open:2});
+  assert.deepEqual(recipientSummary(cases),{planDays:4,ok:1,fixed:1,edit:1,miss:1,open:2,cancel:0});
   assert.equal(dayCells(cases).get('2026-12-02').tone,'fixed');
   assert.equal(dayCells([cases[0],{...cases[1],item:{...cases[1].item,date:'2026-12-01'}}]).get('2026-12-01').tone,'fixed');
 });

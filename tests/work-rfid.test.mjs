@@ -22,14 +22,14 @@ test('RFID schedule handles leap months, weekdays, Saturdays, designated dates a
 
 for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly settings and checks persist independently with conflict protection`, async t => {
   const db = new DatabaseSync(':memory:'); t.after(() => db.close());
-  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER); INSERT INTO recipients(id,name,operational_name,service_start_date,service_end_date,enabled) VALUES('a','A','','2000-01-01','2999-12-31',1),('b','B','','','',1);");
+  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,reduction_type TEXT DEFAULT '일반'); INSERT INTO recipients(id,name,operational_name,service_start_date,service_end_date,enabled) VALUES('a','A','','2000-01-01','2999-12-31',1),('b','B','','','',1);");
   db.exec("ALTER TABLE recipients ADD COLUMN long_term_care_number TEXT DEFAULT 'L1'; ALTER TABLE recipients ADD COLUMN is_draft INTEGER DEFAULT 0; ALTER TABLE recipients ADD COLUMN care_grade TEXT DEFAULT ''; CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);")
   const bridge = { async connect() { return { async query(sql, params = []) {
     if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) { db.exec(sql); return { rows: [] }; }
     const values = [], converted = sql.replace(/ FOR UPDATE$/, '').replace(/\$(\d+)/g, (_, n) => { values.push(params[Number(n) - 1]); return '?'; });
     const rows = db.prepare(converted).all(...values); return { rows, rowCount: rows.length };
   }, release() {} }; } };
-  if (mode === 'postgres-adapter') db.exec(readFileSync(new URL('../server/work-task-schema.sql', import.meta.url), 'utf8') + readFileSync(new URL('../server/work-journal-schema.sql', import.meta.url), 'utf8')+readFileSync(new URL('../server/care-settings-schema.sql',import.meta.url),'utf8'));
+  if (mode === 'postgres-adapter') db.exec(readFileSync(new URL('../server/work-task-schema.sql', import.meta.url), 'utf8') + readFileSync(new URL('../server/work-journal-schema.sql', import.meta.url), 'utf8')+readFileSync(new URL('../server/care-settings-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/schedule-changes-schema.sql',import.meta.url),'utf8'));
   if(mode==='postgres-adapter')db.exec('CREATE TABLE staff_directory_profiles(id TEXT PRIMARY KEY,anchor_contract_id TEXT,payload TEXT);');
   const store = mode === 'sqlite' ? createSqliteWorkStore(db, () => true) : createPostgresWorkStore(bridge, () => true);
   const current = { me: { id: 'tester' } };
@@ -169,7 +169,7 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly s
 
 for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID bulkCheck checks every recipient on clean weekdays and skips days with open issues`, async t => {
   const db = new DatabaseSync(':memory:'); t.after(() => db.close());
-  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT DEFAULT 'L1',is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT ''); INSERT INTO recipients(id,name,operational_name,enabled) VALUES('a','A','',1),('b','B','',1),('c','C','',1); CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
+  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT DEFAULT 'L1',is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',reduction_type TEXT DEFAULT '일반'); INSERT INTO recipients(id,name,operational_name,enabled) VALUES('a','A','',1),('b','B','',1),('c','C','',1); CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
   const bridge = { async connect() { return { async query(sql, params = []) {
     if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) { db.exec(sql); return { rows: [] }; }
     const values = [], converted = sql.replace(/ FOR UPDATE$/, '').replace(/\$(\d+)/g, (_, n) => { values.push(params[Number(n) - 1]); return '?'; });
@@ -220,7 +220,7 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID bulkCheck
 
 for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: bulkCheck blocks a plan mismatch only when plan data was compared`, async t => {
   const db = new DatabaseSync(':memory:'); t.after(() => db.close());
-  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT DEFAULT 'L1',is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT ''); INSERT INTO recipients(id,name,operational_name,enabled) VALUES('a','A','',1); CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
+  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT DEFAULT 'L1',is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',reduction_type TEXT DEFAULT '일반'); INSERT INTO recipients(id,name,operational_name,enabled) VALUES('a','A','',1); CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
   const bridge = { async connect() { return { async query(sql, params = []) {
     if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) { db.exec(sql); return { rows: [] }; }
     const values = [], converted = sql.replace(/ FOR UPDATE$/, '').replace(/\$(\d+)/g, (_, n) => { values.push(params[Number(n) - 1]); return '?'; });

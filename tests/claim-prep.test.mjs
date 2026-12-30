@@ -8,7 +8,7 @@ import {evidence} from '../shared/calendar-exceptions.mjs';
 // Fictional people only. 가: one unresolved anomaly; 나: one anomaly closed with a reason; 다: transfers only, no calendar.
 async function setup(t,numberA='L0000000001'){
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
-  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT,is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',resident_number TEXT);");
+  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT,is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',reduction_type TEXT DEFAULT '일반',resident_number TEXT);");
   db.exec(`INSERT INTO recipients(id,name,operational_name,birth_date,service_start_date,service_end_date,enabled,long_term_care_number,resident_number) VALUES('a','가','','1940-01-01','2000-01-01','2999-12-31',1,'${numberA}','400101-2999999'),('b','나','','','2000-01-01','2999-12-31',1,'L0000000002',''),('c','다','','','2000-01-01','2999-12-31',1,'L0000000003','');`);
   db.exec("CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
   const store=createSqliteWorkStore(db,()=>true),current={me:{id:'tester'}};
