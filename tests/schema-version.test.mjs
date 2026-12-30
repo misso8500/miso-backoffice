@@ -33,9 +33,11 @@ test("a new or changed schema is applied once under the lock and recorded", asyn
   const sql = "CREATE TABLE IF NOT EXISTS t (id int);";
   for (const pool of [fakePool({ missingTable: true }), fakePool({ stored: "old" })]) {
     assert.equal((await ensureSchema(pool, { sql })).applied, true);
-    assert.ok(pool.log.includes("SELECT pg_advisory_lock($1)"));
+    assert.equal(pool.log[1], "BEGIN");
+    assert.equal(pool.log[2], "SELECT pg_advisory_xact_lock($1)");
     assert.ok(pool.log.includes("CREATE TABLE"));
-    assert.equal(pool.log.at(-1), "SELECT pg_advisory_unlock($1)");
+    assert.equal(pool.log.at(-1), "COMMIT");
+    assert.ok(!pool.log.some(l => /pg_advisory_(lock|unlock)\(/.test(l)), "세션 잠금은 트랜잭션 모드에서 엉뚱한 연결에 남는다");
     assert.equal(pool.hash, schemaHash(sql));
     assert.deepEqual(pool.released, [undefined]);
     assert.equal((await ensureSchema(pool, { sql })).applied, false);
@@ -57,5 +59,18 @@ test("a failing schema still unlocks and is not recorded", async () => {
   pool.connect = async () => ({ query: failing, release: (d) => pool.released.push(d) });
   await assert.rejects(ensureSchema(pool, { sql: "BROKEN" }), /syntax/);
   assert.equal(pool.hash, "old");
-  assert.equal(pool.log.at(-1), "SELECT pg_advisory_unlock($1)");
+  assert.equal(pool.log.at(-1), "ROLLBACK");
+});
+
+test("a schema finished by another instance while waiting commits without DDL", async () => {
+  const sql = "CREATE TABLE IF NOT EXISTS t (id int);";
+  const pool = fakePool({ stored: "old" });
+  const base = pool.query;
+  let lookups = 0;
+  const racing = async (s, p) => { if (s.startsWith("SELECT hash") && ++lookups === 2) return { rows: [{ hash: schemaHash(sql) }] }; return base(s, p); };
+  pool.query = racing;
+  pool.connect = async () => ({ query: racing, release: (d) => pool.released.push(d) });
+  assert.equal((await ensureSchema(pool, { sql })).applied, false);
+  assert.equal(pool.log.filter(l => l === "CREATE TABLE").length, 1, "only the version table, not schema.sql");
+  assert.equal(pool.log.at(-1), "COMMIT");
 });

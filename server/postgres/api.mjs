@@ -39,7 +39,8 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   max: Number(process.env.PG_POOL_MAX ?? (process.env.VERCEL ? 1 : 5)),
   connectionTimeoutMillis: 10000,
-  idleTimeoutMillis: 30000,
+  // Vercel에서는 함수가 여러 대 뜬다. 쉬는 연결을 오래 쥐면 Supabase 연결 자리가 빨리 찬다.
+  idleTimeoutMillis: process.env.VERCEL ? 5000 : 30000,
   ssl:
     process.env.PGSSLMODE === "require" || process.env.DATABASE_URL?.includes("sslmode=require")
       ? { rejectUnauthorized: false }
