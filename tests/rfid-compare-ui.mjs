@@ -293,7 +293,7 @@ try{
     await page.route('**/api/work/**',async route=>{
       const url=new URL(route.request().url()),p=url.pathname,month=url.searchParams.get('month'),method=route.request().method();
       if(p.endsWith('/schedule-changes')){
-        if(method==='GET'){assert.equal(url.searchParams.get('recipientId'),'a');return route.fulfill({json:{changes:month===M?changes:[],shares:month===M?shares:[]}});}
+        if(method==='GET'){assert.equal(url.searchParams.get('recipientId'),null,'일정 변경은 수급자별이 아니라 그 달 전체를 한 번에 받는다');return route.fulfill({json:{changes:month===M?changes:[],shares:month===M?shares:[]}});}
         const body=route.request().postDataJSON();posts.push(body);
         if(body.reason==='충돌')return route.fulfill({status:409,json:{error:'이 변경 요청은 이미 다른 내용으로 처리되었습니다.'}});
         const change={id:body.requestId,month:body.month,recipientId:body.recipientId,date:body.date,kind:body.kind,before:body.before,after:body.after,...(body.targetId?{targetId:body.targetId}:{}),reason:body.reason,actorId:'u',actorName:'담당자',createdAt:new Date(Date.UTC(2026,11,20,3,10+clock++)).toISOString()};
@@ -302,7 +302,7 @@ try{
       if(p.endsWith('/service-workers'))return route.fulfill({json:{workers:[{id:'c1',name:'가상요원',enabled:true,isDraft:false},{id:'c2',name:'박가상',enabled:true,isDraft:false},{id:'c3',name:'퇴사가상',enabled:false,isDraft:false}]}});
       if(p.endsWith('/schedule-change-shares')){
         const body=route.request().postDataJSON();sharePosts.push(body);
-        const share={id:body.requestId,changeIds:body.changeIds,actorName:'담당자',createdAt:new Date(Date.UTC(2026,11,20,4,clock++)).toISOString()};
+        const share={id:body.requestId,recipientId:body.recipientId,changeIds:body.changeIds,actorName:'담당자',createdAt:new Date(Date.UTC(2026,11,20,4,clock++)).toISOString()};
         shares.push(share);return route.fulfill({json:{share}});
       }
       if(p.endsWith('/rfid'))return route.fulfill({json:{month,rows:month===M?people:people.map(r=>({...r,schedule:[]}))}});

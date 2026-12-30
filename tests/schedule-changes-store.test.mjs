@@ -82,6 +82,15 @@ for(const mode of ['sqlite','postgres-adapter']){
   await assert.rejects(store.addScheduleChangeShare({...body,recipientId:'other',requestId:randomUUID()},actor),{status:404});
   assert.deepEqual((await store.scheduleChanges(month,'other')).shares,[]);
  });
+ test(`${mode}: 수급자를 빼면 그 달 전체 변경과 보냄 기록을 한 번에 준다`,async t=>{
+  const {store}=setup(t,mode);
+  const a=(await store.addScheduleChange(move(),actor)).change;
+  const {share}=await store.addScheduleChangeShare({month,recipientId:recipient,changeIds:[a.id],requestId:randomUUID()},actor);
+  const all=await store.scheduleChanges(month);
+  assert.deepEqual(all.changes,[a]);assert.deepEqual(all.shares,[share]);assert.equal(all.shares[0].recipientId,recipient);
+  assert.deepEqual(await store.scheduleChanges('2026-11'),{changes:[],shares:[]});
+  await assert.rejects(store.scheduleChanges('2026-13'),{status:400});
+ });
 }
 
 test('서버 대조용: 그 달 변경 기록을 수급자별로 묶어 계획에 합친다',async t=>{
