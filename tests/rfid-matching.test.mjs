@@ -63,6 +63,8 @@ test('달력 충돌, 중지, 불완전한 실적과 중복 근무조건은 자�
   const decide=(p={},v={})=>assignmentDecision({...pair,...v},{...person,...p},{workConditions:{conditions}},false);
   assert.equal(decide().type,'방문');
   assert.equal(decide({schedule:[{date:day,worker:'을',kind:'방문'}]}).reason,'예정 제공자·구분 확인');
+  // 달력에 요원이 여럿 적힌 방문(5등급 인지활동형: 요양보호사+프로그램관리자)은 그중 한 명이면 된다.
+  assert.equal(decide({schedule:[{date:day,worker:'갑,관리자',kind:'방문'}]}).type,'방문');
   assert.equal(decide({servicePaused:true}).reason,'수급자 상태 확인');
   assert.equal(decide({},{incomplete:1}).reason,'제공 기록 확인');
   assert.match(decide({schedule:[{date:day,worker:'을',kind:'방문'}]}).detail,/2026-01-01/);
