@@ -112,12 +112,15 @@ try{
     // 명단
     const list=screen.getByRole('navigation',{name:'수급자 명단'});
     const items=list.locator('li button');
-    await items.first().getByText('가상하나').waitFor();
-    assert.deepEqual(await items.locator('.rfid-cmp-name').allTextContents(),['가상하나','가상둘','가상셋']);
-    assert.equal((await items.nth(0).locator('.rfid-cmp-badge').textContent()).trim(),'2');
-    assert.equal((await items.nth(1).locator('.rfid-cmp-badge').textContent()).trim(),'1');
-    assert.equal((await items.nth(2).locator('.rfid-cmp-badge').textContent()).trim(),'달력 없음');
+    await items.first().getByText('가상둘').waitFor();
+    // 가나다순: 열린 건이 많은 가상하나(2건)도 위로 올라가지 않는다.
+    assert.deepEqual(await items.locator('.rfid-cmp-name').allTextContents(),['가상둘','가상셋','가상하나']);
+    assert.equal((await items.nth(0).locator('.rfid-cmp-badge').textContent()).trim(),'1');
+    assert.equal((await items.nth(1).locator('.rfid-cmp-badge').textContent()).trim(),'달력 없음');
+    assert.equal((await items.nth(2).locator('.rfid-cmp-badge').textContent()).trim(),'2');
     assert.equal(await items.nth(0).getAttribute('aria-current'),'true');
+    await items.nth(2).click();
+    assert.equal(await items.nth(2).getAttribute('aria-current'),'true');
     // 숫자 줄
     const tally=screen.getByRole('group',{name:'결과 숫자'});
     const value=async label=>(await tally.getByRole('button').filter({hasText:label}).locator('strong').textContent()).trim();
@@ -570,6 +573,8 @@ try{
     const managerDrop=screen.locator('.ds-file-drop').filter({hasText:'서비스관리자 RFID'});
     await managerDrop.getByText('12/19 등록 · 1건',{exact:false}).waitFor();
     await managerDrop.getByText('달력 시간 밖 1 · 방문 없음 1명',{exact:false}).waitFor();
+    // 명단은 가나다순(#90)이라 처음엔 가상둘이 골라진다. 판정이 많은 가상하나로 옮겨 본다.
+    await list.getByRole('button').filter({hasText:'가상하나'}).click();
     // 숫자 줄(청구 규칙 달)
     assert.deepEqual(await tally.getByRole('button').locator('span').allTextContents(),['계획','정상 전송','자동 포함','사유 필요','미전송']);
     assert.deepEqual([await value('계획'),await value('정상 전송'),await value('자동 포함'),await value('사유 필요'),await value('미전송')],['8일','2','2','8','1']);

@@ -163,13 +163,14 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   const report = useMemo(() => batch ? compareCalendar(people, batch.rows, now, through, { claimRules: claimRulesFor(month) }) : [], [people, batch, now, through, month]);
   const cases = useMemo(() => reviewCases(report, events ?? [], { claimRules: claimRulesFor(month) }), [report, events, month]);
   const byNumber = useMemo(() => casesByRecipient(cases) as unknown as Map<string, ReviewCase[]>, [cases]);
+  // 명단은 가나다순으로 둔다(QA). 열린 건이 많은 사람을 위로 올리지 않는다.
   const roster = useMemo(() => people.filter(r => r.selected || r.schedule?.length).map(row => {
     const number = normalizeNumber(row.careNumber ?? '');
     const all = byNumber.get(number) ?? [];
     // 일정 없는 날 직접 입력은 방문 판정과 따로 보인다.
     const own = all.filter(c => !isDirect(c)), direct = all.filter(isDirect);
     return { row, number, cases: own, direct, summary: recipientSummary(own), hasCalendar: !!row.schedule?.length };
-  }).sort((a, b) => b.summary.open - a.summary.open || Number(b.hasCalendar) - Number(a.hasCalendar) || a.row.name.localeCompare(b.row.name, 'ko')), [people, byNumber]);
+  }).sort((a, b) => a.row.name.localeCompare(b.row.name, 'ko') || a.number.localeCompare(b.number)), [people, byNumber]);
   const shownRoster = roster.filter(r => r.row.name.includes(query.trim()));
   const current = roster.find(r => r.number === selectedNumber) ?? roster[0];
   // 처음 고른 사람을 붙잡아 둔다. 조치로 명단 순서가 바뀌어도 화면이 다른 사람으로 넘어가지 않게.
