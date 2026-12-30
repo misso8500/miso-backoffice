@@ -73,7 +73,7 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
   const flags=[...new Set(report.flatMap(item=>item.flags))];
   const planCount=report.filter(item=>item.plan).length;
   const pending=report.filter(item=>item.flags.some(f=>pendingFlags.includes(f))).length;
-  const cases=useMemo(()=>reviewCases(report,events??[]),[report,events]);
+  const cases=useMemo(()=>reviewCases(report,events??[],{claimRules:claimRulesFor(month)}),[report,events,month]);
   const review=cases.filter(c=>c.open).length;
   const done=cases.filter(c=>c.status==='예외 처리 완료').length;
   const resolved=cases.filter(c=>c.status==='재점검 정상').length;

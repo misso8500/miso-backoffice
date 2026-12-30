@@ -9,7 +9,7 @@ import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
 import {snapshotReader} from './read-snapshot.mjs';
 import {claimRulesFor,compareCalendar} from '../shared/calendar-comparison.mjs';
-import {evidence,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
+import {evidence,legacyReasons,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
 import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs';
@@ -55,7 +55,7 @@ async function claimPrepIn(q,month) {
   const manager=await latestManagerVisits(q,month);
   const notes=await claimNotes(q,month);
   const longterm=await claimLongtermIn(q,month);
-  return {...claimPrepFrom(month,people,reviewCases(report,await readEvents(q,month)),batch,{changes,manager,notes}),longterm};
+  return {...claimPrepFrom(month,people,reviewCases(report,await readEvents(q,month),{claimRules:claimRulesFor(month)}),batch,{changes,manager,notes}),longterm};
 }
 
 export function createCalendarReviewStore(transaction) {
@@ -66,7 +66,7 @@ export function createCalendarReviewStore(transaction) {
         const result=[];
         for(const month of metric===null?dashboardMonths(end):[end]) {
           const {report,batch}=await comparison(q,month,latest);
-          const cases=reviewCases(report,await readEvents(q,month));
+          const cases=reviewCases(report,await readEvents(q,month),{claimRules:claimRulesFor(month)});
           const [record]=(await q('SELECT payload FROM work_claim_imports WHERE month=$1 ORDER BY version DESC LIMIT 1',[month])).rows;
           const data=summarizeMonth(month,batch,cases,record?JSON.parse(record.payload):null,metric);
           if(!data)throw workError(400,'통계 항목을 확인해 주세요.');
@@ -134,7 +134,7 @@ export function createCalendarReviewStore(transaction) {
       checkMonth(month);
       return transaction(async q=>{
         const {report,batch,people:calendarPeople}=await comparison(q,month,latest);
-        const cases=reviewCases(report,await readEvents(q,month));
+        const cases=reviewCases(report,await readEvents(q,month),{claimRules:claimRulesFor(month)});
         if(hoursOnly)return {rfidVersion:batch.version,through:batch.through,records:hourEvidence(cases)};
         const drafts=new Map((await q('SELECT evidence_hash,payload FROM work_manual_records WHERE month=$1',[month]))
           .rows.map(r=>[r.evidence_hash,JSON.parse(r.payload)]));
@@ -192,7 +192,7 @@ export function createCalendarReviewStore(transaction) {
       checkMonth(month);
       return transaction(async q=>{
         const {people,report}=await comparison(q,month,latest);
-        return manualLibrary(q,month,people,reviewCases(report,await readEvents(q,month)));
+        return manualLibrary(q,month,people,reviewCases(report,await readEvents(q,month),{claimRules:claimRulesFor(month)}));
       });
     },
     manualRecord(month,body,current,write) {
@@ -209,14 +209,14 @@ export function createCalendarReviewStore(transaction) {
     saveCalendarReview(month,body,current) {
       checkMonth(month);
       const {reason,note,done,version,previous,signature,orphan}=body;
-      if(!reasons.includes(reason)||typeof note!=='string'||note.length>500||
+      if(![...reasons,...legacyReasons].includes(reason)||typeof note!=='string'||note.length>500||
         (reason==='기타'&&!note.trim())||typeof done!=='boolean'||typeof orphan!=='boolean'||
         !Number.isInteger(previous)||typeof signature!=='string')throw workError(400,'사유와 처리 상태를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
       return transaction(async q=>{
         const {report,at}=await comparison(q,month,version);
         const conflict=changed;
         const events=await readEvents(q,month);
-        const matches=reviewCases(report,events).filter(c=>c.orphan===orphan&&evidence(c.item)===signature&&
+        const matches=reviewCases(report,events,{claimRules:claimRulesFor(month)}).filter(c=>c.orphan===orphan&&evidence(c.item)===signature&&
           (c.history.at(-1)?.seq??0)===previous);
         if(matches.length!==1)throw conflict();
         const [entry]=matches;

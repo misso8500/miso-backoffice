@@ -1,6 +1,11 @@
 import type {Comparison} from './calendar-comparison.mjs';
-export type ReviewEvent={id:number;seq:number;item:Comparison;orphan:boolean;reason:string;note:string;done:boolean;at:string;actor:string;version:number};
+export type ClaimEntry={kind:'태그미전송'|'시작미전송';start:string;end:string;worker:{id:string;name:string}};
+export type ReviewEvent={id:number;seq:number;item:Comparison;orphan:boolean;reason:string;note:string;done:boolean;at:string;actor:string;version:number;
+  claim?:ClaimEntry;direct?:boolean;cancelled?:boolean};
 export type ReviewCase={item:Comparison;history:ReviewEvent[];status:string;orphan:boolean;open:boolean};
+export type ReviewOptions={claimRules?:boolean};
 export const reasons:string[];
+export const legacyReasons:string[];
+export function reasonFlags(item:Comparison):string[];
 export function evidence(item:Comparison):string;
-export function reviewCases(report:Comparison[],events:ReviewEvent[]):ReviewCase[];
+export function reviewCases(report:Comparison[],events:ReviewEvent[],options?:ReviewOptions):ReviewCase[];
