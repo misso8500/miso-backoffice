@@ -61,9 +61,24 @@ for(const mode of ['sqlite','postgres-adapter']){
   await assert.rejects(store.addScheduleChange(rev('missing'),actor),{status:409});
  });
  test(`${mode}: 수정·삭제 경로가 없다`,async t=>{
-  const {store}=setup(t,mode);assert.deepEqual(Object.keys(store).sort(),['addScheduleChange','scheduleChanges']);
+  const {store}=setup(t,mode);assert.deepEqual(Object.keys(store).sort(),['addScheduleChange','addScheduleChangeShare','scheduleChanges']);
   const routes=readFileSync(new URL('../server/work-tasks.mjs',import.meta.url),'utf8');
   const block=routes.match(/path==='\/api\/work\/schedule-changes'\) \{[\s\S]*?\n    \}/)[0];
   assert.ok(!/PUT|PATCH|DELETE/.test(block));
+  const shareBlock=routes.match(/path==='\/api\/work\/schedule-change-shares'\) \{[\s\S]*?\n    \}/)[0];
+  assert.ok(!/PUT|PATCH|DELETE/.test(shareBlock));
+ });
+ test(`${mode}: 카톡 이미지 보냄 기록은 추가만, 같은 requestId는 한 번만, 남의 변경 id는 400`,async t=>{
+  const {store}=setup(t,mode);
+  const a=(await store.addScheduleChange(move(),actor)).change;
+  const body={month,recipientId:recipient,changeIds:[a.id],requestId:randomUUID()};
+  const first=await store.addScheduleChangeShare(body,actor),again=await store.addScheduleChangeShare(body,actor);
+  assert.deepEqual(again,first);assert.deepEqual(first.share.changeIds,[a.id]);assert.equal(first.share.actorName,'작성자');
+  const {shares}=await store.scheduleChanges(month,recipient);assert.deepEqual(shares,[first.share]);
+  await assert.rejects(store.addScheduleChangeShare({...body,changeIds:['nope']},actor),{status:409});
+  await assert.rejects(store.addScheduleChangeShare({...body,changeIds:['nope'],requestId:randomUUID()},actor),{status:400});
+  await assert.rejects(store.addScheduleChangeShare({...body,changeIds:[],requestId:randomUUID()},actor),{status:400});
+  await assert.rejects(store.addScheduleChangeShare({...body,recipientId:'other',requestId:randomUUID()},actor),{status:404});
+  assert.deepEqual((await store.scheduleChanges(month,'other')).shares,[]);
  });
 }

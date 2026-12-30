@@ -52,7 +52,7 @@ export function effectivePlan(calendarVisits,changes) {
     if(c.kind==='add') {
       const found=visits.find(v=>!v.cancelled&&!v.changeId&&matchesAfter(v,c.after));
       if(found){warnings.push({changeId:c.id,kind:'applied-in-calendar'});continue;}
-      visits.push(entry(c.after,{kind:'방문',changeId:c.id}));
+      visits.push(entry(c.after,{kind:'방문',changeId:c.id,origin:c.id}));
       continue;
     }
     const target=visits.find(v=>!v.cancelled&&sameTime(v,c.before));
@@ -67,7 +67,8 @@ export function effectivePlan(calendarVisits,changes) {
       }
       else {
         warnings.push({changeId:c.id,kind:'visit-missing'});
-        if(c.after)visits.push(entry(c.after,{kind:'방문',changeId:c.id,original:entry(c.before)}));
+        // origin은 나중 변경이 덮지 않는 처음 기록 id(이미지에서 같은 방문을 짝짓는 데 쓴다). 시간 변경은 after에 요원이 없어 before에서 잇는다.
+        if(c.after)visits.push(entry(c.after.worker===undefined&&c.before?.worker!==undefined?{...c.after,worker:c.before.worker}:c.after,{kind:'방문',changeId:c.id,origin:c.id,original:entry(c.before)}));
       }
       continue;
     }

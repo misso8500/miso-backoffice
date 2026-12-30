@@ -230,3 +230,23 @@
 @media (max-width: 760px) {
   .rfid-cmp-cell .rfid-cmp-chip[data-tone=cancel] { display: none; }
 }
+
+/* 카톡용 이미지 창 */
+.sc-img-dlg { width: min(980px, calc(100vw - 32px)); }
+.sc-img-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 14px; align-items: start; }
+.sc-img-preview { border: 1px solid var(--line); border-radius: 8px; overflow: auto; max-height: 62vh; background: var(--surface); }
+.sc-img-preview img { display: block; width: 100%; height: auto; }
+.sc-img-preview .sc-quiet { padding: 24px; }
+.sc-img-pick { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 6px; }
+.sc-img-pick legend { font-size: var(--text-small); font-weight: var(--weight-strong); padding: 0; margin-bottom: 6px; }
+.sc-img-pick ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 52vh; overflow: auto; }
+.sc-img-pick label { display: flex; gap: 8px; align-items: flex-start; font-size: var(--text-small); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; cursor: pointer; }
+.sc-img-pick label:has(input:checked) { border-color: var(--state-danger); background: var(--state-danger-surface); }
+.sc-img-pick input { margin-top: 2px; }
+.sc-img-pick b { font-variant-numeric: tabular-nums; margin-right: 4px; }
+.sc-img-pick i { font-style: normal; margin-left: 6px; font-size: var(--text-caption); color: var(--ink-muted); background: var(--surface-sunken-strong); border-radius: 999px; padding: 0 7px; }
+@media (max-width: 760px) {
+  .sc-img-body { grid-template-columns: 1fr; }
+  .sc-img-preview { max-height: 40vh; }
+  .sc-img-pick ul { max-height: none; }
+}

@@ -15,6 +15,9 @@ const fromRow=row=>({id:row.id,month:row.month,recipientId:row.recipient_id,date
   ...(row.target_id?{targetId:row.target_id}:{}),reason:row.reason,actorId:row.actor_id,actorName:row.actor_name??'',createdAt:row.created_at});
 const select=`SELECT c.*,m.name AS actor_name FROM schedule_changes c LEFT JOIN work_members m ON m.id=c.actor_id`;
 const list=async(q,month,recipient)=>(await q(`${select} WHERE c.month=$1 AND c.recipient_id=$2 ORDER BY c.created_at,c.id`,[month,recipient])).rows.map(fromRow);
+const shareRow=row=>({id:row.id,changeIds:JSON.parse(row.change_ids),actorName:row.actor_name??'',createdAt:row.created_at});
+const shareSelect=`SELECT s.*,m.name AS actor_name FROM schedule_change_shares s LEFT JOIN work_members m ON m.id=s.actor_id`;
+const shares=async(q,month,recipient)=>(await q(`${shareSelect} WHERE s.month=$1 AND s.recipient_id=$2 ORDER BY s.created_at,s.id`,[month,recipient])).rows.map(shareRow);
 
 // 방문 입력을 {date,start,end,worker?}로 정리한다. 담당자는 직원 목록에 있어야 한다.
 function visit(value,date,current,needWorker,check=true){
@@ -34,7 +37,32 @@ export function createScheduleChangeStore(transaction){
  return {
   async scheduleChanges(month,recipient){
    if(!monthValid(month))throw workError(400,'월을 확인해 주세요.');recipientId(recipient);
-   return transaction(async q=>({changes:await list(q,month,recipient)}));
+   return transaction(async q=>({changes:await list(q,month,recipient),shares:await shares(q,month,recipient)}));
+  },
+  // 카톡용 이미지를 내려받거나 공유할 때 그 이미지에 강조한 변경을 '보냄'으로 남긴다(추가만).
+  async addScheduleChangeShare(body,current){
+   const id=workRequestId(body?.requestId),month=body?.month;
+   if(!monthValid(month))throw workError(400,'월을 확인해 주세요.');
+   const recipient=recipientId(body.recipientId);
+   const ids=body.changeIds;
+   if(!Array.isArray(ids)||!ids.length||ids.length>500||ids.some(v=>typeof v!=='string'||!v||v.length>200)||new Set(ids).size!==ids.length)
+    throw workError(400,'보낸 변경을 확인해 주세요.');
+   return transaction(async q=>{
+    if(!(await q(`SELECT id FROM recipients WHERE id=$1 AND ${recipientNotDeleted()}${q.forUpdate??''}`,[recipient])).rows[0])throw workError(404,'수급자를 찾을 수 없습니다.');
+    const saved=(await q(`${shareSelect} WHERE s.id=$1`,[id])).rows[0];
+    if(saved){
+     const old=shareRow(saved);
+     if(saved.month!==month||saved.recipient_id!==recipient||saved.actor_id!==current.me.id||JSON.stringify(old.changeIds)!==JSON.stringify(ids))throw workError(409,'이 요청은 이미 다른 내용으로 처리되었습니다.');
+     return {share:old};
+    }
+    const known=new Set((await list(q,month,recipient)).map(c=>c.id));
+    if(ids.some(v=>!known.has(v)))throw workError(400,'이 수급자의 이 달 변경만 보낼 수 있어요.');
+    const all=await shares(q,month,recipient);
+    const last=all.reduce((m,x)=>x.createdAt>m?x.createdAt:m,'');
+    let now=Date.now();if(last&&new Date(last).getTime()>=now)now=new Date(last).getTime()+1;
+    await q('INSERT INTO schedule_change_shares(id,month,recipient_id,change_ids,actor_id,created_at) VALUES($1,$2,$3,$4,$5,$6)',[id,month,recipient,JSON.stringify(ids),current.me.id,new Date(now).toISOString()]);
+    return {share:shareRow((await q(`${shareSelect} WHERE s.id=$1`,[id])).rows[0])};
+   });
   },
   async addScheduleChange(body,current){
    const id=workRequestId(body?.requestId),{month,kind}=body;

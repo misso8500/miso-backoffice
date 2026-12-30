@@ -23,6 +23,8 @@ import ManualRecordDialog from './ManualRecordDialog';
 import RfidCheck from './RfidCheck';
 import RfidBulkCheck from './RfidBulkCheck';
 import ScheduleChangeDialog, { ChangeHistory, WARNING_TEXT, type ChangeDraft } from './ScheduleChangeDialog';
+import ScheduleChangeImageDialog from './ScheduleChangeImageDialog';
+import type { Share } from '../shared/schedule-change-image-layout.mjs';
 import { activeChanges, canRevert, effectivePlan, type Change, type PlanVisit, type PlanWarning } from '../shared/schedule-changes.mjs';
 import './design/rfid-compare.css';
 
@@ -34,6 +36,7 @@ const failure = (e: unknown) => e instanceof Error ? e.message : '자료를 불�
 const shortDate = (iso: string) => { const d = new Date(new Date(iso).getTime() + 9 * 3600000).toISOString(); return `${d.slice(5, 7)}/${d.slice(8, 10)}`; };
 const emptyPeople: RfidRecipient[] = [];
 const noChanges: Change[] = [];
+const noShares: Share[] = [];
 type Effective = { visits: PlanVisit[]; warnings: PlanWarning[] };
 
 export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) => void; navigate?: (view: ViewId) => void; userId?: string }) {
@@ -59,7 +62,9 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   const [planned, setPlanned] = useState(false);
   const [manual, setManual] = useState<Comparison>();
   const [changesBy, setChangesBy] = useState<{ month: string; map: Map<string, Change[]> }>({ month: '', map: new Map() });
+  const [sharesBy, setSharesBy] = useState<{ month: string; map: Map<string, Share[]> }>({ month: '', map: new Map() });
   const [changeDate, setChangeDate] = useState('');
+  const [imageOpen, setImageOpen] = useState(false);
   const [drafts, setDrafts] = useState<Set<string>>(() => new Set());
   const draftSetters = useRef(new Map<string, (d: boolean) => void>());
   const draftFor = useCallback((key: string) => {
@@ -97,9 +102,9 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     if (data?.month !== month) return;
     let live = true;
     const ids = data.rows.filter(r => r.selected || r.schedule?.length).map(r => r.id);
-    Promise.all(ids.map(id => requestJson<{ changes?: Change[] }>(`/api/work/schedule-changes?month=${month}&recipientId=${encodeURIComponent(id)}`, { cache: 'no-store' })
-      .then(v => [id, Array.isArray(v?.changes) ? v.changes : []] as const)))
-      .then(list => { if (live) setChangesBy({ month, map: new Map(list) }); })
+    Promise.all(ids.map(id => requestJson<{ changes?: Change[]; shares?: Share[] }>(`/api/work/schedule-changes?month=${month}&recipientId=${encodeURIComponent(id)}`, { cache: 'no-store' })
+      .then(v => [id, Array.isArray(v?.changes) ? v.changes : [], Array.isArray(v?.shares) ? v.shares : []] as const)))
+      .then(list => { if (live) { setChangesBy({ month, map: new Map(list.map(([id, c]) => [id, c])) }); setSharesBy({ month, map: new Map(list.map(([id, , sh]) => [id, sh])) }); } })
       .catch(e => { if (live) setError(failure(e)); });
     return () => { live = false; };
   }, [data, month]);
@@ -198,6 +203,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   const toggleRow = (key: string) => { if (leaveDraft()) setOpenKey(key); };
   const dayVisits = openDate ? cells.get(openDate)?.visits ?? [] : [];
   const changes = current ? changeMap?.get(current.row.id) ?? noChanges : noChanges;
+  const shares = current && sharesBy.month === month ? sharesBy.map.get(current.row.id) ?? noShares : noShares;
   const active = useMemo(() => activeChanges(changes), [changes]);
   const currentPlan: PlanVisit[] = current ? plans.get(current.row.id)?.visits ?? current.row.schedule ?? [] : [];
   // 경고는 날짜별로 모은다(달력 칸 메모와 그날 패널).
@@ -217,16 +223,22 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     addChange(change);
   }
   const saveChange = (draft: ChangeDraft) => postChange(draft);
+  async function recordShare(changeIds: string[]) {
+    const id = current!.row.id;
+    const { share } = await requestJson<{ share: Share }>('/api/work/schedule-change-shares', { method: 'POST', body: JSON.stringify({ month, recipientId: id, changeIds, requestId: crypto.randomUUID() }) });
+    setSharesBy(old => old.month !== month ? old : { month, map: new Map(old.map).set(id, [...(old.map.get(id) ?? []), share]) });
+  }
   function revert(c: Change) {
     if (!window.confirm('이 변경을 되돌릴까요? 되돌린 기록도 함께 남습니다.')) return;
     void run(() => postChange({ date: c.date, kind: 'revert', before: null, after: null, targetId: c.id, reason: '' }));
   }
   const summary = current?.summary;
   // 머리 줄의 요양보호사는 달력 원본 기준(대체 기록은 이력에서 본다).
-  const rawSchedule = current ? rawPeople.find(r => r.id === current.row.id)?.schedule ?? [] : [];
+  const rawSchedule = useMemo(() => (current ? rawPeople.find(r => r.id === current.row.id)?.schedule : undefined) ?? [], [current, rawPeople]);
   const workers = [...new Set(rawSchedule.map(e => e.worker).filter(Boolean))];
   const kinds = [...new Set(rawSchedule.map(e => e.kind).filter(Boolean))];
   const loading = !data && !error;
+  const imageRecipient = useMemo(() => current && { id: current.row.id, name: current.row.name, grade: current.row.careGrade, reductionType: current.row.reductionType }, [current?.row.id, current?.row.name, current?.row.careGrade, current?.row.reductionType]);
 
   return <section className="rfid-cmp" aria-label="RFID 대조">
     <div className="rfid-cmp-top">
@@ -286,7 +298,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
           {(workers.length > 0 || kinds.length > 0) && <small>{workers.length ? `요양보호사 ${workers.join(', ')}` : ''}{workers.length && kinds.length ? ' · ' : ''}{kinds.join(', ')}</small>}
           {current.hasCalendar && <div className="rfid-cmp-hchg">
             <span className="rfid-cmp-cnt" data-zero={active.length ? undefined : 'true'}>이번 달 변경 {active.length}건</span>
-            <button type="button" className="rfid-cmp-btn" disabled title="준비 중">카톡용 이미지</button>
+            <button type="button" className="rfid-cmp-btn" disabled={!changes.length} onClick={() => setImageOpen(true)}>카톡용 이미지</button>
           </div>}
           <div className="rfid-cmp-tabs" role="tablist" aria-label="보기">
             <button type="button" role="tab" aria-selected={tab === 'calendar'} onClick={() => setTab('calendar')}>달력</button>
@@ -337,6 +349,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
       </div>}
     </div>}
     {changeDate && current && <ScheduleChangeDialog key={changeDate + current.row.id} name={current.row.name} date={changeDate} plan={currentPlan} onSave={saveChange} onClose={() => setChangeDate('')}/>}
+    {imageOpen && current && imageRecipient && <ScheduleChangeImageDialog key={current.row.id + month} month={month} recipient={imageRecipient} calendar={rawSchedule} changes={changes} shares={shares} onShared={recordShare} onClose={() => setImageOpen(false)}/>}
     {manual && <ManualRecordDialog item={manual} version={batch?.version ?? 0} onClose={() => setManual(undefined)}/>}
     <details className="rfid-cmp-fold"><summary>날짜 묶음 점검</summary>
       <RfidCheck onPlanned={setPlanned} onRows={setTransfers} key={month + ':' + revision} month={month} people={people} locked={busy || loading} onSaving={setCheckSaving}

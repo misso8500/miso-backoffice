@@ -459,6 +459,11 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       else throw workError(405,'일정 변경 기록은 조회와 추가만 할 수 있습니다.');
       return true;
     }
+    if(path==='/api/work/schedule-change-shares') {
+      if(request.method!=='POST')throw workError(405,'보낸 기록은 추가만 할 수 있습니다.');
+      sendJson(response,200,await store.addScheduleChangeShare(await readWorkBody(request),current));
+      return true;
+    }
     if(path==='/api/work/rfid') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.rfidMonth(month));

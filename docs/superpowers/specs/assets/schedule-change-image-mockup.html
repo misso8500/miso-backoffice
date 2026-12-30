@@ -1,0 +1,59 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>카톡용 변경 일정표 시안</title>
+<style>
+@font-face{font-family:NG;src:url(../../../../public/fonts/NanumGothic-Regular.ttf)}
+*{box-sizing:border-box}body{margin:0;background:#fff;font-family:NG,sans-serif;color:#000}
+.img{width:771px;padding:14px 14px 18px;background:#fff}
+.title{display:flex;justify-content:space-between;align-items:baseline;font-size:22px;padding:6px 10px 0}
+.title b{font-weight:400;letter-spacing:.5px}
+.printed{text-align:right;font-size:11px;margin:30px 4px 4px}
+table{border-collapse:collapse;width:100%}
+.head td{border:1px solid #000;text-align:center;font-size:12px;height:20px}
+.head tr:first-child td{font-size:11.5px}
+.cal{margin-top:16px;table-layout:fixed}
+.cal th{border:1px solid #000;font-weight:400;font-size:12px;height:24px}
+.cal th.sun{color:#e00}.cal th.sat{color:#00e}
+.cal td{border:1px solid #000;vertical-align:top;height:57px;padding:2px 3px;font-size:11.5px;line-height:14px;position:relative}
+.cal td .d.sun{color:#e00}.cal td .d.sat{color:#00e}
+.cal td.chg{background:#fff59a;outline:3px solid #e00;outline-offset:-3px;z-index:1}
+.cal td s{color:#666}
+.cal td .new{color:#e00}
+.cal td .tag{position:absolute;right:3px;top:2px;font-size:10px;color:#fff;background:#e00;padding:0 3px;border-radius:2px}
+.list{margin-top:14px;border:1px solid #000}
+.list h3{margin:0;font-weight:400;font-size:12px;padding:4px 8px;border-bottom:1px solid #000;background:#f2f2f2}
+.list li{list-style:none;font-size:12px;padding:3px 8px;border-top:1px dotted #999;display:flex;gap:10px}
+.list li:first-child{border-top:0}.list ul{margin:0;padding:0}
+.list li b{font-weight:400;width:46px}.list li .r{color:#555;margin-left:auto}
+.cap{font-size:13px;margin:16px 14px 0;color:#555}
+</style></head><body>
+<p class="cap">① 12/9 하나만 바꾼 뒤 만든 이미지</p><div class="img" id="a"></div>
+<p class="cap">② 그 뒤 12/17·12/23을 바꾸고 만든 이미지 (12/9는 이미 보낸 변경이라 평범하게)</p><div class="img" id="b"></div>
+<script>
+const W='박가상',plan={};
+const t=(s,e)=>s+'~'+e;
+[[1,'11:00','12:00'],[2,'10:00','11:00'],[3,'10:30','11:30'],[4,'10:00','11:00'],[7,'10:30','11:30'],[8,'12:00','13:00'],[9,'10:00','11:00'],[11,'10:00','11:00'],
+ [14,'10:00','11:00'],[15,'10:00','11:00'],[16,'10:00','11:00'],[17,'10:00','11:00'],[18,'16:00','17:00'],[21,'16:00','17:00'],[22,'10:00','11:00'],[23,'11:30','12:30'],
+ [24,'10:00','11:00'],[26,'10:00','11:00'],[28,'10:00','11:00'],[29,'10:00','11:00']].forEach(([d,s,e])=>plan[d]={w:W,t:t(s,e)});
+const ALL={9:{kind:'time',old:'10:00~11:00',now:'14:00~15:00',why:'병원 진료'},17:{kind:'cancel',old:'10:00~11:00',why:'보호자 요청'},
+ 23:{kind:'sub',old:'박가상',now:'이가상',why:'요양보호사 병가'}};
+const hol={25:'성탄절'};
+function render(el,applied,fresh,printed){
+ const sel=Object.fromEntries(applied.map(d=>[d,ALL[d]]));
+ let h='<tr>'+['일','월','화','수','목','금','토'].map((x,i)=>`<th class="${i==0?'sun':i==6?'sat':''}">${x}</th>`).join('')+'</tr>';
+ const first=new Date(2026,11,1).getDay();let cells=Array(first).fill(0);for(let d=1;d<=31;d++)cells.push(d);while(cells.length%7)cells.push(0);
+ for(let r=0;r<cells.length;r+=7){h+='<tr>';for(let i=0;i<7;i++){const d=cells[r+i];if(!d){h+='<td></td>';continue}
+  const cls=(i==0||hol[d])?'sun':i==6?'sat':'',c=sel[d],p=plan[d],hi=c&&fresh.includes(d);
+  let body='';
+  if(c&&!hi){ if(c.kind==='time')body=`<br>[가족/${p.w}]<br>${c.now}`; else if(c.kind==='sub')body=`<br>[가족/${c.now}]<br>${p.t}`; }
+  else if(c&&c.kind==='time')body=`<br>[가족/${p.w}]<br><s>${c.old}</s><br><span class="new">${c.now}</span>`;
+  else if(c&&c.kind==='cancel')body=`<br><s>[가족/${p.w}]</s><br><s>${c.old}</s> <span class="new">취소</span>`;
+  else if(c&&c.kind==='sub')body=`<br><s>[가족/${c.old}]</s><br><span class="new">[가족/${c.now}]</span><br>${p.t}`;
+  else if(p)body=`<br>[가족/${p.w}]<br>${p.t}`;
+  h+=`<td class="${hi?'chg':''}"><span class="d ${cls}">${d} ${hol[d]?'&nbsp;'+hol[d]+' ':''}(일반)</span>${hi?'<span class="tag">변경</span>':''}${body}</td>`}h+='</tr>'}
+ const li=fresh.map(d=>{const c=ALL[d];return `<li><b>12/${d}</b><span>${c.kind==='time'?'시간 '+c.old+' → '+c.now:c.kind==='cancel'?'방문 '+c.old+' → 취소':'요양보호사 '+c.old+' → '+c.now}</span><span class="r">${c.why}</span></li>`}).join('');
+ el.innerHTML=`<div class="title"><b>2026 년 12 월</b><b>방문요양</b><b>서비스 일정표 (수급자)</b></div>
+ <div class="printed">출력일자: &nbsp; ${printed} &nbsp;·&nbsp; 변경 반영</div>
+ <table class="head"><tr><td>수급자명</td><td>등급</td><td>본인부담율(최종)</td></tr><tr><td>김가상</td><td>4등급</td><td>일반/15.0%</td></tr></table>
+ <table class="cal">${h}</table><div class="list"><h3>변경 내용 ${fresh.length}건</h3><ul>${li}</ul></div>`}
+render(document.getElementById('a'),[9],[9],'2026. 12. 29 &nbsp; 14:05');
+render(document.getElementById('b'),[9,17,23],[17,23],'2026. 12. 30 &nbsp; 08:54');
+</script></body></html>

@@ -1,5 +1,6 @@
 // R6c RFID 확인 새 화면: 재료 줄, 명단, 숫자 줄, 달력·목록 탭. 모든 API는 가상 응답(가상 이름)이다.
 import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
 import {createServer} from 'vite';
 import {pathToFileURL} from 'node:url';
 import {openScreen} from './ui-navigation.mjs';
@@ -13,7 +14,7 @@ const {chromium}=await import(process.env.WORK_UI_PLAYWRIGHT_MODULE?pathToFileUR
 const server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();
 const M='2026-12';
 const plan=(d,start,end)=>({date:`${M}-${d}`,start,end,kind:'방문요양',worker:'가상요원'});
-const person=(id,name,careNumber,schedule)=>({id,name,careNumber,schedule,identityLabel:'',enabled:true,selected:true,serviceStartDate:'2026-01-01',serviceEndDate:'2026-12-31',document:{version:0,settings:emptyRfidSettings(),records:{}}});
+const person=(id,name,careNumber,schedule)=>({id,name,careNumber,schedule,careGrade:'4등급',reductionType:'일반',identityLabel:'',enabled:true,selected:true,serviceStartDate:'2026-01-01',serviceEndDate:'2026-12-31',document:{version:0,settings:emptyRfidSettings(),records:{}}});
 const sent=(number,name,d,start,end)=>({number,name,worker:'가상요원',kind:'정상',service:'방문요양',minutes:end?180:null,start:`${M}-${d} ${start}:00`,end:end?`${M}-${d} ${end}:00`:null,active:true});
 const freshPeople=()=>[
   person('a','가상하나','L1111111111',[plan('01','09:00','12:00'),plan('02','09:00','12:00'),plan('03','09:00','12:00'),plan('08','09:00','12:00')]),
@@ -259,7 +260,7 @@ try{
     const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
     const people=[person('a','가상하나','L1111111111',[plan('01','09:00','12:00'),plan('03','09:00','12:00'),plan('08','09:00','12:00'),plan('10','09:00','12:00')])];
     const transfers=[sent('L1111111111','가상하나','01','09:00','12:00'),sent('L1111111111','가상하나','03','14:00','17:00'),sent('L1111111111','가상하나','10','09:00','12:00')];
-    const changes=[],posts=[];let clock=0;
+    const changes=[],posts=[],shares=[],sharePosts=[];let clock=0;
     await page.clock.install({time:new Date('2026-12-20T03:00:00Z')});
     await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";'}));
     await page.route('**/api/recipients',r=>r.fulfill({json:[]}));
@@ -268,11 +269,16 @@ try{
     await page.route('**/api/work/**',async route=>{
       const url=new URL(route.request().url()),p=url.pathname,month=url.searchParams.get('month'),method=route.request().method();
       if(p.endsWith('/schedule-changes')){
-        if(method==='GET'){assert.equal(url.searchParams.get('recipientId'),'a');return route.fulfill({json:{changes:month===M?changes:[]}});}
+        if(method==='GET'){assert.equal(url.searchParams.get('recipientId'),'a');return route.fulfill({json:{changes:month===M?changes:[],shares:month===M?shares:[]}});}
         const body=route.request().postDataJSON();posts.push(body);
         if(body.reason==='충돌')return route.fulfill({status:409,json:{error:'이 변경 요청은 이미 다른 내용으로 처리되었습니다.'}});
         const change={id:body.requestId,month:body.month,recipientId:body.recipientId,date:body.date,kind:body.kind,before:body.before,after:body.after,...(body.targetId?{targetId:body.targetId}:{}),reason:body.reason,actorId:'u',actorName:'담당자',createdAt:new Date(Date.UTC(2026,11,20,3,10+clock++)).toISOString()};
         changes.push(change);return route.fulfill({json:{change}});
+      }
+      if(p.endsWith('/schedule-change-shares')){
+        const body=route.request().postDataJSON();sharePosts.push(body);
+        const share={id:body.requestId,changeIds:body.changeIds,actorName:'담당자',createdAt:new Date(Date.UTC(2026,11,20,4,clock++)).toISOString()};
+        shares.push(share);return route.fulfill({json:{share}});
       }
       if(p.endsWith('/rfid'))return route.fulfill({json:{month,rows:month===M?people:people.map(r=>({...r,schedule:[]}))}});
       if(p.endsWith('/rfid-imports'))return route.fulfill({json:month===M?{version:1,updatedAt:'2026-12-19T01:00:00Z',through:`${M}-19T23:59`,rows:transfers,replacements:[]}:{version:0,updatedAt:null,rows:[],replacements:[]}});
@@ -378,9 +384,49 @@ try{
     await screen.getByText('이번 달 변경 2건').waitFor();
     assert.equal(await cell('03').locator('.rfid-cmp-tag').count(),0);
     assert.notEqual(await cell('03').getAttribute('data-tone'),'ok');
+    // 카톡용 이미지: 보내지 않은 변경만 기본 체크, 내려받으면 보냄 기록, 다음 이미지는 그 뒤 변경만
+    const img=page.getByRole('dialog',{name:'카톡용 이미지'});
+    const checked=async()=>(await img.getByRole('checkbox').evaluateAll(list=>list.map(e=>[e.closest('label').textContent.trim(),e.checked])));
+    await screen.getByRole('button',{name:'카톡용 이미지'}).click();
+    await img.getByRole('img').waitFor();
+    assert.deepEqual((await checked()).map(([t,c])=>[t.slice(0,5).trim(),c]),[['12/8',true],['12/10',true]],'reverted unsent change is not offered');
+    if(viewport.width===1400)await page.screenshot({path:'tmp/schedule-change-image-impl-1440-dialog.png'});
+    else await page.screenshot({path:'tmp/schedule-change-image-impl-390-dialog.png'});
+    let download=page.waitForEvent('download');
+    await img.getByRole('button',{name:'내려받기'}).click();
+    assert.equal((await download).suggestedFilename(),`${M}_가상하나_일정변경.png`);
+    await img.getByRole('status').getByText('변경 2건을 보냄으로 기록했어요',{exact:false}).waitFor();
+    assert.deepEqual(sharePosts.at(-1).changeIds,changes.filter(c=>['2026-12-08','2026-12-10'].includes(c.date)&&c.kind!=='revert').map(c=>c.id));
+    if(viewport.width===1400){
+      const src=await img.getByRole('img').getAttribute('src');
+      const b64=await page.evaluate(async u=>{const b=await (await fetch(u)).blob();return await new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]);f.readAsDataURL(b);});},src);
+      writeFileSync('tmp/schedule-change-image-impl-first.png',Buffer.from(b64,'base64'));
+    }
+    await img.getByRole('button',{name:'닫기'}).click();await img.waitFor({state:'hidden'});
+    await cell('01').click();
+    await side.getByRole('button',{name:'일정 변경'}).click();
+    await dlg.getByLabel('시작').fill('10:00');await dlg.getByLabel('끝').fill('13:00');
+    await dlg.getByLabel(/사유/).fill('병원 진료');
+    await dlg.getByRole('button',{name:'저장'}).click();await dlg.waitFor({state:'hidden'});
+    await screen.getByRole('button',{name:'카톡용 이미지'}).click();
+    await img.getByRole('img').waitFor();
+    const second=await checked();
+    assert.deepEqual(second.map(([t,c])=>[t.slice(0,5).trim(),c]),[['12/1',true],['12/8',false],['12/10',false]],'only the change after the last image is picked');
+    assert.ok(second[1][0].includes('보냄'));
+    if(viewport.width===1400){
+      await page.waitForTimeout(300);
+      const src=await img.getByRole('img').getAttribute('src');
+      const b64=await page.evaluate(async u=>{const b=await (await fetch(u)).blob();return await new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]);f.readAsDataURL(b);});},src);
+      writeFileSync('tmp/schedule-change-image-impl-second.png',Buffer.from(b64,'base64'));
+    }
+    download=page.waitForEvent('download');
+    await img.getByRole('button',{name:'내려받기'}).click();await download;
+    await img.getByRole('status').getByText('변경 1건을',{exact:false}).waitFor();
+    assert.deepEqual(sharePosts.at(-1).changeIds,[changes.at(-1).id]);
+    await img.getByRole('button',{name:'닫기'}).click();await img.waitFor({state:'hidden'});
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
     assert.ok(overflow<=1,`horizontal overflow ${overflow}px at ${viewport.width}`);
     assert.deepEqual(errors,[]);await page.close();
   }
-  console.log('PASS: rfid compare view materials, roster, tally filter, calendar/list tabs, day actions and history, per-recipient calendar/RFID upload, empty month, legacy menu, schedule changes (1400, 390)');
+  console.log('PASS: rfid compare view materials, roster, tally filter, calendar/list tabs, day actions and history, per-recipient calendar/RFID upload, empty month, legacy menu, schedule changes, kakao image (1400, 390)');
 }finally{await browser?.close();await server.close();}

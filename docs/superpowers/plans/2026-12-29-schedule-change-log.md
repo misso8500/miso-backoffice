@@ -25,7 +25,8 @@
 2. 바꾼 방문을 다시 바꾸고 첫 변경을 되돌리기 → 두 번째 변경의 before가 첫 변경 after였으므로 되돌림 규칙: 되돌린 변경 뒤에 쌓인 같은 방문 변경이 있으면 되돌리기 거부(409, "나중 변경을 먼저 되돌리세요"). (Task 1·2 테스트)
 3. 월 경계: 12/31 방문을 1/1로 옮기기 → 거부(날짜 이동은 취소+추가로), 안내 문구. (Task 2 테스트)
 4. 새 달력 판에서 그 방문이 없어짐 → 변경 적용 유지 + 경고. (Task 1 테스트)
-5. 이미지에 전화·인정번호 패턴 0건. (Task 4 테스트)
+5. 이미지에 전화·인정번호·생년월일 패턴 0건. (Task 4 테스트)
+6. 이미지는 지난번 보낸 뒤의 변경만 강조. (Task 4 테스트)
 
 ---
 
@@ -56,10 +57,16 @@
 - 시안대로. 저장 후 대조 즉시 다시 계산. 기록 시각 항상 표시.
 - [ ] UI 시나리오: 시간 변경 → 칸 줄 긋기+새 시간, 그날 판정이 새 시간 기준, 되돌리기, 사유 없으면 저장 막힘, 390px. 빌드·전체 테스트. 스크린샷 시안 비교. 커밋 `feat(일정 변경): 일정 변경 창과 달력 표시`.
 
-### Task 4: 카톡용 변경 달력 이미지
-**Files:** Create `src/lib/schedule-change-image.ts`(+ 순수 배치 계산 `shared/schedule-change-image-layout.mjs`); Modify 화면에 [카톡용 이미지]; Test `tests/schedule-change-image.test.mjs`
-- 세로형(1080×1920 기준), 이름·월·요양보호사, 달력, 바뀐 날 강조, 아래 변경 내용(날짜, 전→후, 사유). 내려받기, `navigator.share` 가능하면 공유.
-- [ ] 테스트: 배치 계산(바뀐 날 칸 목록, 변경 내용 줄 = activeChanges), 이미지 글자에 전화·인정번호 패턴 0건(Review Focus 5). 견본 PNG를 만들어 직접 확인. 커밋 `feat(일정 변경): 카톡용 변경 달력 이미지`.
+### Task 4: 카톡용 변경 일정표 이미지 (2026-12-30 사용자 결정으로 바뀜)
+**모양:** 직접 그린 세로 카드 대신 원본 포털 "서비스 일정표 (수급자)"(`tmp/급여달력이미지.png`) 가로형을 그대로 따른다. 시안 `docs/superpowers/specs/assets/schedule-change-image-mockup.{html,png}`.
+- 머리 표: 수급자명·등급·본인부담율(최종). 생년월일·장기요양인정번호 칸은 뺀다. 출력일자 + "변경 반영".
+- 칸: `날짜 (감경 구분)` / `[급여 구분/요양보호사]` / `시간`. 일요일·공휴일 빨강(+고정 공휴일 이름), 토요일 파랑. 공휴일은 `shared/care-rates.mjs` 기본값.
+- **이번 변경분만 강조:** 지난번 이미지를 내려받거나 공유한 뒤 생긴 변경(되돌림 포함)만 빨간 테두리·형광·줄 긋기·아래 "변경 내용 n건" 목록. 달력은 모든 변경이 반영된 최종 일정, 예전 변경은 평범하게.
+- 강조 계산: 기준판 = 이번 변경분을 뺀 기록으로 `effectivePlan`, 현재판 = 전체 기록. 강조 날짜에서 두 판을 방문별로 비교.
+- 내려받기·공유(Web Share) 때 보낸 변경 id를 `schedule_change_shares`에 추가만 한다. 창에서 체크로 이번 변경분을 빼거나 더할 수 있다.
+
+**Files:** Create `shared/schedule-change-image-layout.mjs`(+`.d.mts`), `src/lib/schedule-change-image.ts`, `src/ScheduleChangeImageDialog.tsx`; Modify `server/schedule-changes.mjs`(+스키마 두 곳, 라우트), `server/work-rfid.mjs`(등급·감경 구분), `src/RfidCompareView.tsx`; Test `tests/schedule-change-image.test.mjs`, `tests/schedule-changes-store.test.mjs`
+- [x] 테스트: 기본 이번 변경분 = 보내지 않은 변경, 1일분만 바꾸면 1칸만 강조, 보낸 뒤 2일분을 더 바꾸면 그 2칸만 강조하고 예전 변경 날은 평범하게, 되돌림 강조, 이미지 글자에 전화·인정번호·생년월일 패턴 0건(Review Focus 5), 보냄 기록 저장·중복 방지(두 어댑터). 견본 PNG 직접 확인. 커밋 `feat(일정 변경): 카톡용 변경 일정표 이미지`.
 
 ### Task 5: 마무리
 - [ ] 전체 빌드·테스트, 설계 "구현됨", 메모리 갱신, 브랜치 전체 검토, PR(병합은 사용자).
