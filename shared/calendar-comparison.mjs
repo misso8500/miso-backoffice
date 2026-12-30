@@ -1,4 +1,4 @@
-import { normalizeName, normalizeNumber } from './service-calendar.mjs';
+import { hasPlanWorker, normalizeName, normalizeNumber } from './service-calendar.mjs';
 import { checkRfid } from './rfid-review.mjs';
 export const pendingFlags = ['예정', '진행 중', '자료 범위 미확인', '전송자료 없음'];
 // Schedule-change verdicts that are not errors.
@@ -109,8 +109,8 @@ export function compareCalendar(people, rows, now, through) {
             if (original && (original.start !== plan.start || original.end !== plan.end) && flags.includes('시간 차이') &&
                 Math.abs(a - start(original)) < Math.abs(a - from))
                 flags.push('일정 수정');
-            if (normalizeName(workerName(plan.worker)) !== normalizeName(actual.worker))
-                flags.push(original && normalizeName(workerName(original.worker)) === normalizeName(actual.worker) ? '요원 다름' : '제공자 변경');
+            if (!hasPlanWorker(workerName(plan.worker), actual.worker))
+                flags.push(original && hasPlanWorker(workerName(original.worker), actual.worker) ? '요원 다름' : '제공자 변경');
             if (!actual.minutes)
                 flags.push('총시간 확인');
             result.push({ ...base, plan, actual, flags: flags.length ? flags : ['정상'], startDelta: a - from, endDelta: b === null ? undefined : b - to });

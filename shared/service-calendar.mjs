@@ -1,5 +1,11 @@
 export const normalizeNumber = value => String(value ?? '').replace(/[\s-]/g,'').toUpperCase();
 export const normalizeName = value => String(value ?? '').replace(/\s/g,'');
+// 롱텀 달력 칸에 요원이 여럿 적힐 수 있다('[가족/요원A,관리자B]': 5등급 인지활동형의 요양보호사+프로그램관리자).
+// 태그는 그중 한 명만 하므로 적힌 이름 중 하나와 같으면 예정 제공자로 본다.
+export const hasPlanWorker = (planned, worker) => {
+  const name = normalizeName(worker);
+  return !!name && String(planned ?? '').split(/[,，]/).some(part => normalizeName(part) === name);
+};
 
 export function calendarPerson(people,calendar) {
   if(!calendar||typeof calendar.name!=='string'||!calendar.name.trim()||typeof calendar.number!=='string'||!/^L\d{10}$/.test(calendar.number))

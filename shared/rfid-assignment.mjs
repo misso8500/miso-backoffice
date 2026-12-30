@@ -1,4 +1,4 @@
-const clean=value=>value.replace(/\s/g,'');
+import {hasPlanWorker} from './service-calendar.mjs';
 
 export function conditionType(contract,recipientId,days,confirmed=false) {
   return evaluateConditions(contract,recipientId,days,confirmed).type;
@@ -57,7 +57,7 @@ export function assignmentDecision(pair,person,contract,removed) {
   if(outside)return {reason:'이용계약 기간 확인',detail:outside+'에 유효한 이용계약 기간을 확인할 수 없습니다.'};
   for(const day of pair.days) {
     const plans=person.schedule.filter(item=>item.date===day);
-    if(plans.length&&!plans.some(p=>clean(p.worker)===clean(pair.worker)&&p.kind===type))
+    if(plans.length&&!plans.some(p=>hasPlanWorker(p.worker,pair.worker)&&p.kind===type))
       return {reason:'예정 제공자·구분 확인',detail:day+' 달력에 이 근무자의 '+type+'요양 일정이 없습니다.'};
   }
   return {type};

@@ -73,3 +73,9 @@ test('달력이 정정돼도 동일 전송을 찾고 자료 기준이 없으면 
   const missing={...event,item:report([plan],unused)[0]};
   assert.equal(reviewCases(report([plan],unused,''),[missing])[0].status,'대기');
 });
+test('5등급 인지활동형처럼 달력에 요원이 여럿 적힌 방문은 그중 한 명의 전송이면 제공자 변경이 아니다',()=>{
+  // 롱텀 달력 칸 '[가족/요원A,관리자B] 05:30~07:30': 요양보호사와 프로그램관리자가 함께 적히고 태그는 요양보호사만 한다.
+  const shared={...plan,worker:'담당, 관리자'};
+  assert.deepEqual(report([shared],[row])[0].flags,['정상']);
+  assert.deepEqual(report([shared],[{...row,worker:'대체'}])[0].flags,['제공자 변경']);
+});
