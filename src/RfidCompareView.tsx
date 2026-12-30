@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { requestJson } from './storage';
 import { useServiceMonth } from './lib/service-month';
 import { moveWorkCalendar } from '../shared/work-calendar.mjs';
-import { compareCalendar } from './lib/calendar-comparison';
+import { claimRulesFor, compareCalendar } from './lib/calendar-comparison';
 import { evidence, reviewCases, type ReviewCase, type ReviewEvent } from '../shared/calendar-exceptions.mjs';
 import { casesByRecipient, dayCells, recipientSummary } from '../shared/rfid-compare-view.mjs';
 import { compareTransfers, type Transfer } from '../shared/rfid-import.mjs';
@@ -135,7 +135,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   }, [rawPeople, changeMap]);
   const people = useMemo(() => plans.size ? rawPeople.map(row => { const p = plans.get(row.id); return p ? { ...row, schedule: p.visits } : row; }) : rawPeople, [rawPeople, plans]);
   const through = batch?.through ?? '';
-  const report = useMemo(() => batch ? compareCalendar(people, batch.rows, now, through) : [], [people, batch, now, through]);
+  const report = useMemo(() => batch ? compareCalendar(people, batch.rows, now, through, { claimRules: claimRulesFor(month) }) : [], [people, batch, now, through, month]);
   const cases = useMemo(() => reviewCases(report, events ?? []), [report, events]);
   const byNumber = useMemo(() => casesByRecipient(cases) as unknown as Map<string, ReviewCase[]>, [cases]);
   const roster = useMemo(() => people.filter(r => r.selected || r.schedule?.length).map(row => {

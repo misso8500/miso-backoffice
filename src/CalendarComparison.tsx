@@ -8,7 +8,7 @@ import {reviewCases,evidence,type ReviewCase,type ReviewEvent} from '../shared/c
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {RfidRecipient} from '../shared/work-rfid.mjs';
 import type {Transfer} from '../shared/rfid-import.mjs';
-import {compareCalendar,pendingFlags} from './lib/calendar-comparison';
+import {claimRulesFor,compareCalendar,pendingFlags} from './lib/calendar-comparison';
 import {difference} from './lib/rfid-check';
 
 type Props={
@@ -69,7 +69,7 @@ export default function CalendarComparison({people,rows,month,through,disabled,o
     const timer=window.setInterval(()=>setNow(seoulNow()),60000);
     return ()=>window.clearInterval(timer);
   },[]);
-  const report=useMemo(()=>compareCalendar(people,rows,now,through),[people,rows,now,through]);
+  const report=useMemo(()=>compareCalendar(people,rows,now,through,{claimRules:claimRulesFor(month)}),[people,rows,now,through,month]);
   const flags=[...new Set(report.flatMap(item=>item.flags))];
   const planCount=report.filter(item=>item.plan).length;
   const pending=report.filter(item=>item.flags.some(f=>pendingFlags.includes(f))).length;

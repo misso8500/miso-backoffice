@@ -8,7 +8,7 @@ import {workError} from './work-tasks.mjs';
 import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
 import {snapshotReader} from './read-snapshot.mjs';
-import {compareCalendar} from '../shared/calendar-comparison.mjs';
+import {claimRulesFor,compareCalendar} from '../shared/calendar-comparison.mjs';
 import {evidence,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
@@ -46,7 +46,7 @@ async function comparison(q,month,version) {
   const rows=withChanges(people.rows,changes);
   const at=new Date().toISOString();
   const now=new Date(Date.parse(at)+9*3600000).toISOString().slice(0,19);
-  const report=compareCalendar(rows,batch.rows,now,batch.through);
+  const report=compareCalendar(rows,batch.rows,now,batch.through,{claimRules:claimRulesFor(month)});
   return {people:rows,report,at,batch,changes};
 }
 

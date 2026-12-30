@@ -2,7 +2,11 @@ import { hasPlanWorker, normalizeName, normalizeNumber } from './service-calenda
 import { checkRfid } from './rfid-review.mjs';
 export const pendingFlags = ['예정', '진행 중', '자료 범위 미확인', '전송자료 없음'];
 // Schedule-change verdicts that are not errors.
-export const okFlags = ['정상', '취소됨', '요원 다름'];
+// '중복 전송'은 같은 요원이 같은 방문을 한 번 더 찍은 것이라 안내만 한다.
+export const okFlags = ['정상', '취소됨', '요원 다름', '중복 전송'];
+// 2026-12 청구분부터 쓰는 판정(종료미전송 구분·210분·1일 2회·실시간에만 있는 전송·중복 전송).
+export const CLAIM_FLAGS = { endMissing: '종료미전송', endBlank: '종료 입력 필요', long: '210분 이상', twice: '1일 2회', outside: '계획 외 전송', dup: '중복 전송' };
+export const claimRulesFor = (month) => String(month ?? '') >= '2026-12';
 // '수정 전송'은 롱텀에서 이미 고친 건이라 그것만으로는 열린 건이 아니다.
 export const correctedFlag = '수정 전송';
 export const needsReview = (item) => item.flags.some(flag => !okFlags.includes(flag) && flag !== correctedFlag && !pendingFlags.includes(flag));
@@ -39,14 +43,21 @@ function pairDay(plans, actuals) {
     }
     return { matches, extra: actuals.filter(a => !consumed.has(a)) };
 }
-export function compareCalendar(people, rows, now, through) {
+const addFlag = (item, flag) => {
+    if (item.flags.includes(flag))
+        return;
+    item.flags = item.flags.length === 1 && item.flags[0] === '정상' ? [flag] : [...item.flags, flag];
+};
+const totalMinutes = (actual) => actual.minutes ?? (actual.end ? (seconds(actual.end) - seconds(actual.start)) / 60 : null);
+export function compareCalendar(people, rows, now, through, options = {}) {
+    const claimRules = !!options.claimRules;
     const result = [];
     const directory = new Map();
     const days = new Map();
     function group(person, number, date) {
         const key = number + '/' + date;
         if (!days.has(key))
-            days.set(key, { person, number, date, plans: [], active: [], unused: false });
+            days.set(key, { person, number, date, plans: [], active: [], outside: [], unused: false });
         return days.get(key);
     }
     for (const person of people) {
@@ -67,6 +78,14 @@ export function compareCalendar(people, rows, now, through) {
         const { number, name } = actual, date = actual.start.slice(0, 10);
         const person = directory.get(number);
         const verified = person && normalizeName(person.name) === normalizeName(name);
+        // 실시간전송내용에만 있는 행은 계획과 짝짓지 않는다(미사용 행 포함).
+        if (claimRules && actual.outside) {
+            if (verified && person.schedule?.length)
+                group(person, number, date).outside.push(actual);
+            else
+                result.push({ number, name, date, actual, flags: verified ? [CLAIM_FLAGS.outside] : ['수급자 확인', CLAIM_FLAGS.outside] });
+            continue;
+        }
         if (!actual.active) {
             if (verified)
                 group(person, number, date).unused = true;
@@ -81,7 +100,7 @@ export function compareCalendar(people, rows, now, through) {
         else
             group(person, number, date).active.push(actual);
     }
-    for (let { person, number, date, plans, active, unused } of days.values()) {
+    for (let { person, number, date, plans, active, outside, unused } of days.values()) {
         const base = { name: person.name, number, date };
         const cancelled = plans.filter(p => p.cancelled);
         plans = plans.filter(p => !p.cancelled);
@@ -89,6 +108,11 @@ export function compareCalendar(people, rows, now, through) {
             result.push({ ...base, plan, flags: ['취소됨'] });
         const { matches, extra } = pairDay(plans, active);
         const ambiguous = extra.length > 0 && matches.size < plans.length;
+        // 계획보다 전송이 많은 날, 짝지은 전송과 같은 요원·급여의 남는 전송은 중복 전송이다.
+        const paired = [...matches.values()];
+        const surplus = active.length + outside.filter(a => a.active).length > plans.length;
+        const duplicate = (actual) => claimRules && actual.active && surplus &&
+            paired.some(m => m.service === actual.service && hasPlanWorker(m.worker, actual.worker));
         for (const plan of plans) {
             const actual = matches.get(plan);
             const from = start(plan), to = end(plan);
@@ -113,13 +137,39 @@ export function compareCalendar(people, rows, now, through) {
                 flags.push(original && hasPlanWorker(workerName(original.worker), actual.worker) ? '요원 다름' : '제공자 변경');
             if (!actual.minutes)
                 flags.push('총시간 확인');
-            result.push({ ...base, plan, actual, flags: flags.length ? flags : ['정상'], startDelta: a - from, endDelta: b === null ? undefined : b - to });
+            const item = { ...base, plan, actual, flags: flags.length ? flags : ['정상'], startDelta: a - from, endDelta: b === null ? undefined : b - to };
+            // 롱텀이 종료미전송으로 둔 건은 수정 전송이 있어도 종료미전송이다.
+            if (claimRules && actual.kind === '종료미전송') {
+                addFlag(item, CLAIM_FLAGS.endMissing);
+                if (!actual.end)
+                    addFlag(item, CLAIM_FLAGS.endBlank);
+            }
+            result.push(item);
         }
+        for (const actual of outside)
+            result.push({ ...base, actual, flags: [duplicate(actual) ? CLAIM_FLAGS.dup : CLAIM_FLAGS.outside] });
         for (const actual of extra) {
+            if (!ambiguous && duplicate(actual)) {
+                result.push({ ...base, actual, flags: [CLAIM_FLAGS.dup] });
+                continue;
+            }
             const flags = [ambiguous ? '연결 확인' : '계획 외 제공'];
             if (!actual.end)
                 flags.push('종료미전송');
             result.push({ ...base, actual, flags });
+        }
+    }
+    if (claimRules) {
+        const counted = result.filter(item => item.actual?.active && !item.flags.includes(CLAIM_FLAGS.dup));
+        const key = (item) => item.number + '/' + item.date + '/' + item.actual.service;
+        const count = new Map();
+        for (const item of counted)
+            count.set(key(item), (count.get(key(item)) ?? 0) + 1);
+        for (const item of counted) {
+            if (totalMinutes(item.actual) >= 210)
+                addFlag(item, CLAIM_FLAGS.long);
+            if (count.get(key(item)) >= 2)
+                addFlag(item, CLAIM_FLAGS.twice);
         }
     }
     return result.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'ko') ||

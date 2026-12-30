@@ -79,3 +79,62 @@ test('5등급 인지활동형처럼 달력에 요원이 여럿 적힌 방문은 
   assert.deepEqual(report([shared],[row])[0].flags,['정상']);
   assert.deepEqual(report([shared],[{...row,worker:'대체'}])[0].flags,['제공자 변경']);
 });
+
+import * as comparison from '../src/lib/calendar-comparison.ts';
+const claimRulesFor=month=>comparison.claimRulesFor(month),CLAIM_FLAGS=comparison.CLAIM_FLAGS;
+const claim=(plans,rows,through=noon,now=noon)=>compareCalendar([{name:row.name,careNumber:row.number,schedule:plans}],rows,now,through,{claimRules:true});
+const evening='2026-11-01T20:00';
+
+test('청구 규칙은 2026-12부터 켠다',()=>{
+  assert.equal(claimRulesFor('2026-11'),false);
+  assert.equal(claimRulesFor('2026-12'),true);
+  assert.equal(claimRulesFor('2027-01'),true);
+  assert.deepEqual(CLAIM_FLAGS,{endMissing:'종료미전송',endBlank:'종료 입력 필요',long:'210분 이상',twice:'1일 2회',outside:'계획 외 전송',dup:'중복 전송'});
+});
+test('종료미전송 구분은 종료 시각이 채워져 있어도, 수정 전송이 있어도 종료미전송으로 남긴다',()=>{
+  const filled={...row,kind:'종료미전송',correctedAt:'2026-11-02 10:00'};
+  const items=claim([plan],[filled]);
+  assert.deepEqual(items[0].flags,['수정 전송','종료미전송']);
+  assert.ok(needsReview(items[0]));
+  assert.deepEqual(claim([plan],[{...row,kind:'종료미전송',end:null,minutes:null}])[0].flags,['종료미전송','총시간 확인','종료 입력 필요']);
+});
+test('전송수정과 210분 이상은 함께 붙는다',()=>{
+  const long={...plan,end:'12:30'};
+  const fixed={...row,kind:'전송수정',correctedAt:'2026-11-02 10:00',end:'2026-11-01 12:30:00',minutes:210};
+  assert.deepEqual(claim([long],[fixed])[0].flags,['수정 전송','210분 이상']);
+  assert.deepEqual(claim([long],[{...fixed,minutes:null}])[0].flags,['수정 전송','총시간 확인','210분 이상']);
+  assert.deepEqual(claim([long],[{...fixed,minutes:209}])[0].flags,['수정 전송']);
+  assert.deepEqual(claim([{...plan,end:'12:30'}],[{...row,end:'2026-11-01 12:30:00',minutes:210}])[0].flags,['210분 이상']);
+});
+test('같은 날 같은 급여의 사용 전송 두 건은 두 방문 모두 1일 2회, 급여가 다르면 아니다',()=>{
+  const later={...row,start:'2026-11-01 14:00:00',end:'2026-11-01 15:00:00'};
+  assert.deepEqual(claim([plan,late],[row,later],evening,evening).map(r=>r.flags),[['1일 2회'],['1일 2회']]);
+  assert.deepEqual(claim([plan,late],[row,{...later,service:'방문목욕'}],evening,evening).map(r=>r.flags),[['정상'],['정상']]);
+  assert.deepEqual(claim([plan,late],[row,{...later,active:false}],evening,evening).map(r=>r.flags),[['정상'],['전송기록 없음','미사용 기록 있음']]);
+});
+test('실시간에만 있는 행은 계획과 짝짓지 않고 계획 외 전송으로 낸다',()=>{
+  const used={...row,worker:'다른 직원',outside:true};
+  const items=claim([plan],[used]);
+  assert.deepEqual(items.map(r=>[r.plan?.start,r.actual?.worker,r.flags]),[['09:00',undefined,['전송기록 없음']],[undefined,'다른 직원',['계획 외 전송']]]);
+  const unused=claim([plan],[{...used,active:false}]);
+  assert.deepEqual(unused.map(r=>r.flags),[['전송기록 없음'],['계획 외 전송']]);
+  assert.ok(unused.every(r=>!(r.plan&&r.actual)));
+});
+test('같은 요원의 실시간 중복 행은 중복 전송이며 1일 2회로 세지 않는다',()=>{
+  const dup={...row,start:'2026-11-01 09:01:00',outside:true};
+  const items=claim([plan],[row,dup]);
+  assert.deepEqual(items.map(r=>r.flags),[['정상'],['중복 전송']]);
+  assert.ok(!items.some(needsReview));
+  const other=claim([plan],[row,{...dup,worker:'다른 직원'}]);
+  assert.deepEqual(other.map(r=>r.flags),[['1일 2회'],['계획 외 전송','1일 2회']]);
+  // 요원전송내역에 두 줄로 남은 같은 요원의 전송도 계획보다 많으면 중복 전송이다.
+  assert.deepEqual(claim([plan],[row,{...row,start:'2026-11-01 11:00:00',end:'2026-11-01 11:30:00'}]).map(r=>r.flags),[['정상'],['중복 전송']]);
+});
+test('청구 규칙을 끄면 결과는 지금과 같다',()=>{
+  const rows=[row,{...row,kind:'종료미전송',start:'2026-11-01 14:00:00',end:'2026-11-01 18:00:00',minutes:240},{...row,start:'2026-11-01 09:01:00',outside:true},{...row,worker:'다른 직원',outside:true,active:false}];
+  const plans=[plan,{...late,end:'18:00'}];
+  const off=compareCalendar([{name:row.name,careNumber:row.number,schedule:plans}],rows,evening,evening);
+  assert.deepEqual(compareCalendar([{name:row.name,careNumber:row.number,schedule:plans}],rows,evening,evening,{claimRules:false}),off);
+  assert.notDeepEqual(compareCalendar([{name:row.name,careNumber:row.number,schedule:plans}],rows,evening,evening,{claimRules:true}),off);
+  assert.deepEqual(off.map(r=>r.flags),[['정상'],['계획 외 제공'],['종료미전송']]);
+});
