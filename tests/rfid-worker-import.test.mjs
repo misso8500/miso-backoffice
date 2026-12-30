@@ -34,8 +34,11 @@ test('요양요원전송내역을 읽는다',async()=>{
   assert.deepEqual(rows.map(r=>r.correctedAt),[undefined,'2026-12-04 18:53','2026-12-04 18:53',undefined,undefined]);
   assert.deepEqual(rows.map(r=>r.minutes),[71,72,null,null,null]);
   assert.deepEqual(rows.map(r=>r.active),[true,true,true,true,false]);
-  assert.ok(rows.every(r=>r.service==='방문요양'&&r.source==='worker'&&r.name==='가상하나'&&r.worker==='가상요원'&&!('phone' in r)&&!Object.keys(r).some(k=>/전화|핸드폰/.test(k))));
-  const wrong=await realtimeFile();
+  assert.ok(rows.every(r=>r.service==='방문요양'&&!('source' in r)&&r.name==='가상하나'&&r.worker==='가상요원'&&!('phone' in r)&&!Object.keys(r).some(k=>/전화|핸드폰/.test(k))));
+  const wrong=await realtimeFile(),good=await workerFile(),lackBuf=await (async()=>{const b=new ExcelJS.Workbook(),w=b.addWorksheet('a');w.addRow(['구분','서비스제공','서비스제공']);w.addRow(['구분','시작','종료']);return b.xlsx.writeBuffer();})();
+  await assert.rejects(()=>parseWorkerTransfers(wrong,'2026-11'),/요양요원 전송내역/);
+  await assert.rejects(()=>parseWorkerTransfers(good,'2026-11'),/조회 월과 다릅니다/);
+  await assert.rejects(()=>parseWorkerTransfers(lackBuf,'2026-12'),/급여계약통보와 서비스제공/);
   await assert.rejects(()=>parseWorkerTransfers(wrong,'2026-12'),/요양요원 전송내역/);
 });
 
@@ -44,7 +47,7 @@ test('파일 종류를 구분한다',async()=>{
   assert.equal(await detectTransferFile(await realtimeFile()),'realtime');
   const other=new ExcelJS.Workbook();other.addWorksheet('a').addRow(['가','나']);
   assert.equal(await detectTransferFile(await other.xlsx.writeBuffer()),null);
-  assert.equal((await parseTransfers(await realtimeFile(),'2026-12')).rows[0].source,'realtime');
+  assert.ok(!('source' in (await parseTransfers(await realtimeFile(),'2026-12')).rows[0]));
 });
 
 test('두 출처를 합친다',()=>{
@@ -62,5 +65,6 @@ test('두 출처를 합친다',()=>{
   const only=mergeSources(null,rt);
   assert.equal(only.length,3);
   assert.ok(only.every(r=>!('outside' in r)&&!('source' in r)));
+  assert.ok(!('outside' in normalizeTransfers([{...base,start:'2026-12-01 10:45:37',active:true,outside:false}],'2026-12')[0]));
   assert.throws(()=>normalizeTransfers([{...base,start:'2026-12-01 10:45:37',active:true,source:'x'}],'2026-12'),/2행/);
 });

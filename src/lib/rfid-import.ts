@@ -20,7 +20,7 @@ export async function parseTransfers(buffer:ArrayBuffer, month:string) {
     const fixed = columns.has('전송수정일') ? row.getCell(columns.get('전송수정일')!).text.trim() : '';
     let correctedAt:string|undefined;
     try { correctedAt = correctedStamp(fixed); } catch { throw Error(i+'행의 전송수정일을 확인해 주세요.'); }
-    raw.push({...(correctedAt ? {correctedAt} : {}),source:'realtime',kind,name,number,worker,service,minutes:total ? Number(total) : null,start,end:end || null,
+    raw.push({...(correctedAt ? {correctedAt} : {}),kind,name,number,worker,service,minutes:total ? Number(total) : null,start,end:end || null,
       active:use==='사용' ? true : use==='미사용' ? false : null});
   }
   const rows = normalizeTransfers(raw,month);

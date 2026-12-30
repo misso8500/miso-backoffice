@@ -21,7 +21,7 @@ export function normalizeTransfers(input, month) {
     const row = {number,name,worker,service,kind,minutes,start,end,active};
     if (correctedAt !== undefined) row.correctedAt = correctedAt;
     if (source !== undefined) row.source = source;
-    if (outside !== undefined) row.outside = outside;
+    if (outside === true) row.outside = true;
     rows.set(JSON.stringify(row),row);
   }
   return [...rows.values()].sort((a,b) => a.start.localeCompare(b.start));
