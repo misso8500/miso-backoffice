@@ -20,6 +20,8 @@ export default function RfidDirectEntryDialog({ name, month, init, workers, onSa
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const attempt = useRef<{ key: string; id: string } | null>(null);
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  const touched = date !== init.date || kind !== '태그미전송' || start !== (init.start ?? '09:00') || end !== (init.end ?? '12:00') || !!workerId || !!reason || !!note.trim();
+  const close = () => { if (!touched || window.confirm('적은 내용을 버리고 닫을까요?')) onClose(); };
   const picked = workers?.some(w => w.id === workerId) ? workerId : workers?.[0]?.id ?? '';
   const inMonth = date >= month + '-01' && date <= lastDay(month);
   const ready = !busy && inMonth && !!start && !!end && start < end && !!picked && !!reason && (reason !== '기타' || !!note.trim());
@@ -34,7 +36,7 @@ export default function RfidDirectEntryDialog({ name, month, init, workers, onSa
     finally { setBusy(false); }
   }
 
-  return <dialog ref={ref} className="sc-dlg rfid-cmp-direct" aria-labelledby="direct-title" onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}>
+  return <dialog ref={ref} className="sc-dlg rfid-cmp-direct" aria-labelledby="direct-title" onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
     <h3 id="direct-title">일정 없는 날 기입</h3>
     <p className="sc-sub">{name} · 달력에 일정이 없지만 서비스를 한 날입니다. 롱텀 급여청구에 직접 넣을 시간을 적어 두세요.</p>
     <div className="rfid-cmp-row2">
@@ -61,7 +63,7 @@ export default function RfidDirectEntryDialog({ name, month, init, workers, onSa
     {start && end && start >= end && <p className="sc-error" role="alert">시작이 종료보다 앞이어야 합니다.</p>}
     {error && <p className="sc-error" role="alert">{error}</p>}
     <div className="sc-act">
-      <button type="button" className="sc-btn" disabled={busy} onClick={onClose}>닫기</button>
+      <button type="button" className="sc-btn" disabled={busy} onClick={close}>닫기</button>
       <button type="button" className="sc-btn sc-primary" disabled={!ready} onClick={() => void save()}>기입 저장</button>
     </div>
   </dialog>;

@@ -467,13 +467,15 @@ try{
     M='2026-12';
     const wide=viewport.width===1400;
     const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-    const people=[person('a','가상하나','L1111111111',[plan('01','09:00','12:00'),plan('03','09:00','12:00'),plan('04','09:00','12:00'),plan('09','09:00','12:30'),plan('11','09:00','12:00'),plan('12','09:00','11:00'),plan('12','14:00','15:30'),plan('16','09:00','12:00')]),
+    const people=[person('a','가상하나','L1111111111',[plan('01','09:00','12:00'),plan('03','09:00','12:00'),plan('04','09:00','12:00'),plan('09','09:00','12:30'),plan('11','09:00','12:00'),plan('12','09:00','11:00'),plan('12','14:00','15:30'),plan('15','09:00','11:00'),plan('15','14:00','15:30'),plan('16','09:00','12:00')]),
       person('b','가상둘','L2222222222',[plan('05','09:00','12:00')])];
     const L1='L1111111111';
     const transfers=[sent(L1,'가상하나','01','09:01','12:02'),{...sent(L1,'가상하나','03','09:07','12:02'),outside:true},
       {...sent(L1,'가상하나','04','09:02','11:58'),kind:'전송수정',correctedAt:`${M}-05 10:00`},
       {...sent(L1,'가상하나','09','08:55','12:40'),minutes:225,kind:'전송수정',correctedAt:`${M}-10 09:00`},
       sent(L1,'가상하나','11','09:00','12:00'),{...sent(L1,'가상하나','12','09:00','11:00'),minutes:120},{...sent(L1,'가상하나','12','14:00','15:30'),minutes:90},
+      // 15일: 1일 2회 두 방문 중 첫 방문은 요양보호사도 달라(그 밖의 차이) 입력 칸을 둘째 방문에 둔다.
+      {...sent(L1,'가상하나','15','09:00','11:00'),minutes:120,worker:'박가상'},{...sent(L1,'가상하나','15','14:00','15:30'),minutes:90},
       {...sent(L1,'가상하나','16','09:01',null),kind:'종료미전송'},{...sent(L1,'가상하나','21','13:10','15:05'),outside:true,active:false},
       sent('L2222222222','가상둘','05','09:00','12:00')];
     let version=3;
@@ -532,7 +534,7 @@ try{
       if(p.endsWith('/service-workers'))return route.fulfill({json:{workers:[{id:'c1',name:'가상요원',enabled:true,isDraft:false},{id:'c2',name:'박가상',enabled:true,isDraft:false},{id:'c3',name:'퇴사가상',enabled:false,isDraft:false}]}});
       if(p.endsWith('/claim-prep-notes')){
         const body=route.request().postDataJSON();notePuts.push(body);
-        Object.assign(mgrVisit,{mark:'reason',reason:body.reason,note:body.note});
+        Object.assign(mgrVisit,{mark:body.reason?'reason':'open',reason:body.reason,note:body.note});
         return route.fulfill({json:prep()});
       }
       if(p.endsWith('/manager-rfid')){managerPuts.push(route.request().postDataJSON());return route.fulfill({json:prep()});}
@@ -570,7 +572,7 @@ try{
     await managerDrop.getByText('달력 시간 밖 1 · 방문 없음 1명',{exact:false}).waitFor();
     // 숫자 줄(청구 규칙 달)
     assert.deepEqual(await tally.getByRole('button').locator('span').allTextContents(),['계획','정상 전송','자동 포함','사유 필요','미전송']);
-    assert.deepEqual([await value('계획'),await value('정상 전송'),await value('자동 포함'),await value('사유 필요'),await value('미전송')],['7일','2','2','6','1']);
+    assert.deepEqual([await value('계획'),await value('정상 전송'),await value('자동 포함'),await value('사유 필요'),await value('미전송')],['8일','2','2','8','1']);
     assert.equal(await cell('11').locator('.rfid-cmp-mg').textContent(),'관 08:50');
     await cell('11').getByText('관리자 달력 시간 밖').waitFor();
     // 두 파일을 한 번에: 형식을 보고 요양요원전송내역 먼저
@@ -608,7 +610,7 @@ try{
     assert.equal(await missBox.getByLabel('종료',{exact:true}).inputValue(),'12:02');
     await kindGroup.getByRole('button',{name:'태그미전송'}).click();
     assert.equal(await missBox.getByLabel('시작',{exact:true}).inputValue(),'09:00');
-    const saveMiss=missBox.getByRole('button',{name:'저장',exact:true});
+    const saveMiss=missBox.getByRole('button',{name:'기입하고 사유 남기기',exact:true});
     assert.equal(await saveMiss.isDisabled(),true);
     await missBox.getByLabel('사유',{exact:true}).selectOption('태그 미전송');
     await missBox.getByLabel('메모',{exact:true}).fill('카드 두고 옴');
@@ -642,6 +644,11 @@ try{
     assert.equal(reviewPuts.at(-1).sameDay,true);assert.equal(reviewPuts.at(-1).claim,undefined);
     assert.equal(await side.locator('.rfid-cmp-visit').count(),2);
     assert.equal(await side.getByRole('button',{name:'그날 방문 모두에 사유 남기기'}).count(),0);
+    // 1일 2회 첫 방문이 그 밖의 차이여도 그날 버튼은 하나 남는다
+    await cell('15').click();
+    assert.equal(await side.locator('.rfid-cmp-visit').count(),2);
+    assert.equal(await side.getByRole('button',{name:'그날 방문 모두에 사유 남기기'}).count(),1);
+    await side.locator('.rfid-cmp-visit').first().getByRole('button',{name:'롱텀에서 수정함'}).waitFor();
     // 종료미전송: 롱텀에서 종료 먼저
     await cell('16').click();
     await side.getByText('롱텀에서 종료 시각을 먼저 입력해 주세요.',{exact:false}).waitFor();
@@ -660,11 +667,21 @@ try{
     await mgrBox.getByText('사유: 롱텀에서 수정함',{exact:false}).waitFor();
     assert.deepEqual(notePuts,[{key:'manager|k11',reason:'롱텀에서 수정함',note:''}]);
     assert.equal(await cell('11').getByText('관리자 달력 시간 밖').count(),0);
+    await mgrBox.getByRole('button',{name:'사유 지우기'}).click();
+    await cell('11').getByText('관리자 달력 시간 밖').waitFor();
+    assert.deepEqual(notePuts.at(-1),{key:'manager|k11',reason:'',note:''});
+    assert.equal(await mgrBox.getByRole('button',{name:'사유 지우기'}).count(),0);
     // 일정 없는 날 기입: 저장 → 달력 칸 → 기입 취소
     await list.getByRole('button',{name:'일정 없는 날 기입'}).click();
     const dlg=page.getByRole('dialog',{name:'일정 없는 날 기입'});
     await dlg.waitFor();
     await dlg.getByText('가상하나 · 달력에 일정이 없지만 서비스를 한 날입니다.',{exact:false}).waitFor();
+    // 적은 내용이 있으면 닫기 전에 묻는다
+    await dlg.getByLabel('메모').fill('지울 메모');
+    page.once('dialog',d=>void d.dismiss());
+    await dlg.getByRole('button',{name:'닫기'}).click();
+    await dlg.waitFor();
+    await dlg.getByLabel('메모').fill('');
     await dlg.getByLabel('날짜').fill(`${M}-27`);
     await dlg.getByLabel('구분').selectOption('시작미전송');
     await dlg.getByLabel('시작').fill('10:00');await dlg.getByLabel('종료').fill('12:00');

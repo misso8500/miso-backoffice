@@ -48,11 +48,13 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
   const [times, setTimes] = useState<Span>(planSpan);
   const [workerId, setWorkerId] = useState('');
   const [editing, setEditing] = useState(false);
-  const dirty = !!reason || !!note.trim();
+  const fallback = workers?.find(w => w.name === plan?.worker)?.id ?? workers?.[0]?.id ?? '';
+  // 사유·메모뿐 아니라 구분·시각·요양보호사를 바꿔도 저장 전 변경으로 본다.
+  const dirty = !!reason || !!note.trim() || kind !== '태그미전송' || times.start !== planSpan.start || times.end !== planSpan.end || (!!workerId && workerId !== fallback);
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   useEffect(() => () => onDirty?.(false), [onDirty]);
   const r = visitResult(entry);
-  const reset = () => { setReason(''); setNote(''); setEditing(false); };
+  const reset = () => { setReason(''); setNote(''); setEditing(false); setKind('태그미전송'); setTimes(planSpan); setWorkerId(''); };
   const save = (d: Decision) => { void onSave(d).then(reset, () => {}); };
   const invalid = disabled || !reason || (reason === '기타' && !note.trim());
   const log = !!entry.history.length && <ul className="rfid-cmp-log">
@@ -107,7 +109,6 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
   if (box === 'claim') {
     const defaults = (k: ClaimInput['kind']) => k === '시작미전송' && outside ? outside : planSpan;
     const choose = (k: ClaimInput['kind']) => { setKind(k); setTimes(defaults(k)); };
-    const fallback = workers?.find(w => w.name === plan?.worker)?.id ?? workers?.[0]?.id ?? '';
     const picked = workers?.some(w => w.id === workerId) ? workerId : fallback;
     const bad = invalid || !picked || !times.start || !times.end || times.start >= times.end;
     return <div className="rfid-cmp-actions">
@@ -127,7 +128,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
         </select></label>
         <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote}/>
         <div className="rfid-cmp-actrow">
-          <button type="button" className="rfid-cmp-primary" disabled={bad} onClick={() => save({ reason, note, done: true, claim: { kind, start: times.start, end: times.end, workerId: picked } })}>저장</button>
+          <button type="button" className="rfid-cmp-primary" disabled={bad} onClick={() => save({ reason, note, done: true, claim: { kind, start: times.start, end: times.end, workerId: picked } })}>기입하고 사유 남기기</button>
           {manual}
         </div>
       </div>}
