@@ -12,6 +12,7 @@ import {compareCalendar} from '../shared/calendar-comparison.mjs';
 import {evidence,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
+import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs';
 
 function checkMonth(month) {
   if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))throw workError(400,'조회 월을 확인해 주세요.');
@@ -22,6 +23,15 @@ async function readEvents(q,month) {
   return rows.map(row=>JSON.parse(row.payload));
 }
 
+async function latestManagerVisits(q,month) {
+  const [row]=(await q('SELECT version,payload,file_name,updated_at FROM work_manager_rfid_imports WHERE month=$1 ORDER BY version DESC LIMIT 1',[month])).rows;
+  return row?{version:row.version,fileName:row.file_name,updatedAt:row.updated_at,rows:JSON.parse(row.payload)}:null;
+}
+async function claimNotes(q,month) {
+  const {rows}=await q('SELECT item_key,reason,note,updated_by,updated_at FROM work_claim_prep_notes WHERE month=$1',[month]);
+  return new Map(rows.map(r=>[r.item_key,{reason:r.reason,note:r.note,updatedBy:r.updated_by,updatedAt:r.updated_at}]));
+}
+
 const changed=()=>workError(409,'일정, 전송자료 또는 처리 이력이 변경되었습니다. 새로고침 후 다시 확인해 주세요.');
 const latest=Symbol();
 async function comparison(q,month,version) {
@@ -30,11 +40,19 @@ async function comparison(q,month,version) {
   if(version!==latest&&batch.version!==version)throw changed();
   const people=await createRfidStore(inner,snapshotReader(inner)).rfidMonth(month);
   // 일정 변경 기록을 합친 계획으로 대조한다(화면 RfidCompareView와 같은 규칙).
-  const rows=withChanges(people.rows,await monthChanges(q,month));
+  const changes=await monthChanges(q,month);
+  const rows=withChanges(people.rows,changes);
   const at=new Date().toISOString();
   const now=new Date(Date.parse(at)+9*3600000).toISOString().slice(0,19);
   const report=compareCalendar(rows,batch.rows,now,batch.through);
-  return {people:rows,report,at,batch};
+  return {people:rows,report,at,batch,changes};
+}
+
+async function claimPrepIn(q,month) {
+  const {report,batch,people,changes}=await comparison(q,month,latest);
+  const manager=await latestManagerVisits(q,month);
+  const notes=await claimNotes(q,month);
+  return claimPrepFrom(month,people,reviewCases(report,await readEvents(q,month)),batch,{changes,manager,notes});
 }
 
 export function createCalendarReviewStore(transaction) {
@@ -57,9 +75,40 @@ export function createCalendarReviewStore(transaction) {
     },
     async claimPrep(month) {
       checkMonth(month);
+      return transaction(q=>claimPrepIn(q,month));
+    },
+    // 관리자 방문 사유와 수정 전송 사유. 지금 청구 밑작업에 보이는 항목에만 남길 수 있다. 사유를 비우면 지운다.
+    async saveClaimNote(month,body,current) {
+      checkMonth(month);
+      const {key,reason,note}=body??{};
+      if(typeof key!=='string'||!/^(manager|corrected)\|/.test(key)||key.length>2000||typeof reason!=='string'||typeof note!=='string'||note.length>500||
+        (reason&&!MANAGER_REASONS.includes(reason))||(reason==='기타'&&!note.trim()))
+        throw workError(400,'사유와 메모를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
       return transaction(async q=>{
-        const {report,batch,people}=await comparison(q,month,latest);
-        return claimPrepFrom(month,people,reviewCases(report,await readEvents(q,month)),batch);
+        const data=await claimPrepIn(q,month);
+        const keys=new Set(data.recipients.flatMap(r=>[...r.manager.filter(v=>v.result!=='ok').map(v=>v.noteKey),...r.days.filter(d=>d.corrected).map(d=>d.corrected.key)]));
+        if(!keys.has(key))throw workError(409,'항목이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.');
+        if(!reason)await q('DELETE FROM work_claim_prep_notes WHERE month=$1 AND item_key=$2',[month,key]);
+        else await q(`INSERT INTO work_claim_prep_notes(month,item_key,reason,note,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6)
+          ON CONFLICT(month,item_key) DO UPDATE SET reason=excluded.reason,note=excluded.note,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
+          [month,key,reason,note.trim(),current.me.id,new Date().toISOString()]);
+        return claimPrepIn(q,month);
+      });
+    },
+    async saveManagerVisits(month,body,current) {
+      checkMonth(month);
+      let rows;
+      try {rows=normalizeManagerVisits(body?.rows,month);}catch(error){throw workError(400,error.message);}
+      const fileName=typeof body.fileName==='string'?body.fileName.slice(0,200):'';
+      return transaction(async q=>{
+        const prior=await latestManagerVisits(q,month);
+        const version=prior?.version??0;
+        const conflict=()=>workError(409,'관리자 방문 자료가 변경되었습니다. 새로고침 후 다시 올려 주세요.');
+        if(body.version!==version)throw conflict();
+        const saved=await q('INSERT INTO work_manager_rfid_imports(month,version,payload,file_name,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING version',
+          [month,version+1,JSON.stringify(rows),fileName,current.me.id,new Date().toISOString()]);
+        if(!saved.rows.length)throw conflict();
+        return claimPrepIn(q,month);
       });
     },
     payrollAudit(month,payroll,hoursOnly=false) {

@@ -58,3 +58,49 @@ test('a care number stored with spaces or hyphens stays one recipient', async t 
   const a=d.recipients.filter(r=>r.name==='가');
   assert.equal(a.length,1);assert.equal(a[0].hasCalendar,true);assert.equal(a[0].open,1);
 });
+
+// 관리자 방문: 가 2/1 09:00–10:00 직원1. Fictional manager visits only.
+const mv=(o={})=>({manager:'관리자',name:'가',number:'L0000000001',worker:'직원1',service:'요양',minutes:20,date:'2000-02-01',start:'09:10',end:'09:30',...o});
+test('manager visits are stored per month, judged against the calendar, and missing recipients listed',async t=>{
+  const store=await setup(t);const current={me:{id:'tester'}};
+  let d=await store.claimPrep('2000-02');
+  assert.equal(d.manager,null);
+  d=await store.saveManagerVisits('2000-02',{version:0,fileName:'관리자.xlsx',rows:[mv(),mv({date:'2000-02-02',start:'08:30',end:'08:50'}),mv({date:'2000-02-02',start:'09:10',end:'09:20',worker:'직원9'})]},current);
+  assert.equal(d.manager.version,1);assert.equal(d.manager.fileName,'관리자.xlsx');
+  assert.deepEqual(d.manager.counts,{total:3,ok:1,open:2,reasoned:0});
+  const a=d.recipients.find(r=>r.name==='가');
+  assert.deepEqual(a.manager.map(v=>v.result),['ok','outside','worker']);
+  assert.equal(a.managerOpen,2);
+  // 나 has a calendar and no manager visit; 다 has no calendar.
+  assert.deepEqual(d.missingManager.map(m=>m.name),['나']);
+  assert.equal(d.recipients.find(r=>r.name==='나').managerMissing,true);
+  // A stale version is refused; a bad row is refused with its line.
+  await assert.rejects(store.saveManagerVisits('2000-02',{version:0,rows:[mv()]},current),e=>e.status===409);
+  await assert.rejects(store.saveManagerVisits('2000-02',{version:1,rows:[mv({number:'bad'})]},current),e=>e.status===400&&/2행/.test(e.message));
+  assert.doesNotMatch(JSON.stringify(d),/010-/);
+});
+
+test('a manager reason marks the visit reasoned, can be cleared, and only open items take notes',async t=>{
+  const store=await setup(t);const current={me:{id:'tester'}};
+  let d=await store.saveManagerVisits('2000-02',{version:0,rows:[mv(),mv({date:'2000-02-02',start:'08:30',end:'08:50'})]},current);
+  const bad=d.recipients.find(r=>r.name==='가').manager.find(v=>v.result==='outside');
+  const ok=d.recipients.find(r=>r.name==='가').manager.find(v=>v.result==='ok');
+  d=await store.saveClaimNote('2000-02',{key:bad.noteKey,reason:'롱텀에서 수정함',note:'시간 정정'},current);
+  let v=d.recipients.find(r=>r.name==='가').manager.find(x=>x.key===bad.key);
+  assert.equal(v.mark,'reason');assert.equal(v.reason,'롱텀에서 수정함');assert.equal(v.note,'시간 정정');
+  d=await store.saveClaimNote('2000-02',{key:bad.noteKey,reason:'',note:''},current);
+  v=d.recipients.find(r=>r.name==='가').manager.find(x=>x.key===bad.key);
+  assert.equal(v.mark,'open');
+  await assert.rejects(store.saveClaimNote('2000-02',{key:ok.noteKey,reason:'기타',note:'x'},current),e=>e.status===409);
+  await assert.rejects(store.saveClaimNote('2000-02',{key:bad.noteKey,reason:'기타',note:' '},current),e=>e.status===400);
+  await assert.rejects(store.saveClaimNote('2000-02',{key:'other|x',reason:'기타',note:'x'},current),e=>e.status===400);
+});
+
+test('claimPrep days carry the review handle used by RFID 확인',async t=>{
+  const store=await setup(t);
+  const d=await store.claimPrep('2000-02');
+  const day=d.recipients.find(r=>r.name==='가').days.find(x=>x.date==='2000-02-02');
+  assert.equal(typeof day.review.signature,'string');
+  assert.equal(day.review.previous,0);assert.equal(day.review.open,true);
+  assert.equal(day.plan.worker,'직원1');
+});

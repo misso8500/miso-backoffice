@@ -1,39 +1,85 @@
 import { normalizeNumber } from '../shared/service-calendar.mjs';
-// 청구 밑작업(§7.5 step 9): per recipient, the month's planned and sent visits with anomalies marked.
-// Built from the same comparison and review history as RFID 확인; nothing here is stored.
+import { evidence } from '../shared/calendar-exceptions.mjs';
+import { judgeManagerVisits } from '../shared/manager-rfid.mjs';
+// 청구 밑작업(§7.5 step 9): 수급자별로 그 달의 계획·RFID 판정·수정 전송·일정 변경·관리자 방문을 한 달력에 모은다.
+// RFID 판정과 사유는 RFID 확인과 같은 대조·처리 이력을 쓴다. 관리자 방문과 수정 전송 사유는 work_claim_prep_notes에 있다.
 const hm = v => v ? String(v).slice(11, 16) || String(v).slice(0, 5) : '';
 const lastReason = history => {
   const last = history.at(-1);
   if (!last?.reason) return '';
   return last.note ? `${last.reason} · ${last.note}` : last.reason;
 };
+export const noteKey = { manager: key => 'manager|' + key, corrected: item => 'corrected|' + evidence(item) };
 
-export function claimPrepFrom(month, people, cases, batch) {
+const planOf = p => {
+  if (!p) return null;
+  const out = { start: p.start, end: p.end, worker: p.worker ?? '' };
+  if (p.original) out.original = { start: p.original.start, end: p.original.end, worker: p.original.worker ?? '' };
+  if (p.cancelled) out.cancelled = true;
+  if (p.changeId) out.changeId = p.changeId;
+  return out;
+};
+const changeOf = c => ({ id: c.id, date: c.date, kind: c.kind, before: c.before, after: c.after, reason: c.reason, actorName: c.actorName || '', createdAt: c.createdAt });
+
+export function claimPrepFrom(month, people, cases, batch, extra = {}) {
+  const { changes = new Map(), manager = null, notes = new Map() } = extra;
   const byKey = new Map();
   const keyOf = (number, name) => normalizeNumber(number) || `name:${name}`;
+  const blank = (k, name, careNumber, hasCalendar) => ({ key: k, name, careNumber, hasCalendar, days: [], changes: [], manager: [], open: 0, reasoned: 0, corrected: 0, managerOpen: 0, managerReasoned: 0 });
   for (const p of people) {
     const k = keyOf(p.careNumber, p.name);
-    if (!byKey.has(k)) byKey.set(k, { key: k, name: p.name, careNumber: p.careNumber || '', hasCalendar: (p.schedule ?? []).length > 0, days: [], open: 0, reasoned: 0 });
+    if (!byKey.has(k)) byKey.set(k, blank(k, p.name, p.careNumber || '', (p.schedule ?? []).length > 0));
+    const r = byKey.get(k);
+    for (const c of changes.get(p.id) ?? []) r.changes.push(changeOf(c));
   }
   for (const { item, history, open, orphan } of cases) {
     const k = keyOf(item.number, item.name);
-    if (!byKey.has(k)) byKey.set(k, { key: k, name: item.name, careNumber: item.number || '', hasCalendar: false, days: [], open: 0, reasoned: 0 });
+    if (!byKey.has(k)) byKey.set(k, blank(k, item.name, item.number || '', false));
     const r = byKey.get(k);
     if (orphan && !open && !lastReason(history)) continue;
     const marked = item.flags.length > 0;
     const reason = marked ? lastReason(history) : '';
     const mark = open ? 'open' : reason ? 'reason' : null;
     if (mark === 'open') r.open++; else if (mark === 'reason') r.reasoned++;
-    r.days.push({
+    const correctedAt = item.actual?.correctedAt || '';
+    const day = {
       date: item.date,
-      plan: item.plan ? { start: item.plan.start, end: item.plan.end } : null,
+      plan: planOf(item.plan),
       actual: item.actual ? { start: hm(item.actual.start), end: hm(item.actual.end), minutes: item.actual.minutes ?? null, worker: item.actual.worker } : null,
       mark, flags: item.flags, reason,
-    });
+      // RFID 확인의 처리 기록(PUT /api/work/calendar-reviews)에 그대로 쓰는 값.
+      review: { signature: evidence(item), previous: history.at(-1)?.seq ?? 0, orphan, open, status: history.length ? history.at(-1).done ? 'done' : 'progress' : '' },
+    };
+    if (correctedAt) {
+      r.corrected++;
+      const n = notes.get(noteKey.corrected(item));
+      day.corrected = { at: correctedAt, key: noteKey.corrected(item), reason: n?.reason ?? '', note: n?.note ?? '' };
+    }
+    r.days.push(day);
   }
-  const recipients = [...byKey.values()].filter(r => r.days.length || r.hasCalendar);
-  for (const r of recipients) r.days.sort((a, b) => a.date.localeCompare(b.date) || (a.plan?.start ?? a.actual?.start ?? '').localeCompare(b.plan?.start ?? b.actual?.start ?? ''));
-  const rank = r => r.open ? 0 : r.reasoned ? 1 : 2;
+  let managerInfo = null, missingManager = [];
+  if (manager) {
+    const reasons = new Map([...notes].filter(([k]) => k.startsWith('manager|')).map(([k, v]) => [k.slice(8), v]));
+    const judged = judgeManagerVisits(manager.rows, people, reasons);
+    for (const v of judged.visits) {
+      const k = keyOf(v.number, v.name);
+      if (!byKey.has(k)) byKey.set(k, blank(k, v.name, v.number, false));
+      const r = byKey.get(k);
+      r.manager.push({ ...v, noteKey: noteKey.manager(v.key) });
+      if (v.mark === 'open') r.managerOpen++; else if (v.mark === 'reason') r.managerReasoned++;
+    }
+    for (const r of byKey.values()) r.manager.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    missingManager = judged.missing;
+    managerInfo = { version: manager.version, fileName: manager.fileName, updatedAt: manager.updatedAt, counts: judged.counts };
+  }
+  const missingKeys = new Set(missingManager.map(m => keyOf(m.careNumber, m.name)));
+  const recipients = [...byKey.values()].filter(r => r.days.length || r.hasCalendar || r.manager.length);
+  for (const r of recipients) {
+    r.days.sort((a, b) => a.date.localeCompare(b.date) || (a.plan?.start ?? a.actual?.start ?? '').localeCompare(b.plan?.start ?? b.actual?.start ?? ''));
+    r.changes.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+    r.managerMissing = !!manager && missingKeys.has(r.key);
+  }
+  const rank = r => r.open || r.managerOpen ? 0 : r.reasoned || r.managerReasoned ? 1 : r.managerMissing ? 2 : 3;
   recipients.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ko'));
-  return { month, through: batch.through || '', rfidVersion: batch.version || 0, recipients };
+  return { month, through: batch.through || '', rfidVersion: batch.version || 0, manager: managerInfo, missingManager, recipients };
 }

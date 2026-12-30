@@ -427,6 +427,16 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.claimPrep(new URL(request.url,'http://localhost').searchParams.get('month')));
       return true;
     }
+    if(path==='/api/work/manager-rfid') {
+      if(request.method!=='PUT')throw workError(405,'지원하지 않는 요청입니다.');
+      sendJson(response,200,await store.saveManagerVisits(new URL(request.url,'http://localhost').searchParams.get('month'),await readWorkBody(request,500000),current));
+      return true;
+    }
+    if(path==='/api/work/claim-prep-notes') {
+      if(request.method!=='PUT')throw workError(405,'지원하지 않는 요청입니다.');
+      sendJson(response,200,await store.saveClaimNote(new URL(request.url,'http://localhost').searchParams.get('month'),await readWorkBody(request),current));
+      return true;
+    }
     if(path==='/api/work/calendar-reviews') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.calendarReviews(month));

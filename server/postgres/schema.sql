@@ -914,6 +914,29 @@ CREATE TABLE IF NOT EXISTS work_claim_imports (
 );
 ALTER TABLE work_claim_imports ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON work_claim_imports FROM PUBLIC, anon, authenticated;
+CREATE TABLE IF NOT EXISTS work_manager_rfid_imports (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  file_name TEXT NOT NULL DEFAULT '',
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,version)
+);
+
+CREATE TABLE IF NOT EXISTS work_claim_prep_notes (
+  month TEXT NOT NULL,
+  item_key TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,item_key)
+);
+ALTER TABLE work_manager_rfid_imports ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_manager_rfid_imports FROM PUBLIC, anon, authenticated;
+ALTER TABLE work_claim_prep_notes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_claim_prep_notes FROM PUBLIC, anon, authenticated;
 
 CREATE TABLE IF NOT EXISTS recipient_owner_events (
   recipient_id TEXT NOT NULL REFERENCES recipients(id),
