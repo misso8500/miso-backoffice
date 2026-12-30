@@ -104,3 +104,36 @@ test('claimPrep days carry the review handle used by RFID 확인',async t=>{
   assert.equal(day.review.previous,0);assert.equal(day.review.open,true);
   assert.equal(day.plan.worker,'직원1');
 });
+
+// 롱텀 청구 전 입력: 지어낸 직원·근로자만 쓴다.
+test('claimPrep adds the longterm boxes and saves 처리 checks only for items shown now',async t=>{
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT,is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',reduction_type TEXT DEFAULT '일반',resident_number TEXT);");
+  db.exec("INSERT INTO recipients(id,name,operational_name,birth_date,service_start_date,service_end_date,enabled,long_term_care_number,resident_number) VALUES('a','가','','1940-01-01','2000-01-01','2999-12-31',1,'L0000000001','')");
+  db.exec("CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
+  db.exec("INSERT INTO employment_contracts VALUES('c1','가상요원','1970-01-01','요양보호사',1,0,'1999-01-01','2000-02-15','{}')");
+  const store=createSqliteWorkStore(db,()=>true),current={me:{id:'tester'}};
+  const workers=(month,list)=>{db.prepare("INSERT INTO recipient_service_months(month,recipient_ids,version,updated_by,updated_at) VALUES(?,?,1,'t','now')").run(month,'["a"]');
+    db.prepare("INSERT INTO recipient_service_workers(month,recipient_id,payload,updated_by,updated_at) VALUES(?,'a',?,'t','now')").run(month,JSON.stringify(list));};
+  workers('2000-01',[{workerId:'c1',workerName:'가상요원',birthDate:'1970-01-01',serviceType:'방문'}]);
+  workers('2000-02',[{workerId:'c1',workerName:'가상요원',birthDate:'1970-01-01',serviceType:'방문'},{workerId:'c2',workerName:'가상신규',birthDate:'1980-01-01',serviceType:'방문'}]);
+  const pay=(month,payload)=>db.prepare("INSERT INTO payroll_months(month,version,payload,updated_by,updated_at) VALUES(?,1,?,'t','now')").run(month,JSON.stringify({schema:2,...payload}));
+  pay('2000-02',{status:'draft',rows:[{workerKey:'k1',workerName:'가상요원',care:'방문',hours:40,fixed:false},{workerKey:'k1',workerName:'가상요원',care:'가족',hours:25,fixed:false}]});
+  pay('2000-01',{status:'confirmed',rows:[],snapshot:{lines:[{workerKey:'k1',workerName:'가상요원',recipients:['가'],gross:1000,deductions:{pension:10,health:10,care:1,employment:5},employer:{employment:6,accident:2}}]}});
+  let d=await store.claimPrep('2000-02');
+  const lt=d.longterm;
+  assert.deepEqual(lt.insurance.join.map(p=>p.name),['가상신규']);
+  assert.deepEqual(lt.insurance.leave.map(p=>p.name),['가상요원']);
+  assert.match(lt.insurance.leave[0].reason,/02\/15 근로계약 종료/);
+  assert.equal(lt.over60.list[0].hours,65);
+  assert.equal(lt.laborCost.month,'2000-01');
+  assert.deepEqual(lt.laborCost.groups.요양보호사,{count:1,gross:1000,employer:29});
+  assert.deepEqual(lt.attendance.people,[]);
+  const key='insurance|join|'+lt.insurance.join[0].key;
+  d=await store.saveClaimCheck('2000-02',{key,done:true,doneOn:'2000-03-02',note:' 가입 '},current);
+  assert.equal(d.longterm.checks[key].doneOn,'2000-03-02');assert.equal(d.longterm.checks[key].note,'가입');
+  d=await store.saveClaimCheck('2000-02',{key,done:false},current);
+  assert.equal(d.longterm.checks[key],undefined);
+  await assert.rejects(store.saveClaimCheck('2000-02',{key:'insurance|join|없는사람',done:true,doneOn:'2000-03-02'},current),e=>e.status===409);
+  await assert.rejects(store.saveClaimCheck('2000-02',{key:'laborCost',done:true,doneOn:'3월'},current),e=>e.status===400);
+});

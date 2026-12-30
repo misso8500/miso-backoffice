@@ -938,6 +938,18 @@ REVOKE ALL ON work_manager_rfid_imports FROM PUBLIC, anon, authenticated;
 ALTER TABLE work_claim_prep_notes ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON work_claim_prep_notes FROM PUBLIC, anon, authenticated;
 
+CREATE TABLE IF NOT EXISTS work_claim_prep_checks (
+  month TEXT NOT NULL,
+  item_key TEXT NOT NULL,
+  done_on TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,item_key)
+);
+ALTER TABLE work_claim_prep_checks ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_claim_prep_checks FROM PUBLIC, anon, authenticated;
+
 CREATE TABLE IF NOT EXISTS recipient_owner_events (
   recipient_id TEXT NOT NULL REFERENCES recipients(id),
   seq INTEGER NOT NULL,

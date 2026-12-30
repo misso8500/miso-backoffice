@@ -13,6 +13,8 @@ import {evidence,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
 import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs';
+import {claimLongtermIn} from './claim-longterm.mjs';
+import {checkKeys} from '../shared/claim-longterm.mjs';
 
 function checkMonth(month) {
   if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))throw workError(400,'조회 월을 확인해 주세요.');
@@ -52,7 +54,8 @@ async function claimPrepIn(q,month) {
   const {report,batch,people,changes}=await comparison(q,month,latest);
   const manager=await latestManagerVisits(q,month);
   const notes=await claimNotes(q,month);
-  return claimPrepFrom(month,people,reviewCases(report,await readEvents(q,month)),batch,{changes,manager,notes});
+  const longterm=await claimLongtermIn(q,month);
+  return {...claimPrepFrom(month,people,reviewCases(report,await readEvents(q,month)),batch,{changes,manager,notes}),longterm};
 }
 
 export function createCalendarReviewStore(transaction) {
@@ -92,6 +95,22 @@ export function createCalendarReviewStore(transaction) {
         else await q(`INSERT INTO work_claim_prep_notes(month,item_key,reason,note,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6)
           ON CONFLICT(month,item_key) DO UPDATE SET reason=excluded.reason,note=excluded.note,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
           [month,key,reason,note.trim(),current.me.id,new Date().toISOString()]);
+        return claimPrepIn(q,month);
+      });
+    },
+    // 롱텀 청구 전 입력의 처리 기록(날짜·메모). 지금 보이는 항목에만 남길 수 있고, done:false면 지운다.
+    async saveClaimCheck(month,body,current) {
+      checkMonth(month);
+      const {key,done,doneOn='',note=''}=body??{};
+      if(typeof key!=='string'||key.length>500||typeof done!=='boolean'||typeof note!=='string'||note.length>200||
+        (done&&(typeof doneOn!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(doneOn)||Number.isNaN(Date.parse(doneOn)))))
+        throw workError(400,'처리 날짜와 메모를 확인해 주세요.');
+      return transaction(async q=>{
+        if(!checkKeys(await claimLongtermIn(q,month)).has(key))throw workError(409,'항목이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.');
+        if(!done)await q('DELETE FROM work_claim_prep_checks WHERE month=$1 AND item_key=$2',[month,key]);
+        else await q(`INSERT INTO work_claim_prep_checks(month,item_key,done_on,note,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6)
+          ON CONFLICT(month,item_key) DO UPDATE SET done_on=excluded.done_on,note=excluded.note,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
+          [month,key,doneOn,note.trim(),current.me.id,new Date().toISOString()]);
         return claimPrepIn(q,month);
       });
     },

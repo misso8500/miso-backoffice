@@ -437,6 +437,11 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.saveClaimNote(new URL(request.url,'http://localhost').searchParams.get('month'),await readWorkBody(request),current));
       return true;
     }
+    if(path==='/api/work/claim-prep-checks') {
+      if(request.method!=='PUT')throw workError(405,'지원하지 않는 요청입니다.');
+      sendJson(response,200,await store.saveClaimCheck(new URL(request.url,'http://localhost').searchParams.get('month'),await readWorkBody(request),current));
+      return true;
+    }
     if(path==='/api/work/calendar-reviews') {
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       if(request.method==='GET')sendJson(response,200,await store.calendarReviews(month));
