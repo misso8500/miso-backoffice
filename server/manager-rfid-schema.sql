@@ -17,3 +17,13 @@ CREATE TABLE IF NOT EXISTS work_claim_prep_notes (
   updated_at TEXT NOT NULL,
   PRIMARY KEY(month,item_key)
 );
+
+CREATE TABLE IF NOT EXISTS work_claim_prep_checks (
+  month TEXT NOT NULL,
+  item_key TEXT NOT NULL,
+  done_on TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(month,item_key)
+);

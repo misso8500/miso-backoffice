@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { defaultWorkerProfile, type WorkerProfile } from '../shared/payroll-rules.mjs';
 import { savePayrollProfile, type PayrollProfileEntry } from './lib/payroll';
+import { LONGTERM_POSITIONS } from '../shared/claim-longterm.mjs';
 
 const insuranceFields: [keyof WorkerProfile['insured'], string][] = [['pension', '국민연금 가입'], ['health', '건강보험 가입'], ['employment', '고용보험 가입']];
 const fixedFields: [keyof WorkerProfile['fixedDeductions'], string][] = [['pension', '국민연금'], ['health', '건강보험'], ['care', '장기요양'], ['employment', '고용보험']];
@@ -60,7 +61,11 @@ export default function PayrollWorkerProfile({ workerKey, workerName, entry, rec
     <fieldset className="payroll-plain" disabled={readOnly}>
     <div className="payroll-grid">
       <label>공제대상가족 수<input type="number" min={1} max={20} step={1} value={dependents} onChange={event => setDependents(event.target.value)} /></label>
-      <label>직위<input type="text" maxLength={100} value={profile.position} onChange={event => setProfile({ ...profile, position: event.target.value })} /></label>
+      <label>직위<select value={profile.position} onChange={event => setProfile({ ...profile, position: event.target.value })}>
+        <option value="">요양보호사 (수급자 매칭으로 정해짐)</option>
+        {LONGTERM_POSITIONS.map(value => <option key={value} value={value}>{value}</option>)}
+        {profile.position && !(LONGTERM_POSITIONS as readonly string[]).includes(profile.position) && <option value={profile.position}>{profile.position} (인건비 구분에 쓰이지 않음)</option>}
+      </select><small>수급자 매칭이 없는 사람은 인건비 비율에서 이 직위로 셉니다.</small></label>
       <label>퇴직금 대상<select value={profile.severance == null ? '' : String(profile.severance)}
         onChange={event => setProfile({ ...profile, severance: event.target.value === '' ? null : event.target.value === 'true' })}>
         <option value="">자동 (월급제 또는 월 60시간 이상)</option><option value="true">예</option><option value="false">아니요</option>
