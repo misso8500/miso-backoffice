@@ -176,6 +176,17 @@ CREATE TABLE IF NOT EXISTS work_rfid_recipient_replacements (
   PRIMARY KEY (month, version)
 );
 
+CREATE TABLE IF NOT EXISTS work_rfid_sources (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('worker','realtime')),
+  file_name TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (month, version, source)
+);
+
 CREATE TABLE IF NOT EXISTS work_rfid_months (
   month TEXT NOT NULL,
   recipient_id TEXT NOT NULL REFERENCES recipients(id),

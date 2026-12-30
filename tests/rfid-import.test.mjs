@@ -72,3 +72,47 @@ test('replace with identical rows is a no-op',async t=>{
   assert.equal(r.version,1);assert.equal(r.replaced.before,r.replaced.after);
   assert.equal((await store.transferMonth('2026-12')).replacements.length,0);
 });
+
+// 출처별 저장: fictional people only.
+const trEnd=(number,date,end)=>({...tr(number,date),end});
+test('worker 올림 → realtime 올림은 짝 없는 실시간 행을 계획 외로 붙인다',async t=>{
+  const {store,current}=replaceSetup(t);
+  const a=await store.saveTransfers('2026-12',{version:0,source:'worker',fileName:'w.xlsx',rows:[tr(L1,'2026-12-02')]},current);
+  assert.equal(a.version,1);
+  const b=await store.saveTransfers('2026-12',{version:1,source:'realtime',fileName:'r.xlsx',rows:[tr(L1,'2026-12-02'),tr(L2,'2026-12-03')]},current);
+  assert.equal(b.version,2);assert.equal(b.rows.length,2);
+  assert.equal(b.rows.filter(r=>r.outside).length,1);assert.equal(b.rows.find(r=>r.outside).number,L2);
+  assert(b.rows.every(r=>!('source' in r)));
+  const month=await store.transferMonth('2026-12');
+  assert.equal(month.sources.worker.fileName,'w.xlsx');assert.equal(month.sources.worker.count,1);
+  assert.equal(month.sources.realtime.count,2);
+});
+test('realtime만 다시 올리면 worker 지난 원본으로 합친다',async t=>{
+  const {store,current}=replaceSetup(t);
+  await store.saveTransfers('2026-12',{version:0,source:'worker',rows:[tr(L1,'2026-12-02')]},current);
+  await store.saveTransfers('2026-12',{version:1,source:'realtime',rows:[tr(L2,'2026-12-03')]},current);
+  const c=await store.saveTransfers('2026-12',{version:2,source:'realtime',rows:[tr(L2,'2026-12-04')]},current);
+  assert.equal(c.version,3);
+  assert.deepEqual(c.rows.map(r=>r.start.slice(0,10)),['2026-12-02','2026-12-04']);
+  assert.equal(c.rows[0].outside,undefined);assert.equal(c.rows[1].outside,true);
+});
+test('worker만 다시 올리면 종료가 채워지고 계획 외 행은 유지된다',async t=>{
+  const {store,current}=replaceSetup(t);
+  await store.saveTransfers('2026-12',{version:0,source:'worker',rows:[{...tr(L1,'2026-12-02'),end:null}]},current);
+  await store.saveTransfers('2026-12',{version:1,source:'realtime',rows:[tr(L2,'2026-12-03')]},current);
+  const c=await store.saveTransfers('2026-12',{version:2,source:'worker',rows:[trEnd(L1,'2026-12-02','2026-12-02 10:30:00')]},current);
+  assert.equal(c.rows.find(r=>r.number===L1).end,'2026-12-02 10:30:00');
+  assert.equal(c.rows.find(r=>r.number===L2).outside,true);
+  const same=await store.saveTransfers('2026-12',{version:3,source:'worker',rows:[trEnd(L1,'2026-12-02','2026-12-02 10:30:00')]},current);
+  assert.equal(same.version,3);
+});
+test('출처 저장은 버전 충돌 409, 수급자별 다시 올리기 덮임을 알린다',async t=>{
+  const {store,current}=replaceSetup(t);
+  await store.saveTransfers('2026-12',{version:0,source:'worker',rows:[tr(L1,'2026-12-02')]},current);
+  await assert.rejects(store.saveTransfers('2026-12',{version:0,source:'realtime',rows:[tr(L2,'2026-12-03')]},current),e=>e.status===409);
+  await store.replaceRecipientTransfers('2026-12',{number:L1,rows:[tr(L1,'2026-12-05')],version:1,fileName:'x.xlsx'},current);
+  const r=await store.saveTransfers('2026-12',{version:2,source:'realtime',rows:[tr(L2,'2026-12-03')]},current);
+  assert.equal(r.replacedRecipientsDropped,1);
+  assert.deepEqual(r.rows.map(x=>x.number),[L1,L2]);
+  assert.equal(r.rows[0].start.slice(0,10),'2026-12-02');
+});
