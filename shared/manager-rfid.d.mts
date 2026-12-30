@@ -1,0 +1,15 @@
+export type ManagerVisit={manager:string;name:string;number:string;worker:string;service:string;minutes:number|null;date:string;start:string;end:string};
+export type ManagerResult='ok'|'outside'|'worker'|'noCalendar';
+export type ManagerPlan={start:string;end:string;worker:string};
+export type JudgedManagerVisit=ManagerVisit&{key:string;plans:ManagerPlan[];result:ManagerResult;mark:'open'|'reason'|null;reason:string;note:string};
+export type ManagerMissing={name:string;careNumber:string};
+export type ManagerCounts={total:number;ok:number;open:number;reasoned:number};
+export function cleanManagerCell(text:unknown,kind:'time'):string|null;
+export function cleanManagerCell(text:unknown,kind:'minutes'):number|null;
+export function cleanManagerCell(text:unknown,kind:'name'|'text'):string;
+export function normalizeManagerVisits(input:unknown,month:string):ManagerVisit[];
+export function managerVisitKey(visit:ManagerVisit):string;
+export const MANAGER_RESULT_LABEL:Record<ManagerResult,string>;
+export const MANAGER_REASONS:string[];
+export function judgeManagerVisits(visits:ManagerVisit[],people:{name:string;careNumber?:string;schedule?:{date:string;start:string;end:string;worker:string}[]}[],reasons:Map<string,{reason:string;note:string}>):{visits:JudgedManagerVisit[];missing:ManagerMissing[];counts:ManagerCounts};
+export function managerRowsFromTable(table:unknown[][]):ManagerVisit[];

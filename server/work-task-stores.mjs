@@ -372,6 +372,7 @@ export function createSqliteWorkStore(db, canEdit, options = {}) {
   }
   db.exec(readFileSync(new URL('./prospects-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./schedule-changes-schema.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./manager-rfid-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./institution-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./staff-counseling-schema.sql', import.meta.url), 'utf8'));
   if (!db.prepare('PRAGMA table_info(work_tasks)').all().some(column => column.name === 'roster_assignee_id')) db.exec('ALTER TABLE work_tasks ADD COLUMN roster_assignee_id TEXT REFERENCES work_assignees(id)');

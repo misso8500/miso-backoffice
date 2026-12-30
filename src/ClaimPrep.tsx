@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import PageHeading from './PageHeading';
 import { StatusChip } from './design/StatusChip';
 import { MaterialLine } from './design/MaterialLine';
+import { FileDrop } from './design/FileDrop';
 import { PrintBundleButton } from './design/PrintBundle';
+import { monthWeeks, dayLabel } from './design/calendar';
 import { bundleMarkup, monthLabel } from './lib/print-bundle';
-import { claimSections, type ClaimPrep as ClaimData } from './lib/claim-prep-print';
+import { claimSections, changeText, pendingCount, reasonedCount, type ClaimDay, type ClaimManager, type ClaimPrep as ClaimData, type ClaimRecipient } from './lib/claim-prep-print';
+import { parseManagerVisits } from './lib/manager-rfid-import';
+import { MANAGER_REASONS, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
+import { reasons as RFID_REASONS } from '../shared/calendar-exceptions.mjs';
 import { useServiceMonth } from './lib/service-month';
 import { requestJson } from './storage';
 import type { ViewId } from './lib/navigation';
@@ -12,29 +17,83 @@ import claimCss from './design/claim-prep.css?raw';
 import './design/claim-prep.css';
 
 const shift = (month: string, n: number) => { const d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+const failure = (e: unknown) => e instanceof Error ? e.message : '저장하지 못했습니다.';
+const span = (t: { start: string; end: string } | null | undefined) => t ? `${t.start}–${t.end}` : '없음';
+const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
+type Tone = 'open' | 'reason' | 'fixed' | 'ok' | 'none';
 
-/** 청구 밑작업(마감 9단계): 수급자별 달력에 이상 건을 표시하고 사유를 붙여 한 번에 인쇄한다. */
+// 그날 가장 먼저 볼 것: 미해결 > 사유 > 수정 전송 > 정상.
+function dayTone(days: ClaimDay[], manager: ClaimManager[]): Tone {
+  const marks = [...days.map(d => d.mark), ...manager.map(m => m.mark)];
+  if (marks.includes('open')) return 'open';
+  if (marks.includes('reason')) return 'reason';
+  if (days.some(d => d.corrected)) return 'fixed';
+  return days.length || manager.length ? 'ok' : 'none';
+}
+const rfidChip = (d: ClaimDay) => d.mark === 'open' ? `● ${d.flags[0] ?? '확인 필요'}` : d.mark === 'reason' ? '○ 사유' : d.corrected ? `✎ 수정 ${Number(d.corrected.at.slice(5, 7))}/${Number(d.corrected.at.slice(8, 10))}` : d.actual ? '✓' : '';
+
+/** 사유 고르기 + 메모. 기타는 메모가 있어야 저장된다. */
+function ReasonForm({ options, reason, note, busy, onSave, onClear, withDone }: {
+  options: string[]; reason: string; note: string; busy: boolean;
+  onSave: (reason: string, note: string, done: boolean) => void; onClear?: () => void; withDone?: boolean;
+}) {
+  const [r, setR] = useState(reason || options[0]), [n, setN] = useState(note), [done, setDone] = useState(true);
+  useEffect(() => { setR(reason || options[0]); setN(note); }, [reason, note, options]);
+  const blocked = busy || (r === '기타' && !n.trim());
+  return <div className="claim-reason">
+    <label>사유<select value={r} onChange={e => setR(e.target.value)}>{options.map(o => <option key={o}>{o}</option>)}</select></label>
+    <label>메모<textarea rows={2} value={n} maxLength={500} placeholder={r === '기타' ? '기타는 메모가 필요합니다' : '메모 (선택)'} onChange={e => setN(e.target.value)}/></label>
+    <div className="claim-reason-actions">
+      {withDone && <label className="claim-reason-done"><input type="checkbox" checked={done} onChange={e => setDone(e.target.checked)}/>처리 완료</label>}
+      <button type="button" className="primary-button" disabled={blocked} onClick={() => onSave(r, n, done)}>사유 저장</button>
+      {onClear && reason && <button type="button" className="secondary-button" disabled={busy} onClick={onClear}>사유 지우기</button>}
+    </div>
+  </div>;
+}
+
+/** 청구 밑작업(마감 9단계): 수급자별 달력에 RFID 판정·수정 전송·일정 변경·관리자 방문을 모아 확인하고 사유를 남긴 뒤 한 번에 인쇄한다. */
 export default function ClaimPrep({ navigate }: { navigate: (view: ViewId) => void }) {
   const [month, setMonth] = useServiceMonth();
   const [data, setData] = useState<ClaimData | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [markedOnly, setMarkedOnly] = useState(true);
-  useEffect(() => {
-    let live = true; setData(null); setError('');
-    requestJson<ClaimData>('/api/work/claim-prep?month=' + month, { cache: 'no-store' })
-      .then(d => { if (live) setData(d); }).catch(e => { if (live) setError(e instanceof Error ? e.message : '불러오지 못했습니다.'); });
-    return () => { live = false; };
+  const [selected, setSelected] = useState(''), [date, setDate] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async (live: () => boolean = () => true) => {
+    try { const d = await requestJson<ClaimData>('/api/work/claim-prep?month=' + month, { cache: 'no-store' }); if (live()) setData(d); }
+    catch (e) { if (live()) setError(e instanceof Error ? e.message : '불러오지 못했습니다.'); }
   }, [month]);
+  useEffect(() => { let live = true; setData(null); setError(''); setNotice(''); setDate(''); load(() => live); return () => { live = false; }; }, [load]);
+
+  const people = useMemo(() => (data?.recipients ?? []).filter(r => !markedOnly || pendingCount(r) || reasonedCount(r) || r.managerMissing), [data, markedOnly]);
+  const person = people.find(r => r.key === selected) ?? people[0];
   const open = data?.recipients.reduce((s, r) => s + r.open, 0) ?? 0;
-  const reasoned = data?.recipients.reduce((s, r) => s + r.reasoned, 0) ?? 0;
-  const empty = data && !data.rfidVersion;
+  const reasoned = data?.recipients.reduce((s, r) => s + reasonedCount(r), 0) ?? 0;
+  const corrected = data?.recipients.reduce((s, r) => s + (r.corrected ?? 0), 0) ?? 0;
+  const changes = data?.recipients.reduce((s, r) => s + (r.changes?.length ?? 0), 0) ?? 0;
+  const managerOpen = data?.manager?.counts.open ?? 0;
+  const finished = data?.recipients.filter(r => !pendingCount(r)).length ?? 0;
+
+  const run = async (work: () => Promise<ClaimData | unknown>, done: string) => {
+    setBusy(true); setError(''); setNotice('');
+    try { const result = await work(); if (result && typeof result === 'object' && 'recipients' in result) setData(result as ClaimData); else await load(); setNotice(done); }
+    catch (e) { setError(failure(e)); } finally { setBusy(false); }
+  };
+  const uploadManager = (files: File[]) => run(async () => {
+    const rows = await parseManagerVisits(await files[0].arrayBuffer(), month);
+    return requestJson<ClaimData>('/api/work/manager-rfid?month=' + month, { method: 'PUT', body: JSON.stringify({ version: data?.manager?.version ?? 0, fileName: files[0].name, rows }) });
+  }, '관리자 방문 자료를 올렸습니다.');
+  const saveNote = (key: string, reason: string, note: string) => run(() => requestJson<ClaimData>('/api/work/claim-prep-notes?month=' + month, { method: 'PUT', body: JSON.stringify({ key, reason, note }) }), reason ? '사유를 저장했습니다.' : '사유를 지웠습니다.');
+  const saveReview = (d: ClaimDay, reason: string, note: string, done: boolean) => run(() => requestJson('/api/work/calendar-reviews?month=' + month, { method: 'PUT', body: JSON.stringify({ version: data?.rfidVersion ?? 0, previous: d.review!.previous, signature: d.review!.signature, orphan: d.review!.orphan, reason, note, done }) }), '사유를 저장했습니다.');
+
   const build = async () => {
     if (!data) throw Error('자료를 불러오는 중입니다.');
     const sections = claimSections(data.recipients, month, markedOnly);
     if (!sections.length) throw Error('인쇄할 수급자가 없습니다.');
-    const warnings = open ? [`미해결 ${open}건이 남아 있습니다.`] : [];
+    const warnings = [open ? `RFID 미해결 ${open}건이 남아 있습니다.` : '', managerOpen ? `관리자 방문 확인 필요 ${managerOpen}건이 남아 있습니다.` : '', data.missingManager?.length ? `이번 달 관리자 방문 없음: ${data.missingManager.map(m => m.name).join(', ')}` : ''].filter(Boolean);
     return { title: `청구 밑작업 ${monthLabel(month)}`, css: claimCss, markup: bundleMarkup({ title: '청구 밑작업', month, createdAt: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }), sections, warnings }) };
   };
+
   return <div className="claim-prep">
     <PageHeading guide="claimPrep" title="청구 밑작업">
       <div className="claim-prep-month" role="group" aria-label="청구 월">
@@ -43,32 +102,138 @@ export default function ClaimPrep({ navigate }: { navigate: (view: ViewId) => vo
         <button type="button" className="secondary-button" aria-label="다음 달" onClick={() => setMonth(shift(month, 1))}>›</button>
       </div>
     </PageHeading>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="claim-alert">{error}</p>}
+    {notice && <p role="status" className="claim-notice">{notice}</p>}
     {!data && !error && <StatusChip tone="pending" label="불러오는 중" />}
-    {empty && <MaterialLine missing="RFID 전송 자료" enables="청구 밑작업 인쇄" action={{ label: 'RFID 확인', onClick: () => navigate('rfid') }} />}
-    {data && !empty && <>
-      <div className="claim-prep-summary">
-        <StatusChip tone="todo" label={`수급자 ${data.recipients.length}명`} />
-        <StatusChip tone={open ? 'late' : 'done'} label={open ? `미해결 ${open}건` : '미해결 없음'} />
-        <StatusChip tone={reasoned ? 'warn' : 'done'} label={`사유 있음 ${reasoned}건`} />
+    {data && <>
+      <div className="claim-materials">
+        {data.rfidVersion
+          ? <div className="claim-material" data-done><b>✓ RFID 전송내역</b><span>{data.rfidVersion}판{data.through ? ` · ${data.through.replace('T', ' ')}까지` : ''}</span><button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인</button></div>
+          : <MaterialLine missing="RFID 전송 자료" enables="RFID 판정" action={{ label: 'RFID 확인', onClick: () => navigate('rfid') }} />}
+        <FileDrop label={data.manager ? '✓ 관리자 RFID' : '관리자 RFID 전송내용'} done={!!data.manager} accept=".xlsx" disabled={busy}
+          actionLabel={data.manager ? '다시 올리기' : '파일 고르기'}
+          status={data.manager ? `${data.manager.version}판 · ${data.manager.counts.total}건${data.manager.fileName ? ' · ' + data.manager.fileName : ''}` : '롱텀 서비스관리자 RFID 전송내용 엑셀을 끌어 놓으세요. 핸드폰번호는 저장하지 않습니다.'}
+          onFiles={uploadManager} />
       </div>
-      {open > 0 && <div className="ds-material-line" role="status">
-        <span className="ds-material-text">미해결 {open}건 남음 → 청구 전 RFID 확인에서 처리</span>
-        <button type="button" className="ds-material-action" onClick={() => navigate('rfid')}>RFID 확인</button>
-      </div>}
+      <div className="claim-prep-summary">
+        <StatusChip tone="todo" label={`수급자 ${data.recipients.length}명 · 확인 끝 ${finished}명`} />
+        <StatusChip tone={open ? 'late' : 'done'} label={open ? `RFID 미해결 ${open}` : 'RFID 미해결 없음'} />
+        {data.manager && <StatusChip tone={managerOpen ? 'late' : 'done'} label={managerOpen ? `관리자 방문 확인 필요 ${managerOpen}` : '관리자 방문 이상 없음'} />}
+        {!!data.missingManager?.length && <StatusChip tone="warn" label={`관리자 방문 없음 ${data.missingManager.length}명`} />}
+        {corrected > 0 && <StatusChip tone="todo" label={`수정 전송 ${corrected}`} />}
+        {changes > 0 && <StatusChip tone="todo" label={`일정 변경 ${changes}`} />}
+        <StatusChip tone={reasoned ? 'warn' : 'done'} label={`사유 ${reasoned}`} />
+      </div>
       <div className="claim-prep-tools">
-        <label><input type="checkbox" checked={markedOnly} onChange={e => setMarkedOnly(e.target.checked)} />이상 있는 수급자만</label>
+        <label><input type="checkbox" checked={markedOnly} onChange={e => { setMarkedOnly(e.target.checked); setDate(''); }} />확인할 것 있는 수급자만</label>
         <PrintBundleButton label="인쇄 묶음 만들기" build={build} />
       </div>
-      <ul className="claim-prep-list" aria-label="수급자">
-        {data.recipients.filter(r => !markedOnly || r.open || r.reasoned).map(r => <li key={r.key}>
-          <span className="claim-prep-name">{r.name}</span>
-          {r.open > 0 && <StatusChip tone="late" label={`미해결 ${r.open}건`} />}
-          {r.reasoned > 0 && <StatusChip tone="warn" label={`사유 ${r.reasoned}건`} />}
-          {!r.open && !r.reasoned && <StatusChip tone="done" label="이상 없음" />}
-          {!r.hasCalendar && <StatusChip tone="warn" label="달력 미등록" />}
-        </li>)}
-      </ul>
+      {!people.length ? <p className="claim-empty">{markedOnly ? '✓ 확인할 것이 남은 수급자가 없습니다.' : '이 달 수급자가 없습니다.'}</p> :
+        <div className="claim-layout" data-panel={date ? 'open' : undefined}>
+          <ul className="claim-roster" aria-label="수급자">
+            {people.map(r => <li key={r.key}><button type="button" aria-current={r.key === person?.key || undefined} onClick={() => { setSelected(r.key); setDate(''); }}>
+              <span className="claim-prep-name">{r.name}</span>
+              {pendingCount(r) > 0 ? <span className="claim-badge" data-tone="open">● {pendingCount(r)}</span>
+                : reasonedCount(r) > 0 ? <span className="claim-badge" data-tone="reason">○ {reasonedCount(r)}</span>
+                : r.managerMissing ? <span className="claim-badge" data-tone="reason">관리자 방문 없음</span>
+                : <span className="claim-badge" data-tone="ok">✓</span>}
+            </button></li>)}
+          </ul>
+          {person && <RecipientCalendar month={month} r={person} date={date} onDate={setDate} />}
+          {person && date && <DayPanel r={person} date={date} busy={busy} onClose={() => setDate('')} saveNote={saveNote} saveReview={saveReview} navigate={navigate} />}
+        </div>}
     </>}
   </div>;
+}
+
+function RecipientCalendar({ month, r, date, onDate }: { month: string; r: ClaimRecipient; date: string; onDate: (d: string) => void }) {
+  const manager = r.manager ?? [];
+  return <section className="claim-cal" aria-label={`${r.name} 달력`}>
+    <header className="claim-cal-head">
+      <h2>{r.name}</h2><small>{r.careNumber || '인정번호 없음'}</small>
+      {!r.hasCalendar && <StatusChip tone="warn" label="달력 미등록" />}
+      {pendingCount(r) > 0 && <StatusChip tone="late" label={`확인 필요 ${pendingCount(r)}`} />}
+      {reasonedCount(r) > 0 && <StatusChip tone="warn" label={`사유 ${reasonedCount(r)}`} />}
+      {!!r.corrected && <StatusChip tone="todo" label={`수정 전송 ${r.corrected}`} />}
+      {!!r.changes?.length && <StatusChip tone="todo" label={`일정 변경 ${r.changes.length}`} />}
+      {r.managerMissing && <StatusChip tone="warn" label="관리자 방문 없음" />}
+    </header>
+    <p className="claim-legend"><span data-k="plan">계획</span><span data-k="sent">RFID 전송</span><span data-k="mgr">관 관리자 방문</span><span>● 확인 필요 · ○ 사유 있음 · ✎ 수정 전송 · ⇄ 일정 변경</span></p>
+    <div className="claim-week">{WEEKDAYS.map((w, i) => <div key={w} className="claim-wd" data-day={i === 6 ? 'sun' : i === 5 ? 'sat' : undefined}>{w}</div>)}</div>
+    {monthWeeks(month).map((week, w) => <div className="claim-week" key={w}>{week.map((d, i) => {
+      if (!d) return <div key={i} className="claim-day is-blank" aria-hidden="true" />;
+      const days = r.days.filter(x => x.date === d), mv = manager.filter(x => x.date === d);
+      const changed = (r.changes ?? []).some(c => c.date === d);
+      const tone = dayTone(days, mv);
+      return <button type="button" key={d} className="claim-day" data-date={d} data-tone={tone} aria-pressed={date === d} aria-label={dayLabel(d)} onClick={() => onDate(date === d ? '' : d)}>
+        <span className="claim-n">{Number(d.slice(-2))}{changed && <i className="claim-chg" title="일정 변경">⇄</i>}</span>
+        {days.slice(0, 2).map((x, k) => <span key={k} className="claim-line">
+          {x.plan?.original && (x.plan.original.start !== x.plan.start || x.plan.cancelled) && <s className="claim-old">{span(x.plan.original)}</s>}
+          <span className="claim-plan">{x.plan ? x.plan.cancelled ? '취소' : span(x.plan) : '계획 없음'}</span>
+          <span className="claim-sent">{x.actual ? span(x.actual) : '태그 없음'}</span>
+          {rfidChip(x) && <span className="claim-chip" data-tone={x.mark ?? (x.corrected ? 'fixed' : 'ok')} data-short={rfidChip(x).slice(0, 1)}>{rfidChip(x)}</span>}
+        </span>)}
+        {days.length > 2 && <small className="claim-extra">외 {days.length - 2}건</small>}
+        {mv.map(v => <span key={v.key} className="claim-chip" data-tone={v.mark ?? 'mgr'} data-short={`관${v.mark === 'open' ? '●' : v.mark === 'reason' ? '○' : '✓'}`}>관 {v.start} {v.mark === 'open' ? '●' : v.mark === 'reason' ? '○' : '✓'}</span>)}
+      </button>;
+    })}</div>)}
+  </section>;
+}
+
+function DayPanel({ r, date, busy, onClose, saveNote, saveReview, navigate }: {
+  r: ClaimRecipient; date: string; busy: boolean; onClose: () => void;
+  saveNote: (key: string, reason: string, note: string) => void;
+  saveReview: (d: ClaimDay, reason: string, note: string, done: boolean) => void;
+  navigate: (view: ViewId) => void;
+}) {
+  const days = r.days.filter(x => x.date === date), mv = (r.manager ?? []).filter(x => x.date === date);
+  const changes = (r.changes ?? []).filter(c => c.date === date);
+  return <aside className="claim-panel" aria-label={`${dayLabel(date)} 확인`}>
+    <header><h3>{dayLabel(date)} · {r.name}</h3><button type="button" className="secondary-button" aria-label="닫기" onClick={onClose}>✕</button></header>
+    <section className="claim-sec">
+      <h4>계획 · RFID 전송</h4>
+      {!days.length && <p className="claim-muted">이 날 계획과 전송이 없습니다.</p>}
+      {days.map((d, k) => <div key={k} className="claim-item">
+        <p>계획 {d.plan ? d.plan.cancelled ? '취소됨' : `${span(d.plan)}${d.plan.worker ? ' · ' + d.plan.worker : ''}` : '없음'}
+          {d.plan?.original && <small className="claim-muted"> (원래 {span(d.plan.original)}{d.plan.original.worker ? ' ' + d.plan.original.worker : ''})</small>}</p>
+        <p>전송 {d.actual ? `${span(d.actual)} · ${d.actual.worker}${d.actual.minutes ? ` · ${d.actual.minutes}분` : ''}` : '태그 없음'}</p>
+        <p>{d.mark === 'open' ? <StatusChip tone="late" label={d.flags.join(' · ') || '확인 필요'} />
+          : d.mark === 'reason' ? <StatusChip tone="warn" label={`사유 있음 · ${d.flags.join(' · ')}`} />
+          : <StatusChip tone="done" label={d.flags.length ? d.flags.join(' · ') : '정상'} />}</p>
+        {d.reason && <p className="claim-saved">사유: {d.reason}</p>}
+        {d.review && (d.review.open || d.mark === 'reason') && <>
+          <ReasonForm options={RFID_REASONS} reason="" note="" busy={busy} withDone onSave={(reason, note, done) => saveReview(d, reason, note, done)} />
+          {d.mark === 'open' && <button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인에서 수기 기록지·롱텀 수정 처리</button>}
+        </>}
+        {d.corrected && <div className="claim-sub">
+          <h5>✎ 수정 전송 · {d.corrected.at}</h5>
+          {d.corrected.reason && <p className="claim-saved">사유: {d.corrected.reason}{d.corrected.note ? ' · ' + d.corrected.note : ''}</p>}
+          <ReasonForm options={MANAGER_REASONS} reason={d.corrected.reason} note={d.corrected.note} busy={busy}
+            onSave={(reason, note) => saveNote(d.corrected!.key, reason, note)} onClear={() => saveNote(d.corrected!.key, '', '')} />
+        </div>}
+      </div>)}
+    </section>
+    <section className="claim-sec">
+      <h4>관리자 방문</h4>
+      {!mv.length && <p className="claim-muted">이 날 관리자 방문이 없습니다.</p>}
+      {mv.map(v => <div key={v.key} className="claim-item">
+        <p>{span(v)} · {v.manager} · 요양요원 {v.worker}</p>
+        <p>그날 달력: {v.plans.length ? v.plans.map(p => `${span(p)} ${p.worker}`).join(', ') : '없음'}</p>
+        <p><StatusChip tone={v.result === 'ok' ? 'done' : v.mark === 'reason' ? 'warn' : 'late'} label={`${MANAGER_RESULT_LABEL[v.result]}${v.mark === 'reason' ? ' · 사유 있음' : ''}`} /></p>
+        {v.result !== 'ok' && <>
+          {v.reason && <p className="claim-saved">사유: {v.reason}{v.note ? ' · ' + v.note : ''}</p>}
+          <ReasonForm options={MANAGER_REASONS} reason={v.reason} note={v.note} busy={busy} onSave={(reason, note) => saveNote(v.noteKey, reason, note)} onClear={() => saveNote(v.noteKey, '', '')} />
+        </>}
+      </div>)}
+    </section>
+    <section className="claim-sec">
+      <h4>일정 변경</h4>
+      {!changes.length && <p className="claim-muted">이 날 일정 변경 기록이 없습니다.</p>}
+      {changes.map(c => <div key={c.id} className="claim-item">
+        <p>⇄ {changeText(c)}</p>
+        <p className="claim-saved">사유: {c.reason || '—'}{c.actorName ? ` · ${c.actorName}` : ''}</p>
+      </div>)}
+      {!!changes.length && <p className="claim-muted">일정 변경 사유는 RFID 확인의 일정 변경 창에서 기록합니다.</p>}
+    </section>
+  </aside>;
 }

@@ -19,11 +19,20 @@ await new Promise(r=>auth.listen(0,'127.0.0.1',r));
 const reservation=httpServer();await new Promise(r=>reservation.listen(0,'127.0.0.1',r));const port=reservation.address().port;await new Promise(r=>reservation.close(r));
 const api=spawn(process.execPath,['server/api.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,PORT:String(port),MISO_BACKOFFICE_DB_PATH:join(dir,'test.sqlite'),SUPABASE_URL:`http://127.0.0.1:${auth.address().port}`,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',AUTH_ALLOWED_EMAILS:'a@example.com'},stdio:['ignore','pipe','pipe']});
 let server,browser;
-const day=(date,o={})=>({date,plan:{start:'09:00',end:'10:00'},actual:{start:'09:00',end:'10:00',minutes:60,worker:'직원'},mark:null,flags:[],reason:'',...o});
-const data=month=>({month,through:`${month}-28T23:59`,rfidVersion:1,recipients:[
-  {key:'L1',name:'가상 가',careNumber:'L0000000001',hasCalendar:true,open:1,reasoned:0,days:[day(`${month}-02`,{mark:'open',flags:['전송 없음'],actual:null})]},
-  {key:'L2',name:'가상 나',careNumber:'L0000000002',hasCalendar:true,open:0,reasoned:1,days:[day(`${month}-03`,{mark:'reason',flags:['시각 차이'],reason:'수기 제공기록'})]},
-  {key:'L3',name:'가상 다',careNumber:'L0000000003',hasCalendar:true,open:0,reasoned:0,days:[day(`${month}-04`)]}]});
+const day=(date,o={})=>({date,plan:{start:'09:00',end:'10:00',worker:'직원'},actual:{start:'09:00',end:'10:00',minutes:60,worker:'직원'},mark:null,flags:[],reason:'',review:{signature:'s-'+date,previous:0,orphan:false,open:false,status:''},...o});
+const mgr=(date,o={})=>({key:'k-'+date,noteKey:'manager|k-'+date,manager:'관리자',name:'가상 가',number:'L0000000001',worker:'직원',service:'요양',minutes:20,date,start:'09:10',end:'09:30',plans:[{start:'09:00',end:'10:00',worker:'직원'}],result:'ok',mark:null,reason:'',note:'',...o});
+let notes=[];
+const data=month=>({month,through:`${month}-28T23:59`,rfidVersion:1,
+  manager:{version:1,fileName:'관리자.xlsx',updatedAt:'',counts:{total:2,ok:1,open:1,reasoned:0}},missingManager:[{name:'가상 라',careNumber:'L0000000004'}],
+  recipients:[
+  {key:'L1',name:'가상 가',careNumber:'L0000000001',hasCalendar:true,open:1,reasoned:0,corrected:1,managerOpen:1,managerReasoned:0,
+    changes:[{id:'c1',date:`${month}-05`,kind:'time',before:{date:`${month}-05`,start:'09:00',end:'10:00'},after:{date:`${month}-05`,start:'13:00',end:'14:00'},reason:'병원 동행',actorName:'직원A',createdAt:'2026-01-01T00:00:00Z'}],
+    manager:[mgr(`${month}-04`,{start:'08:30',end:'08:50',result:'outside',mark:'open'}),mgr(`${month}-11`)],
+    days:[day(`${month}-02`,{mark:'open',flags:['전송 없음'],actual:null,review:{signature:'s2',previous:0,orphan:false,open:true,status:''}}),day(`${month}-04`),
+      day(`${month}-05`,{plan:{start:'13:00',end:'14:00',worker:'직원',original:{start:'09:00',end:'10:00',worker:'직원'},changeId:'c1'}}),
+      day(`${month}-08`,{corrected:{at:`${month}-09 10:00`,key:'corrected|x',reason:'',note:''}})]},
+  {key:'L2',name:'가상 나',careNumber:'L0000000002',hasCalendar:true,open:0,reasoned:1,days:[day(`${month}-03`,{mark:'reason',flags:['시각 차이'],reason:'수기 제공기록'})],changes:[],manager:[]},
+  {key:'L3',name:'가상 다',careNumber:'L0000000003',hasCalendar:true,open:0,reasoned:0,days:[day(`${month}-04`)],changes:[],manager:[]}]});
 try{
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('API start timeout')),10000);api.stdout.on('data',b=>{if(b.toString().includes('API running')){clearTimeout(timer);resolve();}});api.once('exit',code=>{clearTimeout(timer);reject(Error(`API exit ${code}`));});});
   server=await createServer({server:{host:'127.0.0.1',port:0,proxy:{'/api':`http://127.0.0.1:${port}`}},logLevel:'error'});await server.listen();
@@ -31,36 +40,61 @@ try{
   for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
     const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
-    let empty=false;
-    await page.route('**/api/work/claim-prep?*',r=>{const m=new URL(r.request().url()).searchParams.get('month');return r.fulfill({json:empty?{month:m,through:'',rfidVersion:0,recipients:[]}:data(m)});});
+    let empty=false;notes=[];
+    await page.route('**/api/work/claim-prep?*',r=>{const m=new URL(r.request().url()).searchParams.get('month');return r.fulfill({json:empty?{month:m,through:'',rfidVersion:0,manager:null,missingManager:[],recipients:[]}:data(m)});});
+    await page.route('**/api/work/claim-prep-notes?*',r=>{notes.push(JSON.parse(r.request().postData()));const m=new URL(r.request().url()).searchParams.get('month');const d=data(m);d.recipients[0].manager[0]={...d.recipients[0].manager[0],mark:'reason',reason:'롱텀에서 수정함'};d.recipients[0].managerOpen=0;d.recipients[0].managerReasoned=1;return r.fulfill({json:d});});
     await page.addInitScript(()=>{window.__bundles=[];const append=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n instanceof HTMLIFrameElement&&n.title.includes('청구 밑작업')){window.__bundles.push(n.srcdoc);return n;}return append.call(this,n);};});
     await page.goto(`${server.resolvedUrls.local[0]}tests/fixtures/copay-ui.html`);
     await openScreen(page,'청구 밑작업');
     const main=page.locator('.claim-prep');
-    await main.getByText('수급자 3명').waitFor();
-    await main.getByText('미해결 1건').first().waitFor();
-    await main.getByText('사유 있음 1건').waitFor();
+    await main.getByText('수급자 3명 · 확인 끝 2명').waitFor();
+    await main.getByText('RFID 미해결 1',{exact:true}).waitFor();
+    await main.getByText('관리자 방문 확인 필요 1',{exact:true}).waitFor();
+    await main.getByText('관리자 방문 없음 1명').waitFor();
+    await main.getByText('수정 전송 1',{exact:true}).first().waitFor();
+    await main.getByText('일정 변경 1',{exact:true}).first().waitFor();
+    // Marked-only roster: 가 and 나; 다 has nothing to look at.
+    const roster=main.getByRole('list',{name:'수급자'});
+    assert.equal(await roster.getByRole('button').count(),2);
+    // The first recipient's calendar is shown; open the manager-problem day.
+    await main.getByRole('region',{name:'가상 가 달력'}).waitFor();
+    await main.locator('.claim-day[data-date$="-04"]').click();
+    const panel=main.getByRole('complementary');
+    await panel.getByText('달력 시간 밖',{exact:true}).waitFor();
+    await panel.getByText('08:30–08:50 · 관리자 · 요양요원 직원').waitFor();
+    await panel.locator('.claim-item').filter({hasText:'08:30–08:50'}).getByRole('button',{name:'사유 저장'}).click();
+    await main.getByText('사유를 저장했습니다.').waitFor();
+    assert.deepEqual(notes,[{key:'manager|k-'+notes[0].key.slice(10),reason:'롱텀에서 수정함',note:''}]);
+    await panel.getByText('사유: 롱텀에서 수정함').waitFor();
+    // Schedule change day shows the change and its reason.
+    await main.locator('.claim-day[data-date$="-05"]').click();
+    await panel.getByText('사유: 병원 동행 · 직원A').waitFor();
+    // Corrected transmission day takes a reason too.
+    await main.locator('.claim-day[data-date$="-08"]').click();
+    await panel.getByText(/✎ 수정 전송/).waitFor();
+    await main.locator('.claim-day[data-date$="-04"]').click();
+    await panel.getByText('달력 시간 밖 · 사유 있음').waitFor();
+    if(process.env.CLAIM_SHOTS)await page.screenshot({path:`tmp/claim-prep-${viewport.width}.png`,fullPage:true});
     // Unresolved anomalies warn but never block printing.
-    await main.getByText(/미해결 1건 남음/).waitFor();
     const print=main.getByRole('button',{name:'인쇄 묶음 만들기',exact:true});
     assert.equal(await print.isDisabled(),false);
     await print.click();
     await page.waitForFunction(()=>window.__bundles.length===1);
     let html=await page.evaluate(()=>window.__bundles[0]);
     assert.equal(html.match(/class="pb-section"/g).length,2,'marked-only is on by default');
-    assert.ok(html.includes('●')&&html.includes('○')&&html.includes('수기 제공기록'));
-    await main.getByLabel('이상 있는 수급자만',{exact:true}).uncheck();
+    assert.ok(html.includes('관리자 방문')&&html.includes('병원 동행')&&html.includes('수기 제공기록')&&html.includes('가상 라'));
+    await main.getByLabel('확인할 것 있는 수급자만',{exact:true}).uncheck();
     await print.click();
     await page.waitForFunction(()=>window.__bundles.length===2);
     html=await page.evaluate(()=>window.__bundles[1]);
     assert.equal(html.match(/class="pb-section"/g).length,3);
-    await main.getByRole('button',{name:'RFID 확인',exact:true}).first().click();
-    await page.getByRole('heading',{name:'RFID 확인'}).first().waitFor();
-    // No RFID data → material line pointing at RFID 확인.
+    // No RFID data → material line pointing at RFID 확인; the manager drop stays available.
     empty=true;
+    await page.reload();
     await openScreen(page,'청구 밑작업');
-    await page.locator('.claim-prep').getByText('RFID 전송 자료 없음 → 청구 밑작업 인쇄').waitFor();
+    await page.locator('.claim-prep').getByText('RFID 전송 자료 없음 → RFID 판정').waitFor();
+    await page.locator('.claim-prep').getByText('관리자 RFID 전송내용',{exact:true}).waitFor();
     assert.deepEqual(errors,[]);await page.close();
   }
-  console.log('PASS: claim prep summary, warning line, marked-only toggle, print bundle, material line (desktop/mobile)');
+  console.log('PASS: claim prep calendar, day panel reasons, manager visits, changes, print bundle, material line (desktop/mobile)');
 }finally{await browser?.close();await server?.close();const exit=once(api,'exit').catch(()=>{});api.kill();await exit;await new Promise(r=>auth.close(r));await rm(dir,{recursive:true,force:true});}
