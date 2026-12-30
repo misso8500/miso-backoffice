@@ -182,6 +182,17 @@ RFID 확인 화면의 "날짜 묶음 점검"에서 달력의 날짜를 하나 �
 - 표: `work_manager_rfid_imports(month, version, payload, file_name, updated_by, updated_at)`, `work_claim_prep_notes(month, item_key, reason, note, updated_by, updated_at)`. SQLite는 `server/manager-rfid-schema.sql`, PostgreSQL은 `server/postgres/schema.sql`(RLS 켬, 공개 권한 회수).
 - 배포: 청구 밑작업 조회가 두 표를 항상 읽는다. PostgreSQL API는 시작할 때 바뀐 `schema.sql`을 적용한다(`ensureSchema`). 적용이 실패하면 데이터를 내주지 않으므로, 배포 뒤 청구 밑작업이 열리는지 확인한다. 수동 적용은 `npm run db:postgres:init`.
 
+### 롱텀 청구 전 입력 (네 칸)
+
+청구 밑작업 맨 위. 롱텀에 넣는 숫자를 여기에 다시 입력하지 않는다. 시스템 자료로 보여 주고, 사람이 남기는 건 처리 여부·날짜·메모뿐이다. 설계 `docs/superpowers/specs/2026-12-30-claim-prep-longterm-checklist-design.md`, 시안 `tmp/mockups/claim-prep-longterm.html`, 계산 `shared/claim-longterm.mjs`, 읽기 `server/claim-longterm.mjs`.
+
+- 출근부: 상근 근로자 등록이 있는 직원 전원의 청구월 출근부를 한 표로(날짜별 인정시간·연·½·?=미입력, 근무일·연차·총시간, 상태). 롱텀 제출은 각 출근부의 [롱텀 제출] 체크를 그대로 보여 준다(여기서 새로 기록하지 않음).
+- 배상책임보험: 지난달과 청구월의 방문요양 매칭(선택된 수급자만, 가족요양 제외)을 이름+생년월일로 비교. 가입 필요(신규·가족→방문), 해지 확인(청구월 근로계약 종료, 방문 매칭 없음, 방문→가족), 유지(접어서 한 번에 확인).
+- 60시간 이상: 청구월 급여대장 근무시간(방문+가족 합산, 월급제 제외). 60 이상 명단과 50~60 참고 명단. 지난 달 60시간 이상 횟수·장기근속장려금은 자료가 없어 "데이터 없음"(사용자가 이전 근무달력·전송내역을 주면 데이터 적재 후 계산).
+- 인건비 비율: **지급된 지난달** 급여대장(확정·가져온 달)의 직위별 인원·급여총액(지급총액 합)·기관 사회보험부담금(국민연금+건강+장기요양 = 근로자 공제액과 같은 금액, + 고용(회사)+산재(회사)). 수급자 매칭이 있으면 요양보호사, 아니면 근로자 급여 정보의 직위(센터장·사회복지사·사무원). 직위 미설정 이름과 산재 0원 경고.
+- `PUT /api/work/claim-prep-checks?month=` 본문 `{key, done, doneOn, note}`. key는 `insurance|join|…`, `insurance|leave|…`, `insurance|keep`, `over60`, `laborCost`이고 지금 계산에 없으면 409. done:false면 지운다. 표 `work_claim_prep_checks(month, item_key, done_on, note, updated_by, updated_at)`.
+- 인쇄 묶음 첫 장에 네 칸 요약이 들어간다.
+
 ### 뒤로 미룬 과제 (R6)
 
 - 급여계약통보 시작·종료 시각 저장. 지금은 전송파일을 화면에서만 읽어 서버에 남지 않으므로, 인쇄물의 "계획"은 급여제공 달력 일정이다.
