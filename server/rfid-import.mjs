@@ -121,7 +121,15 @@ export function createTransferStore(transaction) {
           const merged=mergeSources(raw('worker'),raw('realtime'));
           if (merged.length > 10000) throw workError(400,'한 달에 10,000건까지 등록할 수 있습니다.');
           const key = list => JSON.stringify(list.map(row=>JSON.stringify(row)).sort());
-          if (latest.version && key(merged)===key(latest.rows)) return latest;
+          if (prior[source]&&key(JSON.parse(prior[source].payload))===key(rows)) return {...latest,replacedRecipientsDropped:0};
+          if (latest.version && key(merged)===key(latest.rows)) {
+            // Merged result is unchanged, but this source's raw must still be recorded for later merges.
+            await q(`INSERT INTO work_rfid_sources(month,version,source,file_name,payload,updated_by,updated_at)
+              VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(month,version,source) DO UPDATE SET
+              file_name=excluded.file_name,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
+              [month,latest.version,source,fileName,JSON.stringify(rows),current.me.id,new Date().toISOString()]);
+            return {...latest,sources:await loadSources(q,month),replacedRecipientsDropped:0};
+          }
           const version = latest.version+1, updatedAt = new Date().toISOString();
           const hash = createHash('sha256').update(key(merged)+':source:'+source+':'+version).digest('hex');
           const result = await q(`INSERT INTO work_rfid_imports(month,version,payload,source_hash,updated_by,updated_at)

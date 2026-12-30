@@ -116,3 +116,14 @@ test('출처 저장은 버전 충돌 409, 수급자별 다시 올리기 덮임�
   assert.deepEqual(r.rows.map(x=>x.number),[L1,L2]);
   assert.equal(r.rows[0].start.slice(0,10),'2026-12-02');
 });
+test('옛 방식 등록 뒤 같은 자료를 realtime으로 올려도 원본이 기록되어 worker 합치기에 쓰인다',async t=>{
+  const {store,current}=replaceSetup(t);
+  await store.saveTransfers('2026-12',{version:0,rows:[tr(L1,'2026-12-02'),tr(L2,'2026-12-03')]},current);
+  const same=await store.saveTransfers('2026-12',{version:1,source:'realtime',fileName:'r.xlsx',rows:[tr(L1,'2026-12-02'),tr(L2,'2026-12-03')]},current);
+  assert.equal(same.version,1);assert.equal(same.sources.realtime.count,2);assert.equal(same.replacedRecipientsDropped,0);
+  const w=await store.saveTransfers('2026-12',{version:1,source:'worker',rows:[tr(L1,'2026-12-02')]},current);
+  assert.equal(w.rows.length,2);
+  assert.equal(w.rows.find(r=>r.number===L2).outside,true);
+  const again=await store.saveTransfers('2026-12',{version:2,source:'worker',rows:[tr(L1,'2026-12-02')]},current);
+  assert.equal(again.version,2);assert.equal(again.replacedRecipientsDropped,0);
+});
