@@ -65,6 +65,16 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   const [sharesBy, setSharesBy] = useState<{ month: string; map: Map<string, Share[]> }>({ month: '', map: new Map() });
   const [changeDate, setChangeDate] = useState('');
   const [imageOpen, setImageOpen] = useState(false);
+  // 대체 요양보호사는 서비스 매칭과 같은 근로자 명부(사용 중인 사람)에서 고른다. 처음 창을 열 때 한 번 읽는다.
+  const [staffList, setStaffList] = useState<{ id: string; name: string }[]>();
+  useEffect(() => {
+    if (!changeDate || staffList) return;
+    let live = true;
+    requestJson<{ workers?: { id: string; name: string; enabled?: boolean; isDraft?: boolean }[] }>('/api/work/service-workers', { cache: 'no-store' })
+      .then(v => { if (live) setStaffList((v?.workers ?? []).filter(w => w.enabled !== false && !w.isDraft).map(w => ({ id: w.id, name: w.name }))); })
+      .catch(e => { if (live) { setStaffList([]); setError(failure(e)); } });
+    return () => { live = false; };
+  }, [changeDate, staffList]);
   const [drafts, setDrafts] = useState<Set<string>>(() => new Set());
   const draftSetters = useRef(new Map<string, (d: boolean) => void>());
   const draftFor = useCallback((key: string) => {
@@ -348,7 +358,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
           : <RfidCompareList cases={current.cases} openKey={openKey} onToggle={toggleRow} filter={filter} renderActions={renderActions}/>}
       </div>}
     </div>}
-    {changeDate && current && <ScheduleChangeDialog key={changeDate + current.row.id} name={current.row.name} date={changeDate} plan={currentPlan} onSave={saveChange} onClose={() => setChangeDate('')}/>}
+    {changeDate && current && <ScheduleChangeDialog key={changeDate + current.row.id} name={current.row.name} date={changeDate} plan={currentPlan} workers={staffList} onSave={saveChange} onClose={() => setChangeDate('')}/>}
     {imageOpen && current && imageRecipient && <ScheduleChangeImageDialog key={current.row.id + month} month={month} recipient={imageRecipient} calendar={rawSchedule} changes={changes} shares={shares} onShared={recordShare} onClose={() => setImageOpen(false)}/>}
     {manual && <ManualRecordDialog item={manual} version={batch?.version ?? 0} onClose={() => setManual(undefined)}/>}
     <details className="rfid-cmp-fold"><summary>날짜 묶음 점검</summary>

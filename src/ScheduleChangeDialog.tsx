@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { validateChange, type Change, type ChangeKind, type PlanVisit, type Visit } from '../shared/schedule-changes.mjs';
-import { fixedWorkAssignees } from '../shared/work-assignees.mjs';
 
 export type ChangeDraft = { date: string; kind: ChangeKind; before: Visit | null; after: Visit | null; reason: string };
 const KINDS: [Exclude<ChangeKind, 'revert'>, string][] = [['time', '시간 변경'], ['cancel', '방문 취소'], ['add', '방문 추가'], ['substitute', '요양보호사 대체']];
 const span = (v: { start: string; end: string }) => `${v.start}–${v.end}`;
 
 // 그날 방문 하나를 고쳐 기록하는 창. 저장 전에 같은 규칙(validateChange)으로 먼저 걸러 본다.
-export default function ScheduleChangeDialog({ name, date, plan, onSave, onClose }: {
-  name: string; date: string; plan: PlanVisit[];
+// workers: 근로자 명부(서비스 매칭과 같은 목록). 불러오는 중이면 undefined.
+export default function ScheduleChangeDialog({ name, date, plan, workers, onSave, onClose }: {
+  name: string; date: string; plan: PlanVisit[]; workers?: { id: string; name: string }[];
   onSave: (draft: ChangeDraft) => Promise<void>; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -17,7 +17,9 @@ export default function ScheduleChangeDialog({ name, date, plan, onSave, onClose
   const [pick, setPick] = useState(0);
   const target = day[pick];
   const [start, setStart] = useState(target?.start ?? '09:00'), [end, setEnd] = useState(target?.end ?? '12:00');
-  const [staff, setStaff] = useState(fixedWorkAssignees[0]?.id ?? '');
+  const [staff, setStaff] = useState('');
+  const choices = (workers ?? []).filter(w => w.name !== target?.worker);
+  const picked = choices.some(w => w.id === staff) ? staff : choices[0]?.id ?? '';
   const [reason, setReason] = useState('');
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
@@ -32,8 +34,8 @@ export default function ScheduleChangeDialog({ name, date, plan, onSave, onClose
       if (!start || !end || start >= end) { setError('시작 시간이 끝 시간보다 앞이어야 해요.'); return; }
       after = { date, start, end };
     } else if (kind === 'substitute' && target) {
-      const who = fixedWorkAssignees.find(a => a.id === staff);
-      if (!who) { setError('대신할 직원을 골라 주세요.'); return; }
+      const who = choices.find(a => a.id === picked);
+      if (!who) { setError('대신할 요양보호사를 골라 주세요.'); return; }
       after = { date, start: target.start, end: target.end, worker: { id: who.id, name: who.name } };
     }
     if (kind !== 'add' && !target) { setError('바꿀 방문이 없어요.'); return; }
@@ -59,7 +61,7 @@ export default function ScheduleChangeDialog({ name, date, plan, onSave, onClose
       <div className="sc-tm"><input type="time" aria-label="시작" value={start} disabled={busy} onChange={e => { setStart(e.target.value); setError(''); }}/><span>–</span><input type="time" aria-label="끝" value={end} disabled={busy} onChange={e => { setEnd(e.target.value); setError(''); }}/></div>
     </div>}
     {kind === 'substitute' && <div className="sc-fld"><label htmlFor="sc-staff">요양보호사</label>
-      <select id="sc-staff" value={staff} disabled={busy} onChange={e => setStaff(e.target.value)}>{fixedWorkAssignees.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+      <select id="sc-staff" value={picked} disabled={busy || !choices.length} onChange={e => setStaff(e.target.value)}>{workers ? choices.length ? choices.map(a => <option key={a.id} value={a.id}>{a.name}</option>) : <option value="">근로자 명부에 고를 사람이 없어요</option> : <option value="">근로자 명부를 불러오는 중</option>}</select>
     </div>}
     <div className="sc-fld"><label htmlFor="sc-reason">사유 <span className="sc-req">필수</span></label>
       <input id="sc-reason" placeholder="예: 보호자 병원 동행" value={reason} disabled={busy} onChange={e => { setReason(e.target.value); setError(''); }}/>

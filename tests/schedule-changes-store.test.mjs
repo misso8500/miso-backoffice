@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {createScheduleChangeStore} from '../server/schedule-changes.mjs';
+import {createScheduleChangeStore,monthChanges,withChanges} from '../server/schedule-changes.mjs';
 const read=name=>readFileSync(new URL('../server/'+name,import.meta.url),'utf8');
 const sql=read('postgres/schema.sql'),table=name=>sql.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${name} \\([\\s\\S]*?\\n\\);`))[0];
 const actor={me:{id:'actor'},assignees:[{id:'actor',name:'작성자'},{id:'w2',name:'김요양'}]};
 const month='2026-12',recipient='r1',visitA={date:'2026-12-07',start:'09:00',end:'12:00',worker:'박요양',kind:'방문'};
 function setup(t,mode){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
- db.exec(table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '',contract_schedule TEXT NOT NULL DEFAULT '');")+table('recipient_service_calendars')+"CREATE TABLE recipient_deletions(recipient_id TEXT PRIMARY KEY);CREATE TABLE work_members(id TEXT PRIMARY KEY,name TEXT);INSERT INTO work_members VALUES('actor','작성자');"+read('schedule-changes-schema.sql'));
+ db.exec(table('recipients').replace(/\r?\n\);$/,",is_draft INTEGER NOT NULL DEFAULT 0,medical_history TEXT NOT NULL DEFAULT '',contract_schedule TEXT NOT NULL DEFAULT '');")+table('recipient_service_calendars')+"CREATE TABLE recipient_deletions(recipient_id TEXT PRIMARY KEY);CREATE TABLE work_members(id TEXT PRIMARY KEY,name TEXT);INSERT INTO work_members VALUES('actor','작성자');"+"CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT);INSERT INTO employment_contracts VALUES('w2','김요양','','요양보호사',1,0,'',''),('w3','이퇴사','','요양보호사',0,0,'',''),('w4','박초안','','요양보호사',1,1,'','');CREATE TABLE staff_directory_profiles(id TEXT PRIMARY KEY,anchor_contract_id TEXT,payload TEXT);"+read('schedule-changes-schema.sql'));
  db.prepare("INSERT INTO recipients(id,name,birth_date,long_term_care_number,care_grade,phone,address,representative_name,representative_relation,representative_phone,service_start_date,service_end_date,contract_registered_date,contract_expired_date,created_at,updated_at) VALUES('r1','홍길동','','L1','','','','','','','2026-01-01','2026-12-31','','','t','t')").run();
  db.prepare("INSERT INTO recipient_service_calendars VALUES(?,?,?,?,?,?)").run(month,recipient,1,JSON.stringify([visitA,{...visitA,date:'2026-12-08'}]),'actor','t');
  const seen=[];const q=async(text,args=[])=>{seen.push(text);const values=[],converted=text.replace(/ FOR UPDATE/g,'').replace(/\$(\d+)/g,(_,n)=>{values.push(args[n-1]);return '?';});const rows=db.prepare(converted).all(...values);return {rows,rowCount:rows.length};};if(mode!=='sqlite')q.forUpdate=' FOR UPDATE';
@@ -38,6 +38,7 @@ for(const mode of ['sqlite','postgres-adapter']){
   await assert.rejects(store.addScheduleChange(cancel({date:'2027-01-07',before:{date:'2027-01-07',start:'09:00',end:'12:00'}}),actor),{status:400});
   await assert.rejects(store.addScheduleChange(move({after:{date:'2026-12-07',start:'16:00',end:'13:00'}}),actor),{status:400});
   await assert.rejects(store.addScheduleChange(cancel({kind:'substitute',after:{date:'2026-12-07',start:'09:00',end:'12:00',worker:{id:'nobody',name:'x'}}}),actor),{status:400});
+  for(const id of ['w3','w4','actor'])await assert.rejects(store.addScheduleChange(cancel({kind:'substitute',after:{date:'2026-12-07',start:'09:00',end:'12:00',worker:{id,name:'x'}}}),actor),{status:400},'퇴사·초안·사무 직원은 대체할 수 없다');
   const ok=await store.addScheduleChange(cancel({kind:'substitute',after:{date:'2026-12-07',start:'09:00',end:'12:00',worker:{id:'w2',name:'무시'}}}),actor);
   assert.equal(ok.change.after.worker.name,'김요양');
   await assert.rejects(store.addScheduleChange(cancel({before:{date:'2026-12-07',start:'10:00',end:'11:00'}}),actor),{status:400});
@@ -82,3 +83,13 @@ for(const mode of ['sqlite','postgres-adapter']){
   assert.deepEqual((await store.scheduleChanges(month,'other')).shares,[]);
  });
 }
+
+test('서버 대조용: 그 달 변경 기록을 수급자별로 묶어 계획에 합친다',async t=>{
+ const {store,db}=setup(t,'sqlite');await store.addScheduleChange(move(),actor);
+ const q=async(text,args=[])=>{const values=[],c=text.replace(/\$(\d+)/g,(_,n)=>{values.push(args[n-1]);return '?';});return {rows:db.prepare(c).all(...values)};};
+ const changes=await monthChanges(q,month);
+ assert.deepEqual([...changes.keys()],[recipient]);
+ const [row,other]=withChanges([{id:recipient,schedule:[visitA]},{id:'r2',schedule:[visitA]}],changes);
+ assert.equal(row.schedule[0].start,'13:00');assert.equal(row.schedule[0].original.start,'09:00');
+ assert.equal(other.schedule[0].start,'09:00');
+});

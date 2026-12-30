@@ -275,6 +275,7 @@ try{
         const change={id:body.requestId,month:body.month,recipientId:body.recipientId,date:body.date,kind:body.kind,before:body.before,after:body.after,...(body.targetId?{targetId:body.targetId}:{}),reason:body.reason,actorId:'u',actorName:'담당자',createdAt:new Date(Date.UTC(2026,11,20,3,10+clock++)).toISOString()};
         changes.push(change);return route.fulfill({json:{change}});
       }
+      if(p.endsWith('/service-workers'))return route.fulfill({json:{workers:[{id:'c1',name:'가상요원',enabled:true,isDraft:false},{id:'c2',name:'박가상',enabled:true,isDraft:false},{id:'c3',name:'퇴사가상',enabled:false,isDraft:false}]}});
       if(p.endsWith('/schedule-change-shares')){
         const body=route.request().postDataJSON();sharePosts.push(body);
         const share={id:body.requestId,changeIds:body.changeIds,actorName:'담당자',createdAt:new Date(Date.UTC(2026,11,20,4,clock++)).toISOString()};
@@ -363,12 +364,13 @@ try{
     await cell('10').click();
     await side.getByRole('button',{name:'일정 변경'}).click();
     await dlg.getByRole('radio',{name:'요양보호사 대체'}).click();
-    await dlg.getByLabel('요양보호사').selectOption({label:'박준규'});
+    assert.deepEqual(await dlg.getByLabel('요양보호사').locator('option').allTextContents(),['박가상'],'roster only, without the current worker or retired staff');
+    await dlg.getByLabel('요양보호사').selectOption({label:'박가상'});
     await dlg.getByLabel(/사유/).fill('요양보호사 병가');
     await dlg.getByRole('button',{name:'저장'}).click();
     await dlg.waitFor({state:'hidden'});
-    assert.deepEqual(posts.at(-1).after.worker,{id:'staff-park-jungyu',name:'박준규'});
-    await cell('10').getByText('요원 박준규').waitFor();
+    assert.deepEqual(posts.at(-1).after.worker,{id:'c2',name:'박가상'});
+    await cell('10').getByText('요원 박가상').waitFor();
     await screen.getByText('이번 달 변경 3건').waitFor();
     await cell('03').click();
     await page.screenshot({path:viewport.width===1400?'tmp/schedule-change-impl-1440-main.png':'tmp/schedule-change-impl-390.png',fullPage:viewport.width!==1400});

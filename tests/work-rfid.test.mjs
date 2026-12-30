@@ -29,7 +29,7 @@ for (const mode of ['sqlite', 'postgres-adapter']) test(`${mode}: RFID monthly s
     const values = [], converted = sql.replace(/ FOR UPDATE$/, '').replace(/\$(\d+)/g, (_, n) => { values.push(params[Number(n) - 1]); return '?'; });
     const rows = db.prepare(converted).all(...values); return { rows, rowCount: rows.length };
   }, release() {} }; } };
-  if (mode === 'postgres-adapter') db.exec(readFileSync(new URL('../server/work-task-schema.sql', import.meta.url), 'utf8') + readFileSync(new URL('../server/work-journal-schema.sql', import.meta.url), 'utf8')+readFileSync(new URL('../server/care-settings-schema.sql',import.meta.url),'utf8'));
+  if (mode === 'postgres-adapter') db.exec(readFileSync(new URL('../server/work-task-schema.sql', import.meta.url), 'utf8') + readFileSync(new URL('../server/work-journal-schema.sql', import.meta.url), 'utf8')+readFileSync(new URL('../server/care-settings-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('../server/schedule-changes-schema.sql',import.meta.url),'utf8'));
   if(mode==='postgres-adapter')db.exec('CREATE TABLE staff_directory_profiles(id TEXT PRIMARY KEY,anchor_contract_id TEXT,payload TEXT);');
   const store = mode === 'sqlite' ? createSqliteWorkStore(db, () => true) : createPostgresWorkStore(bridge, () => true);
   const current = { me: { id: 'tester' } };

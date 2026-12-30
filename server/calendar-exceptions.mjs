@@ -11,6 +11,7 @@ import {snapshotReader} from './read-snapshot.mjs';
 import {compareCalendar} from '../shared/calendar-comparison.mjs';
 import {evidence,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
+import {monthChanges,withChanges} from './schedule-changes.mjs';
 
 function checkMonth(month) {
   if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))throw workError(400,'조회 월을 확인해 주세요.');
@@ -28,10 +29,12 @@ async function comparison(q,month,version) {
   const batch=await createTransferStore(inner).transferMonth(month);
   if(version!==latest&&batch.version!==version)throw changed();
   const people=await createRfidStore(inner,snapshotReader(inner)).rfidMonth(month);
+  // 일정 변경 기록을 합친 계획으로 대조한다(화면 RfidCompareView와 같은 규칙).
+  const rows=withChanges(people.rows,await monthChanges(q,month));
   const at=new Date().toISOString();
   const now=new Date(Date.parse(at)+9*3600000).toISOString().slice(0,19);
-  const report=compareCalendar(people.rows,batch.rows,now,batch.through);
-  return {people:people.rows,report,at,batch};
+  const report=compareCalendar(rows,batch.rows,now,batch.through);
+  return {people:rows,report,at,batch};
 }
 
 export function createCalendarReviewStore(transaction) {
