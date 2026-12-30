@@ -44,7 +44,7 @@
 .claim-prep button { font: inherit; }
 .claim-alert { color: var(--state-danger); margin: 8px 0; }
 .claim-notice { color: var(--state-success); margin: 8px 0; }
-.claim-materials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
+.claim-materials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
 .claim-material { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 10px 12px; }
 .claim-material span { color: var(--ink-muted); font-size: var(--text-small); }
 .claim-material button { margin-left: auto; }

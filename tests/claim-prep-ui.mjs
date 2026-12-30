@@ -80,10 +80,16 @@ try{
     const panel=main.getByRole('complementary');
     await panel.getByText('달력 시간 밖',{exact:true}).waitFor();
     await panel.getByText('08:30–08:50 · 관리자 · 요양요원 직원').waitFor();
-    await panel.locator('.claim-item').filter({hasText:'08:30–08:50'}).getByRole('button',{name:'사유 저장'}).click();
-    await main.getByText('사유를 저장했습니다.').waitFor();
-    assert.deepEqual(notes,[{key:'manager|k-'+notes[0].key.slice(10),reason:'롱텀에서 수정함',note:''}]);
-    await panel.getByText('사유: 롱텀에서 수정함').waitFor();
+    // 관리자 방문 사유는 RFID 확인에서 남긴다. 여기서는 읽기만 한다.
+    assert.equal(await panel.locator('.claim-item').filter({hasText:'08:30–08:50'}).getByRole('button',{name:'사유 저장'}).count(),0);
+    await panel.getByText('관리자 방문 사유는 RFID 확인에서 남깁니다.').waitFor();
+    // 재료 세 칸 모두 [RFID 확인]으로 간다. 관리자 RFID 올리기는 RFID 확인으로 옮겼다.
+    const materials=main.locator('.claim-materials');
+    assert.equal(await materials.getByRole('button',{name:'RFID 확인',exact:true}).count(),3);
+    assert.equal(await materials.locator('input[type=file]').count(),0);
+    await materials.getByText('서비스관리자 RFID',{exact:false}).first().waitFor();
+    await materials.getByText('3명 중 3명 등록',{exact:false}).waitFor();
+    await page.screenshot({path:`.superpowers/sdd/2026-12-30-rfid-claim-reasons/shots/claim-prep-${viewport.width}.png`,fullPage:true});
     // Schedule change day shows the change and its reason.
     await main.locator('.claim-day[data-date$="-05"]').click();
     await panel.getByText('사유: 병원 동행 · 직원A').waitFor();
@@ -95,8 +101,6 @@ try{
     await main.locator('.claim-day[data-date$="-06"]').click();
     await panel.getByText('급여청구 직접 입력',{exact:true}).waitFor();
     await panel.getByText('사유: 병원 동행').waitFor();
-    await main.locator('.claim-day[data-date$="-04"]').click();
-    await panel.getByText('달력 시간 밖 · 사유 있음').waitFor();
     if(process.env.CLAIM_SHOTS)await page.screenshot({path:`tmp/claim-prep-${viewport.width}.png`,fullPage:true});
     // 롱텀 청구 전 입력 네 칸.
     const lt=main.getByRole('region',{name:'롱텀 청구 전 입력'});
@@ -147,12 +151,13 @@ try{
     assert.equal(await main.getByLabel('이번 달 요약',{exact:true}).count(),0);
     await main.locator('.claim-day[data-date$="-08"]').click();
     await panel.locator('.claim-sub').getByRole('button',{name:'사유 저장'}).waitFor();
-    // No RFID data → material line pointing at RFID 확인; the manager drop stays available.
+    // No RFID data → material line pointing at RFID 확인; the manager box points there too.
     empty=true;
     await page.reload();
     await openScreen(page,'청구 밑작업');
     await page.locator('.claim-prep').getByText('RFID 전송 자료 없음 → RFID 판정').waitFor();
-    await page.locator('.claim-prep').getByText('관리자 RFID 전송내용',{exact:true}).waitFor();
+    await page.locator('.claim-materials').getByText('등록 전 · RFID 확인에서 올립니다').waitFor();
+    assert.equal(await page.locator('.claim-materials input[type=file]').count(),0);
     assert.deepEqual(errors,[]);await page.close();
   }
   console.log('PASS: claim prep calendar, day panel reasons, manager visits, changes, print bundle, material line (desktop/mobile)');

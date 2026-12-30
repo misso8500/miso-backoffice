@@ -2,13 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import PageHeading from './PageHeading';
 import { StatusChip } from './design/StatusChip';
 import { MaterialLine } from './design/MaterialLine';
-import { FileDrop } from './design/FileDrop';
 import { PrintBundleButton } from './design/PrintBundle';
 import { monthWeeks, dayLabel } from './design/calendar';
 import { bundleMarkup, monthLabel } from './lib/print-bundle';
 import { ClaimPrepLongterm } from './ClaimPrepLongterm';
 import { claimSections, longtermSection, changeText, pendingCount, reasonedCount, needsLook, claimCounts, countsText, COUNT_LABELS, type ClaimCounts, type ClaimEntryRow, type ClaimDay, type ClaimManager, type ClaimPrep as ClaimData, type ClaimRecipient } from './lib/claim-prep-print';
-import { parseManagerVisits } from './lib/manager-rfid-import';
 import { MANAGER_REASONS, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
 import { reasons as RFID_REASONS } from '../shared/calendar-exceptions.mjs';
 import { claimRulesFor } from '../shared/calendar-comparison.mjs';
@@ -82,16 +80,13 @@ export default function ClaimPrep({ navigate }: { navigate: (view: ViewId) => vo
   const changes = data?.recipients.reduce((s, r) => s + (r.changes?.length ?? 0), 0) ?? 0;
   const managerOpen = data?.manager?.counts.open ?? 0;
   const finished = data?.recipients.filter(r => !pendingCount(r)).length ?? 0;
+  const calendarCount = data?.recipients.filter(r => r.hasCalendar).length ?? 0;
 
   const run = async (work: () => Promise<ClaimData | unknown>, done: string) => {
     setBusy(true); setError(''); setNotice('');
     try { const result = await work(); if (result && typeof result === 'object' && 'recipients' in result) setData(result as ClaimData); else await load(); setNotice(done); }
     catch (e) { setError(failure(e)); } finally { setBusy(false); }
   };
-  const uploadManager = (files: File[]) => run(async () => {
-    const rows = await parseManagerVisits(await files[0].arrayBuffer(), month);
-    return requestJson<ClaimData>('/api/work/manager-rfid?month=' + month, { method: 'PUT', body: JSON.stringify({ version: data?.manager?.version ?? 0, fileName: files[0].name, rows }) });
-  }, '관리자 방문 자료를 올렸습니다.');
   const saveNote = (key: string, reason: string, note: string) => run(() => requestJson<ClaimData>('/api/work/claim-prep-notes?month=' + month, { method: 'PUT', body: JSON.stringify({ key, reason, note }) }), reason ? '사유를 저장했습니다.' : '사유를 지웠습니다.');
   const saveCheck = (key: string, done: boolean, doneOn: string, note: string) => run(() => requestJson<ClaimData>('/api/work/claim-prep-checks?month=' + month, { method: 'PUT', body: JSON.stringify({ key, done, doneOn, note }) }), done ? '처리 기록을 저장했습니다.' : '처리 기록을 지웠습니다.');
   const saveReview = (d: ClaimDay, reason: string, note: string, done: boolean) => run(() => requestJson('/api/work/calendar-reviews?month=' + month, { method: 'PUT', body: JSON.stringify({ version: data?.rfidVersion ?? 0, previous: d.review!.previous, signature: d.review!.signature, orphan: d.review!.orphan, reason, note, done }) }), '사유를 저장했습니다.');
@@ -122,10 +117,16 @@ export default function ClaimPrep({ navigate }: { navigate: (view: ViewId) => vo
         {data.rfidVersion
           ? <div className="claim-material" data-done><b>✓ RFID 전송내역</b><span>{data.rfidVersion}판{data.through ? ` · ${data.through.replace('T', ' ')}까지` : ''}</span><button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인</button></div>
           : <MaterialLine missing="RFID 전송 자료" enables="RFID 판정" action={{ label: 'RFID 확인', onClick: () => navigate('rfid') }} />}
-        <FileDrop label={data.manager ? '✓ 관리자 RFID' : '관리자 RFID 전송내용'} done={!!data.manager} accept=".xlsx" disabled={busy}
-          actionLabel={data.manager ? '다시 올리기' : '파일 고르기'}
-          status={data.manager ? `${data.manager.version}판 · ${data.manager.counts.total}건${data.manager.fileName ? ' · ' + data.manager.fileName : ''}` : '롱텀 서비스관리자 RFID 전송내용 엑셀을 끌어 놓으세요. 핸드폰번호는 저장하지 않습니다.'}
-          onFiles={uploadManager} />
+        {/* 올리기는 RFID 확인에서 한다. 여기서는 상태만 보인다. */}
+        <div className="claim-material" data-done={calendarCount && calendarCount === data.recipients.length ? '' : undefined}>
+          <b>{calendarCount === data.recipients.length && calendarCount ? '✓ ' : ''}급여제공 달력</b><span>{data.recipients.length}명 중 {calendarCount}명 등록</span>
+          <button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인</button>
+        </div>
+        <div className="claim-material" data-done={data.manager ? '' : undefined}>
+          <b>{data.manager ? '✓ ' : ''}서비스관리자 RFID</b>
+          <span>{data.manager ? `${data.manager.version}판 · ${data.manager.counts.total}건${data.manager.fileName ? ' · ' + data.manager.fileName : ''}` : '등록 전 · RFID 확인에서 올립니다'}</span>
+          <button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인</button>
+        </div>
       </div>
       <div className="claim-prep-summary">
         <StatusChip tone="todo" label={`수급자 ${data.recipients.length}명 · 확인 끝 ${finished}명`} />
@@ -242,14 +243,12 @@ function DayPanel({ r, date, busy, claimRules, onClose, saveNote, saveReview, na
     <section className="claim-sec">
       <h4>관리자 방문</h4>
       {!mv.length && <p className="claim-muted">이 날 관리자 방문이 없습니다.</p>}
+      {mv.some(v => v.result !== 'ok') && <p className="claim-muted">관리자 방문 사유는 RFID 확인에서 남깁니다. <button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인</button></p>}
       {mv.map(v => <div key={v.key} className="claim-item">
         <p>{span(v)} · {v.manager} · 요양요원 {v.worker}</p>
         <p>그날 달력: {v.plans.length ? v.plans.map(p => `${span(p)} ${p.worker}`).join(', ') : '없음'}</p>
         <p><StatusChip tone={v.result === 'ok' ? 'done' : v.mark === 'reason' ? 'warn' : 'late'} label={`${MANAGER_RESULT_LABEL[v.result]}${v.mark === 'reason' ? ' · 사유 있음' : ''}`} /></p>
-        {v.result !== 'ok' && <>
-          {v.reason && <p className="claim-saved">사유: {v.reason}{v.note ? ' · ' + v.note : ''}</p>}
-          <ReasonForm options={MANAGER_REASONS} reason={v.reason} note={v.note} busy={busy} onSave={(reason, note) => saveNote(v.noteKey, reason, note)} onClear={() => saveNote(v.noteKey, '', '')} />
-        </>}
+        {v.result !== 'ok' && v.reason && <p className="claim-saved">사유: {v.reason}{v.note ? ' · ' + v.note : ''}</p>}
       </div>)}
     </section>
     <section className="claim-sec">
