@@ -77,3 +77,20 @@ test('a direct-entry-only recipient sorts with those needing a look, before clea
   const d=claimPrepFrom(M,[],[clean,direct('2026-12-27',{kind:'시작미전송',start:'10:00',end:'12:00',worker:{id:'w1',name:'가상요원'}})],{through:'',version:1});
   assert.deepEqual(d.recipients.map(r=>r.name),['가상하나','가나다']);
 });
+
+test('closed 전송기록 없음 without a claim is a missing reason row, except 서비스 취소·입원·일시중지', () => {
+  const miss=(date,reason)=>kase(it(date,{actual:null,flags:['전송기록 없음']}),[ev({reason,note:'메모'})]);
+  const d=claimPrepFrom(M,people,[miss('2026-12-05','병원 동행'),miss('2026-12-06','서비스 취소'),miss('2026-12-07','입원·일시중지')],{through:'',version:1});
+  const [r]=d.recipients;
+  assert.deepEqual(r.reasonLog.map(x=>[x.date,x.flags,x.reason]),[['2026-12-05',['청구 시간 미기입'],''],['2026-12-06',['전송기록 없음'],'서비스 취소'],['2026-12-07',['전송기록 없음'],'입원·일시중지']]);
+  assert.equal(r.missingReasons,1);
+  // 예전 달은 그대로.
+  const old=claimPrepFrom('2026-11',people,[miss('2026-11-05','병원 동행')],{through:'',version:1});
+  assert.deepEqual(old.recipients[0].reasonLog,[]);
+});
+test('종료미전송이 붙은 수정 전송은 자동 포함에 넣지 않는다', () => {
+  const fixed=kase(it('2026-12-08',{actual:act('2026-12-08','09:00','12:00',{correctedAt:'2026-12-09 10:00:00'}),flags:['수정 전송','종료미전송']}),[ev({reason:'태그 미전송'})]);
+  const [r]=claimPrepFrom(M,people,[fixed],{through:'',version:1}).recipients;
+  assert.deepEqual(r.autoIncluded,[]);
+  assert.deepEqual(r.reasonLog.map(x=>x.flags),[['수정 전송','종료미전송']]);
+});

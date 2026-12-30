@@ -50,3 +50,16 @@ test('청구 입력이 있는 방문은 사유와 상관없이 수기·미전송
   assert.deepEqual([orphan.flag,orphan.worker,orphan.minutes],['수기·미전송 확인','청구 요원',90]);
   assert.equal(hourEvidence([{item:direct,history:[{claim,done:true,direct:true,cancelled:true}],status:'예외 처리 완료',open:false,orphan:true}]).length,0);
 });
+
+test('중복 전송과 청구 입력과 겹치는 계획 외 전송은 급여 근거에서 뺀다',()=>{
+  const actual={start:date+' 09:10:00',end:date+' 10:00:00',minutes:50,worker:'근무자',service:'방문요양'};
+  const kase=(item,history=[],o={})=>({item:{number,name:visit.name,date,plan:null,actual:null,flags:[],...item},history,status:'미처리',open:true,orphan:false,...o});
+  assert.equal(hourEvidence([kase({actual,flags:['중복 전송']},[],{status:'정상',open:false})]).length,0);
+  const claim={kind:'시작미전송',start:'09:10',end:'10:00',worker:{id:'w',name:'근무자'}};
+  const missing=kase({plan:{start:'09:00',end:'10:00',kind:'방문',worker:'근무자'},flags:['전송기록 없음']},[{reason:'태그 미전송',claim,done:true}],{status:'예외 처리 완료',open:false});
+  const outside=kase({actual,flags:['계획 외 전송']});
+  assert.deepEqual(hourEvidence([missing,outside]).map(r=>r.flag),['수기·미전송 확인']);
+  // 다른 날짜·겹치지 않는 시간·취소된 직접 입력이면 남긴다.
+  assert.equal(hourEvidence([missing,kase({actual:{...actual,start:date+' 13:00:00',end:date+' 14:00:00'},flags:['계획 외 전송']})]).length,2);
+  assert.equal(hourEvidence([{...missing,history:[{...missing.history[0],cancelled:true}]},outside]).length,1);
+});

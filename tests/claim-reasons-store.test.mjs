@@ -7,7 +7,7 @@ import {compareCalendar} from '../shared/calendar-comparison.mjs';
 
 // Fictional people only. 가: 12-01 계획만(전송기록 없음), 12-02·12-03 하루 두 번 방문.
 const month='2026-12',number='L0000000001',name='가';
-async function setup(t){
+async function setup(t,{plans:morePlans=[],rows:moreRows=[]}={}){
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
   db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT,is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',reduction_type TEXT DEFAULT '일반',resident_number TEXT);");
   db.exec(`INSERT INTO recipients(id,name,operational_name,birth_date,service_start_date,service_end_date,enabled,long_term_care_number,resident_number) VALUES('a','${name}','','','2000-01-01','2999-12-31',1,'${number}','');`);
@@ -18,9 +18,9 @@ async function setup(t){
   db.prepare('INSERT INTO recipient_service_calendars(month,recipient_id,version,payload,updated_by,updated_at) VALUES(?,?,1,?,?,?)').run(month,'a',JSON.stringify([
     plan('2026-12-01','09:00','10:00'),
     plan('2026-12-02','09:00','10:00'),plan('2026-12-02','14:00','15:00'),
-    plan('2026-12-03','09:00','10:00'),plan('2026-12-03','14:00','15:00')]),'tester','now');
+    plan('2026-12-03','09:00','10:00'),plan('2026-12-03','14:00','15:00'),...morePlans.map(p=>plan(...p))]),'tester','now');
   const tx=(date,from,to)=>({number,name,worker:'직원1',kind:'자동전송',service:'방문요양',minutes:60,start:`${date} ${from}:00`,end:`${date} ${to}:00`,active:true});
-  await store.saveTransfers(month,{version:0,rows:[tx('2026-12-02','09:00','10:00'),tx('2026-12-02','14:00','15:00'),tx('2026-12-03','09:00','10:00'),tx('2026-12-03','14:00','15:00')]},current);
+  await store.saveTransfers(month,{version:0,rows:[tx('2026-12-02','09:00','10:00'),tx('2026-12-02','14:00','15:00'),tx('2026-12-03','09:00','10:00'),tx('2026-12-03','14:00','15:00'),...moreRows.map(([date,from,to,extra])=>({...tx(date,from,to),...extra}))]},current);
   await store.confirmTransferCoverage(month,{version:1,previous:'',through:'2026-12-29T23:59'},current);
   const people=(await store.rfidMonth(month)).rows;
   const report=compareCalendar(people,(await store.transferMonth(month)).rows,'2026-12-30T12:00','2026-12-29T23:59',{claimRules:true});
@@ -103,4 +103,54 @@ test('직접 입력은 수급자 명단에서 이름을 찾고 같은 요청은 
   assert.deepEqual([cancelled.length,cancelled.at(-1).seq,cancelled.at(-1).id,cancelled.at(-1).cancelled],[2,2,1,true]);
   ({records}=await store.payrollAudit(month,null,true));
   assert.equal(records.filter(r=>r.date==='2026-12-05').length,0);
+});
+
+test('중복 전송은 급여 근거와 제공 방문에 넣지 않는다',async t=>{
+  // 12-04: 계획 하나에 같은 직원 전송 두 줄(10분 뒤 다시 찍음) → 둘째는 중복 전송.
+  const {store,report}=await setup(t,{plans:[['2026-12-04','09:00','10:00']],rows:[['2026-12-04','09:00','10:00'],['2026-12-04','09:10','10:00',{minutes:50}]]});
+  assert.deepEqual(report.filter(r=>r.date==='2026-12-04').map(r=>r.flags),[['정상'],['중복 전송']]);
+  const {records}=await store.payrollAudit(month,null,true);
+  assert.deepEqual(records.filter(r=>r.date==='2026-12-04').map(r=>r.minutes),[60]);
+  const {visits}=await store.payrollAudit(month,null);
+  assert.deepEqual(visits.filter(v=>v.date==='2026-12-04').map(v=>v.minutes),[60]);
+});
+
+test('청구 입력과 시간이 겹치는 계획 외 전송은 급여 근거에서 뺀다',async t=>{
+  // 12-01 계획은 전송기록 없음, 실시간에만 다른 직원 전송(09:05–10:00)이 있다.
+  const {store,current,report,find}=await setup(t,{rows:[['2026-12-01','09:05','10:00',{worker:'대체',outside:true,minutes:55}],['2026-12-01','15:00','16:00',{worker:'대체',outside:true}]]});
+  assert.deepEqual(report.filter(r=>r.date==='2026-12-01').map(r=>r.flags),[['전송기록 없음'],['계획 외 전송','1일 2회'],['계획 외 전송','1일 2회']]);
+  let {records}=await store.payrollAudit(month,null,true);
+  assert.equal(records.filter(r=>r.date==='2026-12-01'&&r.worker==='대체').length,2);
+  await store.saveCalendarReview(month,{...base(find('2026-12-01','09:00')),reason:'태그 미전송',claim:{...claim,kind:'시작미전송',start:'09:05'}},current);
+  ({records}=await store.payrollAudit(month,null,true));
+  assert.deepEqual(records.filter(r=>r.date==='2026-12-01').map(r=>[r.worker,r.minutes,r.flag]),[['직원1',55,'수기·미전송 확인'],['대체',60,'계획 외 전송 · 1일 2회']]);
+  const {visits}=await store.payrollAudit(month,null);
+  assert.deepEqual(visits.filter(v=>v.date==='2026-12-01').map(v=>[v.worker,v.minutes]),[['직원1',55],['대체',60]]);
+});
+
+test('서비스 취소 사유는 청구 입력 없이 미전송 방문을 닫고 급여 근거가 없다',async t=>{
+  const {store,current,find}=await setup(t);
+  await store.saveCalendarReview(month,{...base(find('2026-12-01','09:00')),reason:'서비스 취소'},current);
+  const {records}=await store.payrollAudit(month,null,true);
+  assert.equal(records.filter(r=>r.date==='2026-12-01').length,0);
+  const prep=await store.claimPrep(month);
+  const r=prep.recipients[0];
+  assert.equal(r.claims.length,0);
+  assert.deepEqual(r.reasonLog.filter(x=>x.date==='2026-12-01').map(x=>[x.flags,x.reason]),[[['전송기록 없음'],'서비스 취소']]);
+});
+
+test('sameDay는 사유 플래그가 1일 2회·210분 이상뿐인 방문만 함께 닫는다',async t=>{
+  // 12-03 14:00 방문은 다른 직원이 찍어 제공자 변경도 붙는다 → 함께 닫지 않는다.
+  const {store,current,find,report}=await setup(t,{plans:[['2026-12-05','09:00','10:00'],['2026-12-05','14:00','15:00']],rows:[['2026-12-05','09:00','10:00'],['2026-12-05','14:00','15:00',{worker:'대체'}]]});
+  assert.deepEqual(find('2026-12-05','14:00').flags,['제공자 변경','1일 2회']);
+  const events=await store.saveCalendarReview(month,{...base(find('2026-12-05','09:00')),reason:'일정 변경',sameDay:true},current);
+  assert.deepEqual(events.map(e=>e.item.plan.start),['09:00']);
+  const cases=reviewCases(report,events,{claimRules:true});
+  assert.equal(cases.find(c=>c.item.date==='2026-12-05'&&c.item.plan?.start==='14:00').open,true);
+});
+
+test('직접 입력의 없는 날짜는 400이다',async t=>{
+  const {store,current}=await setup(t);
+  const body={number,date:'2026-12-32',claim,reason:'수기 제공기록',note:'',requestId:'00000000-0000-4000-8000-000000000002'};
+  await assert.rejects(store.saveDirectEntry(month,body,current),{status:400,message:'조회 월 안의 날짜를 확인해 주세요.'});
 });

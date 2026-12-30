@@ -2,7 +2,7 @@ import { normalizeNumber } from '../shared/service-calendar.mjs';
 import { evidence } from '../shared/calendar-exceptions.mjs';
 import { reasonFlags } from '../shared/calendar-exceptions.mjs';
 import { judgeManagerVisits, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
-import { claimRulesFor, correctedFlag } from '../shared/calendar-comparison.mjs';
+import { CLAIM_FLAGS, claimRulesFor, correctedFlag } from '../shared/calendar-comparison.mjs';
 // 청구 밑작업(§7.5 step 9): 수급자별로 그 달의 계획·RFID 판정·수정 전송·일정 변경·관리자 방문을 한 달력에 모은다.
 // RFID 판정과 사유는 RFID 확인과 같은 대조·처리 이력을 쓴다. 관리자 방문과 수정 전송 사유는 work_claim_prep_notes에 있다.
 const hm = v => v ? String(v).slice(11, 16) || String(v).slice(0, 5) : '';
@@ -22,6 +22,9 @@ const planOf = p => {
   return out;
 };
 const DIRECT = '직접 입력';
+const MISSING = '전송기록 없음';
+// 미전송 방문을 청구 입력 없이 닫아도 되는 사유(청구하지 않는 방문).
+const NO_CLAIM_REASONS = ['서비스 취소', '입원·일시중지'];
 const byDate = (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time);
 const visitTime = item => item.actual ? `${hm(item.actual.start)}–${item.actual.end ? hm(item.actual.end) : '(롱텀 입력 필요)'}` : item.plan ? `${item.plan.start}–${item.plan.end}` : '';
 const changeOf = c => ({ id: c.id, date: c.date, kind: c.kind, before: c.before, after: c.after, reason: c.reason, actorName: c.actorName || '', createdAt: c.createdAt });
@@ -69,13 +72,16 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
     }
     if (claimRules && !last?.claim) {
       const need = reasonFlags(item);
-      if (need.length) {
+      // 2026-12~: 미전송 방문은 청구 입력으로 닫는다. 청구 입력 없이 닫힌 방문은 청구 시간 미기입으로 남는다.
+      if (!open && item.flags.includes(MISSING) && !NO_CLAIM_REASONS.includes(last?.reason)) {
+        r.reasonLog.push({ date: item.date, flags: ['청구 시간 미기입'], time: visitTime(item), reason: '', note: lastReason(history), actor: '', at: '' });
+      } else if (need.length) {
         const kept = !open && last?.reason;
         r.reasonLog.push({ date: item.date, flags: item.flags.filter(f => need.includes(f) || f === correctedFlag), time: visitTime(item),
           reason: kept ? last.reason : '', note: kept ? last.note ?? '' : '', actor: kept ? last.actor ?? '' : '', at: kept ? last.at ?? '' : '' });
       }
-      // 전송수정은 모두 자동 포함(사유가 필요한 플래그가 함께 있으면 사유 기록에도 남는다).
-      if (correctedAt) {
+      // 전송수정은 자동 포함(사유가 필요한 플래그가 함께 있으면 사유 기록에도 남는다). 종료미전송이 붙으면 넣지 않는다.
+      if (correctedAt && !item.flags.includes(CLAIM_FLAGS.endMissing)) {
         const n = notes.get(noteKey.corrected(item));
         r.autoIncluded.push({ date: item.date, time: visitTime(item), correctedAt, ...(n?.reason ? { note: n.note ? `${n.reason} · ${n.note}` : n.reason } : {}) });
       }

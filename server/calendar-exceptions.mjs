@@ -9,7 +9,7 @@ import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
 import {snapshotReader} from './read-snapshot.mjs';
 import {CLAIM_FLAGS,claimRulesFor,compareCalendar} from '../shared/calendar-comparison.mjs';
-import {evidence,legacyReasons,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
+import {evidence,legacyReasons,reasonFlags,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
 import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs';
@@ -51,6 +51,22 @@ async function claimOf(q,claim) {
   return {kind:claim.kind,start:claim.start,end:claim.end,worker:{id:staff.id,name:staff.name}};
 }
 const claimMinutes=claim=>{const m=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5));return m(claim.end)-m(claim.start);};
+// 급여 근거에서 빼는 항목: 중복 전송, 그리고 같은 수급자·날짜의 청구 입력(취소 안 된 것)과 시간이 겹치는 계획 외 전송.
+function payrollSkip(cases) {
+  const claims=new Map();
+  for(const {item,history} of cases) {
+    const last=history.at(-1);
+    if(!last?.claim||last.cancelled)continue;
+    const key=item.number+'/'+item.date;
+    claims.set(key,[...(claims.get(key)??[]),last.claim]);
+  }
+  return ({item})=>{
+    if(item.flags.includes(CLAIM_FLAGS.dup))return true;
+    if(!item.actual||item.plan||!item.flags.includes(CLAIM_FLAGS.outside))return false;
+    const from=item.actual.start.slice(11,16),to=item.actual.end?item.actual.end.slice(11,16):from;
+    return (claims.get(item.number+'/'+item.date)??[]).some(c=>from<c.end&&c.start<to||from===to&&from>=c.start&&from<c.end);
+  };
+}
 const checkReason=(reason,note)=>{
   if(![...reasons,...legacyReasons].includes(reason)||typeof note!=='string'||note.length>500||(reason==='기타'&&!note.trim()))
     throw workError(400,'사유와 처리 상태를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
@@ -171,7 +187,10 @@ export function createCalendarReviewStore(transaction) {
           .rows.map(r=>[r.evidence_hash,JSON.parse(r.payload)]));
         const visits=[];
         let pending=0;
-        for(const {item,history,status,orphan,open} of cases) {
+        const skip=payrollSkip(cases);
+        for(const entry of cases) {
+          if(skip(entry))continue;
+          const {item,history,status,orphan,open}=entry;
           const {name,number,date,actual}=item;
           const claim=history.at(-1)?.claim;
           // 청구 입력으로 닫은 미전송 방문과 직접 입력은 입력한 시작·종료를 제공시간으로 쓴다.
@@ -269,8 +288,10 @@ export function createCalendarReviewStore(transaction) {
         if(sameDay) {
           const twice=CLAIM_FLAGS.twice;
           if(orphan||!entry.item.flags.includes(twice))throw workError(400,'같은 날 두 번 방문한 항목에서만 한 번에 기록할 수 있습니다.');
+          // 사유 플래그가 1일 2회·210분 이상뿐인 방문만 함께 닫는다. 다른 확인이 남은 방문은 열린 채 둔다.
+          const plain=c=>reasonFlags(c.item).every(f=>f===twice||f===CLAIM_FLAGS.long);
           targets=[entry,...cases.filter(c=>c!==entry&&!c.orphan&&c.open&&c.item.number===entry.item.number&&
-            c.item.date===entry.item.date&&c.item.flags.includes(twice))];
+            c.item.date===entry.item.date&&c.item.flags.includes(twice)&&plain(c))];
         }
         let seq=events.at(-1)?.seq??0;
         const added=targets.map(target=>{
@@ -291,7 +312,7 @@ export function createCalendarReviewStore(transaction) {
       checkReason(reason,note);
       if(typeof number!=='string'||!normalizeNumber(number)||number.length>50)throw workError(400,'인정번호를 확인해 주세요.');
       if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!date.startsWith(month+'-')||
-        new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw workError(400,'조회 월 안의 날짜를 확인해 주세요.');
+        !Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw workError(400,'조회 월 안의 날짜를 확인해 주세요.');
       checkClaim(claim);
       return transaction(async q=>{
         const key=normalizeNumber(number);
@@ -335,7 +356,10 @@ export function createCalendarReviewStore(transaction) {
 
 // Keep unresolved evidence alongside actuals so a partial total cannot fill a whole row.
 export function hourEvidence(cases) {
-  return cases.flatMap(({item,history,status,orphan,open})=>{
+  const skip=payrollSkip(cases);
+  return cases.flatMap(entry=>{
+    if(skip(entry))return [];
+    const {item,history,status,orphan,open}=entry;
     const {name,number,date,actual,plan}=item;
     const last=history.at(-1),reason=last?.reason;
     if(last?.cancelled)return [];

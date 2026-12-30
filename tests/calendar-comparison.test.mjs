@@ -128,7 +128,18 @@ test('같은 요원의 실시간 중복 행은 중복 전송이며 1일 2회로 
   const other=claim([plan],[row,{...dup,worker:'다른 직원'}]);
   assert.deepEqual(other.map(r=>r.flags),[['1일 2회'],['계획 외 전송','1일 2회']]);
   // 요원전송내역에 두 줄로 남은 같은 요원의 전송도 계획보다 많으면 중복 전송이다.
-  assert.deepEqual(claim([plan],[row,{...row,start:'2026-11-01 11:00:00',end:'2026-11-01 11:30:00'}]).map(r=>r.flags),[['정상'],['중복 전송']]);
+  assert.deepEqual(claim([plan],[row,{...row,start:'2026-11-01 09:40:00',end:'2026-11-01 10:20:00'}]).map(r=>r.flags),[['정상'],['중복 전송']]);
+});
+test('중복 전송은 짝지은 방문과 시간이 겹치거나 시작·종료가 30분 안일 때만이다',()=>{
+  const far={...row,start:'2026-11-01 13:00:00',end:'2026-11-01 14:00:00',outside:true};
+  // 같은 요원이 4시간 뒤 다시 찍은 실시간 행은 계획 외 전송(사유를 묻는다).
+  assert.deepEqual(claim([plan],[row,far],evening,evening).map(r=>r.flags),[['1일 2회'],['계획 외 전송','1일 2회']]);
+  // 시작 10분 뒤 다시 찍은 행은 중복 전송.
+  assert.deepEqual(claim([plan],[row,{...far,start:'2026-11-01 09:10:00',end:null}]).map(r=>r.flags),[['정상'],['중복 전송']]);
+  // 종료 20분 뒤 시작한 짧은 행(겹치지 않음, 시작이 종료와 30분 안)도 중복 전송.
+  assert.deepEqual(claim([plan],[row,{...far,start:'2026-11-01 10:20:00',end:'2026-11-01 10:25:00'}]).map(r=>r.flags),[['정상'],['중복 전송']]);
+  // 요원전송내역에 남는 행도 같다: 멀면 지금처럼 계획 외 제공.
+  assert.deepEqual(claim([plan],[row,{...far,outside:undefined}],evening,evening).map(r=>r.flags),[['1일 2회'],['계획 외 제공','1일 2회']]);
 });
 test('청구 규칙을 끄면 결과는 지금과 같다',()=>{
   const rows=[row,{...row,kind:'종료미전송',start:'2026-11-01 14:00:00',end:'2026-11-01 18:00:00',minutes:240},{...row,start:'2026-11-01 09:01:00',outside:true},{...row,worker:'다른 직원',outside:true,active:false}];

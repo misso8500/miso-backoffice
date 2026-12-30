@@ -48,6 +48,14 @@ const addFlag = (item, flag) => {
         return;
     item.flags = item.flags.length === 1 && item.flags[0] === '정상' ? [flag] : [...item.flags, flag];
 };
+// 중복 전송은 짝지은 방문과 시간이 겹치거나 시작·종료가 그 방문의 시작·종료와 30분 안인 전송만이다.
+function near(matched, actual) {
+    const a = [seconds(matched.start), matched.end ? seconds(matched.end) : null];
+    const b = [seconds(actual.start), actual.end ? seconds(actual.end) : null];
+    if (a[1] !== null && b[1] !== null && b[0] < a[1] && a[0] < b[1])
+        return true;
+    return a.some(x => x !== null && b.some(y => y !== null && Math.abs(x - y) <= 1800));
+}
 const totalMinutes = (actual) => actual.minutes ?? (actual.end ? (seconds(actual.end) - seconds(actual.start)) / 60 : null);
 export function compareCalendar(people, rows, now, through, options = {}) {
     const claimRules = !!options.claimRules;
@@ -112,7 +120,7 @@ export function compareCalendar(people, rows, now, through, options = {}) {
         const paired = [...matches.values()];
         const surplus = active.length + outside.filter(a => a.active).length > plans.length;
         const duplicate = (actual) => claimRules && actual.active && surplus &&
-            paired.some(m => m.service === actual.service && hasPlanWorker(m.worker, actual.worker));
+            paired.some(m => m.service === actual.service && hasPlanWorker(m.worker, actual.worker) && near(m, actual));
         for (const plan of plans) {
             const actual = matches.get(plan);
             const from = start(plan), to = end(plan);
