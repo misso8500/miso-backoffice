@@ -103,7 +103,7 @@ export function createCalendarReviewStore(transaction) {
       checkMonth(month);
       const {key,done,doneOn='',note=''}=body??{};
       if(typeof key!=='string'||key.length>500||typeof done!=='boolean'||typeof note!=='string'||note.length>200||
-        (done&&(typeof doneOn!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(doneOn)||Number.isNaN(Date.parse(doneOn)))))
+        (done&&(typeof doneOn!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(doneOn)||new Date(doneOn+'T00:00:00Z').toISOString().slice(0,10)!==doneOn)))
         throw workError(400,'처리 날짜와 메모를 확인해 주세요.');
       return transaction(async q=>{
         if(!checkKeys(await claimLongtermIn(q,month)).has(key))throw workError(409,'항목이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.');

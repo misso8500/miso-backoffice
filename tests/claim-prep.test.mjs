@@ -111,7 +111,7 @@ test('claimPrep adds the longterm boxes and saves 처리 checks only for items s
   db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT,is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',reduction_type TEXT DEFAULT '일반',resident_number TEXT);");
   db.exec("INSERT INTO recipients(id,name,operational_name,birth_date,service_start_date,service_end_date,enabled,long_term_care_number,resident_number) VALUES('a','가','','1940-01-01','2000-01-01','2999-12-31',1,'L0000000001','')");
   db.exec("CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
-  db.exec("INSERT INTO employment_contracts VALUES('c1','가상요원','1970-01-01','요양보호사',1,0,'1999-01-01','2000-02-15','{}')");
+  db.exec("INSERT INTO employment_contracts VALUES('c1','가상요원','1970-01-01','요양보호사',1,0,'1999-01-01','2000-02-15','{}'),('c3','가상신규','1980-01-01','요양보호사',0,0,'1999-01-01','2000-02-10','{}')"); // c3: 미사용 계약은 종료로 보지 않는다
   const store=createSqliteWorkStore(db,()=>true),current={me:{id:'tester'}};
   const workers=(month,list)=>{db.prepare("INSERT INTO recipient_service_months(month,recipient_ids,version,updated_by,updated_at) VALUES(?,?,1,'t','now')").run(month,'["a"]');
     db.prepare("INSERT INTO recipient_service_workers(month,recipient_id,payload,updated_by,updated_at) VALUES(?,'a',?,'t','now')").run(month,JSON.stringify(list));};
@@ -136,4 +136,5 @@ test('claimPrep adds the longterm boxes and saves 처리 checks only for items s
   assert.equal(d.longterm.checks[key],undefined);
   await assert.rejects(store.saveClaimCheck('2000-02',{key:'insurance|join|없는사람',done:true,doneOn:'2000-03-02'},current),e=>e.status===409);
   await assert.rejects(store.saveClaimCheck('2000-02',{key:'laborCost',done:true,doneOn:'3월'},current),e=>e.status===400);
+  await assert.rejects(store.saveClaimCheck('2000-02',{key:'laborCost',done:true,doneOn:'2000-02-30'},current),e=>e.status===400);
 });

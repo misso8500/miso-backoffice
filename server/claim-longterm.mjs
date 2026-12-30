@@ -28,8 +28,8 @@ async function matchedWorkers(q, month) {
 }
 
 async function contractEnds(q) {
-  const { rows } = await q('SELECT worker_name,worker_birth_date,contract_start_date,contract_end_date,is_draft FROM employment_contracts', []);
-  return employmentEvents(rows.filter(r => !r.is_draft).map(r => ({ name: r.worker_name, birth: r.worker_birth_date ?? '', start: r.contract_start_date, end: r.contract_end_date })))
+  const { rows } = await q('SELECT worker_name,worker_birth_date,contract_start_date,contract_end_date,is_draft,enabled FROM employment_contracts', []);
+  return employmentEvents(rows.filter(r => !r.is_draft && r.enabled !== false && r.enabled !== 0).map(r => ({ name: r.worker_name, birth: r.worker_birth_date ?? '', start: r.contract_start_date, end: r.contract_end_date })))
     .filter(e => e.kind === 'leave');
 }
 
@@ -47,10 +47,13 @@ async function readChecks(q, month) {
 
 export async function claimLongtermIn(q, month) {
   const prev = previousMonth(month);
-  const [staff, before, after, ends, current, paid, profileRows, checks] = await Promise.all([
-    staffAttendance(q, month), matchedWorkers(q, prev), matchedWorkers(q, month), contractEnds(q),
-    payrollMonth(q, month), payrollMonth(q, prev),
-    q('SELECT worker_key,payload FROM payroll_worker_profiles', []).then(r => r.rows), readChecks(q, month)]);
+  // 한 트랜잭션 연결에서 차례로 읽는다(pg는 한 연결의 동시 query를 막을 예정).
+  const staff = await staffAttendance(q, month);
+  const before = await matchedWorkers(q, prev), after = await matchedWorkers(q, month);
+  const ends = await contractEnds(q);
+  const current = await payrollMonth(q, month), paid = await payrollMonth(q, prev);
+  const profileRows = (await q('SELECT worker_key,payload FROM payroll_worker_profiles', [])).rows;
+  const checks = await readChecks(q, month);
   const hourRows = current?.rows?.length ? current.rows
     : (current?.snapshot?.lines ?? []).map(l => ({ workerKey: l.workerKey, workerName: l.workerName, care: l.care, hours: l.hours, fixed: String(l.care ?? '').includes('상근') }));
   const profiles = new Map(profileRows.map(r => [r.worker_key, parse(r.payload) ?? {}]));

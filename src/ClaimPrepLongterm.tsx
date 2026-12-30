@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StatusChip } from './design/StatusChip';
 import type { Longterm, LongtermCheck } from '../shared/claim-longterm.mjs';
 import type { ViewId } from './lib/navigation';
@@ -15,6 +15,7 @@ const short = (iso: string | null) => iso ? iso.slice(5, 10).replace('-', '/') :
 /** 롱텀에서 처리했는지 · 날짜 · 메모. 숫자는 받지 않는다. */
 function CheckLine({ id, label, check, busy, save }: { id: string; label: string; check?: LongtermCheck; busy: boolean; save: Save }) {
   const [note, setNote] = useState(check?.note ?? '');
+  useEffect(() => setNote(check?.note ?? ''), [id, check?.note, check?.doneOn]);
   return <span className="lt-check">
     <label><input type="checkbox" checked={!!check} disabled={busy} onChange={e => save(id, e.target.checked, check?.doneOn ?? today(), note)} />{label}</label>
     {check && <>

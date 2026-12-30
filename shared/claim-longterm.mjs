@@ -103,8 +103,10 @@ export function laborCost(month, payroll, profiles) {
   if (!['confirmed', 'imported'].includes(payroll.status) || !payroll.snapshot?.lines) return { ...base, status: 'pending' };
   let accident = 0;
   for (const l of payroll.snapshot.lines) {
-    const position = (l.recipients?.length ? '요양보호사' : profiles.get(l.workerKey)?.position || l.position || '').trim();
-    if (!GROUPS.includes(position)) { base.unset.push(l.workerName); continue; }
+    // 요양보호사는 수급자 매칭으로만 정한다. 직접 고른 직위는 센터장·사회복지사·사무원만 센다.
+    const chosen = (profiles.get(l.workerKey)?.position || l.position || '').trim();
+    const position = l.recipients?.length ? '요양보호사' : LONGTERM_POSITIONS.includes(chosen) ? chosen : '';
+    if (!position) { base.unset.push(l.workerName); continue; }
     const d = l.deductions ?? {}, e = l.employer ?? {};
     const g = groups[position];
     g.count++;
@@ -124,6 +126,6 @@ export function checkKeys(longterm) {
   ins.leave.forEach(p => keys.add('insurance|leave|' + p.key));
   if (ins.keep.length) keys.add('insurance|keep');
   if (longterm.over60.status !== 'none') keys.add('over60');
-  if (longterm.laborCost.status === 'ready') keys.add('laborCost');
+  if (longterm.laborCost.status === 'ready' && !longterm.laborCost.unset?.length) keys.add('laborCost');
   return keys;
 }

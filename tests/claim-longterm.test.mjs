@@ -57,14 +57,14 @@ test('over60 adds 방문 and 가족 rows per worker and skips monthly staff', ()
 test('laborCost groups the paid month by position and adds the employer share', () => {
   const line = (workerKey, gross, recipients = [], position = '') => ({ workerKey, workerName: workerKey, position, recipients, gross,
     deductions: { pension: 100, health: 50, care: 10, employment: 9, incomeTax: 1, localTax: 1 }, employer: { employment: 20, accident: 5 } });
-  const payroll = { status: 'confirmed', snapshot: { lines: [line('가상장', 3000), line('가상복', 2000), line('가상요', 1000, ['수급자']), line('가상무', 500), line('가상사', 700, [], '사무원')] } };
+  const payroll = { status: 'confirmed', snapshot: { lines: [line('가상장', 3000), line('가상복', 2000), line('가상요', 1000, ['수급자']), line('가상무', 500), line('가상사', 700, [], '사무원'), line('가상옛', 600, [], '요양보호사')] } };
   const profiles = new Map([['가상장', { position: '센터장' }], ['가상복', { position: '사회복지사' }]]);
   const result = laborCost('2026-11', payroll, profiles);
   assert.equal(result.status, 'ready');
   assert.deepEqual(result.groups.센터장, { count: 1, gross: 3000, employer: 185 });
   assert.deepEqual(result.groups.요양보호사, { count: 1, gross: 1000, employer: 185 });
   assert.equal(result.groups.사무원.count, 1);
-  assert.deepEqual(result.unset, ['가상무']);
+  assert.deepEqual(result.unset, ['가상무', '가상옛']); // 직접 적은 "요양보호사"는 매칭이 없으면 미설정
   assert.equal(result.accidentZero, false);
   assert.equal(laborCost('2026-11', { status: 'draft', snapshot: null }, profiles).status, 'pending');
   assert.equal(laborCost('2026-11', null, profiles).status, 'none');
@@ -75,6 +75,8 @@ test('laborCost groups the paid month by position and adds the employer share', 
 test('checkKeys lists only items that exist now', () => {
   const keys = checkKeys({ insurance: { join: [{ key: 'j1' }], leave: [{ key: 'l1' }], keep: [{ key: 'k' }] }, over60: { status: 'draft' }, laborCost: { status: 'ready' } });
   assert.deepEqual([...keys].sort(), ['insurance|join|j1', 'insurance|keep', 'insurance|leave|l1', 'laborCost', 'over60']);
+  const unset = checkKeys({ insurance: { join: [], leave: [], keep: [] }, over60: { status: 'none' }, laborCost: { status: 'ready', unset: ['가상무'] } });
+  assert.equal(unset.has('laborCost'), false);
   const none = checkKeys({ insurance: { join: [], leave: [], keep: [] }, over60: { status: 'none' }, laborCost: { status: 'pending' } });
   assert.deepEqual([...none], []);
 });
