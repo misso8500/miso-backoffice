@@ -9,6 +9,13 @@ import { casesByRecipient, dayCells, recipientSummary } from '../shared/rfid-com
 import { compareTransfers, type Transfer } from '../shared/rfid-import.mjs';
 import { normalizeNumber } from '../shared/service-calendar.mjs';
 import { parseTransfers } from './lib/rfid-import';
+import { detectTransferFile, parseWorkerTransfers } from './lib/rfid-worker-import';
+import { parseManagerVisits } from './lib/manager-rfid-import';
+import { MANAGER_REASONS, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
+import { CLAIM_FLAGS } from '../shared/calendar-comparison.mjs';
+import type { ClaimManager, ClaimPrep as ClaimData } from './lib/claim-prep-print';
+import { claimTally, isDirect, kstStamp } from './lib/rfid-claim-view';
+import RfidDirectEntryDialog, { type DirectDraft } from './RfidDirectEntryDialog';
 import { compareRfid, parseRfid } from './lib/rfid-check';
 import { entriesToTransfers } from './lib/rfid-recipient-replace';
 import type { Comparison } from '../shared/calendar-comparison.mjs';
@@ -16,9 +23,9 @@ import type { RfidRecipient } from '../shared/work-rfid.mjs';
 import type { ViewId } from './lib/navigation';
 import { FileDrop } from './design/FileDrop';
 import { useCalendarImport, type CalendarCandidate, type CalendarRow } from './ServiceCalendarImport';
-import RfidCompareCalendar, { planText, sentText, ResultChip, type CompareFilter } from './RfidCompareCalendar';
+import RfidCompareCalendar, { planText, sentText, ResultChip, type CompareFilter, type DirectMark, type ManagerMark } from './RfidCompareCalendar';
 import RfidCompareList, { caseKey } from './RfidCompareList';
-import RfidDayActions from './RfidDayActions';
+import RfidDayActions, { type Decision } from './RfidDayActions';
 import ManualRecordDialog from './ManualRecordDialog';
 import RfidCheck from './RfidCheck';
 import RfidBulkCheck from './RfidBulkCheck';
@@ -28,7 +35,11 @@ import type { Share } from '../shared/schedule-change-image-layout.mjs';
 import { activeChanges, canRevert, effectivePlan, type Change, type PlanVisit, type PlanWarning } from '../shared/schedule-changes.mjs';
 import './design/rfid-compare.css';
 
-type Batch = { version: number; updatedAt: string | null; through?: string; rows: Transfer[]; replacements?: unknown[] };
+type SourceInfo = { fileName: string; updatedAt: string; count: number };
+type Source = 'worker' | 'realtime';
+type Batch = { version: number; updatedAt: string | null; through?: string; rows: Transfer[]; replacements?: unknown[]; sources?: Partial<Record<Source, SourceInfo>>; replacedRecipientsDropped?: number };
+const SOURCE_LABEL: Record<Source, [string, string]> = { worker: ['요양요원전송내역', '롱텀에서 고친 시간·전송수정일'], realtime: ['실시간전송내용', '계획 외 전송 확인용'] };
+const hm = (stamp?: string | null) => stamp ? stamp.slice(11, 16) : '';
 type Month = { month: string; rows: RfidRecipient[] };
 type ServiceMonth = { month: string; version: number; rows: CalendarRow[] };
 const seoulNow = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
@@ -65,16 +76,20 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   const [sharesBy, setSharesBy] = useState<{ month: string; map: Map<string, Share[]> }>({ month: '', map: new Map() });
   const [changeDate, setChangeDate] = useState('');
   const [imageOpen, setImageOpen] = useState(false);
-  // 대체 요양보호사는 서비스 매칭과 같은 근로자 명부(사용 중인 사람)에서 고른다. 처음 창을 열 때 한 번 읽는다.
+  const [prep, setPrep] = useState<ClaimData>();
+  const [directInit, setDirectInit] = useState<{ date: string; start?: string; end?: string }>();
+  const claimRules = claimRulesFor(month);
+  // 대체 요양보호사·청구 입력의 요양보호사는 서비스 매칭과 같은 근로자 명부(사용 중인 사람)에서 고른다. 처음 필요할 때 한 번 읽는다.
   const [staffList, setStaffList] = useState<{ id: string; name: string }[]>();
+  const needStaff = !!changeDate || (claimRules && (!!openDate || !!openKey || !!directInit));
   useEffect(() => {
-    if (!changeDate || staffList) return;
+    if (!needStaff || staffList) return;
     let live = true;
     requestJson<{ workers?: { id: string; name: string; enabled?: boolean; isDraft?: boolean }[] }>('/api/work/service-workers', { cache: 'no-store' })
       .then(v => { if (live) setStaffList((v?.workers ?? []).filter(w => w.enabled !== false && !w.isDraft).map(w => ({ id: w.id, name: w.name }))); })
       .catch(e => { if (live) { setStaffList([]); setError(failure(e)); } });
     return () => { live = false; };
-  }, [changeDate, staffList]);
+  }, [needStaff, staffList]);
   const [drafts, setDrafts] = useState<Set<string>>(() => new Set());
   const draftSetters = useRef(new Map<string, (d: boolean) => void>());
   const draftFor = useCallback((key: string) => {
@@ -96,7 +111,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     // 다시 불러오기·달 이동 때 앞 요청을 취소한다. 결과만 버리면 서버에는 같은 조회가 겹쳐 쌓인다.
     let live = true;
     const abort = new AbortController();
-    setError(''); setData(null); setBatch(undefined); setEvents(undefined);
+    setError(''); setData(null); setBatch(undefined); setEvents(undefined); setPrep(undefined);
     const opt = { cache: 'no-store' as RequestCache, signal: abort.signal };
     Promise.all([
       requestJson<Month>(`/api/work/rfid?month=${month}`, opt),
@@ -105,6 +120,8 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     ]).then(([rfid, imported, reviews]) => { if (live) { setData(rfid); setBatch(imported); setEvents(reviews); setTimeInput(imported.through ?? ''); } })
       .catch(e => { if (live) setError(failure(e)); });
     requestJson<ServiceMonth>(`/api/work/service-month?month=${month}`, opt).then(v => { if (live) setService(v); }).catch(e => { if (live) { setService(undefined); setError(failure(e)); } });
+    // 서비스관리자 방문 판정은 청구 밑작업 자료에서 읽는다.
+    requestJson<ClaimData>(`/api/work/claim-prep?month=${month}`, opt).then(v => { if (live) setPrep(v?.month === month ? v : undefined); }).catch(e => { if (live) setError(failure(e)); });
     return () => { live = false; abort.abort(); };
   }, [month, revision]);
 
@@ -140,14 +157,27 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   const byNumber = useMemo(() => casesByRecipient(cases) as unknown as Map<string, ReviewCase[]>, [cases]);
   const roster = useMemo(() => people.filter(r => r.selected || r.schedule?.length).map(row => {
     const number = normalizeNumber(row.careNumber ?? '');
-    const own = byNumber.get(number) ?? [];
-    return { row, number, cases: own, summary: recipientSummary(own), hasCalendar: !!row.schedule?.length };
+    const all = byNumber.get(number) ?? [];
+    // 일정 없는 날 직접 입력은 방문 판정과 따로 보인다.
+    const own = all.filter(c => !isDirect(c)), direct = all.filter(isDirect);
+    return { row, number, cases: own, direct, summary: recipientSummary(own), hasCalendar: !!row.schedule?.length };
   }).sort((a, b) => b.summary.open - a.summary.open || Number(b.hasCalendar) - Number(a.hasCalendar) || a.row.name.localeCompare(b.row.name, 'ko')), [people, byNumber]);
   const shownRoster = roster.filter(r => r.row.name.includes(query.trim()));
   const current = roster.find(r => r.number === selectedNumber) ?? roster[0];
   // 처음 고른 사람을 붙잡아 둔다. 조치로 명단 순서가 바뀌어도 화면이 다른 사람으로 넘어가지 않게.
   useEffect(() => { if (!selectedNumber && roster[0]) setSelectedNumber(roster[0].number); }, [selectedNumber, roster]);
   const cells = useMemo(() => dayCells(current?.cases ?? []), [current]);
+  const managerVisits = useMemo(() => current ? (prep?.recipients ?? []).find(r => normalizeNumber(r.careNumber ?? '') === current.number)?.manager ?? [] : [], [prep, current]);
+  const managerMarks = useMemo(() => {
+    const out = new Map<string, ManagerMark[]>();
+    for (const v of managerVisits) out.set(v.date, [...out.get(v.date) ?? [], { key: v.key, start: v.start, open: v.mark === 'open', label: MANAGER_RESULT_LABEL[v.result] }]);
+    return out;
+  }, [managerVisits]);
+  const directMarks = useMemo(() => {
+    const out = new Map<string, DirectMark[]>();
+    for (const c of current?.direct ?? []) { const claim = c.history.at(-1)?.claim; if (claim) out.set(c.item.date, [...out.get(c.item.date) ?? [], { key: String(c.history[0].id), start: claim.start }]); }
+    return out;
+  }, [current]);
   const withCalendar = roster.filter(r => r.hasCalendar).length;
   const m = Number(month.slice(5));
 
@@ -164,8 +194,63 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     try { await action(); } catch (e) { setError(failure(e)); } finally { setSaving(false); }
   }
   function readTransfers(files: File[]) {
+    if (claimRules) { uploadSources(files); return; }
     const source = files[0];
     if (source) void run(async () => { setFile(undefined); setReplaceOk(false); setFile(await parseTransfers(await source.arrayBuffer(), month)); });
+  }
+  // 청구 규칙 달: 요양요원전송내역·실시간전송내용을 형식으로 가려 출처별로 바꾼다(요양요원전송내역 먼저). 하나만 올려도 된다.
+  function uploadSources(files: File[]) {
+    if (!batch || !files.length) return;
+    void run(async () => {
+      const found = await Promise.all(files.map(async f => { const buf = await f.arrayBuffer(); return { f, buf, source: await detectTransferFile(buf) }; }));
+      const known = found.filter((x): x is typeof x & { source: Source } => !!x.source);
+      if (!known.length) { await parseTransfers(found[0].buf, month); throw Error('요양요원전송내역이나 실시간전송내용 엑셀을 선택해 주세요.'); }
+      if (new Set(known.map(x => x.source)).size < known.length) throw Error('같은 종류의 파일이 두 개입니다. 요양요원전송내역과 실시간전송내용을 하나씩 골라 주세요.');
+      const order: Source[] = ['worker', 'realtime'];
+      const parsed = [];
+      for (const source of order) {
+        const x = known.find(k => k.source === source);
+        if (x) parsed.push({ source, name: x.f.name, rows: source === 'worker' ? (await parseWorkerTransfers(x.buf, month)).rows : (await parseTransfers(x.buf, month)).rows });
+      }
+      let version = batch.version, dropped = 0;
+      const done: string[] = [];
+      for (const p of parsed) {
+        const saved = await requestJson<Batch>(`/api/work/rfid-imports?month=${month}`, { method: 'PUT', body: JSON.stringify({ version, source: p.source, rows: p.rows, fileName: p.name }) });
+        version = saved.version; dropped += saved.replacedRecipientsDropped ?? 0;
+        setBatch(old => ({ ...saved, through: saved.through ?? old?.through }));
+        done.push(`${SOURCE_LABEL[p.source][0]} ${p.rows.length.toLocaleString('ko-KR')}건`);
+      }
+      const skipped = found.length - known.length;
+      setNotice([`${done.join(' · ')} 등록`, skipped ? `읽지 못한 파일 ${skipped}개는 뺐습니다.` : '',
+        dropped ? `이 수급자 RFID 올리기로 바꾼 내용 ${dropped}건은 새 월 전체 자료로 바뀌었습니다.` : ''].filter(Boolean).join(' · '));
+    });
+  }
+  function uploadManager(files: File[]) {
+    const source = files[0];
+    if (!source) return;
+    void run(async () => {
+      const rows = await parseManagerVisits(await source.arrayBuffer(), month);
+      setPrep(await requestJson<ClaimData>(`/api/work/manager-rfid?month=${month}`, { method: 'PUT', body: JSON.stringify({ version: prep?.manager?.version ?? 0, fileName: source.name, rows }) }));
+      setNotice(`서비스관리자 RFID ${rows.length}건 등록`);
+    });
+  }
+  function saveManagerNote(v: ClaimManager, reason: string, note: string) {
+    void run(async () => {
+      setPrep(await requestJson<ClaimData>(`/api/work/claim-prep-notes?month=${month}`, { method: 'PUT', body: JSON.stringify({ key: v.noteKey, reason, note }) }));
+      setNotice(reason ? '관리자 방문 사유를 저장했습니다.' : '관리자 방문 사유를 지웠습니다.');
+    });
+  }
+  async function saveDirect(draft: DirectDraft) {
+    if (!current) return;
+    setSaving(true); setError(''); setNotice('');
+    try { setEvents(await requestJson<ReviewEvent[]>(`/api/work/calendar-reviews/direct?month=${month}`, { method: 'POST', body: JSON.stringify({ number: current.number, ...draft }) })); }
+    finally { setSaving(false); }
+  }
+  function cancelDirect(entry: ReviewCase) {
+    if (!window.confirm('이 기입을 취소할까요? 취소한 기록도 남습니다.')) return;
+    void run(async () => {
+      setEvents(await requestJson<ReviewEvent[]>(`/api/work/calendar-reviews/direct/cancel?month=${month}`, { method: 'POST', body: JSON.stringify({ id: entry.history[0].id, previous: entry.history.at(-1)!.seq }) }));
+    });
   }
   const diff = useMemo(() => batch && file && compareTransfers(batch.rows, file.rows), [batch, file]);
   function saveTransfers() {
@@ -190,7 +275,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
       setBatch({ ...batch, through: saved.through }); setTimeOpen(false);
     });
   }
-  async function record(entry: ReviewCase, decision: { reason: string; note: string; done: boolean }) {
+  async function record(entry: ReviewCase, decision: Decision) {
     setSaving(true); setError(''); setNotice('');
     try {
       const body = { ...decision, version: batch?.version ?? 0, previous: entry.history.at(-1)?.seq ?? 0, signature: evidence(entry.item), orphan: entry.orphan };
@@ -212,7 +297,13 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
       setNotice(skipped ? `${result} · ${skipped}건 미전송 행 제외` : result);
     });
   }
-  const renderActions = (entry: ReviewCase): ReactNode => <RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onDirty={draftFor(caseKey(entry))}/>;
+  // 미전송 방문의 시작미전송 기본 시각: 같은 날 계획 외 전송(실시간전송내용)이 있으면 그 시각.
+  const outsideFor = (entry: ReviewCase) => {
+    const o = current?.cases.find(c => c.item.date === entry.item.date && !c.item.plan && c.item.actual?.end && c.item.flags.includes(CLAIM_FLAGS.outside))?.item.actual;
+    return o ? { start: hm(o.start), end: hm(o.end) } : undefined;
+  };
+  const renderActions = (entry: ReviewCase, lead = true): ReactNode => <RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onDirty={draftFor(caseKey(entry))}
+    claimRules={claimRules} workers={staffList} outside={claimRules ? outsideFor(entry) : undefined} sameDayLead={lead} onDirect={claimRules ? init => setDirectInit(init) : undefined}/>;
   const selectDate = (date: string) => {
     if (!leaveDraft()) return;
     setOpenDate(date);
@@ -221,6 +312,10 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   };
   const toggleRow = (key: string) => { if (leaveDraft()) setOpenKey(key); };
   const dayVisits = openDate ? cells.get(openDate)?.visits ?? [] : [];
+  const dayDirect = openDate ? (current?.direct ?? []).filter(c => c.item.date === openDate) : [];
+  const dayManagers = openDate ? managerVisits.filter(v => v.date === openDate) : [];
+  // 1일 2회는 그날 첫 미처리 방문에만 입력 칸을 둔다(한 번에 모두 저장).
+  const twiceLead = claimRules ? dayVisits.find(e => e.open && e.item.flags.includes(CLAIM_FLAGS.twice) && !e.item.flags.includes('전송기록 없음')) : undefined;
   const changes = current ? changeMap?.get(current.row.id) ?? noChanges : noChanges;
   const shares = current && sharesBy.month === month ? sharesBy.map.get(current.row.id) ?? noShares : noShares;
   const active = useMemo(() => activeChanges(changes), [changes]);
@@ -252,6 +347,11 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     void run(() => postChange({ date: c.date, kind: 'revert', before: null, after: null, targetId: c.id, reason: '' }));
   }
   const summary = current?.summary;
+  const tally = useMemo(() => claimTally(current?.cases ?? []), [current]);
+  type TallyKey = 'plan' | 'cancel' | Exclude<CompareFilter, 'all'>;
+  const tallyItems: [TallyKey, string, string | number][] = !summary ? [] : claimRules
+    ? [['plan', '계획', `${summary.planDays}일`], ['ok', '정상 전송', tally.ok], ['auto', '자동 포함', tally.auto], ['reason', '사유 필요', tally.reason], ['miss', '미전송', tally.miss], ...(summary.cancel ? [['cancel', '취소', summary.cancel] as [TallyKey, string, number]] : [])]
+    : [['plan', '계획', `${summary.planDays}일`], ['ok', '정상 전송', summary.ok], ['fixed', '수정 전송', summary.fixed], ['edit', '일정 수정', summary.edit], ['miss', '미전송', summary.miss], ...(summary.cancel ? [['cancel', '취소', summary.cancel] as [TallyKey, string, number]] : [])];
   // 머리 줄의 요양보호사는 달력 원본 기준(대체 기록은 이력에서 본다).
   const rawSchedule = useMemo(() => (current ? rawPeople.find(r => r.id === current.row.id)?.schedule : undefined) ?? [], [current, rawPeople]);
   const workers = [...new Set(rawSchedule.map(e => e.worker).filter(Boolean))];
@@ -271,14 +371,32 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     {error && <p className="rfid-cmp-alert" role="alert">{error}<button type="button" onClick={() => setRevision(n => n + 1)}>다시 불러오기</button></p>}
     {notice && <p className="rfid-cmp-notice" role="status">{notice}</p>}
     <div className="rfid-cmp-materials">
-      <FileDrop label="월 전체 전송내역" accept=".xlsx" disabled={!batch || busy}
+      {claimRules ? <FileDrop label="월 전체 전송내역" accept=".xlsx" multiple disabled={!batch || busy}
+        done={!!batch && batch.version > 0}
+        status={`${batch && batch.version > 0 ? '' : '등록 전 · '}두 파일을 함께 끌어 놓거나 함께 고르세요`}
+        onFiles={readTransfers}>
+        <ul className="rfid-cmp-files">{(['worker', 'realtime'] as const).map(k => { const info = batch?.sources?.[k]; return <li key={k} data-on={info ? '' : undefined}>
+          <i>{info ? '✓' : '–'}</i><span>{SOURCE_LABEL[k][0]} <small>{SOURCE_LABEL[k][1]}</small></span>
+          <em>{info ? `${kstStamp(info.updatedAt)} · ${info.count.toLocaleString('ko-KR')}건` : '없음'}</em>
+        </li>; })}</ul>
+        {!!batch && batch.version > 0 && !batch.sources?.worker && !batch.sources?.realtime && <p className="rfid-cmp-sub">예전 방식으로 올린 {batch.rows.length.toLocaleString('ko-KR')}건이 있습니다. 두 파일을 올리면 새 자료로 바뀝니다.</p>}
+        {!!batch?.sources && !!batch.sources.worker !== !!batch.sources.realtime && <p className="rfid-cmp-hint" role="note">
+          {batch.sources.worker ? '실시간전송내용을 함께 올리면 계획 외 전송도 확인합니다.' : '요양요원전송내역을 올리면 롱텀에서 고친 시간과 전송수정일을 함께 봅니다.'}</p>}
+      </FileDrop>
+      : <FileDrop label="월 전체 전송내역" accept=".xlsx" disabled={!batch || busy}
         done={!!batch && batch.version > 0}
         status={batch && batch.version > 0 ? `${batch.updatedAt ? shortDate(batch.updatedAt) + ' ' : ''}등록 · ${batch.rows.length}건` : '등록 전 · 여기로 끌어 놓기'}
-        onFiles={readTransfers}/>
+        onFiles={readTransfers}/>}
       <FileDrop label="급여제공 달력" accept=".xlsx" multiple disabled={service?.month !== month || busy}
         done={roster.length > 0 && withCalendar === roster.length}
         status={`${roster.length}명 중 ${withCalendar}명 등록${withCalendar < roster.length ? ' · 여기로 끌어 놓기' : ''}`}
         onFiles={files => void calendar.preview(files)}/>
+      <FileDrop label="서비스관리자 RFID" accept=".xlsx" disabled={!data || busy}
+        done={!!prep?.manager}
+        status={prep?.manager ? `${prep.manager.updatedAt ? shortDate(prep.manager.updatedAt) + ' ' : ''}등록 · ${prep.manager.counts.total}건` : '등록 전 · 여기로 끌어 놓기'}
+        onFiles={uploadManager}>
+        {prep?.manager && <p className="rfid-cmp-sub">{managerSummary(prep)}</p>}
+      </FileDrop>
     </div>
     {file && diff && <div className="rfid-cmp-preview" role="region" aria-label="전송내역 등록 전 확인">
       <span>신규 {diff.added.length} · 동일 {diff.same} · 교체 {diff.removed.length}</span>
@@ -305,6 +423,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
         </button></li>)}</ul>
         {!shownRoster.length && <p className="rfid-cmp-empty">{roster.length ? '찾는 이름이 없습니다.' : '이 달 서비스 수급자가 없습니다.'}</p>}
         {current && <div className="rfid-cmp-up">
+          {claimRules && <button type="button" className="rfid-cmp-direct-btn" disabled={busy || !batch} onClick={() => setDirectInit({ date: openDate || `${month}-01` })}>일정 없는 날 기입</button>}
           <button type="button" disabled={service?.month !== month || busy} onClick={() => calendarInput.current?.click()}>이 수급자 달력 올리기</button>
           <button type="button" disabled={!batch || busy} onClick={() => rfidInput.current?.click()}>이 수급자 RFID 올리기</button>
           <input ref={calendarInput} hidden type="file" accept=".xlsx" aria-label="이 수급자 달력 파일" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void calendar.preview(f, current ? { number: current.number } : undefined); }}/>
@@ -326,7 +445,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
         </div>
         <div className="rfid-cmp-tallyline">
           <div className="rfid-cmp-tally" role="group" aria-label="결과 숫자">
-            {([['plan', '계획', `${summary.planDays}일`], ['ok', '정상 전송', summary.ok], ['fixed', '수정 전송', summary.fixed], ['edit', '일정 수정', summary.edit], ['miss', '미전송', summary.miss], ...(summary.cancel ? [['cancel', '취소', summary.cancel]] as const : [])] as const).map(([k, label, value]) =>
+            {tallyItems.map(([k, label, value]) =>
               <button type="button" key={k} data-k={k} aria-pressed={k !== 'plan' && filter === k} onClick={() => { setFilter(k === 'plan' || k === 'cancel' || filter === k ? 'all' : k); setOpenDate(''); setOpenKey(''); }}>
                 <strong>{value}</strong><span>{label}</span>
               </button>)}
@@ -344,7 +463,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
           </div>
         </div>
         {!current.hasCalendar ? <p className="rfid-cmp-empty">이 수급자의 {m}월 달력이 없습니다.</p>
-          : tab === 'calendar' ? <RfidCompareCalendar month={month} cells={cells} selected={openDate} onSelect={selectDate} filter={filter} changed={changedDates} warnings={warningsByDate}>
+          : tab === 'calendar' ? <RfidCompareCalendar month={month} cells={cells} selected={openDate} onSelect={selectDate} filter={filter} changed={changedDates} warnings={warningsByDate} claim={claimRules} managers={managerMarks} direct={directMarks}>
             <aside className="rfid-cmp-side" aria-label="그날 패널">
               <h3>{m}월 {Number(openDate.slice(-2))}일</h3>
               {dayVisits.map(entry => {
@@ -354,21 +473,31 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
                   <dl><dt>계획</dt><dd>{p?.cancelled ? <><s>{p.start}–{p.end}</s> → <b className="rfid-cmp-new">취소</b></> : moved ? <><s>{o!.start}–{o!.end}</s> → <b className="rfid-cmp-new">{planText(entry)}</b></> : planText(entry)}</dd>
                     <dt>전송</dt><dd>{sentText(entry)}</dd>
                     <dt>요원</dt><dd>{swapped && !entry.item.actual ? <><s>{o!.worker}</s> → <b className="rfid-cmp-new">{p!.worker}</b></> : entry.item.actual?.worker || p?.worker || '—'}</dd></dl>
-                  <ResultChip entry={entry}/>
-                  {renderActions(entry)}
+                  <ResultChip entry={entry} claim={claimRules}/>
+                  {renderActions(entry, !twiceLead || twiceLead === entry)}
                 </div>;
               })}
-              {!dayVisits.length && <p className="rfid-cmp-quiet">방문 계획이 없는 날입니다. 방문 추가로 기록할 수 있어요.</p>}
+              {dayDirect.map(entry => { const last = entry.history.at(-1)!, c = last.claim; return c && <div className="rfid-cmp-visit" key={entry.history[0].id}>
+                <div className="rfid-cmp-box" data-tone="direct">
+                  <p><b>급여청구 직접 입력</b> · {c.kind} · {c.start}–{c.end} · {c.worker.name}</p>
+                  <p className="rfid-cmp-quiet">사유 {[last.reason, last.note].filter(Boolean).join(' · ')} · {shortDate(last.at)} {last.actor}</p>
+                  <div className="rfid-cmp-actrow"><button type="button" disabled={busy} onClick={() => cancelDirect(entry)}>기입 취소</button></div>
+                </div>
+              </div>; })}
+              {dayManagers.map(v => <ManagerBox key={v.key} visit={v} busy={busy} onSave={(reason, note) => saveManagerNote(v, reason, note)}/>)}
+              {!dayVisits.length && !dayDirect.length && <p className="rfid-cmp-quiet">방문 계획이 없는 날입니다. 방문 추가로 기록할 수 있어요.</p>}
+              {claimRules && !dayVisits.some(e => e.item.plan) && <div><button type="button" className="rfid-cmp-btn" disabled={busy} onClick={() => setDirectInit({ date: openDate })}>이 날 일정 없는 날 기입</button></div>}
               {(warningsByDate.get(openDate) ?? []).map((w, i) => <p className="rfid-cmp-warn" key={i} role="note">{WARNING_TEXT[w.kind]?.[1]}</p>)}
               <div><button type="button" className="rfid-cmp-btn rfid-cmp-primary" disabled={busy || !changeMap} onClick={() => setChangeDate(openDate)}>일정 변경</button></div>
               <ChangeHistory changes={changes} date={openDate} busy={busy} canRevert={id => canRevert(changes, id)} onRevert={revert}/>
             </aside>
           </RfidCompareCalendar>
-          : <RfidCompareList cases={current.cases} openKey={openKey} onToggle={toggleRow} filter={filter} renderActions={renderActions}/>}
+          : <RfidCompareList cases={current.cases} openKey={openKey} onToggle={toggleRow} filter={filter} claim={claimRules} renderActions={renderActions}/>}
       </div>}
     </div>}
     {changeDate && current && <ScheduleChangeDialog key={changeDate + current.row.id} name={current.row.name} date={changeDate} plan={currentPlan} workers={staffList} onSave={saveChange} onClose={() => setChangeDate('')}/>}
     {imageOpen && current && imageRecipient && <ScheduleChangeImageDialog key={current.row.id + month} month={month} recipient={imageRecipient} calendar={rawSchedule} changes={changes} shares={shares} onShared={recordShare} onClose={() => setImageOpen(false)}/>}
+    {directInit && current && <RfidDirectEntryDialog key={directInit.date + (directInit.start ?? '')} name={current.row.name} month={month} init={directInit} workers={staffList} onSave={saveDirect} onClose={() => setDirectInit(undefined)}/>}
     {manual && <ManualRecordDialog item={manual} version={batch?.version ?? 0} onClose={() => setManual(undefined)}/>}
     <details className="rfid-cmp-fold"><summary>날짜 묶음 점검</summary>
       <RfidCheck onPlanned={setPlanned} onRows={setTransfers} key={month + ':' + revision} month={month} people={people} locked={busy || loading} onSaving={setCheckSaving}
@@ -377,4 +506,35 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
         onSaved={documents => setData(old => old && { ...old, rows: old.rows.map(row => documents[row.id] ? { ...row, document: documents[row.id] } : row) })}/>}
     </details>
   </section>;
+}
+
+// 서비스관리자 RFID 칸 요약: 확인이 필요한 판정별 건수와 방문 없는 수급자.
+function managerSummary(prep: ClaimData) {
+  const counts = new Map<string, number>();
+  for (const r of prep.recipients ?? []) for (const v of r.manager ?? []) if (v.mark === 'open') counts.set(MANAGER_RESULT_LABEL[v.result], (counts.get(MANAGER_RESULT_LABEL[v.result]) ?? 0) + 1);
+  const parts = [...counts].map(([label, n]) => `${label} ${n}`);
+  if (prep.missingManager?.length) parts.push(`방문 없음 ${prep.missingManager.length}명`);
+  return parts.length ? parts.join(' · ') : '확인할 것 없음';
+}
+
+// 그날 패널의 서비스관리자 방문. 달력 시간 밖·요양요원 다름·그날 달력 없음이면 사유를 남긴다.
+function ManagerBox({ visit, busy, onSave }: { visit: ClaimManager; busy: boolean; onSave: (reason: string, note: string) => void }) {
+  const [reason, setReason] = useState(visit.reason || MANAGER_REASONS[0]), [note, setNote] = useState(visit.note);
+  useEffect(() => { setReason(visit.reason || MANAGER_REASONS[0]); setNote(visit.note); }, [visit.reason, visit.note]);
+  const plans = visit.plans.length ? `그날 달력 ${visit.plans.map(p => `${p.start}–${p.end} · 요양보호사 ${p.worker}`).join(', ')}` : '그날 달력 없음';
+  return <div className="rfid-cmp-visit">
+    <div className="rfid-cmp-box" data-tone="mgr">
+      <p><b>서비스관리자 방문</b> · {visit.start}–{visit.end} · {visit.manager}</p>
+      <p className="rfid-cmp-quiet">{plans}</p>
+      <span className="rfid-cmp-chip" data-tone={visit.result === 'ok' ? 'ok' : visit.mark === 'reason' ? 'resolved' : 'mgr'}>{MANAGER_RESULT_LABEL[visit.result]}{visit.mark === 'reason' ? ' · 사유 있음' : ''}</span>
+      {visit.result !== 'ok' && <>
+        {visit.reason && <p className="rfid-cmp-quiet">사유: {visit.reason}{visit.note ? ' · ' + visit.note : ''}</p>}
+        <div className="rfid-cmp-row2">
+          <label className="rfid-cmp-f">사유<select aria-label="관리자 방문 사유" value={reason} disabled={busy} onChange={e => setReason(e.target.value)}>{MANAGER_REASONS.map(o => <option key={o}>{o}</option>)}</select></label>
+          <label className="rfid-cmp-f">메모<input aria-label="관리자 방문 메모" placeholder={reason === '기타' ? '메모 (필수)' : '메모'} value={note} maxLength={500} disabled={busy} onChange={e => setNote(e.target.value)}/></label>
+        </div>
+        <div className="rfid-cmp-actrow"><button type="button" className="rfid-cmp-primary" disabled={busy || (reason === '기타' && !note.trim())} onClick={() => onSave(reason, note)}>사유 저장</button></div>
+      </>}
+    </div>
+  </div>;
 }
