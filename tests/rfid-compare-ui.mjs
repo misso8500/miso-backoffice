@@ -105,12 +105,15 @@ try{
     // 명단
     const list=screen.getByRole('navigation',{name:'수급자 명단'});
     const items=list.locator('li button');
-    await items.first().getByText('가상하나').waitFor();
-    assert.deepEqual(await items.locator('.rfid-cmp-name').allTextContents(),['가상하나','가상둘','가상셋']);
-    assert.equal((await items.nth(0).locator('.rfid-cmp-badge').textContent()).trim(),'2');
-    assert.equal((await items.nth(1).locator('.rfid-cmp-badge').textContent()).trim(),'1');
-    assert.equal((await items.nth(2).locator('.rfid-cmp-badge').textContent()).trim(),'달력 없음');
+    await items.first().getByText('가상둘').waitFor();
+    // 가나다순: 열린 건이 많은 가상하나(2건)도 위로 올라가지 않는다.
+    assert.deepEqual(await items.locator('.rfid-cmp-name').allTextContents(),['가상둘','가상셋','가상하나']);
+    assert.equal((await items.nth(0).locator('.rfid-cmp-badge').textContent()).trim(),'1');
+    assert.equal((await items.nth(1).locator('.rfid-cmp-badge').textContent()).trim(),'달력 없음');
+    assert.equal((await items.nth(2).locator('.rfid-cmp-badge').textContent()).trim(),'2');
     assert.equal(await items.nth(0).getAttribute('aria-current'),'true');
+    await items.nth(2).click();
+    assert.equal(await items.nth(2).getAttribute('aria-current'),'true');
     // 숫자 줄
     const tally=screen.getByRole('group',{name:'결과 숫자'});
     const value=async label=>(await tally.getByRole('button').filter({hasText:label}).locator('strong').textContent()).trim();
