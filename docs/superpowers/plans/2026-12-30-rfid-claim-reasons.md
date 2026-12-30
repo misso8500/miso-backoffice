@@ -29,12 +29,12 @@
 
 ---
 
-### Task 0: 화면 시안 확인 (구현 전, 사용자 확인)
+### Task 0: 화면 시안 확인 — 완료 (2026-12-30)
 
-**Files:** Create: `tmp/mockups/rfid-claim-reasons.html` (커밋하지 않음)
+확정 시안: `docs/superpowers/specs/2026-12-30-rfid-claim-reasons-mockup-rfid.html`(RFID 확인), `docs/superpowers/specs/2026-12-30-rfid-claim-reasons-mockup-claim.html`(청구 밑작업 화면·인쇄). 시안 1의 달력 변경 확인 판은 이 계획 범위 밖(QA 2·3).
 
-- [ ] **Step 1:** frontend-design 스킬로 클릭 가능한 시안을 만든다: ① 재료 줄의 월 전체 전송내역 칸(두 파일 함께 놓기, 각 파일 올린 시각, 하나만 있을 때 안내) ② 그날 패널의 항목 칩과 처리 영역(미전송 → 태그/시작 고르기 + 시간·요양보호사·사유, 210분/1일 2회/종료미전송/계획 외 → 사유, 전송수정 → "자동 포함 · MM/DD 수정") ③ [일정 없는 날 기입] 창 ④ 인쇄 쪽 두 표. 1400px·390px.
-- [ ] **Step 2:** 사용자에게 보여 주고 고칠 점을 반영한다. 확정한 모양을 Task 7의 기준으로 삼는다.
+- [x] **Step 1:** frontend-design 스킬로 클릭 가능한 시안을 만든다: ① 재료 줄의 월 전체 전송내역 칸(두 파일 함께 놓기, 각 파일 올린 시각, 하나만 있을 때 안내) ② 그날 패널의 항목 칩과 처리 영역(미전송 → 태그/시작 고르기 + 시간·요양보호사·사유, 210분/1일 2회/종료미전송/계획 외 → 사유, 전송수정 → "자동 포함 · MM/DD 수정") ③ [일정 없는 날 기입] 창 ④ 인쇄 쪽 두 표. 1400px·390px.
+- [x] **Step 2:** 사용자에게 보여 주고 고칠 점을 반영한다. 확정한 모양을 Task 6·7의 기준으로 삼는다.
 
 ---
 
@@ -170,14 +170,14 @@
 ### Task 6: 청구 밑작업 자료와 인쇄 두 표
 
 **Files:**
-- Modify: `server/claim-prep.mjs` (`claimPrepFrom`), `src/lib/claim-prep-print.ts` (`recipientPage`, 타입), `src/ClaimPrep.tsx` (수정 전송 사유 입력칸 제거, 저장된 메모 읽기 전용)
+- Modify: `server/claim-prep.mjs` (`claimPrepFrom`), `src/lib/claim-prep-print.ts` (`recipientPage`, 타입), `src/ClaimPrep.tsx` (수정 전송 사유 입력칸 제거, **관리자 RFID 올리기·관리자 사유 입력 제거 → 읽기 전용**, 재료 상태 세 칸에 [RFID 확인] 이동 버튼, 요약 줄 `사유 미기록 · 급여청구 직접 입력 · 사유 기록 · 자동 포함 · 관리자 방문 확인 필요`)
 - Test: `tests/claim-prep.test.mjs`, `tests/claim-prep-print.test.mjs`, `tests/claim-prep-ui.mjs`
 
 **Interfaces:**
 - Consumes: Task 4의 상태·`claim`, Task 5의 직접 입력 이벤트
 - Produces (`ClaimRecipient`에 추가):
   - `claims: {date, kind, start, end, worker, reason, note}[]` — 태그·시작 미전송 기입과 직접 입력, 날짜순.
-  - `reasonLog: {date, flags: string[], time: string, reason, note, actor}[]` — 사유 필요 플래그가 있었던 방문(`claims` 제외), 날짜순.
+  - `reasonLog: {date, flags: string[], time: string, reason, note, actor}[]` — 사유 필요 플래그가 있었던 방문(`claims` 제외)과 확인이 필요한 관리자 방문(`flags: ['관리자 방문 · 달력 시간 밖']` 등, 사유는 `manager|` 메모), 날짜순.
   - `autoIncluded: {date, time, correctedAt, note?}[]` — `수정 전송`만 있는 방문, 기존 `corrected|` 메모가 있으면 `note`.
   - `missingReasons: number` — 열린 사유 필요 건 수.
 - 인쇄 `recipientPage` 순서: 머리(사유 미기록 N건 배지) → **급여청구 직접 입력** 표(날짜·구분·시작~종료·요양보호사·사유) → **사유 기록** 표(날짜·항목·시간·사유·메모·기록한 사람) → 자동 포함 줄 → 기존 달력. 빈 표는 그리지 않는다.
@@ -193,7 +193,7 @@
 ### Task 7: RFID 확인 화면 (Task 0 시안 기준)
 
 **Files:**
-- Modify: `src/RfidCompareView.tsx`(재료 줄: 두 파일 받기·`detectTransferFile`·출처별 올린 시각·안내, 일정 없는 날 기입 버튼), `src/RfidDayActions.tsx`(항목 칩과 처리 영역), `src/RfidCompareCalendar.tsx`(`조치함`→`사유 기록됨`, `reason` 종류 칩), `src/design/rfid-compare.css`, `src/lib/screen-guides.ts`·`src/UserManual.tsx`·`docs/work-rfid.md`(받는 경로: 롱텀케어 → RFID → 전송내역 → 요양요원 전송내역 → 날짜 1개월 → 구분 전체 → 엑셀, 그리고 실시간전송내용)
+- Modify: `src/RfidCompareView.tsx`(재료 줄: 두 파일 받기·`detectTransferFile`·출처별 올린 시각·안내, **세 번째 칸 서비스관리자 RFID**(지금 `src/ClaimPrep.tsx`·`src/lib/manager-rfid-import.ts`의 올리기를 옮김), 일정 없는 날 기입 버튼, 명단 아래 [이 수급자 달력 올리기]·[이 수급자 RFID 올리기] 유지), `src/RfidDayActions.tsx`(항목 칩과 처리 영역), `src/RfidCompareCalendar.tsx`(`조치함`→`사유 기록됨`, `reason` 종류 칩), `src/design/rfid-compare.css`, `src/lib/screen-guides.ts`·`src/UserManual.tsx`·`docs/work-rfid.md`(받는 경로: 롱텀케어 → RFID → 전송내역 → 요양요원 전송내역 → 날짜 1개월 → 구분 전체 → 엑셀, 그리고 실시간전송내용)
 - Create: `src/RfidDirectEntryDialog.tsx`
 - Test: `tests/rfid-compare-ui.mjs`
 
@@ -206,6 +206,7 @@
   - 210분 이상·종료미전송·계획 외 전송: 사유·메모 → [사유 남기기]. 1일 2회: [그날 방문 모두에 사유 남기기](sameDay).
   - 전송수정만: `자동 포함 · MM/DD 수정`, 버튼 없음.
   - 그 밖의 차이: 지금 버튼(롱텀에서 수정함·수기 기록지·사유) 유지.
+  - 관리자 방문: 달력 칸에 `관 HH:MM`, 확인 필요면 칩. 그날 패널에 방문 시간·관리자·그날 달력과 결과, 사유(`MANAGER_REASONS`)·메모 → [사유 저장] = `PUT /api/work/claim-prep-notes`(`key: 'manager|'+visit.key`). 관리자 판정은 `GET /api/work/claim-prep?month=` 결과에서 읽는다.
 - [ ] **Step 1: 실패하는 UI 단계 추가** (`tests/rfid-compare-ui.mjs`, 가상 자료): 두 파일 PUT이 `source`별로 감, 안내 문구, 미전송 → 태그미전송 저장 본문에 `claim`, 1일 2회 sameDay, 전송수정 자동 포함 문구, 직접 입력 창 저장·취소, 1400·390.
 - [ ] **Step 2:** UI 스크립트 실행 → FAIL.
 - [ ] **Step 3:** 구현. unslop 스킬로 새 문구를 한 번 다듬는다.
