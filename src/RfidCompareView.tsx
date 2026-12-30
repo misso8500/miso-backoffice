@@ -93,9 +93,11 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   useEffect(() => { const t = window.setInterval(() => setNow(seoulNow()), 60000); return () => window.clearInterval(t); }, []);
 
   useEffect(() => {
+    // 다시 불러오기·달 이동 때 앞 요청을 취소한다. 결과만 버리면 서버에는 같은 조회가 겹쳐 쌓인다.
     let live = true;
+    const abort = new AbortController();
     setError(''); setData(null); setBatch(undefined); setEvents(undefined);
-    const opt = { cache: 'no-store' as RequestCache };
+    const opt = { cache: 'no-store' as RequestCache, signal: abort.signal };
     Promise.all([
       requestJson<Month>(`/api/work/rfid?month=${month}`, opt),
       requestJson<Batch>(`/api/work/rfid-imports?month=${month}`, opt),
@@ -103,7 +105,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     ]).then(([rfid, imported, reviews]) => { if (live) { setData(rfid); setBatch(imported); setEvents(reviews); setTimeInput(imported.through ?? ''); } })
       .catch(e => { if (live) setError(failure(e)); });
     requestJson<ServiceMonth>(`/api/work/service-month?month=${month}`, opt).then(v => { if (live) setService(v); }).catch(e => { if (live) { setService(undefined); setError(failure(e)); } });
-    return () => { live = false; };
+    return () => { live = false; abort.abort(); };
   }, [month, revision]);
 
   const rawPeople = data?.month === month ? data.rows : emptyPeople;
@@ -112,8 +114,9 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     if (data?.month !== month) return;
     let live = true;
     // 그 달 전체를 한 번에 받는다. 수급자마다 따로 부르면 서버의 DB 연결 하나에 요청이 몰려 500·503이 난다.
+    const abort = new AbortController();
     const ids = data.rows.filter(r => r.selected || r.schedule?.length).map(r => r.id);
-    requestJson<{ changes?: Change[]; shares?: (Share & { recipientId: string })[] }>(`/api/work/schedule-changes?month=${month}`, { cache: 'no-store' })
+    requestJson<{ changes?: Change[]; shares?: (Share & { recipientId: string })[] }>(`/api/work/schedule-changes?month=${month}`, { cache: 'no-store', signal: abort.signal })
       .then(v => {
         if (!live) return;
         const changes = new Map<string, Change[]>(ids.map(id => [id, []])), shares = new Map<string, Share[]>(ids.map(id => [id, []]));
@@ -122,7 +125,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
         setChangesBy({ month, map: changes }); setSharesBy({ month, map: shares });
       })
       .catch(e => { if (live) setError(failure(e)); });
-    return () => { live = false; };
+    return () => { live = false; abort.abort(); };
   }, [data, month]);
   const changeMap = changesBy.month === month ? changesBy.map : undefined;
   const plans = useMemo(() => {

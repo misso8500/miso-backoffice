@@ -90,7 +90,9 @@ const requestJsonImpl = async <T,>(path: string, options?: RequestInit, verified
         ...authHeaders
       }
     });
-  } catch {
+  } catch (error) {
+    // 화면이 취소한 요청은 서버 연결 실패가 아니다.
+    if (options?.signal?.aborted) throw error;
     throw new Error(API_UNAVAILABLE_MESSAGE);
   }
 

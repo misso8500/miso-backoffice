@@ -40,10 +40,15 @@ export async function ensureSchema(pool, { sql = readFileSync(schemaPath, "utf8"
   const client = await pool.connect();
   let discard = false;
   try {
-    await client.query("SELECT pg_advisory_lock($1)", [SCHEMA_LOCK_KEY]);
+    // 트랜잭션 잠금(pg_advisory_xact_lock)은 COMMIT·ROLLBACK 때 풀린다. Supabase 트랜잭션 모드(6543)는
+    // 문장마다 다른 DB 연결로 갈 수 있어 세션 잠금(pg_advisory_lock/unlock)이 엉뚱한 연결에 남는다.
+    await client.query("BEGIN");
     try {
+      await client.query("SELECT pg_advisory_xact_lock($1)", [SCHEMA_LOCK_KEY]);
+      // 표가 없을 때 SELECT가 실패하면 트랜잭션 전체가 막히므로 버전 표를 먼저 만든다(IF NOT EXISTS).
+      await client.query(versionTableSql);
       // Another instance may have finished while this one waited for the lock.
-      if (!force && (await appliedHash(client)) === hash) return { applied: false, hash };
+      if (!force && (await appliedHash(client)) === hash) { await client.query("COMMIT"); return { applied: false, hash }; }
       await client.query(sql);
       await client.query(versionTableSql);
       await client.query(
@@ -51,12 +56,14 @@ export async function ensureSchema(pool, { sql = readFileSync(schemaPath, "utf8"
          ON CONFLICT (id) DO UPDATE SET hash = EXCLUDED.hash, applied_at = EXCLUDED.applied_at`,
         [hash]
       );
+      await client.query("COMMIT");
       return { applied: true, hash };
-    } finally {
-      // A session lock left on a pooled connection would block later schema runs: drop the connection instead.
-      await client.query("SELECT pg_advisory_unlock($1)", [SCHEMA_LOCK_KEY]).catch(() => { discard = true; });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => { discard = true; });
+      throw error;
     }
   } finally {
     client.release(discard || undefined);
   }
 }
+
