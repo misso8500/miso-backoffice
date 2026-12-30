@@ -6,7 +6,8 @@ import { FileDrop } from './design/FileDrop';
 import { PrintBundleButton } from './design/PrintBundle';
 import { monthWeeks, dayLabel } from './design/calendar';
 import { bundleMarkup, monthLabel } from './lib/print-bundle';
-import { claimSections, changeText, pendingCount, reasonedCount, type ClaimDay, type ClaimManager, type ClaimPrep as ClaimData, type ClaimRecipient } from './lib/claim-prep-print';
+import { ClaimPrepLongterm } from './ClaimPrepLongterm';
+import { claimSections, longtermSection, changeText, pendingCount, reasonedCount, type ClaimDay, type ClaimManager, type ClaimPrep as ClaimData, type ClaimRecipient } from './lib/claim-prep-print';
 import { parseManagerVisits } from './lib/manager-rfid-import';
 import { MANAGER_REASONS, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
 import { reasons as RFID_REASONS } from '../shared/calendar-exceptions.mjs';
@@ -84,11 +85,12 @@ export default function ClaimPrep({ navigate }: { navigate: (view: ViewId) => vo
     return requestJson<ClaimData>('/api/work/manager-rfid?month=' + month, { method: 'PUT', body: JSON.stringify({ version: data?.manager?.version ?? 0, fileName: files[0].name, rows }) });
   }, '관리자 방문 자료를 올렸습니다.');
   const saveNote = (key: string, reason: string, note: string) => run(() => requestJson<ClaimData>('/api/work/claim-prep-notes?month=' + month, { method: 'PUT', body: JSON.stringify({ key, reason, note }) }), reason ? '사유를 저장했습니다.' : '사유를 지웠습니다.');
+  const saveCheck = (key: string, done: boolean, doneOn: string, note: string) => run(() => requestJson<ClaimData>('/api/work/claim-prep-checks?month=' + month, { method: 'PUT', body: JSON.stringify({ key, done, doneOn, note }) }), done ? '처리 기록을 저장했습니다.' : '처리 기록을 지웠습니다.');
   const saveReview = (d: ClaimDay, reason: string, note: string, done: boolean) => run(() => requestJson('/api/work/calendar-reviews?month=' + month, { method: 'PUT', body: JSON.stringify({ version: data?.rfidVersion ?? 0, previous: d.review!.previous, signature: d.review!.signature, orphan: d.review!.orphan, reason, note, done }) }), '사유를 저장했습니다.');
 
   const build = async () => {
     if (!data) throw Error('자료를 불러오는 중입니다.');
-    const sections = claimSections(data.recipients, month, markedOnly);
+    const sections = [...(data.longterm ? [longtermSection(data.longterm, month)] : []), ...claimSections(data.recipients, month, markedOnly)];
     if (!sections.length) throw Error('인쇄할 수급자가 없습니다.');
     const warnings = [open ? `RFID 미해결 ${open}건이 남아 있습니다.` : '', managerOpen ? `관리자 방문 확인 필요 ${managerOpen}건이 남아 있습니다.` : '', data.missingManager?.length ? `이번 달 관리자 방문 없음: ${data.missingManager.map(m => m.name).join(', ')}` : ''].filter(Boolean);
     return { title: `청구 밑작업 ${monthLabel(month)}`, css: claimCss, markup: bundleMarkup({ title: '청구 밑작업', month, createdAt: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }), sections, warnings }) };
@@ -106,6 +108,8 @@ export default function ClaimPrep({ navigate }: { navigate: (view: ViewId) => vo
     {notice && <p role="status" className="claim-notice">{notice}</p>}
     {!data && !error && <StatusChip tone="pending" label="불러오는 중" />}
     {data && <>
+      {data.longterm && <ClaimPrepLongterm data={data.longterm} month={month} busy={busy} save={saveCheck} navigate={navigate} />}
+      <h2 className="lt-title">수급자 달력 확인</h2>
       <div className="claim-materials">
         {data.rfidVersion
           ? <div className="claim-material" data-done><b>✓ RFID 전송내역</b><span>{data.rfidVersion}판{data.through ? ` · ${data.through.replace('T', ' ')}까지` : ''}</span><button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인</button></div>

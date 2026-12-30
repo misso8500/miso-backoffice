@@ -22,7 +22,16 @@ let server,browser;
 const day=(date,o={})=>({date,plan:{start:'09:00',end:'10:00',worker:'직원'},actual:{start:'09:00',end:'10:00',minutes:60,worker:'직원'},mark:null,flags:[],reason:'',review:{signature:'s-'+date,previous:0,orphan:false,open:false,status:''},...o});
 const mgr=(date,o={})=>({key:'k-'+date,noteKey:'manager|k-'+date,manager:'관리자',name:'가상 가',number:'L0000000001',worker:'직원',service:'요양',minutes:20,date,start:'09:10',end:'09:30',plans:[{start:'09:00',end:'10:00',worker:'직원'}],result:'ok',mark:null,reason:'',note:'',...o});
 let notes=[];
-const data=month=>({month,through:`${month}-28T23:59`,rfidVersion:1,
+const att=(month,mark)=>Array.from({length:28},(_,i)=>({date:`${month}-${String(i+1).padStart(2,'0')}`,mark:i===2?'연':i===3?mark:'8'}));
+let checks={};
+const longterm=month=>({
+  attendance:{people:[{staffId:'s1',name:'가상센터장',title:'센터장',status:'confirmed',confirmedAt:'x',submittedAt:`${month}-28T09:00:00Z`,days:att(month,'8'),workDays:19,leaveDays:1,hours:152,pending:0},
+    {staffId:'s2',name:'가상복지',title:'사회복지사',status:'draft',confirmedAt:null,submittedAt:null,days:att(month,'?'),workDays:18,leaveDays:1,hours:144,pending:1}],counts:{total:2,confirmed:1,submitted:1}},
+  insurance:{join:[{key:'p1',name:'가상요원A',reason:'방문요양 시작 · 가상 가'}],leave:[{key:'p2',name:'가상요원C',reason:'15일 근로계약 종료'}],keep:[{key:'p3',name:'가상요원B'}],counts:{previous:2,current:2,join:1,leave:1,keep:1}},
+  over60:{status:'draft',list:[{workerKey:'w1',name:'가상요원B',hours:92,visit:32,family:60,monthsOver60:null,longevity:null}],near:[{workerKey:'w2',name:'가상요원D',hours:58,visit:58,family:0,monthsOver60:null,longevity:null}]},
+  laborCost:{month:'2000-01',status:'ready',groups:{센터장:{count:1,gross:3000000,employer:300000},사회복지사:{count:1,gross:2500000,employer:250000},요양보호사:{count:3,gross:4000000,employer:300000},사무원:{count:0,gross:0,employer:0}},unset:[],accidentZero:true},
+  checks});
+const data=month=>({month,through:`${month}-28T23:59`,rfidVersion:1,longterm:longterm(month),
   manager:{version:1,fileName:'관리자.xlsx',updatedAt:'',counts:{total:2,ok:1,open:1,reasoned:0}},missingManager:[{name:'가상 라',careNumber:'L0000000004'}],
   recipients:[
   {key:'L1',name:'가상 가',careNumber:'L0000000001',hasCalendar:true,open:1,reasoned:0,corrected:1,managerOpen:1,managerReasoned:0,
@@ -40,7 +49,8 @@ try{
   for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
     const page=await browser.newPage({viewport}),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:"export const getAuthHeaders=async()=>({Authorization:'Bearer a'});export const authFailureEvent='test';"}));
-    let empty=false;notes=[];
+    let empty=false;notes=[];checks={};const saved=[];
+    await page.route('**/api/work/claim-prep-checks?*',r=>{const b=JSON.parse(r.request().postData());saved.push(b);if(b.done)checks[b.key]={doneOn:b.doneOn,note:b.note,updatedBy:'a',updatedAt:''};else delete checks[b.key];return r.fulfill({json:data(new URL(r.request().url()).searchParams.get('month'))});});
     await page.route('**/api/work/claim-prep?*',r=>{const m=new URL(r.request().url()).searchParams.get('month');return r.fulfill({json:empty?{month:m,through:'',rfidVersion:0,manager:null,missingManager:[],recipients:[]}:data(m)});});
     await page.route('**/api/work/claim-prep-notes?*',r=>{notes.push(JSON.parse(r.request().postData()));const m=new URL(r.request().url()).searchParams.get('month');const d=data(m);d.recipients[0].manager[0]={...d.recipients[0].manager[0],mark:'reason',reason:'롱텀에서 수정함'};d.recipients[0].managerOpen=0;d.recipients[0].managerReasoned=1;return r.fulfill({json:d});});
     await page.addInitScript(()=>{window.__bundles=[];const append=Element.prototype.appendChild;Element.prototype.appendChild=function(n){if(n instanceof HTMLIFrameElement&&n.title.includes('청구 밑작업')){window.__bundles.push(n.srcdoc);return n;}return append.call(this,n);};});
@@ -75,19 +85,42 @@ try{
     await main.locator('.claim-day[data-date$="-04"]').click();
     await panel.getByText('달력 시간 밖 · 사유 있음').waitFor();
     if(process.env.CLAIM_SHOTS)await page.screenshot({path:`tmp/claim-prep-${viewport.width}.png`,fullPage:true});
+    // 롱텀 청구 전 입력 네 칸.
+    const lt=main.getByRole('region',{name:'롱텀 청구 전 입력'});
+    await lt.getByText('상근 2명 · 확정 1 · 롱텀 제출 1').waitFor();
+    await lt.getByRole('button',{name:/출근부/}).click();
+    await lt.getByText('초안 · 미입력 1일').waitFor();
+    await lt.getByRole('button',{name:/배상책임보험/}).click();
+    assert.equal(await lt.getByText('초안 · 미입력 1일').count(),0);
+    await lt.getByText('가입 필요',{exact:true}).waitFor();
+    await lt.getByRole('row',{name:/가상요원A/}).getByLabel('처리함').click();
+    await main.getByText('처리 기록을 저장했습니다.').waitFor();
+    assert.equal(saved[0].key,'insurance|join|p1');assert.equal(saved[0].done,true);assert.match(saved[0].doneOn,/^\d{4}-\d{2}-\d{2}$/);
+    await lt.getByLabel('처리함 날짜').first().waitFor();
+    await lt.getByRole('button',{name:/60시간 이상/}).click();
+    await lt.getByText('데이터 없음').first().waitFor();
+    await lt.getByText('60시간 바로 아래 (50~60시간) · 롱텀 입력 대상 아님').waitFor();
+    await lt.getByRole('button',{name:/인건비 비율/}).click();
+    await lt.getByText('3,000,000').waitFor();
+    await lt.getByText('산재(회사) 0원 — 급여 설정의 산재 요율을 확인해 주세요.').waitFor();
+    assert.equal(await lt.getByRole('cell',{name:'사무원',exact:true}).count(),0);
+    if(process.env.CLAIM_SHOTS){await lt.getByRole('button',{name:/출근부/}).click();await page.screenshot({path:`tmp/claim-prep-longterm-${viewport.width}.png`,fullPage:false});}
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
+    assert.ok(overflow<=1,'no horizontal page overflow: '+overflow);
     // Unresolved anomalies warn but never block printing.
     const print=main.getByRole('button',{name:'인쇄 묶음 만들기',exact:true});
     assert.equal(await print.isDisabled(),false);
     await print.click();
     await page.waitForFunction(()=>window.__bundles.length===1);
     let html=await page.evaluate(()=>window.__bundles[0]);
-    assert.equal(html.match(/class="pb-section"/g).length,2,'marked-only is on by default');
+    assert.equal(html.match(/class="pb-section"/g).length,3,'longterm page + marked-only recipients');
+    assert.ok(html.includes('롱텀 청구 전 입력')&&html.includes('가상요원A'));
     assert.ok(html.includes('관리자 방문')&&html.includes('병원 동행')&&html.includes('수기 제공기록')&&html.includes('가상 라'));
     await main.getByLabel('확인할 것 있는 수급자만',{exact:true}).uncheck();
     await print.click();
     await page.waitForFunction(()=>window.__bundles.length===2);
     html=await page.evaluate(()=>window.__bundles[1]);
-    assert.equal(html.match(/class="pb-section"/g).length,3);
+    assert.equal(html.match(/class="pb-section"/g).length,4);
     // No RFID data → material line pointing at RFID 확인; the manager drop stays available.
     empty=true;
     await page.reload();
