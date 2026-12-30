@@ -1,0 +1,156 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {createSqliteWorkStore} from '../server/work-task-stores.mjs';
+import {evidence,reasons,legacyReasons,reviewCases} from '../shared/calendar-exceptions.mjs';
+import {compareCalendar} from '../shared/calendar-comparison.mjs';
+
+// Fictional people only. 가: 12-01 계획만(전송기록 없음), 12-02·12-03 하루 두 번 방문.
+const month='2026-12',number='L0000000001',name='가';
+async function setup(t,{plans:morePlans=[],rows:moreRows=[]}={}){
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  db.exec("CREATE TABLE recipients(assigned_backoffice_user_id TEXT,phone TEXT,representative_phone TEXT,id TEXT PRIMARY KEY,name TEXT,operational_name TEXT,birth_date TEXT,service_start_date TEXT,service_end_date TEXT,enabled INTEGER,long_term_care_number TEXT,is_draft INTEGER DEFAULT 0,care_grade TEXT DEFAULT '',reduction_type TEXT DEFAULT '일반',resident_number TEXT);");
+  db.exec(`INSERT INTO recipients(id,name,operational_name,birth_date,service_start_date,service_end_date,enabled,long_term_care_number,resident_number) VALUES('a','${name}','','','2000-01-01','2999-12-31',1,'${number}','');`);
+  db.exec("CREATE TABLE employment_contracts(id TEXT PRIMARY KEY,worker_name TEXT,worker_birth_date TEXT,job_title TEXT,enabled INTEGER,is_draft INTEGER,contract_start_date TEXT,contract_end_date TEXT,work_conditions TEXT);");
+  db.exec("INSERT INTO employment_contracts VALUES('w1','직원1','1970-01-01','요양보호사',1,0,'2026-01-01','2027-12-31','{}'),('w2','퇴사자','1970-01-01','요양보호사',0,0,'2026-01-01','2026-06-30','{}');");
+  const store=createSqliteWorkStore(db,()=>true),current={me:{id:'tester',name:'복지사'}};
+  const plan=(date,start,end)=>({date,start,end,worker:'직원1',kind:'방문요양'});
+  db.prepare('INSERT INTO recipient_service_calendars(month,recipient_id,version,payload,updated_by,updated_at) VALUES(?,?,1,?,?,?)').run(month,'a',JSON.stringify([
+    plan('2026-12-01','09:00','10:00'),
+    plan('2026-12-02','09:00','10:00'),plan('2026-12-02','14:00','15:00'),
+    plan('2026-12-03','09:00','10:00'),plan('2026-12-03','14:00','15:00'),...morePlans.map(p=>plan(...p))]),'tester','now');
+  const tx=(date,from,to)=>({number,name,worker:'직원1',kind:'자동전송',service:'방문요양',minutes:60,start:`${date} ${from}:00`,end:`${date} ${to}:00`,active:true});
+  await store.saveTransfers(month,{version:0,rows:[tx('2026-12-02','09:00','10:00'),tx('2026-12-02','14:00','15:00'),tx('2026-12-03','09:00','10:00'),tx('2026-12-03','14:00','15:00'),...moreRows.map(([date,from,to,extra])=>({...tx(date,from,to),...extra}))]},current);
+  await store.confirmTransferCoverage(month,{version:1,previous:'',through:'2026-12-29T23:59'},current);
+  const people=(await store.rfidMonth(month)).rows;
+  const report=compareCalendar(people,(await store.transferMonth(month)).rows,'2026-12-30T12:00','2026-12-29T23:59',{claimRules:true});
+  const find=(date,start)=>report.find(r=>r.date===date&&r.plan?.start===start);
+  return {db,store,current,report,find};
+}
+const base=item=>({version:1,previous:0,signature:evidence(item),orphan:false,note:'',done:true});
+const claim={kind:'태그미전송',start:'09:00',end:'10:00',workerId:'w1'};
+
+test('미전송 방문에 청구 입력을 남기면 명부 이름으로 저장되고 급여 근거가 된다',async t=>{
+  const {store,current,find}=await setup(t);
+  const missing=find('2026-12-01','09:00'),twice=find('2026-12-02','09:00');
+  assert.ok(missing.flags.includes('전송기록 없음'));
+  assert.ok(twice.flags.includes('1일 2회'));
+  await assert.rejects(store.saveCalendarReview(month,{...base(twice),reason:'태그 미전송',claim},current),{status:400,message:'청구 입력은 미전송 방문에만 남길 수 있습니다.'});
+  await assert.rejects(store.saveCalendarReview(month,{...base(missing),reason:'태그 미전송',claim:{...claim,workerId:'w2'}},current),{status:400});
+  await assert.rejects(store.saveCalendarReview(month,{...base(missing),reason:'태그 미전송',claim:{...claim,workerId:'nobody'}},current),{status:400});
+  await assert.rejects(store.saveCalendarReview(month,{...base(missing),reason:'태그 미전송',claim:{...claim,start:'10:00',end:'10:00'}},current),{status:400});
+  await assert.rejects(store.saveCalendarReview(month,{...base(missing),reason:'태그 미전송',claim:{...claim,kind:'종료미전송'}},current),{status:400});
+  await assert.rejects(store.saveCalendarReview(month,{...base(missing),reason:'기타',claim},current),{status:400});
+  // 2026-11 이전 달은 청구 입력을 받지 않는다.
+  await assert.rejects(store.saveCalendarReview('2026-11',{...base(missing),reason:'태그 미전송',claim},current),{status:400});
+  const events=await store.saveCalendarReview(month,{...base(missing),reason:'병원 동행',claim},current);
+  assert.deepEqual(events.at(-1).claim,{kind:'태그미전송',start:'09:00',end:'10:00',worker:{id:'w1',name:'직원1'}});
+  const {records}=await store.payrollAudit(month,null,true);
+  const row=records.find(r=>r.date==='2026-12-01');
+  assert.deepEqual([row.flag,row.worker,row.minutes],['수기·미전송 확인','직원1',60]);
+  const audit=await store.payrollAudit(month,null);
+  assert.ok(audit.visits.some(v=>v.date==='2026-12-01'&&v.worker==='직원1'&&v.minutes===60));
+});
+
+test('사유 목록의 새 값과 예전 값을 모두 받는다',async t=>{
+  const {store,current,find}=await setup(t);
+  const twice=find('2026-12-02','09:00');
+  let previous=0;
+  for(const reason of ['병원 동행',...legacyReasons]) {
+    assert.ok([...reasons,...legacyReasons].includes(reason));
+    const events=await store.saveCalendarReview(month,{...base(twice),previous,reason,note:'메모'},current);
+    assert.equal(events.at(-1).reason,reason);
+    previous=events.at(-1).seq;
+  }
+});
+
+test('sameDay는 그날 1일 2회 열린 방문을 한 번에 닫고 다른 날은 그대로 둔다',async t=>{
+  const {store,current,find,report}=await setup(t);
+  await assert.rejects(store.saveCalendarReview(month,{...base(find('2026-12-01','09:00')),reason:'일정 변경',sameDay:true},current),{status:400});
+  const events=await store.saveCalendarReview(month,{...base(find('2026-12-02','09:00')),reason:'일정 변경',sameDay:true},current);
+  assert.deepEqual(events.map(e=>e.seq),[1,2]);
+  assert.deepEqual(events.map(e=>e.item.plan.start).sort(),['09:00','14:00']);
+  assert.ok(events.every(e=>e.item.date==='2026-12-02'&&e.reason==='일정 변경'));
+  const cases=reviewCases(report,events,{claimRules:true});
+  const status=(date,start)=>cases.find(c=>c.item.date===date&&c.item.plan?.start===start).status;
+  assert.deepEqual([status('2026-12-02','09:00'),status('2026-12-02','14:00'),status('2026-12-03','09:00')],['예외 처리 완료','예외 처리 완료','미처리']);
+});
+
+test('직접 입력은 수급자 명단에서 이름을 찾고 같은 요청은 한 번만 저장하며 취소할 수 있다',async t=>{
+  const {store,current}=await setup(t);
+  const requestId='00000000-0000-4000-8000-000000000001';
+  const body={number:'L-00000 00001',date:'2026-12-05',claim,reason:'수기 제공기록',note:'종이 기록지',requestId};
+  await assert.rejects(store.saveDirectEntry(month,{...body,number:'L9999999999'},current),{status:404,message:'수급자를 찾을 수 없습니다.'});
+  await assert.rejects(store.saveDirectEntry(month,{...body,date:'2027-01-05'},current),{status:400});
+  await assert.rejects(store.saveDirectEntry(month,{...body,requestId:'x'},current),{status:400});
+  await assert.rejects(store.saveDirectEntry(month,{...body,claim:{...claim,workerId:'w2'}},current),{status:400});
+  await assert.rejects(store.saveDirectEntry('2026-11',{...body,date:'2026-11-05'},current),{status:400});
+  const events=await store.saveDirectEntry(month,body,current);
+  assert.equal(events.length,1);
+  const [event]=events;
+  assert.deepEqual(event.item,{number,name,date:'2026-12-05',plan:null,actual:null,flags:['직접 입력']});
+  assert.deepEqual([event.orphan,event.direct,event.done,event.requestId,event.id,event.seq],[true,true,true,requestId,1,1]);
+  assert.deepEqual(event.claim.worker,{id:'w1',name:'직원1'});
+  assert.equal((await store.saveDirectEntry(month,body,current)).length,1);
+  await assert.rejects(store.saveDirectEntry(month,{...body,note:'다른 내용'},current),{status:409,message:'이 요청은 이미 다른 내용으로 처리되었습니다.'});
+  let {records}=await store.payrollAudit(month,null,true);
+  const row=records.find(r=>r.date==='2026-12-05');
+  assert.deepEqual([row.flag,row.worker,row.minutes,row.number,row.name],['수기·미전송 확인','직원1',60,number,name]);
+  assert.ok((await store.payrollAudit(month,null)).visits.some(v=>v.date==='2026-12-05'&&v.minutes===60));
+  await assert.rejects(store.cancelDirectEntry(month,{id:1,previous:0},current),{status:409});
+  await assert.rejects(store.cancelDirectEntry(month,{id:99,previous:1},current),{status:404});
+  const cancelled=await store.cancelDirectEntry(month,{id:1,previous:1},current);
+  assert.deepEqual([cancelled.length,cancelled.at(-1).seq,cancelled.at(-1).id,cancelled.at(-1).cancelled],[2,2,1,true]);
+  ({records}=await store.payrollAudit(month,null,true));
+  assert.equal(records.filter(r=>r.date==='2026-12-05').length,0);
+});
+
+test('중복 전송은 급여 근거와 제공 방문에 넣지 않는다',async t=>{
+  // 12-04: 계획 하나에 같은 직원 전송 두 줄(10분 뒤 다시 찍음) → 둘째는 중복 전송.
+  const {store,report}=await setup(t,{plans:[['2026-12-04','09:00','10:00']],rows:[['2026-12-04','09:00','10:00'],['2026-12-04','09:10','10:00',{minutes:50}]]});
+  assert.deepEqual(report.filter(r=>r.date==='2026-12-04').map(r=>r.flags),[['정상'],['중복 전송']]);
+  const {records}=await store.payrollAudit(month,null,true);
+  assert.deepEqual(records.filter(r=>r.date==='2026-12-04').map(r=>r.minutes),[60]);
+  const {visits}=await store.payrollAudit(month,null);
+  assert.deepEqual(visits.filter(v=>v.date==='2026-12-04').map(v=>v.minutes),[60]);
+});
+
+test('청구 입력과 시간이 겹치는 계획 외 전송은 급여 근거에서 뺀다',async t=>{
+  // 12-01 계획은 전송기록 없음, 실시간에만 다른 직원 전송(09:05–10:00)이 있다.
+  const {store,current,report,find}=await setup(t,{rows:[['2026-12-01','09:05','10:00',{worker:'대체',outside:true,minutes:55}],['2026-12-01','15:00','16:00',{worker:'대체',outside:true}]]});
+  assert.deepEqual(report.filter(r=>r.date==='2026-12-01').map(r=>r.flags),[['전송기록 없음'],['계획 외 전송','1일 2회'],['계획 외 전송','1일 2회']]);
+  let {records}=await store.payrollAudit(month,null,true);
+  assert.equal(records.filter(r=>r.date==='2026-12-01'&&r.worker==='대체').length,2);
+  await store.saveCalendarReview(month,{...base(find('2026-12-01','09:00')),reason:'태그 미전송',claim:{...claim,kind:'시작미전송',start:'09:05'}},current);
+  ({records}=await store.payrollAudit(month,null,true));
+  assert.deepEqual(records.filter(r=>r.date==='2026-12-01').map(r=>[r.worker,r.minutes,r.flag]),[['직원1',55,'수기·미전송 확인'],['대체',60,'계획 외 전송 · 1일 2회']]);
+  const {visits}=await store.payrollAudit(month,null);
+  assert.deepEqual(visits.filter(v=>v.date==='2026-12-01').map(v=>[v.worker,v.minutes]),[['직원1',55],['대체',60]]);
+});
+
+test('서비스 취소 사유는 청구 입력 없이 미전송 방문을 닫고 급여 근거가 없다',async t=>{
+  const {store,current,find}=await setup(t);
+  await store.saveCalendarReview(month,{...base(find('2026-12-01','09:00')),reason:'서비스 취소'},current);
+  const {records}=await store.payrollAudit(month,null,true);
+  assert.equal(records.filter(r=>r.date==='2026-12-01').length,0);
+  const prep=await store.claimPrep(month);
+  const r=prep.recipients[0];
+  assert.equal(r.claims.length,0);
+  assert.deepEqual(r.reasonLog.filter(x=>x.date==='2026-12-01').map(x=>[x.flags,x.reason]),[[['전송기록 없음'],'서비스 취소']]);
+});
+
+test('sameDay는 사유 플래그가 1일 2회·210분 이상뿐인 방문만 함께 닫는다',async t=>{
+  // 12-03 14:00 방문은 다른 직원이 찍어 제공자 변경도 붙는다 → 함께 닫지 않는다.
+  const {store,current,find,report}=await setup(t,{plans:[['2026-12-05','09:00','10:00'],['2026-12-05','14:00','15:00']],rows:[['2026-12-05','09:00','10:00'],['2026-12-05','14:00','15:00',{worker:'대체'}]]});
+  assert.deepEqual(find('2026-12-05','14:00').flags,['제공자 변경','1일 2회']);
+  const events=await store.saveCalendarReview(month,{...base(find('2026-12-05','09:00')),reason:'일정 변경',sameDay:true},current);
+  assert.deepEqual(events.map(e=>e.item.plan.start),['09:00']);
+  const cases=reviewCases(report,events,{claimRules:true});
+  assert.equal(cases.find(c=>c.item.date==='2026-12-05'&&c.item.plan?.start==='14:00').open,true);
+});
+
+test('직접 입력의 없는 날짜는 400이다',async t=>{
+  const {store,current}=await setup(t);
+  const body={number,date:'2026-12-32',claim,reason:'수기 제공기록',note:'',requestId:'00000000-0000-4000-8000-000000000002'};
+  await assert.rejects(store.saveDirectEntry(month,body,current),{status:400,message:'조회 월 안의 날짜를 확인해 주세요.'});
+});

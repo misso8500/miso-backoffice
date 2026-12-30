@@ -1,6 +1,11 @@
-import {needsReview,pendingFlags} from './calendar-comparison.mjs';
+import {needsReview,okFlags,pendingFlags,correctedFlag} from './calendar-comparison.mjs';
 
-export const reasons=['서비스 취소','입원·일시중지','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','기타'];
+export const reasons=['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','입원·일시중지','서비스 취소','기타'];
+// 예전에만 쓰던 사유. 남은 기록을 읽고 다시 저장할 수 있게 검사에서 받아 준다(지금은 모두 새 목록에 있다).
+export const legacyReasons=[];
+// 사유가 필요한 플래그: 전송수정·안내용·대기 플래그는 뺀다.
+export const reasonFlags=item=>item.flags.filter(flag=>!okFlags.includes(flag)&&flag!==correctedFlag&&!pendingFlags.includes(flag));
+const DIRECT='직접 입력';
 // The same plan or transfer can arrive with a different JSON field order.
 function canonical(values) {
   return JSON.stringify(values,(_key,value)=>value && typeof value==='object' && !Array.isArray(value)
@@ -14,11 +19,20 @@ export const evidence=item=>canonical([item.number,item.name,item.date,item.plan
 function anchors(item) {
   return [item.plan,item.actual].flatMap((value,i)=>value?[canonical([item.number,item.name,item.date,i,value])]:[]);
 }
+// 청구 규칙(2026-12~): 방문은 계획 시간(계획이 없으면 전송 시작 분)으로 찾는다.
+// 롱텀에서 종료를 채우거나 전송을 고쳐 다시 올려도 같은 방문으로 이어진다.
+function claimAnchors(item) {
+  if(item.plan)return [canonical([item.number,item.date,item.plan.start,item.plan.end,item.plan.changeId??''])];
+  if(item.actual)return [canonical([item.number,item.date,item.actual.start.slice(0,16)])];
+  return [];
+}
 
-export function reviewCases(report,events) {
+export function reviewCases(report,events,options={}) {
+  const claimRules=!!options.claimRules;
+  const anchorsOf=claimRules?claimAnchors:anchors;
   const cases=report.map(item=>({item,history:[],orphan:false}));
   const byAnchor=new Map();
-  for(const entry of cases)for(const key of anchors(entry.item))
+  for(const entry of cases)for(const key of anchorsOf(entry.item))
     byAnchor.set(key,byAnchor.has(key)?null:entry);
   const histories=new Map();
   for(const event of events) {
@@ -27,7 +41,7 @@ export function reviewCases(report,events) {
   }
   const proposed=new Map(),counts=new Map();
   for(const history of histories.values()) {
-    const candidates=new Set(anchors(history.at(-1).item).map(k=>byAnchor.get(k)).filter(Boolean));
+    const candidates=new Set(anchorsOf(history.at(-1).item).map(k=>byAnchor.get(k)).filter(Boolean));
     if(candidates.size===1) {
       const [target]=candidates;
       proposed.set(history,target);
@@ -37,6 +51,7 @@ export function reviewCases(report,events) {
   for(const history of histories.values()) {
     const target=proposed.get(history);
     if(target&&counts.get(target)===1)target.history=history;
+    else if(claimRules&&history.at(-1).item.flags.includes(DIRECT)&&history.at(-1).cancelled)continue;
     else cases.push({item:history.at(-1).item,history,orphan:true});
   }
   return cases.map(entry=>{
@@ -44,10 +59,16 @@ export function reviewCases(report,events) {
     const last=history.at(-1);
     const same=last && last.orphan===orphan && evidence(last.item)===evidence(item);
     let status;
-    if(orphan)status=last.done&&same?'예외 처리 완료':'기록 변경 확인';
+    if(orphan&&claimRules&&item.flags.includes(DIRECT))status=last.done?'예외 처리 완료':'처리 중';
+    else if(orphan)status=last.done&&same?'예외 처리 완료':'기록 변경 확인';
     else if(item.flags.some(flag=>pendingFlags.includes(flag)))status='대기';
     else if(!needsReview(item))status=last?'재점검 정상':'정상';
     else if(!last)status='미처리';
+    else if(claimRules) {
+      // 전송 시각·총시간·전송수정일이 바뀌어도, 사유가 필요한 플래그가 새로 생기지 않으면 남긴 사유가 그대로 간다.
+      const before=last.orphan?[]:reasonFlags(last.item);
+      status=!reasonFlags(item).every(flag=>before.includes(flag))?'변경 후 재확인':last.done?'예외 처리 완료':'처리 중';
+    }
     else if(!same)status='변경 후 재확인';
     else status=last.done?'예외 처리 완료':'처리 중';
     const open=['미처리','처리 중','변경 후 재확인','기록 변경 확인'].includes(status);

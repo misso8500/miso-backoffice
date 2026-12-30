@@ -1,0 +1,153 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>청구 밑작업 · 사유 모아보기·인쇄 시안</title><style>
+:root{--ink:#1f2328;--ink-muted:#57606a;--surface:#fff;--canvas:#f7f7f8;--sunken:#f1f2f4;--line:#e5e7eb;--line-strong:#d0d4da;--brand:#6f5a9f;--brand-soft:#f2eefa;--brand-line:#9585bd;
+--danger:#b42318;--danger-s:#fef3f2;--warn:#8a5a00;--warn-s:#fff8e6;--ok:#1a7f37;--ok-s:#edf7ef;--info:#2f5fb3;--info-s:#eef3fb}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.45 "Pretendard","Apple SD Gothic Neo",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.mock{position:sticky;top:0;z-index:20;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#2b2440;color:#fff;padding:8px 20px;font-size:13px}
+.mock b{margin-right:6px}.mock button{border:1px solid #6d6290;background:none;color:#fff;border-radius:999px;padding:3px 10px}.mock button[aria-pressed=true]{background:#fff;color:#2b2440}
+.page{max-width:1240px;margin:0 auto;padding:20px;display:grid;gap:14px}
+.top{display:flex;align-items:center;gap:12px}.top h1{font-size:20px;margin:0;font-weight:600}
+.month{display:flex;gap:4px;align-items:center;margin-left:auto;font-weight:600}.month button{border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;padding:4px 10px}
+.materials{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px}
+.drop{border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:10px 12px;display:grid;gap:6px}
+.drop>header{display:flex;align-items:center;gap:10px}.drop>header b{font-weight:600}.drop>header small{color:var(--ink-muted)}
+.drop>header button{margin-left:auto;border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;padding:4px 10px}
+.drop[data-done]{background:var(--ok-s);border-color:#b7dcc1}
+.files{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.files li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:baseline;font-size:13px}
+.files li i{font-style:normal;font-weight:600}.files li[data-on] i{color:var(--ok)}.files li:not([data-on]) i{color:var(--ink-muted)}
+.files li span small{color:var(--ink-muted)}.files li em{font-style:normal;color:var(--ink-muted);font-variant-numeric:tabular-nums}
+.hint{margin:2px 0 0;padding:6px 8px;border-radius:6px;background:var(--surface);border:1px dashed var(--line-strong);font-size:13px;color:var(--ink-muted)}
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:14px;align-items:start}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;position:sticky;top:52px}
+.list input{width:100%;border:0;border-bottom:1px solid var(--line);padding:9px 12px}
+.list ul{list-style:none;margin:0;padding:4px}
+.list li button{width:100%;display:flex;align-items:center;gap:8px;border:0;background:none;border-radius:6px;padding:7px 8px;text-align:left}
+.list li button[aria-current]{background:var(--brand-soft);font-weight:600}.list li button:hover{background:var(--sunken)}
+.badge{margin-left:auto;font-size:12px;min-width:22px;text-align:center;border-radius:10px;padding:0 6px}.badge.bad{background:var(--danger);color:#fff}.badge.ok{color:var(--ok)}
+.list .up{display:grid;gap:6px;padding:8px;border-top:1px solid var(--line)}.list .up button{border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;padding:6px}
+.list .up button.direct{border-color:var(--brand);color:var(--brand);font-weight:600}
+.main{background:var(--surface);border:1px solid var(--line);border-radius:8px;min-width:0}
+.head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:12px 16px;border-bottom:1px solid var(--line)}.head h2{margin:0;font-size:17px;font-weight:600}.head small{color:var(--ink-muted)}
+.tabs{display:flex;gap:2px;margin-left:auto;background:var(--sunken);border-radius:8px;padding:3px}.tabs button{border:0;background:none;border-radius:6px;padding:5px 14px}.tabs button[aria-selected=true]{background:var(--surface);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.tally{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.tally button{border:0;border-right:1px solid var(--line);background:var(--surface);padding:10px 16px;text-align:left;display:grid;min-width:0}.tally button:last-child{border-right:0}
+.tally strong{font-size:22px;font-weight:600;line-height:1.2}.tally span{color:var(--ink-muted);font-size:13px}
+.tally [data-k=ok]{background:var(--ok-s)}.tally [data-k=ok] strong{color:var(--ok)}.tally [data-k=auto]{background:var(--info-s)}.tally [data-k=auto] strong{color:var(--info)}
+.tally [data-k=reason]{background:var(--warn-s)}.tally [data-k=reason] strong{color:var(--warn)}.tally [data-k=miss]{background:var(--danger-s)}.tally [data-k=miss] strong{color:var(--danger)}
+.calwrap{display:grid;grid-template-columns:minmax(0,1fr) 330px}
+.cal{padding:12px 16px 16px;min-width:0}.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.wk+.wk{margin-top:3px}
+.wd{text-align:center;font-size:13px;font-weight:600;color:var(--ink-muted);padding:2px 0 4px}.wd.sun{color:var(--danger)}.wd.sat{color:var(--info)}
+.cell{min-height:84px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:4px 6px;text-align:left;display:flex;flex-direction:column;gap:2px;font-size:12px;min-width:0}
+.cell.blank{border:0;background:none}.cell.none{background:var(--canvas);color:var(--ink-muted)}
+.cell .n{font-weight:600;font-size:13px}.cell .p{color:var(--brand);font-variant-numeric:tabular-nums}
+.cell[data-r=miss]{background:var(--danger-s);border-color:#f3b8b2}.cell[data-r=reason]{background:var(--warn-s);border-color:#ecd49a}.cell[data-r=auto]{background:var(--info-s);border-color:#bfd0ee}.cell[data-r=done]{border-color:#b7dcc1}
+.cell[aria-pressed=true]{outline:2px solid var(--brand);outline-offset:1px}
+.tag{display:inline-flex;align-items:center;gap:3px;width:fit-content;max-width:100%;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 7px;white-space:nowrap}
+.tag.miss{background:#fde0dd;color:var(--danger)}.tag.reason{background:#fbe9bd;color:var(--warn)}.tag.auto{background:#dbe6f8;color:var(--info)}.tag.done{background:var(--ok-s);color:var(--ok)}.tag.out{background:#efe9fb;color:var(--brand)}
+.day{border-left:1px solid var(--line);padding:14px 16px;display:grid;gap:12px;align-content:start}
+.day h3{margin:0;font-size:16px;font-weight:600}
+.facts{display:grid;grid-template-columns:44px 1fr;gap:3px 10px;margin:0;font-size:13px}.facts dt{color:var(--ink-muted)}.facts dd{margin:0;font-variant-numeric:tabular-nums}
+.tags{display:flex;gap:4px;flex-wrap:wrap}
+.box{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px;background:var(--canvas)}
+.box p{margin:0;font-size:13px}.box .quiet{color:var(--ink-muted)}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:7px 6px;font-weight:600}.seg button+button{border-left:1px solid var(--line-strong)}.seg button[aria-pressed=true]{background:var(--brand);color:#fff}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+label.f{display:grid;gap:3px;font-size:12px;color:var(--ink-muted)}label.f input,label.f select{border:1px solid var(--line-strong);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--ink);font-size:14px;min-width:0}
+.btns{display:flex;gap:6px;flex-wrap:wrap}.btns button{border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;padding:6px 10px}
+.btns button.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.note{font-size:12.5px;color:var(--warn);background:var(--warn-s);border-radius:6px;padding:6px 8px;margin:0}
+.log{margin:0;padding:0;list-style:none;font-size:13px;color:var(--ink-muted);display:grid;gap:2px}.log b{color:var(--ink);font-weight:600}
+/* 인쇄 쪽 */
+.paper{background:#fff;border:1px solid var(--line-strong);margin:16px;padding:22px 26px;display:grid;gap:14px;box-shadow:0 1px 0 var(--line)}
+.ph{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:6px}.ph h2{margin:0;font-size:18px}.ph span{color:var(--ink-muted);font-size:13px}
+.ph .warn{margin-left:auto;color:var(--danger);font-weight:600;border:1px solid var(--danger);border-radius:4px;padding:0 6px}
+.paper h3{margin:0 0 4px;font-size:14px}.paper h3 small{font-weight:400;color:var(--ink-muted);margin-left:6px}
+.paper table{width:100%;border-collapse:collapse;font-size:13px}.paper th,.paper td{border:1px solid #c9ccd2;padding:5px 8px;text-align:left;vertical-align:top}.paper th{background:var(--sunken);font-weight:600}
+.paper td.t{font-variant-numeric:tabular-nums;white-space:nowrap}.paper .direct th{background:#efe9fb}
+.paper .auto{margin:0;font-size:12.5px;color:var(--ink-muted)}
+/* 일정 없는 날 기입 창 */
+dialog{border:0;border-radius:12px;padding:0;width:min(460px,94vw);box-shadow:0 12px 40px rgba(31,35,40,.25)}dialog::backdrop{background:rgba(31,35,40,.35)}
+dialog form{display:grid;gap:10px;padding:18px}dialog h3{margin:0;font-size:17px}dialog p{margin:0;color:var(--ink-muted);font-size:13px}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+.side{background:#fff;border-right:1px solid var(--line);padding:22px 16px;display:grid;gap:4px;align-content:start}
+.side .logo{font-size:22px;font-weight:700;margin:0}.side .sub{color:var(--ink-muted);font-size:13px;margin:0 0 14px}
+.side h4{margin:12px 0 4px;font-size:15px}.side a{display:block;padding:9px 12px;border-radius:8px;color:var(--ink-muted);text-decoration:none;font-size:14px}
+.side a[aria-current]{background:var(--brand);color:#fff;font-weight:600}
+.crumb{background:#fff;border-bottom:1px solid var(--line);padding:16px 20px;color:var(--ink-muted)}.crumb b{color:var(--ink)}
+@media(max-width:860px){.app{grid-template-columns:1fr}.side{display:none}}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}.list{position:static}.list ul{display:flex;overflow-x:auto}.list li button{white-space:nowrap}.calwrap{grid-template-columns:1fr}.day{border-left:0;border-top:1px solid var(--line)}.materials{grid-template-columns:1fr}
+.files li span small,.drop>header small{display:none}.cell .tag{font-size:0;padding:0;width:8px;height:8px;border-radius:50%}.cell .tag.miss{background:var(--danger)}.cell .tag.reason{background:var(--warn)}.cell .tag.auto{background:var(--info)}.cell .tag.done{background:var(--ok)}.cell .tag.out{background:var(--brand)}.tally{grid-template-columns:repeat(3,minmax(0,1fr))}.tally button:nth-child(3){border-right:0}.tally button:nth-child(n+4){border-top:1px solid var(--line)}.cell{min-height:56px}.cell .p{display:none}.paper{margin:8px;padding:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.four div{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--ink-muted)}.four b{display:block;color:var(--ink);font-size:14px}
+.sum{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:13px;font-weight:600}.sum .r{color:var(--danger)}.sum .w{color:var(--warn)}.sum .b{color:var(--brand)}.sum .i{color:var(--info)}
+.bar2{display:flex;gap:10px;align-items:center}.bar2 label{display:flex;gap:6px;align-items:center}.bar2 .primary{background:var(--brand);color:#fff;border:0;border-radius:6px;padding:8px 14px;font-weight:600}
+.ro{display:grid;gap:4px;font-size:13px;background:var(--canvas);border:1px solid var(--line);border-radius:8px;padding:10px}.ro b{font-weight:600}.ro .k{color:var(--ink-muted)}
+.link{border:1px solid var(--brand);color:var(--brand);background:#fff;border-radius:6px;padding:6px 10px;font-weight:600;width:fit-content}
+.missing{color:var(--danger);font-weight:600}
+.tag.mgr{background:#e3e8f5;color:#33467a}.cell .mg{font-size:11.5px;font-weight:600;color:#33467a}.mat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mat div{background:var(--ok-s);border:1px solid #b7dcc1;border-radius:8px;padding:8px 12px;font-size:13px;display:flex;gap:8px;align-items:center}.mat b{font-weight:600}.mat button{margin-left:auto;border:1px solid var(--line-strong);background:#fff;border-radius:6px;padding:3px 9px}
+.pcal{margin-top:6px}.pcal .cell{min-height:58px;font-size:11px;border-color:#c9ccd2}.pcal .tag{font-size:10.5px}
+.shade{background:#e9eaee;padding:10px;border-radius:8px}
+@media(max-width:860px){.four{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<div class="mock" role="toolbar" aria-label="시안 보기 전환"><b>시안 2/2 · 청구 밑작업 (모아 보고 인쇄하는 곳)</b>
+<span style="margin-left:10px">날짜:</span><button data-day="3" aria-pressed="true">직접 입력</button><button data-day="9">사유 있음</button><button data-day="16">사유 미기록</button><button data-day="4">자동 포함</button><button data-day="11">관리자 방문</button>
+<span style="margin-left:10px">보기:</span><button data-view="screen" aria-pressed="true">화면</button><button data-view="print" aria-pressed="false">인쇄 1쪽</button></div>
+<div class="app"><nav class="side" aria-label="메뉴"><p class="logo">miso</p><p class="sub">센터 운영 백오피스</p>
+<h4>이번 달 마감</h4><a>서비스 관리</a><a>서비스 매칭</a><a >RFID 확인</a><a>본인부담금</a><a>급여대장</a><a aria-current="page">청구 밑작업</a></nav><div>
+<div class="crumb">이번 달 마감 › <b>청구 밑작업</b></div>
+<main class="page">
+ <div class="top"><h1>청구 밑작업</h1><div class="month"><button aria-label="이전 달">‹</button>2026년 12월<button aria-label="다음 달">›</button></div></div>
+ <div id="screen" style="display:grid;gap:14px">
+ <section><h3 style="margin:0 0 6px;font-size:15px">롱텀 청구 전 입력</h3><div class="four"><div><b>출근부</b>상근 2명 · 확정 1</div><div><b>배상책임보험</b>가입 필요 1</div><div><b>60시간 이상</b>1명</div><div><b>인건비 비율</b>입력 전</div></div></section>
+ <div class="mat"><div><b>✓ RFID 전송내역</b>요양요원 · 실시간 12/30<button>RFID 확인</button></div><div><b>✓ 급여제공 달력</b>24명<button>RFID 확인</button></div><div><b>✓ 서비스관리자 RFID</b>31건 · 시간 밖 2<button>RFID 확인</button></div></div>
+ <div class="sum" aria-label="이번 달 요약"><span>수급자 24명 · 확인 끝 21명</span><span class="r">● 사유 미기록 3</span><span class="b">● 급여청구 직접 입력 2</span><span class="w">● 사유 기록 9</span><span class="i">● 자동 포함 6</span><span style="color:#33467a">● 관리자 방문 확인 필요 1 · 방문 없음 1명</span></div>
+ <div class="bar2"><label><input type="checkbox" checked> 확인할 것 있는 수급자만</label><button class="primary" data-view="print">인쇄 묶음 만들기</button></div>
+ <div class="wrap">
+  <nav class="list" aria-label="수급자 명단"><ul><li><button>가상둘<span class="badge bad">1</span></button></li><li><button aria-current="true">가상하나<span class="badge bad">1</span></button></li></ul></nav>
+  <section class="main">
+   <div class="head"><h2>가상하나</h2><small>L0000000000 · 사유 미기록 2 · 직접 입력 2 · 사유 4 · 자동 포함 2</small></div>
+   <div class="calwrap"><div class="cal" id="cal"></div><aside class="day" id="day"></aside></div>
+  </section>
+ </div>
+ </div>
+ <div id="print" hidden><div class="shade"><article class="paper" style="margin:0">
+  <header class="ph"><h2>가상하나</h2><span>L0000000000</span><span>2026년 12월</span><span class="warn">사유 미기록 2건</span></header>
+  <section class="direct"><h3>급여청구 직접 입력 <small>롱텀 급여청구 화면에 이 시간을 넣습니다</small></h3>
+  <table><thead><tr><th>날짜</th><th>구분</th><th>시작~종료</th><th>요양보호사</th><th>사유</th></tr></thead><tbody>
+  <tr><td class="t">12/03(목)</td><td>태그미전송</td><td class="t">09:00–12:00</td><td>가상요원</td><td>태그 미전송 · 카드 두고 옴</td></tr>
+  <tr><td class="t">12/27(일)</td><td>시작미전송 <small>(일정 없음)</small></td><td class="t">10:00–12:00</td><td>가상요원</td><td>병원 동행</td></tr></tbody></table></section>
+  <section><h3>사유 기록 <small>종료미전송 · 210분 이상 · 1일 2회 · 계획 외 전송 · 관리자 방문</small></h3>
+  <table><thead><tr><th>날짜</th><th>항목</th><th>시간</th><th>사유</th><th>메모</th><th>기록</th></tr></thead><tbody>
+  <tr><td class="t">12/09(수)</td><td>210분 이상 · 전송수정</td><td class="t">08:55–12:40</td><td>병원 동행</td><td>내과 검진</td><td>12/22 담당자</td></tr>
+  <tr><td class="t">12/10(목)</td><td>210분 이상</td><td class="t">09:00–12:58</td><td>병원 동행</td><td>정형외과 정기 진료</td><td>12/22 담당자</td></tr>
+  <tr><td class="t">12/11(금)</td><td>관리자 방문 · 달력 시간 밖</td><td class="t">08:50–09:10 · 가상관리자</td><td class="missing">미기록</td><td></td><td></td></tr>
+  <tr><td class="t">12/12(토)</td><td>1일 2회</td><td class="t">09:00–11:00 / 14:00–15:30</td><td>장보기 동행</td><td></td><td>12/22 담당자</td></tr>
+  <tr><td class="t">12/16(수)</td><td>종료미전송</td><td class="t">09:01–(롱텀 입력 필요)</td><td class="missing">미기록</td><td></td><td></td></tr>
+  <tr><td class="t">12/21(월)</td><td>계획 외 전송</td><td class="t">13:10–15:05</td><td>외출 동행</td><td>보호자 요청</td><td>12/22 담당자</td></tr></tbody></table></section>
+  <p class="auto">자동 포함(전송수정) 12/04 09:02–11:58 (12/05 수정) · 12/09 08:55–12:40 (12/10 수정)</p>
+  <section><h3>12월 달력 <small>계획 · 전송 · 관리자 방문 · 항목</small></h3><div class="cal pcal" id="pcal" style="padding:0"></div></section>
+ </article></div></div>
+</main></div></div>
+<script>
+const days={1:{p:'09:00–12:00'},2:{p:'09:00–12:00'},3:{p:'09:00–12:00',r:'done',t:[['done','직접 입력']],k:'direct'},4:{p:'09:00–12:00',r:'auto',t:[['auto','전송수정']],k:'auto'},7:{p:'09:00–12:00'},8:{p:'09:00–12:00'},9:{p:'09:00–12:30',r:'done',t:[['auto','전송수정'],['done','210분 이상']],k:'reason'},10:{p:'09:00–12:00',r:'done',t:[['done','210분 이상']]},11:{p:'09:00–12:00',r:'miss',mg:'관 09:10',t:[['mgr','시간 밖 · 사유 없음']],k:'mgr'},12:{p:'09:00 · 14:00',r:'done',t:[['done','1일 2회']]},14:{p:'09:00–12:00'},15:{p:'09:00–12:00'},16:{p:'09:00–12:00',r:'miss',t:[['miss','종료미전송'],['miss','사유 없음']],k:'missing'},17:{p:'09:00–12:00'},21:{p:'',r:'done',t:[['done','계획 외 전송']]},27:{p:'',r:'done',t:[['done','직접 입력']]}};
+let sel=3;const $=s=>document.querySelector(s);
+function cal(){let h='<div class="wk">'+['월','화','수','목','금','토','일'].map((w,i)=>`<div class="wd ${i==5?'sat':i==6?'sun':''}">${w}</div>`).join('')+'</div>';const c=['<div class="cell blank"></div>'];
+for(let d=1;d<=31;d++){const x=days[d];if(!x){c.push(`<div class="cell none"><span class="n">${d}</span></div>`);continue;}c.push(`<button class="cell" data-r="${x.r||''}" data-d="${d}" aria-pressed="${d==sel}"><span class="n">${d}</span>${x.p?`<span class="p">${x.p}</span>`:''}${x.mg?`<span class="mg">${x.mg}</span>`:''}${(x.t||[]).map(([k,t])=>`<span class="tag ${k}">${t}</span>`).join('')}</button>`);}
+while(c.length%7)c.push('<div class="cell blank"></div>');for(let i=0;i<c.length;i+=7)h+='<div class="wk">'+c.slice(i,i+7).join('')+'</div>';$('#cal').innerHTML=h;
+$('#cal').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{sel=+b.dataset.d;sync();render();});}
+function day(){const x=days[sel];let b='';
+if(x.k==='direct')b=`<div class="ro"><b>급여청구 직접 입력</b><span>태그미전송 · 09:00–12:00 · 가상요원</span><span class="k">사유</span><span>태그 미전송 · 카드 두고 옴</span><span class="k">12/22 담당자</span></div>`;
+else if(x.k==='reason')b=`<div class="ro"><b>210분 이상 · 사유 있음</b><span>08:55–12:40 · 225분</span><span>병원 동행 · 내과 검진</span><span class="k">전송수정 12/10 · 자동 포함</span></div>`;
+else if(x.k==='missing')b=`<div class="ro"><b class="missing">종료미전송 · 사유 미기록</b><span>09:01–종료 없음 (롱텀 입력 필요)</span></div>`;
+else if(x.k==='mgr')b=`<div class="ro"><b>서비스관리자 방문</b><span>08:50–09:10 · 가상관리자</span><span class="k">그날 달력 09:00–12:00 · 가상요원</span><b class="missing">달력 시간 밖 · 사유 미기록</b></div>`;
+else if(x.k==='auto')b=`<div class="ro"><b>자동 포함</b><span>09:02–11:58 · 12/05 수정</span></div>`;
+else b=`<div class="ro"><span>${x.p||'계획 없음'}</span><span class="k">${x.t?x.t.map(t=>t[1]).join(' · ')+' · 사유 있음':'정상 전송'}</span></div>`;
+$('#day').innerHTML=`<h3>12월 ${sel}일 · 가상하나</h3>${b}${x.k==='auto'||!x.r?'':'<button class="link">RFID 확인에서 고치기</button>'}<p style="margin:0;font-size:12.5px;color:var(--ink-muted)">사유와 직접 입력은 RFID 확인에서 남깁니다. 여기서는 모아 보고 인쇄합니다.</p>`;}
+function sync(){document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.day===sel));}
+function render(){cal();day();const pc=document.getElementById('pcal');pc.innerHTML=document.getElementById('cal').innerHTML;pc.querySelectorAll('[aria-pressed]').forEach(e=>e.removeAttribute('aria-pressed'));}
+document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{sel=+b.dataset.day;sync();render();});
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{const v=b.dataset.view;$('#screen').style.display=v==='screen'?'grid':'none';$('#print').hidden=v!=='print';document.querySelectorAll('.mock [data-view]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.view===v));});
+render();
+</script></body></html>

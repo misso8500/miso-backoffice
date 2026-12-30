@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RFID 확인 · 청구 전 사유 기록 시안</title>
+<style>
+:root{--ink:#1f2328;--ink-muted:#57606a;--surface:#fff;--canvas:#f7f7f8;--sunken:#f1f2f4;--line:#e5e7eb;--line-strong:#d0d4da;--brand:#6f5a9f;--brand-soft:#f2eefa;--brand-line:#9585bd;
+--danger:#b42318;--danger-s:#fef3f2;--warn:#8a5a00;--warn-s:#fff8e6;--ok:#1a7f37;--ok-s:#edf7ef;--info:#2f5fb3;--info-s:#eef3fb}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.45 "Pretendard","Apple SD Gothic Neo",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.mock{position:sticky;top:0;z-index:20;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#2b2440;color:#fff;padding:8px 20px;font-size:13px}
+.mock b{margin-right:6px}.mock button{border:1px solid #6d6290;background:none;color:#fff;border-radius:999px;padding:3px 10px}.mock button[aria-pressed=true]{background:#fff;color:#2b2440}
+.page{max-width:1240px;margin:0 auto;padding:20px;display:grid;gap:14px}
+.top{display:flex;align-items:center;gap:12px}.top h1{font-size:20px;margin:0;font-weight:600}
+.month{display:flex;gap:4px;align-items:center;margin-left:auto;font-weight:600}.month button{border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;padding:4px 10px}
+.materials{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+.tag.mgr{background:#e3e8f5;color:#33467a}.cell .mg{font-size:11.5px;font-weight:600;color:#33467a}
+.drop{border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:10px 12px;display:grid;gap:6px}
+.drop>header{display:flex;align-items:center;gap:10px}.drop>header b{font-weight:600}.drop>header small{color:var(--ink-muted)}
+.drop>header button{margin-left:auto;border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;padding:4px 10px}
+.drop[data-done]{background:var(--ok-s);border-color:#b7dcc1}
+.files{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.files li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:baseline;font-size:13px}
+.files li i{font-style:normal;font-weight:600}.files li[data-on] i{color:var(--ok)}.files li:not([data-on]) i{color:var(--ink-muted)}
+.files li span small{color:var(--ink-muted)}.files li em{font-style:normal;color:var(--ink-muted);font-variant-numeric:tabular-nums}
+.hint{margin:2px 0 0;padding:6px 8px;border-radius:6px;background:var(--surface);border:1px dashed var(--line-strong);font-size:13px;color:var(--ink-muted)}
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:14px;align-items:start}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;position:sticky;top:52px}
+.list input{width:100%;border:0;border-bottom:1px solid var(--line);padding:9px 12px}
+.list ul{list-style:none;margin:0;padding:4px}
+.list li button{width:100%;display:flex;align-items:center;gap:8px;border:0;background:none;border-radius:6px;padding:7px 8px;text-align:left}
+.list li button[aria-current]{background:var(--brand-soft);font-weight:600}.list li button:hover{background:var(--sunken)}
+.badge{margin-left:auto;font-size:12px;min-width:22px;text-align:center;border-radius:10px;padding:0 6px}.badge.bad{background:var(--danger);color:#fff}.badge.ok{color:var(--ok)}
+.list .up{display:grid;gap:6px;padding:8px;border-top:1px solid var(--line)}.list .up button{border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;padding:6px}
+.list .up button.direct{border-color:var(--brand);color:var(--brand);font-weight:600}
+.main{background:var(--surface);border:1px solid var(--line);border-radius:8px;min-width:0}
+.head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:12px 16px;border-bottom:1px solid var(--line)}.head h2{margin:0;font-size:17px;font-weight:600}.head small{color:var(--ink-muted)}
+.tabs{display:flex;gap:2px;margin-left:auto;background:var(--sunken);border-radius:8px;padding:3px}.tabs button{border:0;background:none;border-radius:6px;padding:5px 14px}.tabs button[aria-selected=true]{background:var(--surface);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.tally{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.tally button{border:0;border-right:1px solid var(--line);background:var(--surface);padding:10px 16px;text-align:left;display:grid;min-width:0}.tally button:last-child{border-right:0}
+.tally strong{font-size:22px;font-weight:600;line-height:1.2}.tally span{color:var(--ink-muted);font-size:13px}
+.tally [data-k=ok]{background:var(--ok-s)}.tally [data-k=ok] strong{color:var(--ok)}.tally [data-k=auto]{background:var(--info-s)}.tally [data-k=auto] strong{color:var(--info)}
+.tally [data-k=reason]{background:var(--warn-s)}.tally [data-k=reason] strong{color:var(--warn)}.tally [data-k=miss]{background:var(--danger-s)}.tally [data-k=miss] strong{color:var(--danger)}
+.calwrap{display:grid;grid-template-columns:minmax(0,1fr) 330px}
+.cal{padding:12px 16px 16px;min-width:0}.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.wk+.wk{margin-top:3px}
+.wd{text-align:center;font-size:13px;font-weight:600;color:var(--ink-muted);padding:2px 0 4px}.wd.sun{color:var(--danger)}.wd.sat{color:var(--info)}
+.cell{min-height:84px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:4px 6px;text-align:left;display:flex;flex-direction:column;gap:2px;font-size:12px;min-width:0}
+.cell.blank{border:0;background:none}.cell.none{background:var(--canvas);color:var(--ink-muted)}
+.cell .n{font-weight:600;font-size:13px}.cell .p{color:var(--brand);font-variant-numeric:tabular-nums}
+.cell[data-r=miss]{background:var(--danger-s);border-color:#f3b8b2}.cell[data-r=reason]{background:var(--warn-s);border-color:#ecd49a}.cell[data-r=auto]{background:var(--info-s);border-color:#bfd0ee}.cell[data-r=done]{border-color:#b7dcc1}
+.cell[aria-pressed=true]{outline:2px solid var(--brand);outline-offset:1px}
+.tag{display:inline-flex;align-items:center;gap:3px;width:fit-content;max-width:100%;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 7px;white-space:nowrap}
+.tag.miss{background:#fde0dd;color:var(--danger)}.tag.reason{background:#fbe9bd;color:var(--warn)}.tag.auto{background:#dbe6f8;color:var(--info)}.tag.done{background:var(--ok-s);color:var(--ok)}.tag.out{background:#efe9fb;color:var(--brand)}
+.day{border-left:1px solid var(--line);padding:14px 16px;display:grid;gap:12px;align-content:start}
+.day h3{margin:0;font-size:16px;font-weight:600}
+.facts{display:grid;grid-template-columns:44px 1fr;gap:3px 10px;margin:0;font-size:13px}.facts dt{color:var(--ink-muted)}.facts dd{margin:0;font-variant-numeric:tabular-nums}
+.tags{display:flex;gap:4px;flex-wrap:wrap}
+.box{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px;background:var(--canvas)}
+.box p{margin:0;font-size:13px}.box .quiet{color:var(--ink-muted)}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:7px 6px;font-weight:600}.seg button+button{border-left:1px solid var(--line-strong)}.seg button[aria-pressed=true]{background:var(--brand);color:#fff}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+label.f{display:grid;gap:3px;font-size:12px;color:var(--ink-muted)}label.f input,label.f select{border:1px solid var(--line-strong);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--ink);font-size:14px;min-width:0}
+.btns{display:flex;gap:6px;flex-wrap:wrap}.btns button{border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;padding:6px 10px}
+.btns button.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.note{font-size:12.5px;color:var(--warn);background:var(--warn-s);border-radius:6px;padding:6px 8px;margin:0}
+.log{margin:0;padding:0;list-style:none;font-size:13px;color:var(--ink-muted);display:grid;gap:2px}.log b{color:var(--ink);font-weight:600}
+/* 인쇄 쪽 */
+.paper{background:#fff;border:1px solid var(--line-strong);margin:16px;padding:22px 26px;display:grid;gap:14px;box-shadow:0 1px 0 var(--line)}
+.ph{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:6px}.ph h2{margin:0;font-size:18px}.ph span{color:var(--ink-muted);font-size:13px}
+.ph .warn{margin-left:auto;color:var(--danger);font-weight:600;border:1px solid var(--danger);border-radius:4px;padding:0 6px}
+.paper h3{margin:0 0 4px;font-size:14px}.paper h3 small{font-weight:400;color:var(--ink-muted);margin-left:6px}
+.paper table{width:100%;border-collapse:collapse;font-size:13px}.paper th,.paper td{border:1px solid #c9ccd2;padding:5px 8px;text-align:left;vertical-align:top}.paper th{background:var(--sunken);font-weight:600}
+.paper td.t{font-variant-numeric:tabular-nums;white-space:nowrap}.paper .direct th{background:#efe9fb}
+.paper .auto{margin:0;font-size:12.5px;color:var(--ink-muted)}
+/* 일정 없는 날 기입 창 */
+dialog{border:0;border-radius:12px;padding:0;width:min(460px,94vw);box-shadow:0 12px 40px rgba(31,35,40,.25)}dialog::backdrop{background:rgba(31,35,40,.35)}
+dialog form{display:grid;gap:10px;padding:18px}dialog h3{margin:0;font-size:17px}dialog p{margin:0;color:var(--ink-muted);font-size:13px}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+.side{background:#fff;border-right:1px solid var(--line);padding:22px 16px;display:grid;gap:4px;align-content:start}
+.side .logo{font-size:22px;font-weight:700;margin:0}.side .sub{color:var(--ink-muted);font-size:13px;margin:0 0 14px}
+.side h4{margin:12px 0 4px;font-size:15px}.side a{display:block;padding:9px 12px;border-radius:8px;color:var(--ink-muted);text-decoration:none;font-size:14px}
+.side a[aria-current]{background:var(--brand);color:#fff;font-weight:600}
+.crumb{background:#fff;border-bottom:1px solid var(--line);padding:16px 20px;color:var(--ink-muted)}.crumb b{color:var(--ink)}
+@media(max-width:860px){.app{grid-template-columns:1fr}.side{display:none}}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}.list{position:static}.list ul{display:flex;overflow-x:auto}.list li button{white-space:nowrap}.calwrap{grid-template-columns:1fr}.day{border-left:0;border-top:1px solid var(--line)}.materials{grid-template-columns:1fr}
+.files li span small,.drop>header small{display:none}.cell .tag{font-size:0;padding:0;width:8px;height:8px;border-radius:50%}.cell .tag.miss{background:var(--danger)}.cell .tag.reason{background:var(--warn)}.cell .tag.auto{background:var(--info)}.cell .tag.done{background:var(--ok)}.cell .tag.out{background:var(--brand)}.tally{grid-template-columns:repeat(3,minmax(0,1fr))}.tally button:nth-child(3){border-right:0}.tally button:nth-child(n+4){border-top:1px solid var(--line)}.cell{min-height:56px}.cell .p{display:none}.paper{margin:8px;padding:14px}}
+.veil{position:fixed;inset:0;background:rgba(20,16,32,.45);opacity:0;pointer-events:none;transition:opacity .35s;z-index:40}.veil.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;left:0;right:0;top:0;z-index:41;background:#2b2440;color:#f4f1fb;transform:translateY(-105%);transition:transform .55s cubic-bezier(.2,.85,.25,1);box-shadow:0 18px 40px rgba(20,16,32,.35);max-height:88vh;overflow:auto}
+.drawer.on{transform:none}
+.drawer .in{max-width:1000px;margin:0 auto;padding:22px 24px 20px;display:grid;gap:14px}
+.drawer h3{margin:0;font-size:19px;font-weight:600}.drawer .lead{margin:0;color:#c9bfe3;font-size:14px}
+.prog{height:4px;border-radius:2px;background:#463c63;overflow:hidden}.prog i{display:block;height:100%;width:35%;background:linear-gradient(90deg,#b7a6ea,#fff);border-radius:2px;animation:sweep 1s ease-in-out infinite}
+@keyframes sweep{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+.drawer[data-phase=ready] .prog{display:none}.drawer[data-phase=loading] .diff,.drawer[data-phase=loading] .acts2{display:none}
+.diff{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.diff>li{background:#3a3156;border-radius:10px;padding:10px 14px;display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 14px}
+.drawer[data-phase=ready] .diff>li{animation:drop .4s cubic-bezier(.2,.85,.25,1) both}@keyframes drop{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
+.diff b{font-weight:600;color:#fff}.diff ul{margin:0;padding:0;list-style:none;display:grid;gap:3px;font-size:14px;font-variant-numeric:tabular-nums}
+.diff s{color:#9e93bd}.diff ins{text-decoration:none;color:#ffe08a;font-weight:600}.diff .k{display:inline-block;min-width:72px;font-size:12.5px;color:#b5aad3}
+.drawer .acts2{display:flex;gap:10px;justify-content:flex-end;align-items:center}
+.drawer .acts2 span{margin-right:auto;color:#c9bfe3;font-size:13px}
+.drawer .ok{background:#ffe08a;color:#2b2440;border:0;border-radius:8px;padding:10px 20px;font-weight:700;font-size:15px}.drawer .ok:disabled{opacity:.4}
+.drawer .no{background:none;border:1px solid #6d6290;color:#f4f1fb;border-radius:8px;padding:9px 16px}
+.cell.changed{animation:flash 1.6s ease-out 2}.tag.chg{background:var(--brand);color:#fff}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(111,90,159,.55)}100%{box-shadow:0 0 0 8px rgba(111,90,159,0)}}
+@media(max-width:860px){.diff>li{grid-template-columns:1fr}.drawer .in{padding:18px 16px}}
+@media(prefers-reduced-motion:reduce){.drawer,.veil{transition:none}.diff>li{animation:none!important}.prog i{animation:none;width:100%}.cell.changed{animation:none;outline:2px solid var(--brand)}}
+.done-bar{display:flex;gap:10px;align-items:center;background:var(--ok-s);border:1px solid #b7dcc1;border-radius:8px;padding:8px 12px;font-weight:600;color:var(--ok)}
+.done-bar[hidden]{display:none}.done-bar button{margin-left:auto;border:1px solid var(--line-strong);background:#fff;border-radius:6px;padding:4px 10px;color:var(--ink);font-weight:400}
+
+</style></head>
+<body>
+<div class="mock" role="toolbar" aria-label="시안 보기 전환">
+  <b>시안 1/2 · RFID 확인 (입력하는 곳)</b>
+  <span>파일:</span><button data-files="both" aria-pressed="true">두 파일</button><button data-files="worker">요양요원만</button><button data-files="realtime">실시간만</button>
+  <span style="margin-left:10px">날짜:</span>
+  <button data-day="3" aria-pressed="true">미전송</button><button data-day="9">210분+수정</button><button data-day="12">1일 2회</button><button data-day="16">종료미전송(빈칸)</button><button data-day="21">계획 외</button><button data-day="4">전송수정만</button><button data-day="11">관리자 방문</button><button data-day="10">사유 기록됨</button><span style="margin-left:10px">달력:</span><button id="mockCal">다시 올리기 연출</button>
+</div>
+<div class="app"><nav class="side" aria-label="메뉴"><p class="logo">miso</p><p class="sub">센터 운영 백오피스</p>
+<h4>이번 달 마감</h4><a>서비스 관리</a><a>서비스 매칭</a><a aria-current="page">RFID 확인</a><a>본인부담금</a><a>급여대장</a><a >청구 밑작업</a></nav><div>
+<div class="crumb">이번 달 마감 › <b>RFID 확인</b></div><main class="page">
+  <div class="top"><h1>RFID 확인</h1><div class="month"><button aria-label="이전 달">‹</button>2026년 12월<button aria-label="다음 달">›</button></div></div>
+
+  <section class="materials" aria-label="재료">
+    <div class="drop" id="drop" data-done>
+      <header><b>월 전체 전송내역</b><small>두 파일을 함께 끌어 놓거나 함께 고르세요</small><button type="button">다시 올리기</button></header>
+      <ul class="files" id="files"></ul>
+      <p class="hint" id="hint" hidden></p>
+    </div>
+    <div class="drop" data-done>
+      <header><b>급여제공 달력</b><small id="calInfo">12/29 등록 · 24명</small><button type="button" id="reCal">다시 올리기</button></header>
+    </div>
+    <div class="drop" data-done>
+      <header><b>서비스관리자 RFID</b><small>12/30 등록 · 31건</small><button type="button">다시 올리기</button></header>
+      <ul class="files"><li data-on><i>✓</i><span>달력 시간 밖 2 · 요원 다름 1</span><em>방문 없음 1명</em></li></ul>
+    </div>
+  </section>
+
+  <div class="veil" id="veil"></div>
+  <section class="drawer" id="drawer" data-phase="loading" role="dialog" aria-modal="true" aria-labelledby="drawerTitle"><div class="in">
+    <h3 id="drawerTitle">달력을 업데이트하고 있습니다</h3>
+    <p class="lead" id="drawerLead">새 달력 파일을 읽고 지난 달력과 비교하는 중입니다…</p>
+    <div class="prog"><i></i></div>
+    <ul class="diff">
+      <li><b>가상하나</b><ul>
+        <li><span class="k">12/08 시간</span><s>09:00–12:00</s> → <ins>13:00–16:00</ins></li>
+        <li><span class="k">12/15 요원</span><s>가상요원</s> → <ins>박가상</ins></li>
+        <li><span class="k">12/22 추가</span><ins>09:00–12:00 · 가상요원</ins></li></ul></li>
+      <li><b>가상둘</b><ul><li><span class="k">12/10 삭제</span><s>14:00–17:00 · 박가상</s></li></ul></li>
+      <li><b>가상다섯</b><ul><li><span class="k">12/03 시간</span><s>10:00–12:00</s> → <ins>10:30–12:30</ins></li><li><span class="k">12/17 시간</span><s>10:00–12:00</s> → <ins>10:30–12:30</ins></li></ul></li>
+      <li><b>가상여섯</b><ul><li><span class="k">신규</span><ins>12월 일정 12건</ins></li></ul></li>
+    </ul>
+    <div class="acts2"><span>확인을 누르면 이달 일정이 새 달력으로 바뀌고 변경 기록이 남습니다.</span><button class="no" id="cancelChg">취소</button><button class="ok" id="apply" disabled>확인하고 등록</button></div>
+  </div></section>
+  <div class="done-bar" id="doneBar" hidden>✓ 달력을 바꿨습니다 · 3명 변경 6건 · 신규 1명<button>카톡용 변경 일정표</button><button id="closeDone">닫기</button></div>
+  <div class="wrap">
+    <nav class="list" aria-label="수급자 명단">
+      <input type="search" placeholder="이름 검색" aria-label="이름 검색">
+      <ul>
+        <li><button>가상다섯<span class="badge ok">✓</span></button></li>
+        <li><button>가상둘<span class="badge bad">1</span></button></li>
+        <li><button aria-current="true">가상하나<span class="badge bad">4</span></button></li>
+      </ul>
+      <div class="up"><button class="direct" type="button" id="openDirect">일정 없는 날 기입</button><button type="button" id="reOne">이 수급자 달력 올리기</button><button type="button">이 수급자 RFID 올리기</button></div>
+    </nav>
+
+    <section class="main" aria-label="RFID 대조">
+      <div class="head"><h2>가상하나</h2><small>요양보호사 가상요원 · 방문요양</small>
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="true">달력</button><button role="tab" aria-selected="false">목록</button></div></div>
+      <div id="calView">
+        <div class="tally" role="group" aria-label="결과 숫자">
+          <button data-k="plan"><strong>14일</strong><span>계획</span></button>
+          <button data-k="ok"><strong>8</strong><span>정상 전송</span></button>
+          <button data-k="auto"><strong>2</strong><span>자동 포함</span></button>
+          <button data-k="reason"><strong>3</strong><span>사유 필요</span></button>
+          <button data-k="miss"><strong>1</strong><span>미전송</span></button>
+        </div>
+        <div class="calwrap">
+          <div class="cal" id="cal"></div>
+          <aside class="day" id="day" aria-live="polite"></aside>
+        </div>
+      </div>
+      
+    </section>
+  </div>
+</main></div></div>
+
+<dialog id="direct"><form method="dialog">
+  <h3>일정 없는 날 기입</h3>
+  <p>가상하나 · 달력에 일정이 없지만 서비스를 한 날입니다. 롱텀 급여청구에 직접 넣을 시간을 적어 두세요.</p>
+  <div class="row2"><label class="f">날짜<input type="date" value="2026-12-27"></label><label class="f">구분<select><option>태그미전송</option><option>시작미전송</option></select></label></div>
+  <div class="row2"><label class="f">시작<input type="time" value="10:00"></label><label class="f">종료<input type="time" value="12:00"></label></div>
+  <label class="f">요양보호사<select><option>가상요원</option><option>박가상</option></select></label>
+  <div class="row2"><label class="f">사유<select><option>병원 동행</option><option>외출 동행</option><option>장보기 동행</option><option>일정 변경</option><option>대체 근무</option><option>태그 미전송</option><option>기타</option></select></label><label class="f">메모<input placeholder="메모"></label></div>
+  <div class="btns" style="justify-content:flex-end"><button value="cancel">닫기</button><button class="primary" value="ok">기입 저장</button></div>
+</form></dialog>
+
+<script>
+const D=(d,o)=>({d,...o});
+// 가상 자료(실제 수급자 아님)
+const days={
+ 1:D(1,{p:'09:00–12:00',r:'ok'}),2:D(2,{p:'09:00–12:00',r:'ok'}),
+ 3:D(3,{p:'09:00–12:00',r:'miss',tags:[['miss','미전송']],kind:'miss'}),
+ 4:D(4,{p:'09:00–12:00',r:'auto',tags:[['auto','전송수정']],kind:'auto'}),
+ 7:D(7,{p:'09:00–12:00',r:'ok'}),8:D(8,{p:'09:00–12:00',r:'ok'}),
+ 9:D(9,{p:'09:00–12:30',r:'reason',tags:[['auto','전송수정'],['reason','210분 이상']],kind:'long'}),
+ 10:D(10,{p:'09:00–12:00',r:'done',tags:[['done','사유 기록됨']],kind:'done'}),
+ 11:D(11,{p:'09:00–12:00',r:'reason',mg:'관 09:10',tags:[['mgr','관리자 시간 밖']],kind:'mgr'}),
+ 12:D(12,{p:'09:00 · 14:00',r:'reason',tags:[['reason','1일 2회']],kind:'twice'}),
+ 14:D(14,{p:'09:00–12:00',r:'ok'}),15:D(15,{p:'09:00–12:00',r:'ok'}),
+ 16:D(16,{p:'09:00–12:00',r:'reason',tags:[['reason','종료미전송']],kind:'end'}),
+ 17:D(17,{p:'09:00–12:00',r:'ok'}),
+ 21:D(21,{p:'',r:'reason',tags:[['out','계획 외 전송']],kind:'out'}),
+};
+const reasons=['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','입원·일시중지','서비스 취소','기타'];
+const opt=reasons.map(r=>`<option>${r}</option>`).join('');
+let files='both',sel=3,claimKind='tag';
+const $=s=>document.querySelector(s);
+function renderFiles(){
+  const w=files!=='realtime',r=files!=='worker';
+  $('#files').innerHTML=`<li ${w?'data-on':''}><i>${w?'✓':'–'}</i><span>요양요원전송내역 <small>롱텀에서 고친 시간·전송수정일</small></span><em>${w?'12/30 14:20 · 995건':'없음'}</em></li>
+  <li ${r?'data-on':''}><i>${r?'✓':'–'}</i><span>실시간전송내용 <small>계획 외 전송 확인용</small></span><em>${r?'12/30 14:21 · 1,010건 · 계획 외 15건':'없음'}</em></li>`;
+  const h=$('#hint');
+  h.hidden=files==='both';
+  h.textContent=files==='worker'?'실시간전송내용을 함께 올리면 계획 외 전송도 확인합니다.':'요양요원전송내역을 올리면 롱텀에서 고친 시간과 전송수정일을 함께 봅니다.';
+}
+function renderCal(){
+  let h='<div class="wk">'+['월','화','수','목','금','토','일'].map((w,i)=>`<div class="wd ${i==5?'sat':i==6?'sun':''}">${w}</div>`).join('')+'</div>';
+  const cells=['<div class="cell blank"></div>'];
+  for(let d=1;d<=31;d++){const x=days[d];
+    if(!x){cells.push(`<div class="cell none"><span class="n">${d}</span></div>`);continue;}
+    cells.push(`<button class="cell" data-r="${x.r}" data-d="${d}" aria-pressed="${d==sel}"><span class="n">${d}</span>${x.p?`<span class="p">${x.p}</span>`:''}${x.mg?`<span class="mg">${x.mg}</span>`:''}${(x.tags||[]).map(([k,t])=>`<span class="tag ${k}">${t}</span>`).join('')}</button>`);}
+  while(cells.length%7)cells.push('<div class="cell blank"></div>');
+  for(let i=0;i<cells.length;i+=7)h+='<div class="wk">'+cells.slice(i,i+7).join('')+'</div>';
+  $('#cal').innerHTML=h;
+  $('#cal').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{sel=+b.dataset.d;syncMock();render();});
+}
+const reasonBox=(btn='사유 남기기',extra='')=>`<div class="row2"><label class="f">사유<select>${opt}</select></label><label class="f">메모<input placeholder="메모 (기타는 필수)"></label></div>${extra}<div class="btns"><button class="primary">${btn}</button></div>`;
+function renderDay(){
+  const x=days[sel],dd=`12월 ${sel}일`;let body='';
+  const tags=`<div class="tags">${(x.tags||[]).map(([k,t])=>`<span class="tag ${k}">${t}</span>`).join('')}</div>`;
+  if(x.kind==='miss'){
+    const out=files!=='worker';
+    body=`<dl class="facts"><dt>계획</dt><dd>09:00–12:00 · 가상요원</dd><dt>전송</dt><dd>없음</dd></dl>${tags}
+    <div class="box"><p><b>롱텀 급여청구에 직접 넣을 시간</b></p>
+      <div class="seg" role="group" aria-label="구분"><button data-ck="tag" aria-pressed="${claimKind=='tag'}">태그미전송</button><button data-ck="start" aria-pressed="${claimKind=='start'}">시작미전송</button></div>
+      ${claimKind=='start'?`<p class="note">롱텀 실전송내역에서 시작 시각을 확인해 적어 주세요.${out?' 실시간전송내용의 같은 날 전송(09:07–12:02)을 채워 두었습니다.':''}</p>`:''}
+      <div class="row2"><label class="f">시작<input type="time" value="${claimKind=='start'&&out?'09:07':'09:00'}"></label><label class="f">종료<input type="time" value="${claimKind=='start'&&out?'12:02':'12:00'}"></label></div>
+      <label class="f">요양보호사<select><option>가상요원</option><option>박가상</option></select></label>
+      ${reasonBox('기입하고 사유 남기기')}
+      <div class="btns"><button>수기 기록지</button></div></div>`;
+  } else if(x.kind==='auto'){
+    body=`<dl class="facts"><dt>계획</dt><dd>09:00–12:00</dd><dt>전송</dt><dd>09:02–11:58 <small>(처음 13:40)</small></dd></dl>${tags}
+    <div class="box"><p><b>자동 포함 · 12/05 수정</b></p><p class="quiet">롱텀에서 고친 시간으로 청구됩니다. 따로 할 일은 없습니다.</p></div>`;
+  } else if(x.kind==='long'){
+    body=`<dl class="facts"><dt>계획</dt><dd>09:00–12:30</dd><dt>전송</dt><dd>08:55–12:40 · 225분</dd></dl>${tags}
+    <div class="box"><p><b>210분 이상 전송</b> · 사유를 남겨야 청구 점검이 끝납니다.</p><p class="quiet">전송수정(12/10 수정)은 자동 포함됩니다.</p>${reasonBox()}</div>`;
+  } else if(x.kind==='twice'){
+    body=`<dl class="facts"><dt>오전</dt><dd>09:00–11:00 · 가상요원</dd><dt>오후</dt><dd>14:00–15:30 · 가상요원</dd></dl>${tags}
+    <div class="box"><p><b>1일 2회 전송</b> · 그날 한 번만 적으면 두 방문 모두에 남습니다.</p>${reasonBox('그날 방문 모두에 사유 남기기')}</div>`;
+  } else if(x.kind==='end'){
+    body=`<dl class="facts"><dt>계획</dt><dd>09:00–12:00</dd><dt>전송</dt><dd>09:01–<b style="color:var(--danger)">종료 없음</b></dd></dl>${tags}
+    <div class="box"><p class="note">롱텀에서 종료 시각을 먼저 입력해 주세요. 입력한 뒤 요양요원전송내역을 다시 올리면 그 시각이 들어옵니다.</p>${reasonBox()}</div>`;
+  } else if(x.kind==='out'){
+    body=`<dl class="facts"><dt>계획</dt><dd>없음</dd><dt>전송</dt><dd>13:10–15:05 · 미사용</dd></dl>${tags}
+    <div class="box"><p><b>계획 외 전송</b> · 일정이 없어 쓰지 못한 전송입니다. 실제 서비스였는지 사유를 남겨 주세요.</p>
+    ${reasonBox('사유 남기기','<div class="btns"><button>이 시간으로 일정 없는 날 기입</button></div>')}</div>`;
+  } else if(x.kind==='mgr'){
+    body=`<dl class="facts"><dt>계획</dt><dd>09:00–12:00 · 가상요원</dd><dt>전송</dt><dd>09:00–12:00 · 정상</dd></dl>
+    <div class="box"><p><b>서비스관리자 방문</b> · 08:50–09:10 · 가상관리자</p><p class="quiet">그날 달력 09:00–12:00 · 요양보호사 가상요원</p><div class="tags"><span class="tag mgr">달력 시간 밖</span></div>
+    <div class="row2"><label class="f">사유<select><option>롱텀에서 수정함</option><option>달력 수정함</option><option>기타</option></select></label><label class="f">메모<input placeholder="메모 (기타는 필수)"></label></div>
+    <div class="btns"><button class="primary">사유 저장</button></div></div>`;
+  } else if(x.kind==='done'){
+    body=`<dl class="facts"><dt>계획</dt><dd>09:00–12:00</dd><dt>전송</dt><dd>09:00–12:58 · 238분</dd></dl><div class="tags"><span class="tag done">사유 기록됨</span><span class="tag reason">210분 이상</span></div>
+    <ul class="log"><li><b>12/22 담당자</b> · 병원 동행 · 정형외과 정기 진료</li></ul><div class="btns"><button>사유 고치기</button></div>`;
+  } else body=`<dl class="facts"><dt>계획</dt><dd>${x.p}</dd><dt>전송</dt><dd>${x.p}</dd></dl><p class="quiet" style="margin:0;color:var(--ink-muted)">정상 전송</p>`;
+  $('#day').innerHTML=`<h3>${dd}</h3>${body}`;
+  $('#day').querySelectorAll('[data-ck]').forEach(b=>b.onclick=()=>{claimKind=b.dataset.ck;renderDay();});
+}
+function renderPrint(){
+  $('#printView').innerHTML=`<article class="paper">
+  <header class="ph"><h2>가상하나</h2><span>L0000000000</span><span>2026년 12월</span><span class="warn">사유 미기록 1건</span></header>
+  <section class="direct"><h3>급여청구 직접 입력 <small>롱텀 급여청구 화면에 이 시간을 넣습니다</small></h3>
+  <table><thead><tr><th>날짜</th><th>구분</th><th>시작~종료</th><th>요양보호사</th><th>사유</th></tr></thead><tbody>
+  <tr><td class="t">12/03(목)</td><td>태그미전송</td><td class="t">09:00–12:00</td><td>가상요원</td><td>태그 미전송 · 카드 두고 옴</td></tr>
+  <tr><td class="t">12/27(일)</td><td>시작미전송 <small>(일정 없음)</small></td><td class="t">10:00–12:00</td><td>가상요원</td><td>병원 동행</td></tr></tbody></table></section>
+  <section><h3>사유 기록 <small>미전송 · 210분 이상 · 1일 2회 · 계획 외 전송</small></h3>
+  <table><thead><tr><th>날짜</th><th>항목</th><th>시간</th><th>사유</th><th>메모</th><th>기록</th></tr></thead><tbody>
+  <tr><td class="t">12/09(수)</td><td>210분 이상 · 전송수정</td><td class="t">08:55–12:40</td><td>병원 동행</td><td>내과 검진</td><td>12/22 담당자</td></tr>
+  <tr><td class="t">12/10(목)</td><td>210분 이상</td><td class="t">09:00–12:58</td><td>병원 동행</td><td>정형외과 정기 진료</td><td>12/22 담당자</td></tr>
+  <tr><td class="t">12/12(토)</td><td>1일 2회</td><td class="t">09:00–11:00 / 14:00–15:30</td><td>장보기 동행</td><td></td><td>12/22 담당자</td></tr>
+  <tr><td class="t">12/16(수)</td><td>종료미전송</td><td class="t">09:01–(롱텀 입력 필요)</td><td style="color:var(--danger);font-weight:600">미기록</td><td></td><td></td></tr>
+  <tr><td class="t">12/21(월)</td><td>계획 외 전송</td><td class="t">13:10–15:05</td><td>외출 동행</td><td>보호자 요청</td><td>12/22 담당자</td></tr></tbody></table></section>
+  <p class="auto">자동 포함(전송수정) 12/04 09:02–11:58 (12/05 수정) · 12/09 08:55–12:40 (12/10 수정)</p>
+  </article>`;
+}
+function syncMock(){document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.day===sel));document.querySelectorAll('[data-files]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.files===files));}
+function render(){renderFiles();renderCal();renderDay();}
+document.querySelectorAll('[data-files]').forEach(b=>b.onclick=()=>{files=b.dataset.files;syncMock();render();});
+document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{sel=+b.dataset.day;syncMock();render();});
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#calView').hidden=b.dataset.tab!=='cal';$('#printView').hidden=b.dataset.tab!=='print';});
+$('#openDirect').onclick=()=>$('#direct').showModal();
+const dr=$('#drawer'),veil=$('#veil'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const openChange=()=>{$('#doneBar').hidden=true;dr.dataset.phase='loading';$('#drawerTitle').textContent='달력을 업데이트하고 있습니다';$('#drawerLead').textContent='새 달력 파일을 읽고 지난 달력과 비교하는 중입니다…';$('#apply').disabled=true;
+  veil.classList.add('on');dr.classList.add('on');
+  setTimeout(()=>{dr.dataset.phase='ready';$('#drawerTitle').textContent='달력 변경 내용을 확인해 주세요';$('#drawerLead').textContent='3명 일정이 바뀌고 1명이 새로 등록됩니다. 바뀐 방문만 보여 드립니다.';
+    dr.querySelectorAll('.diff>li').forEach((li,i)=>li.style.animationDelay=reduce?'0s':(i*90)+'ms');$('#apply').disabled=false;$('#apply').focus();},reduce?0:1300);};
+const closeDrawer=()=>{dr.classList.remove('on');veil.classList.remove('on');};
+$('#reCal').onclick=openChange;$('#reOne').onclick=openChange;
+$('#cancelChg').onclick=closeDrawer;veil.onclick=closeDrawer;
+$('#apply').onclick=()=>{closeDrawer();
+  days[8]={d:8,p:'13:00–16:00',r:'ok',tags:[['chg','변경']]};days[15]={d:15,p:'09:00–12:00',r:'ok',tags:[['chg','요원 변경']]};days[22]={d:22,p:'09:00–12:00',r:'ok',tags:[['chg','추가']]};
+  setTimeout(()=>{$('#doneBar').hidden=false;$('#calInfo').textContent='12/30 등록 · 25명';renderCal();[8,15,22].forEach(d=>document.querySelector(`[data-d="${d}"]`).classList.add('changed'));},reduce?0:560);};
+$('#closeDone').onclick=()=>$('#doneBar').hidden=true;
+$('#mockCal').onclick=()=>$('#reCal').click();
+render();
+</script>
+</body></html>

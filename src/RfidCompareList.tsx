@@ -19,14 +19,15 @@ function Bar({ entry }: { entry: ReviewCase }) {
   </div>;
 }
 
-export default function RfidCompareList({ cases, openKey, onToggle, filter, renderActions }: {
+export default function RfidCompareList({ cases, openKey, onToggle, filter, claim = false, renderActions }: {
   cases: ReviewCase[];
   openKey: string;
   onToggle: (key: string) => void;
   filter: CompareFilter;
+  claim?: boolean;
   renderActions?: (entry: ReviewCase) => ReactNode;
 }) {
-  const rows = cases.filter(c => matchesFilter(c, filter) && !(filter !== 'all' && visitResult(c).kind === 'wait'))
+  const rows = cases.filter(c => matchesFilter(c, filter, claim) && !(filter !== 'all' && visitResult(c).kind === 'wait'))
     .sort((a, b) => a.item.date.localeCompare(b.item.date) || (a.item.plan?.start ?? '').localeCompare(b.item.plan?.start ?? ''));
   return <div className="rfid-cmp-listview">
     <div className="rfid-cmp-legend"><span data-k="plan">계획</span><span data-k="ok">전송</span></div>
@@ -40,7 +41,7 @@ export default function RfidCompareList({ cases, openKey, onToggle, filter, rend
             <td className="rfid-cmp-time">{planText(entry)}</td>
             <td className="rfid-cmp-time" data-tone={r.resolved ? undefined : r.kind}>{sentText(entry)}</td>
             <td className="rfid-cmp-barcell"><Bar entry={entry}/></td>
-            <td><ResultChip entry={entry}/></td>
+            <td><ResultChip entry={entry} claim={claim}/></td>
           </tr>
           {open && <tr className="rfid-cmp-act"><td colSpan={5}>{renderActions?.(entry)}</td></tr>}
         </Fragment>;

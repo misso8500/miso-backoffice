@@ -21,12 +21,30 @@
 .cp-table th, .cp-table td { border: 1px solid var(--line-strong); padding: 3pt 4pt; text-align: left; }
 .cp-none { color: var(--state-success); }
 .cp-sub { margin: 10pt 0 2pt; font-size: 10pt; }
+.cp-sub small { font-weight: var(--weight-regular); color: var(--ink-muted); margin-left: 4pt; }
+/* 2026-12~ 인쇄: 사유 미기록 배지, 급여청구 직접 입력 표, 사유 기록 표, 자동 포함 줄. */
+.cp-warn { color: var(--state-danger); font-weight: var(--weight-strong); border: 1px solid var(--state-danger); border-radius: 4px; padding: 0 4pt; }
+.cp-direct th { background: var(--brand-soft); }
+.cp-table th { font-weight: var(--weight-strong); }
+.cp-t { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cp-missing { color: var(--state-danger); font-weight: var(--weight-strong); }
+.cp-auto { margin: 8pt 0 0; font-size: 9pt; color: var(--ink-muted); }
+
+/* 2026-12~ 요약 줄(이번 달·수급자별). 0건은 흐리게. */
+.claim-sum, .claim-counts { margin: 0; display: inline-flex; flex-wrap: wrap; gap: 2px 0; font-size: var(--text-small); }
+.claim-counts { color: var(--ink-muted); font-size: var(--text-caption); }
+.claim-sum [data-k=missing], .claim-counts [data-k=missing] { color: var(--state-danger); font-weight: var(--weight-strong); }
+.claim-sum [data-k=claims], .claim-counts [data-k=claims] { color: var(--brand); }
+.claim-sum [data-k=reasoned] { color: var(--state-warning); }
+.claim-sum [data-k=auto] { color: var(--info-text); }
+.claim-sum [data-zero], .claim-counts [data-zero] { color: var(--ink-muted); font-weight: var(--weight-regular); }
+.claim-direct b { color: var(--brand); }
 
 /* 청구 밑작업 달력 화면. 시안 tmp/mockups/claim-prep-calendar.html */
 .claim-prep button { font: inherit; }
 .claim-alert { color: var(--state-danger); margin: 8px 0; }
 .claim-notice { color: var(--state-success); margin: 8px 0; }
-.claim-materials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
+.claim-materials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
 .claim-material { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 10px 12px; }
 .claim-material span { color: var(--ink-muted); font-size: var(--text-small); }
 .claim-material button { margin-left: auto; }
@@ -71,6 +89,7 @@
 .claim-chip[data-tone=open] { background: var(--state-danger-surface); color: var(--state-danger); }
 .claim-chip[data-tone=reason] { background: var(--state-warning-surface); color: var(--state-warning); }
 .claim-chip[data-tone=fixed], .claim-chip[data-tone=mgr] { background: var(--info-surface); color: var(--info-text); }
+.claim-chip[data-tone=direct] { background: var(--brand-soft); color: var(--brand); }
 .claim-chip[data-tone=ok] { background: var(--state-success-surface); color: var(--state-success); }
 .claim-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
 .claim-panel header { display: flex; align-items: center; gap: 8px; }

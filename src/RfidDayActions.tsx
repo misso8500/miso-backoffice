@@ -1,51 +1,170 @@
 import { useEffect, useState } from 'react';
 import { reasons, type ReviewCase } from '../shared/calendar-exceptions.mjs';
 import { visitResult } from '../shared/rfid-compare-view.mjs';
+import { CLAIM_FLAGS } from '../shared/calendar-comparison.mjs';
+import { claimBox, md } from './lib/rfid-claim-view';
 import './design/rfid-compare.css';
 
-type Decision = { reason: string; note: string; done: boolean };
+export type ClaimInput = { kind: '태그미전송' | '시작미전송'; start: string; end: string; workerId: string };
+export type Decision = { reason: string; note: string; done: boolean; claim?: ClaimInput; sameDay?: true };
+export type Worker = { id: string; name: string };
+type Span = { start: string; end: string };
 const LONGTERM_FIX = '전산 정정';
+// 미전송 방문을 청구 입력 없이 닫는 사유. 청구하지 않는 방문이라 시간·요양보호사를 받지 않는다.
+const NO_CLAIM_REASONS = ['서비스 취소', '입원·일시중지'];
 const MANUAL_BLOCKED = ['수급자 확인', '연결 확인', '예정', '진행 중'];
 const shortDay = (iso: string) => { const d = new Date(new Date(iso).getTime() + 9 * 3600000).toISOString(); return `${d.slice(5, 7)}/${d.slice(8, 10)}`; };
+const hm = (stamp?: string | null) => stamp ? stamp.slice(11, 16) : '';
 
-// 그날 패널·목록 펼침의 조치 세 가지와 기록.
-export default function RfidDayActions({ entry, disabled, onManual, onSave, onDirty }: {
+function ReasonFields({ reason, note, disabled, onReason, onNote }: { reason: string; note: string; disabled: boolean; onReason: (v: string) => void; onNote: (v: string) => void }) {
+  return <div className="rfid-cmp-row2">
+    <label className="rfid-cmp-f">사유<select aria-label="사유" value={reason} disabled={disabled} onChange={e => onReason(e.target.value)}>
+      <option value="">사유 선택</option>
+      {reasons.map(v => <option key={v}>{v}</option>)}
+    </select></label>
+    <label className="rfid-cmp-f">메모<input aria-label="메모" placeholder={reason === '기타' ? '메모 (필수)' : '메모'} value={note} maxLength={500} disabled={disabled} onChange={e => onNote(e.target.value)}/></label>
+  </div>;
+}
+
+// 그날 패널·목록 펼침의 처리 영역과 기록.
+// claimRules 달(2026-12~)은 항목마다 다른 처리(청구 입력·사유·자동 포함)를, 예전 달은 조치 세 가지를 보인다.
+export default function RfidDayActions({ entry, disabled, onManual, onSave, onDirty, claimRules = false, workers, outside, sameDayLead = true, onDirect }: {
   entry: ReviewCase;
   disabled: boolean;
   onManual: (entry: ReviewCase) => void;
   onSave: (d: Decision) => Promise<void>;
   onDirty?: (dirty: boolean) => void;
+  claimRules?: boolean;
+  /** 근로자 명부(사용 중인 사람). 불러오는 중이면 undefined. */
+  workers?: Worker[];
+  /** 같은 날 계획 외 전송 시각. 시작미전송의 기본값이 된다. */
+  outside?: Span;
+  /** 1일 2회는 그날 첫 방문에만 입력 칸을 둔다. */
+  sameDayLead?: boolean;
+  onDirect?: (init: { date: string; start: string; end: string }) => void;
 }) {
+  const plan = entry.item.plan, actual = entry.item.actual;
   const [reason, setReason] = useState(''), [note, setNote] = useState('');
-  const dirty = !!reason || !!note.trim();
+  const [kind, setKind] = useState<ClaimInput['kind']>('태그미전송');
+  const planSpan = { start: plan?.start ?? '09:00', end: plan?.end ?? '12:00' };
+  const [times, setTimes] = useState<Span>(planSpan);
+  const [workerId, setWorkerId] = useState('');
+  const [editing, setEditing] = useState(false);
+  // 계획의 요양보호사가 명부에 있을 때만 미리 고른다. 없으면 직접 골라야 저장된다.
+  const fallback = workers?.find(w => w.name === plan?.worker)?.id ?? '';
+  // 사유·메모뿐 아니라 구분·시각·요양보호사를 바꿔도 저장 전 변경으로 본다.
+  const dirty = !!reason || !!note.trim() || kind !== '태그미전송' || times.start !== planSpan.start || times.end !== planSpan.end || (!!workerId && workerId !== fallback);
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   useEffect(() => () => onDirty?.(false), [onDirty]);
   const r = visitResult(entry);
-  const actionable = r.kind === 'edit' || r.kind === 'miss';
-  const save = (d: Decision) => { void onSave(d).then(() => { setReason(''); setNote(''); }, () => {}); };
+  const reset = () => { setReason(''); setNote(''); setEditing(false); setKind('태그미전송'); setTimes(planSpan); setWorkerId(''); };
+  const save = (d: Decision) => { void onSave(d).then(reset, () => {}); };
   const invalid = disabled || !reason || (reason === '기타' && !note.trim());
+  const log = !!entry.history.length && <ul className="rfid-cmp-log">
+    {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.reason, event.note].filter(Boolean).join(' · ')}</li>)}
+  </ul>;
+  const manual = !entry.orphan && !entry.item.flags.some(f => MANUAL_BLOCKED.includes(f)) &&
+    <button type="button" disabled={disabled} onClick={() => onManual(entry)}>수기 기록지</button>;
+
+  if (!claimRules || claimBox(entry) === 'edit') {
+    const actionable = r.kind === 'edit' || r.kind === 'miss';
+    return <div className="rfid-cmp-actions">
+      {r.kind === 'ok' && <p className="rfid-cmp-quiet">정상 전송</p>}
+      {actionable && <div className="rfid-cmp-acts">
+        <div className="rfid-cmp-actrow">
+          {manual}
+          <button type="button" disabled={disabled} onClick={() => save({ reason: LONGTERM_FIX, note: '', done: true })}>롱텀에서 수정함</button>
+        </div>
+        <div className="rfid-cmp-actrow">
+          <select aria-label="사유" value={reason} disabled={disabled} onChange={e => setReason(e.target.value)}>
+            <option value="">사유 선택</option>
+            {reasons.map(v => <option key={v}>{v}</option>)}
+          </select>
+          <input aria-label="메모" placeholder={reason === '기타' ? '메모 (필수)' : '메모'} value={note} maxLength={500} disabled={disabled} onChange={e => setNote(e.target.value)}/>
+        </div>
+        <div className="rfid-cmp-actrow">
+          <button type="button" className="rfid-cmp-primary" disabled={invalid} onClick={() => save({ reason, note, done: true })}>사유 남기기</button>
+          <button type="button" disabled={invalid} onClick={() => save({ reason, note, done: false })}>처리 중으로 저장</button>
+        </div>
+      </div>}
+      {log}
+    </div>;
+  }
+
+  const box = claimBox(entry);
+  const claim = entry.history.at(-1)?.claim;
+  const fixedNote = r.correctedAt && box !== 'auto' && <p className="rfid-cmp-quiet">전송수정({md(r.correctedAt)} 수정)은 자동 포함됩니다.</p>;
+  const recorded = !entry.open && !editing;
+  const fix = recorded && (box === 'claim' || box === 'twice' || box === 'end' || box === 'reason') && entry.history.length > 0 &&
+    <div className="rfid-cmp-actrow"><button type="button" disabled={disabled} onClick={() => setEditing(true)}>사유 고치기</button></div>;
+  const claimLine = claim && <p className="rfid-cmp-claimline"><b>청구 입력</b> {claim.kind} · {claim.start}–{claim.end} · {claim.worker.name}</p>;
+
+  if (box === 'wait') return <div className="rfid-cmp-actions">{log}</div>;
+  if (box === 'ok') return <div className="rfid-cmp-actions"><p className="rfid-cmp-quiet">정상 전송</p>{log}</div>;
+  if (box === 'auto') return <div className="rfid-cmp-actions">
+    <div className="rfid-cmp-box" data-tone="auto"><p><b>자동 포함 · {md(r.correctedAt ?? '')} 수정</b></p><p className="rfid-cmp-quiet">롱텀에서 고친 시간으로 청구됩니다. 따로 할 일은 없습니다.</p></div>
+    {log}
+  </div>;
+  if (box === 'dup') return <div className="rfid-cmp-actions">
+    <p className="rfid-cmp-quiet">중복 전송 · 같은 방문을 한 번 더 보낸 전송입니다. 따로 할 일은 없습니다.</p>{log}
+  </div>;
+
+  if (box === 'claim') {
+    const defaults = (k: ClaimInput['kind']) => k === '시작미전송' && outside ? outside : planSpan;
+    const choose = (k: ClaimInput['kind']) => { setKind(k); setTimes(defaults(k)); };
+    const picked = workers?.some(w => w.id === workerId) ? workerId : fallback;
+    const noClaim = NO_CLAIM_REASONS.includes(reason);
+    const bad = invalid || (!noClaim && (!picked || !times.start || !times.end || times.start >= times.end));
+    const label = noClaim ? '사유 남기기' : !picked && !invalid ? '요양보호사를 골라 주세요' : '기입하고 사유 남기기';
+    return <div className="rfid-cmp-actions">
+      {claimLine}
+      {recorded ? fix : <div className="rfid-cmp-box" data-tone="miss">
+        <p><b>{noClaim ? '청구하지 않는 방문' : '롱텀 급여청구에 직접 넣을 시간'}</b></p>
+        {noClaim ? <p className="rfid-cmp-note">취소한 방문은 일정 변경에서 취소로 기록해 주세요.</p> : <>
+        <div className="rfid-cmp-seg" role="group" aria-label="구분">
+          {(['태그미전송', '시작미전송'] as const).map(k => <button type="button" key={k} aria-pressed={kind === k} disabled={disabled} onClick={() => choose(k)}>{k}</button>)}
+        </div>
+        {kind === '시작미전송' && <p className="rfid-cmp-note">롱텀 실전송내역에서 시작 시각을 확인해 적어 주세요.{outside ? ` 실시간전송내용의 같은 날 전송(${outside.start}–${outside.end})을 채워 두었습니다.` : ''}</p>}
+        <div className="rfid-cmp-row2">
+          <label className="rfid-cmp-f">시작<input aria-label="시작" type="time" value={times.start} disabled={disabled} onChange={e => setTimes(t => ({ ...t, start: e.target.value }))}/></label>
+          <label className="rfid-cmp-f">종료<input aria-label="종료" type="time" value={times.end} disabled={disabled} onChange={e => setTimes(t => ({ ...t, end: e.target.value }))}/></label>
+        </div>
+        <label className="rfid-cmp-f">요양보호사<select aria-label="요양보호사" value={picked} disabled={disabled || !workers?.length} onChange={e => setWorkerId(e.target.value)}>
+          {workers ? workers.length ? <><option value="">요양보호사 선택</option>{workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</> : <option value="">근로자 명부에 고를 사람이 없습니다</option> : <option value="">근로자 명부를 불러오는 중</option>}
+        </select></label>
+        </>}
+        <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote}/>
+        <div className="rfid-cmp-actrow">
+          <button type="button" className="rfid-cmp-primary" disabled={bad} onClick={() => save(noClaim ? { reason, note, done: true } : { reason, note, done: true, claim: { kind, start: times.start, end: times.end, workerId: picked } })}>{label}</button>
+          {manual}
+        </div>
+      </div>}
+      {log}
+    </div>;
+  }
+
+  // 1일 2회 · 210분 이상 · 종료미전송 · 계획 외 전송: 사유와 메모만 남긴다.
+  const twice = box === 'twice';
+  const endBlank = entry.item.flags.includes(CLAIM_FLAGS.endBlank);
+  const outsideFlag = entry.item.flags.includes(CLAIM_FLAGS.outside);
+  const head = twice ? <p><b>1일 2회 전송</b> · 그날 한 번만 적으면 두 방문 모두에 남습니다.</p>
+    : box === 'end' ? endBlank ? <p className="rfid-cmp-note">롱텀에서 종료 시각을 먼저 입력해 주세요. 입력한 뒤 요양요원전송내역을 다시 올리면 그 시각이 들어옵니다.</p>
+      : <p><b>종료미전송</b> · 사유를 남겨야 청구 점검이 끝납니다.</p>
+    : outsideFlag ? <p><b>계획 외 전송</b> · 일정이 없어 쓰지 못한 전송입니다. 실제 서비스였는지 사유를 남겨 주세요.</p>
+    : <p><b>210분 이상 전송</b> · 사유를 남겨야 청구 점검이 끝납니다.</p>;
+  if (twice && !sameDayLead && entry.open) return <div className="rfid-cmp-actions"><p className="rfid-cmp-quiet">1일 2회 · 같은 날 첫 방문에서 함께 남깁니다.</p>{log}</div>;
   return <div className="rfid-cmp-actions">
-    {r.kind === 'ok' && <p className="rfid-cmp-quiet">정상 전송</p>}
-    {actionable && <div className="rfid-cmp-acts">
+    {recorded ? <>{fixedNote}{fix}</> : <div className="rfid-cmp-box" data-tone="reason">
+      {head}
+      {fixedNote}
+      <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote}/>
       <div className="rfid-cmp-actrow">
-        {!entry.orphan && !entry.item.flags.some(f => MANUAL_BLOCKED.includes(f)) &&
-          <button type="button" disabled={disabled} onClick={() => onManual(entry)}>수기 기록지</button>}
-        <button type="button" disabled={disabled} onClick={() => save({ reason: LONGTERM_FIX, note: '', done: true })}>롱텀에서 수정함</button>
+        <button type="button" className="rfid-cmp-primary" disabled={invalid} onClick={() => save(twice ? { reason, note, done: true, sameDay: true } : { reason, note, done: true })}>{twice ? '그날 방문 모두에 사유 남기기' : '사유 남기기'}</button>
       </div>
-      <div className="rfid-cmp-actrow">
-        <select aria-label="사유" value={reason} disabled={disabled} onChange={e => setReason(e.target.value)}>
-          <option value="">사유 선택</option>
-          {reasons.map(v => <option key={v}>{v}</option>)}
-        </select>
-        <input aria-label="메모" placeholder={reason === '기타' ? '메모 (필수)' : '메모'} value={note} maxLength={500} disabled={disabled} onChange={e => setNote(e.target.value)}/>
-      </div>
-      <div className="rfid-cmp-actrow">
-        <button type="button" className="rfid-cmp-primary" disabled={invalid} onClick={() => save({ reason, note, done: true })}>사유 남기기</button>
-        <button type="button" disabled={invalid} onClick={() => save({ reason, note, done: false })}>처리 중으로 저장</button>
-      </div>
+      {outsideFlag && !plan && actual?.end && onDirect && <div className="rfid-cmp-actrow">
+        <button type="button" disabled={disabled} onClick={() => onDirect({ date: entry.item.date, start: hm(actual.start), end: hm(actual.end) })}>이 시간으로 일정 없는 날 기입</button>
+      </div>}
     </div>}
-    {!!entry.history.length && <ul className="rfid-cmp-log">
-      {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.reason, event.note].filter(Boolean).join(' · ')}</li>)}
-    </ul>}
+    {log}
   </div>;
 }

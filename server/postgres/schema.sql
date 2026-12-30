@@ -523,6 +523,19 @@ CREATE TABLE IF NOT EXISTS work_rfid_recipient_replacements (
 ALTER TABLE work_rfid_recipient_replacements ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON work_rfid_recipient_replacements FROM PUBLIC, anon, authenticated;
 
+CREATE TABLE IF NOT EXISTS work_rfid_sources (
+  month TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('worker','realtime')),
+  file_name TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (month, version, source)
+);
+ALTER TABLE work_rfid_sources ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON work_rfid_sources FROM PUBLIC, anon, authenticated;
+
 CREATE TABLE IF NOT EXISTS work_rfid_months (
   month TEXT NOT NULL,
   recipient_id TEXT NOT NULL REFERENCES recipients(id),

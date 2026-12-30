@@ -1,4 +1,4 @@
-// 청구 밑작업(R6): summary, unresolved warning line, marked-only toggle, print bundle, material line without RFID data.
+// 청구 밑작업(R6): summary (2026-12~ 요약 줄과 그 전 달 칩), unresolved warning line, marked-only toggle, print bundle, material line without RFID data.
 // Real API on a throwaway SQLite; only /api/work/claim-prep is replaced with fictional data.
 import assert from 'node:assert/strict';
 import {createServer as httpServer} from 'node:http';
@@ -37,10 +37,14 @@ const data=month=>({month,through:`${month}-28T23:59`,rfidVersion:1,longterm:lon
   {key:'L1',name:'가상 가',careNumber:'L0000000001',hasCalendar:true,open:1,reasoned:0,corrected:1,managerOpen:1,managerReasoned:0,
     changes:[{id:'c1',date:`${month}-05`,kind:'time',before:{date:`${month}-05`,start:'09:00',end:'10:00'},after:{date:`${month}-05`,start:'13:00',end:'14:00'},reason:'병원 동행',actorName:'직원A',createdAt:'2026-01-01T00:00:00Z'}],
     manager:[mgr(`${month}-04`,{start:'08:30',end:'08:50',result:'outside',mark:'open'}),mgr(`${month}-11`)],
-    days:[day(`${month}-02`,{mark:'open',flags:['전송 없음'],actual:null,review:{signature:'s2',previous:0,orphan:false,open:true,status:''}}),day(`${month}-04`),
+    days:[day(`${month}-02`,{mark:'open',flags:['전송기록 없음'],actual:null,review:{signature:'s2',previous:0,orphan:false,open:true,status:''}}),day(`${month}-04`),
       day(`${month}-05`,{plan:{start:'13:00',end:'14:00',worker:'직원',original:{start:'09:00',end:'10:00',worker:'직원'},changeId:'c1'}}),
-      day(`${month}-08`,{corrected:{at:`${month}-09 10:00`,key:'corrected|x',reason:'',note:''}})]},
-  {key:'L2',name:'가상 나',careNumber:'L0000000002',hasCalendar:true,open:0,reasoned:1,days:[day(`${month}-03`,{mark:'reason',flags:['시각 차이'],reason:'수기 제공기록'})],changes:[],manager:[]},
+      day(`${month}-08`,{corrected:{at:`${month}-09 10:00`,key:'corrected|x',reason:'',note:''}})],
+    claims:[{date:`${month}-06`,kind:'시작미전송',start:'10:00',end:'12:00',worker:'가상요원',reason:'병원 동행',note:'',direct:true}],
+    reasonLog:[{date:`${month}-02`,flags:['전송 없음'],time:'09:00–10:00',reason:'',note:'',actor:'',at:''},{date:`${month}-04`,flags:['관리자 방문 · 달력 시간 밖'],time:'08:30–08:50 · 관리자',reason:'',note:'',actor:'',at:''}],
+    autoIncluded:[{date:`${month}-08`,time:'09:00–10:00',correctedAt:`${month}-09 10:00`}],missingReasons:2},
+  {key:'L2',name:'가상 나',careNumber:'L0000000002',hasCalendar:true,open:0,reasoned:1,days:[day(`${month}-03`,{mark:'reason',flags:['시각 차이'],reason:'수기 제공기록'})],changes:[],manager:[],
+    claims:[],reasonLog:[{date:`${month}-03`,flags:['시각 차이'],time:'09:00–10:00',reason:'수기 제공기록',note:'',actor:'직원A',at:`${month}-20T01:00:00.000Z`}],autoIncluded:[],missingReasons:0},
   {key:'L3',name:'가상 다',careNumber:'L0000000003',hasCalendar:true,open:0,reasoned:0,days:[day(`${month}-04`)],changes:[],manager:[]}]});
 try{
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('API start timeout')),10000);api.stdout.on('data',b=>{if(b.toString().includes('API running')){clearTimeout(timer);resolve();}});api.once('exit',code=>{clearTimeout(timer);reject(Error(`API exit ${code}`));});});
@@ -58,11 +62,15 @@ try{
     await openScreen(page,'청구 밑작업');
     const main=page.locator('.claim-prep');
     await main.getByText('수급자 3명 · 확인 끝 2명').waitFor();
-    await main.getByText('RFID 미해결 1',{exact:true}).waitFor();
-    await main.getByText('관리자 방문 확인 필요 1',{exact:true}).waitFor();
+    // 2026-12~ 요약 줄: 사유 미기록 · 급여청구 직접 입력 · 사유 기록 · 자동 포함 · 관리자 방문 확인 필요.
+    const sum=main.getByLabel('이번 달 요약',{exact:true});
+    assert.equal(await sum.textContent(),'사유 미기록 2 · 급여청구 직접 입력 1 · 사유 기록 1 · 자동 포함 1 · 관리자 방문 확인 필요 1');
+    assert.equal(await main.getByLabel('가상 가 요약',{exact:true}).textContent(),'사유 미기록 2 · 급여청구 직접 입력 1 · 사유 기록 0 · 자동 포함 1 · 관리자 방문 확인 필요 1');
+    assert.equal(await main.getByText('RFID 미해결 1',{exact:true}).count(),0);
     await main.getByText('관리자 방문 없음 1명').waitFor();
-    await main.getByText('수정 전송 1',{exact:true}).first().waitFor();
     await main.getByText('일정 변경 1',{exact:true}).first().waitFor();
+    // 일정 없는 날 직접 입력은 달력 칸과 그날 창에 보인다.
+    await main.locator('.claim-day[data-date$="-06"]').getByText('직접 입력 10:00').waitFor();
     // Marked-only roster: 가 and 나; 다 has nothing to look at.
     const roster=main.getByRole('list',{name:'수급자'});
     assert.equal(await roster.getByRole('button').count(),2);
@@ -72,18 +80,32 @@ try{
     const panel=main.getByRole('complementary');
     await panel.getByText('달력 시간 밖',{exact:true}).waitFor();
     await panel.getByText('08:30–08:50 · 관리자 · 요양요원 직원').waitFor();
-    await panel.locator('.claim-item').filter({hasText:'08:30–08:50'}).getByRole('button',{name:'사유 저장'}).click();
-    await main.getByText('사유를 저장했습니다.').waitFor();
-    assert.deepEqual(notes,[{key:'manager|k-'+notes[0].key.slice(10),reason:'롱텀에서 수정함',note:''}]);
-    await panel.getByText('사유: 롱텀에서 수정함').waitFor();
+    // 관리자 방문 사유는 RFID 확인에서 남긴다. 여기서는 읽기만 한다.
+    assert.equal(await panel.locator('.claim-item').filter({hasText:'08:30–08:50'}).getByRole('button',{name:'사유 저장'}).count(),0);
+    await panel.getByText('관리자 방문 사유는 RFID 확인에서 남깁니다.').waitFor();
+    // 재료 세 칸 모두 [RFID 확인]으로 간다. 관리자 RFID 올리기는 RFID 확인으로 옮겼다.
+    const materials=main.locator('.claim-materials');
+    assert.equal(await materials.getByRole('button',{name:'RFID 확인',exact:true}).count(),3);
+    assert.equal(await materials.locator('input[type=file]').count(),0);
+    await materials.getByText('서비스관리자 RFID',{exact:false}).first().waitFor();
+    await materials.getByText('3명 중 3명 등록',{exact:false}).waitFor();
+    await page.screenshot({path:`.superpowers/sdd/2026-12-30-rfid-claim-reasons/shots/claim-prep-${viewport.width}.png`,fullPage:true});
     // Schedule change day shows the change and its reason.
     await main.locator('.claim-day[data-date$="-05"]').click();
     await panel.getByText('사유: 병원 동행 · 직원A').waitFor();
-    // Corrected transmission day takes a reason too.
+    // Corrected transmission day: 2026-12~ no reason input, it is included automatically.
     await main.locator('.claim-day[data-date$="-08"]').click();
     await panel.getByText(/✎ 수정 전송/).waitFor();
-    await main.locator('.claim-day[data-date$="-04"]').click();
-    await panel.getByText('달력 시간 밖 · 사유 있음').waitFor();
+    await panel.getByText('전송수정은 사유 없이 청구에 자동 포함됩니다.').waitFor();
+    assert.equal(await panel.locator('.claim-sub').getByRole('button',{name:'사유 저장'}).count(),0);
+    await main.locator('.claim-day[data-date$="-06"]').click();
+    await panel.getByText('급여청구 직접 입력',{exact:true}).waitFor();
+    await panel.getByText('사유: 병원 동행').waitFor();
+    // 2026-12~ 미전송 방문: 여기서 사유만 닫지 않고 RFID 확인에서 청구 시간과 함께 남긴다.
+    await main.locator('.claim-day[data-date$="-02"]').click();
+    await panel.getByText('미전송 방문은 청구 시간과 함께 RFID 확인에서 남깁니다.',{exact:false}).waitFor();
+    assert.equal(await panel.locator('.claim-reason').count(),0);
+    await panel.getByRole('button',{name:'RFID 확인에서 기입',exact:true}).waitFor();
     if(process.env.CLAIM_SHOTS)await page.screenshot({path:`tmp/claim-prep-${viewport.width}.png`,fullPage:true});
     // 롱텀 청구 전 입력 네 칸.
     const lt=main.getByRole('region',{name:'롱텀 청구 전 입력'});
@@ -116,17 +138,31 @@ try{
     assert.equal(html.match(/class="pb-section"/g).length,3,'longterm page + marked-only recipients');
     assert.ok(html.includes('롱텀 청구 전 입력')&&html.includes('가상요원A'));
     assert.ok(html.includes('관리자 방문')&&html.includes('병원 동행')&&html.includes('수기 제공기록')&&html.includes('가상 라'));
+    // 2026-12~ 인쇄: 두 표 머리글과 사유 미기록 배지, 자동 포함 줄.
+    assert.ok(html.includes('급여청구 직접 입력 <small>')&&html.includes('사유 기록 <small>'),'both claim tables');
+    assert.ok(html.includes('사유 미기록 2건')&&html.includes('자동 포함(전송수정)')&&html.includes('<th>기록한 사람</th>'));
     await main.getByLabel('확인할 것 있는 수급자만',{exact:true}).uncheck();
     await print.click();
     await page.waitForFunction(()=>window.__bundles.length===2);
     html=await page.evaluate(()=>window.__bundles[1]);
     assert.equal(html.match(/class="pb-section"/g).length,4);
-    // No RFID data → material line pointing at RFID 확인; the manager drop stays available.
+    // 2026-11 이전 달은 예전 칩과 수정 전송 사유 입력을 그대로 쓴다.
+    const back=(()=>{const [y,m]=new Date(Date.now()+9*3600000).toISOString().slice(0,7).split('-').map(Number);return (y-2026)*12+m-11;})();
+    for(let i=0;i<back;i++)await main.getByRole('button',{name:'이전 달'}).click();
+    await main.getByText('2026년 11월',{exact:true}).waitFor();
+    await main.getByText('RFID 미해결 1',{exact:true}).waitFor();
+    await main.getByText('관리자 방문 확인 필요 1',{exact:true}).waitFor();
+    await main.getByText('수정 전송 1',{exact:true}).first().waitFor();
+    assert.equal(await main.getByLabel('이번 달 요약',{exact:true}).count(),0);
+    await main.locator('.claim-day[data-date$="-08"]').click();
+    await panel.locator('.claim-sub').getByRole('button',{name:'사유 저장'}).waitFor();
+    // No RFID data → material line pointing at RFID 확인; the manager box points there too.
     empty=true;
     await page.reload();
     await openScreen(page,'청구 밑작업');
     await page.locator('.claim-prep').getByText('RFID 전송 자료 없음 → RFID 판정').waitFor();
-    await page.locator('.claim-prep').getByText('관리자 RFID 전송내용',{exact:true}).waitFor();
+    await page.locator('.claim-materials').getByText('등록 전 · RFID 확인에서 올립니다').waitFor();
+    assert.equal(await page.locator('.claim-materials input[type=file]').count(),0);
     assert.deepEqual(errors,[]);await page.close();
   }
   console.log('PASS: claim prep calendar, day panel reasons, manager visits, changes, print bundle, material line (desktop/mobile)');
