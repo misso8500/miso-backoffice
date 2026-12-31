@@ -576,9 +576,15 @@ try{
     // 명단은 가나다순(#90)이라 처음엔 가상둘이 골라진다. 판정이 많은 가상하나로 옮겨 본다.
     await list.getByRole('button').filter({hasText:'가상하나'}).click();
     // 숫자 줄(청구 규칙 달)
-    assert.deepEqual(await tally.getByRole('button').locator('span').allTextContents(),['계획','정상 전송','자동 포함','사유 필요','미전송']);
-    assert.deepEqual([await value('계획'),await value('정상 전송'),await value('자동 포함'),await value('사유 필요'),await value('미전송')],['8일','2','2','8','1']);
-    assert.equal(await cell('11').locator('.rfid-cmp-mg').textContent(),'관 08:50');
+    assert.deepEqual(await tally.getByRole('button').locator('span').allTextContents(),['계획','정상 전송','전송수정','사유 필요','미전송']);
+    assert.deepEqual([await value('계획'),await value('정상 전송'),await value('전송수정'),await value('사유 필요'),await value('미전송')],['8일','2','2','9','1']);
+    assert.equal(await cell('11').locator('.rfid-cmp-mg').textContent(),'관 08:50–09:10');
+    assert.equal(await cell('11').getAttribute('data-tone'),'mgr');
+    // 색과 스티커(2026-12-31 시안): 미전송 빨강, 종료미전송·전송수정 주황, ! 롱텀 수정 필요, ✓ 수정됨.
+    assert.equal(await cell('16').getAttribute('data-tone'),'orange');
+    assert.equal(await cell('16').locator('.rfid-cmp-stk').getAttribute('data-k'),'need');
+    assert.equal(await cell('04').getAttribute('data-tone'),'orange');
+    assert.equal(await cell('04').locator('.rfid-cmp-stk').getAttribute('data-k'),'done');
     await cell('11').getByText('관리자 달력 시간 밖').waitFor();
     // 두 파일을 한 번에: 형식을 보고 요양요원전송내역 먼저
     const realtime=await (async()=>{const b=new ExcelJS.Workbook(),s=b.addWorksheet('전송');s.addRow(['구분','수급자 성명','인정번호','요양요원','급여종류','총시간','시작시간','종료시간','사용여부']);
@@ -633,35 +639,38 @@ try{
     if(wide)await page.screenshot({path:`${shots}/rfid-claim-miss-1400.png`,fullPage:true});
     await saveMiss.click();
     // 03일 칸은 아직 남은 계획 외 전송을 먼저 보인다. 미전송 방문은 그날 패널에서 사유 기록됨.
-    await side.locator('.rfid-cmp-visit').first().getByText('사유 기록됨').waitFor();
+    await side.locator('.rfid-cmp-visit').first().getByText('태그미전송',{exact:true}).waitFor();
+    await side.locator('.rfid-cmp-visit').first().getByRole('button',{name:'사유 고치기'}).waitFor();
     await cell('03').getByText('계획 외 전송').waitFor();
     const missPut=reviewPuts.at(-1);
     assert.deepEqual(missPut.claim,{kind:'태그미전송',start:'09:00',end:'12:00',workerId:'c1'});
     assert.equal(missPut.reason,'태그 미전송');assert.equal(missPut.note,'카드 두고 옴');assert.equal(missPut.done,true);assert.equal(missPut.sameDay,undefined);
     await side.getByText('태그미전송 · 09:00–12:00 · 가상요원',{exact:false}).waitFor();
     assert.equal(await value('미전송'),'0');
-    // 전송수정만: 자동 포함, 할 일은 없고 참고 사유만 [사유 달기]로 덧붙일 수 있다.
+    // 전송수정만: 사유를 남겨야 끝난다(소명용). 남기면 칸은 흰 바탕 + 띠, ✓ 스티커는 그대로.
     await cell('04').click();
-    await side.getByText('자동 포함 · 12/05 수정',{exact:true}).waitFor();
-    assert.deepEqual(await side.locator('.rfid-cmp-visit button').allTextContents(),['사유 달기']);
-    await side.getByRole('button',{name:'사유 달기'}).click();
-    const noteOptions=await side.getByLabel('사유',{exact:true}).locator('option').allTextContents();
-    assert.ok(noteOptions.includes('병원 동행')&&!noteOptions.includes('서비스 취소')&&!noteOptions.includes('태그 미전송'),noteOptions.join(','));
-    await side.getByRole('button',{name:'취소'}).click();
-    assert.deepEqual(await side.locator('.rfid-cmp-visit button').allTextContents(),['사유 달기']);
+    await side.getByText('전송수정 · 12/05 수정',{exact:true}).waitFor();
+    await cell('04').getByText('사유 필요',{exact:true}).waitFor();
+    await side.getByLabel('사유',{exact:true}).selectOption('전산 정정');
+    await side.getByRole('button',{name:'사유 남기기',exact:true}).click();
+    await cell('04').getByText('사유 · 전산 정정').first().waitFor({state:'attached'});
+    assert.equal(reviewPuts.at(-1).reason,'전산 정정');
+    assert.equal(await cell('04').getAttribute('data-done'),'true');
+    assert.equal(await cell('04').locator('.rfid-cmp-stk').getAttribute('data-k'),'done');
+    await side.getByRole('button',{name:'사유 고치기'}).waitFor();
     // 210분 이상 + 전송수정: 사유·메모 → 사유 남기기
     await cell('09').click();
-    await side.getByText('전송수정(12/10 수정)은 자동 포함됩니다.',{exact:true}).waitFor();
+    await side.getByText('전송수정(12/10 수정)도 이 사유로 함께 남습니다.',{exact:true}).waitFor();
     await side.getByLabel('사유',{exact:true}).selectOption('병원 동행');
     await side.getByRole('button',{name:'사유 남기기',exact:true}).click();
-    await cell('09').getByText('사유 기록됨').first().waitFor();
+    await cell('09').getByText('사유 · 병원 동행').first().waitFor({state:'attached'});
     assert.equal(reviewPuts.at(-1).claim,undefined);assert.equal(reviewPuts.at(-1).sameDay,undefined);
     // 1일 2회: 그날 방문 모두에 한 번에
     await cell('12').click();
     assert.equal(await side.getByRole('button',{name:'그날 방문 모두에 사유 남기기'}).count(),1);
     await side.getByLabel('사유',{exact:true}).selectOption('장보기 동행');
     await side.getByRole('button',{name:'그날 방문 모두에 사유 남기기'}).click();
-    await cell('12').getByText('사유 기록됨').first().waitFor();
+    await cell('12').getByText('사유 · 장보기 동행').first().waitFor({state:'attached'});
     assert.equal(reviewPuts.at(-1).sameDay,true);assert.equal(reviewPuts.at(-1).claim,undefined);
     assert.equal(await side.locator('.rfid-cmp-visit').count(),2);
     assert.equal(await side.getByRole('button',{name:'그날 방문 모두에 사유 남기기'}).count(),0);
@@ -718,13 +727,13 @@ try{
     const direct=directPosts.at(-1);
     assert.match(direct.requestId,/^[0-9a-f-]{36}$/);
     assert.deepEqual({...direct,requestId:''},{number:L1,date:`${M}-27`,claim:{kind:'시작미전송',start:'10:00',end:'12:00',workerId:'c2'},reason:'병원 동행',note:'',requestId:''});
-    await cell('27').getByText('직접 입력 10:00').waitFor();
+    await cell('27').getByText('직접 입력 10:00–12:00').waitFor();
     await cell('27').click();
     const directBox=side.locator('.rfid-cmp-box').filter({hasText:'급여청구 직접 입력'});
     await directBox.getByText('시작미전송 · 10:00–12:00 · 박가상',{exact:false}).waitFor();
     let asked='';page.once('dialog',d=>{asked=d.message();void d.accept();});
     await directBox.getByRole('button',{name:'기입 취소'}).click();
-    await cell('27').getByText('직접 입력 10:00').waitFor({state:'detached'});
+    await cell('27').getByText('직접 입력 10:00–12:00').waitFor({state:'detached'});
     assert.match(asked,/취소할까요/);
     const first=events.find(e=>e.direct);
     assert.deepEqual(cancelPosts,[{id:first.id,previous:first.seq}]);

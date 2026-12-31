@@ -62,10 +62,10 @@ try{
     await openScreen(page,'청구 밑작업');
     const main=page.locator('.claim-prep');
     await main.getByText('수급자 3명 · 확인 끝 2명').waitFor();
-    // 2026-12~ 요약 줄: 사유 미기록 · 급여청구 직접 입력 · 사유 기록 · 자동 포함 · 관리자 방문 확인 필요.
+    // 2026-12~ 요약 줄: 사유 미기록 · 급여청구 직접 입력 · 사유 기록 · 전송수정 · 관리자 방문 확인 필요.
     const sum=main.getByLabel('이번 달 요약',{exact:true});
-    assert.equal(await sum.textContent(),'사유 미기록 2 · 급여청구 직접 입력 1 · 사유 기록 1 · 자동 포함 1 · 관리자 방문 확인 필요 1');
-    assert.equal(await main.getByLabel('가상 가 요약',{exact:true}).textContent(),'사유 미기록 2 · 급여청구 직접 입력 1 · 사유 기록 0 · 자동 포함 1 · 관리자 방문 확인 필요 1');
+    assert.equal(await sum.textContent(),'사유 미기록 2 · 급여청구 직접 입력 1 · 사유 기록 1 · 전송수정 1 · 관리자 방문 확인 필요 1');
+    assert.equal(await main.getByLabel('가상 가 요약',{exact:true}).textContent(),'사유 미기록 2 · 급여청구 직접 입력 1 · 사유 기록 0 · 전송수정 1 · 관리자 방문 확인 필요 1');
     assert.equal(await main.getByText('RFID 미해결 1',{exact:true}).count(),0);
     await main.getByText('관리자 방문 없음 1명').waitFor();
     await main.getByText('일정 변경 1',{exact:true}).first().waitFor();
@@ -96,7 +96,7 @@ try{
     // Corrected transmission day: 2026-12~ no reason input, it is included automatically.
     await main.locator('.claim-day[data-date$="-08"]').click();
     await panel.getByText(/✎ 수정 전송/).waitFor();
-    await panel.getByText('전송수정은 사유 없이 청구에 자동 포함됩니다.').waitFor();
+    await panel.getByText('전송수정 사유는 RFID 확인에서 남깁니다.').waitFor();
     assert.equal(await panel.locator('.claim-sub').getByRole('button',{name:'사유 저장'}).count(),0);
     await main.locator('.claim-day[data-date$="-06"]').click();
     await panel.getByText('급여청구 직접 입력',{exact:true}).waitFor();

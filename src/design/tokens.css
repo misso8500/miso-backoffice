@@ -24,6 +24,9 @@
   --state-danger-surface: #fef3f2;
   --state-warning: #8a5a00;
   --state-warning-surface: #fff8e6;
+  /* RFID 확인: 종료미전송·전송수정(주황). 주의(#8a5a00)는 갈색에 가까워 따로 둔다. */
+  --state-fix: #b54708;
+  --state-fix-surface: #fff1e5;
   --state-success: #1a7f37;
   --state-success-surface: #edf7ef;
   /* calendar */

@@ -179,12 +179,12 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   const managerVisits = useMemo(() => current ? (prep?.recipients ?? []).find(r => normalizeNumber(r.careNumber ?? '') === current.number)?.manager ?? [] : [], [prep, current]);
   const managerMarks = useMemo(() => {
     const out = new Map<string, ManagerMark[]>();
-    for (const v of managerVisits) out.set(v.date, [...out.get(v.date) ?? [], { key: v.key, start: v.start, open: v.mark === 'open', label: MANAGER_RESULT_LABEL[v.result] }]);
+    for (const v of managerVisits) out.set(v.date, [...out.get(v.date) ?? [], { key: v.key, start: v.start, end: v.end, open: v.mark === 'open', label: MANAGER_RESULT_LABEL[v.result] }]);
     return out;
   }, [managerVisits]);
   const directMarks = useMemo(() => {
     const out = new Map<string, DirectMark[]>();
-    for (const c of current?.direct ?? []) { const claim = c.history.at(-1)?.claim; if (claim) out.set(c.item.date, [...out.get(c.item.date) ?? [], { key: String(c.history[0].id), start: claim.start }]); }
+    for (const c of current?.direct ?? []) { const claim = c.history.at(-1)?.claim; if (claim) out.set(c.item.date, [...out.get(c.item.date) ?? [], { key: String(c.history[0].id), start: claim.start, end: claim.end }]); }
     return out;
   }, [current]);
   const withCalendar = roster.filter(r => r.hasCalendar).length;
@@ -363,7 +363,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   const tally = useMemo(() => claimTally(current?.cases ?? []), [current]);
   type TallyKey = 'plan' | 'cancel' | Exclude<CompareFilter, 'all'>;
   const tallyItems: [TallyKey, string, string | number][] = !summary ? [] : claimRules
-    ? [['plan', '계획', `${summary.planDays}일`], ['ok', '정상 전송', tally.ok], ['auto', '자동 포함', tally.auto], ['reason', '사유 필요', tally.reason], ['miss', '미전송', tally.miss], ...(summary.cancel ? [['cancel', '취소', summary.cancel] as [TallyKey, string, number]] : [])]
+    ? [['plan', '계획', `${summary.planDays}일`], ['ok', '정상 전송', tally.ok], ['auto', '전송수정', tally.auto], ['reason', '사유 필요', tally.reason], ['miss', '미전송', tally.miss], ...(summary.cancel ? [['cancel', '취소', summary.cancel] as [TallyKey, string, number]] : [])]
     : [['plan', '계획', `${summary.planDays}일`], ['ok', '정상 전송', summary.ok], ['fixed', '수정 전송', summary.fixed], ['edit', '일정 수정', summary.edit], ['miss', '미전송', summary.miss], ...(summary.cancel ? [['cancel', '취소', summary.cancel] as [TallyKey, string, number]] : [])];
   // 머리 줄의 요양보호사는 달력 원본 기준(대체 기록은 이력에서 본다).
   const rawSchedule = useMemo(() => (current ? rawPeople.find(r => r.id === current.row.id)?.schedule : undefined) ?? [], [current, rawPeople]);

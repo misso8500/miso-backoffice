@@ -27,7 +27,7 @@ const cases=[
 ];
 const manager={version:1,fileName:'m.xlsx',updatedAt:'',rows:[{manager:'가상관리자',name:'가상하나',number:'L0000000001',worker:'가상요원',service:'요양',minutes:20,date:'2026-12-11',start:'08:50',end:'09:10'}]};
 
-test('claimRules months list claims, reason log, auto-included visits and missing reasons in date order', async () => {
+test('claimRules months list claims, reason log with 전송수정 and missing reasons in date order', async () => {
   const {noteKey}=await import('../server/claim-prep.mjs');
   const n=new Map([[noteKey.corrected(cases[2].item),{reason:'롱텀에서 수정함',note:'시간 정정'}]]);
   const d=claimPrepFrom(M,people,cases,{through:'',version:1},{manager,notes:n});
@@ -37,14 +37,14 @@ test('claimRules months list claims, reason log, auto-included visits and missin
     {date:'2026-12-27',kind:'시작미전송',start:'10:00',end:'12:00',worker:'가상요원',reason:'병원 동행',note:'',direct:true},
   ]);
   assert.deepEqual(r.reasonLog,[
-    {date:'2026-12-09',flags:['210분 이상','수정 전송'],time:'08:55–12:40',reason:'병원 동행',note:'내과 검진',actor:'담당자',at:'2026-12-22T01:00:00.000Z'},
+    {date:'2026-12-04',flags:['전송수정'],time:'09:02–11:58',reason:'',note:'',actor:'',at:''},
+    {date:'2026-12-09',flags:['210분 이상','전송수정'],time:'08:55–12:40',reason:'병원 동행',note:'내과 검진',actor:'담당자',at:'2026-12-22T01:00:00.000Z'},
     {date:'2026-12-11',flags:['관리자 방문 · 달력 시간 밖'],time:'08:50–09:10 · 가상관리자',reason:'',note:'',actor:'',at:''},
     {date:'2026-12-16',flags:['종료미전송','종료 입력 필요'],time:'09:01–(롱텀 입력 필요)',reason:'',note:'',actor:'',at:''},
   ]);
-  // 전송수정이 있는 방문은 모두 자동 포함에 든다. 사유가 필요한 플래그가 함께 있으면 사유 기록에도 남는다.
-  assert.deepEqual(r.autoIncluded,[{date:'2026-12-04',time:'09:02–11:58',correctedAt:'2026-12-05 10:00:00',note:'롱텀에서 수정함 · 시간 정정'},
-    {date:'2026-12-09',time:'08:55–12:40',correctedAt:'2026-12-10 10:00:00'}]);
-  assert.equal(r.missingReasons,2);
+  // 2026-12-31: 전송수정은 자동 포함이 아니라 사유가 필요한 항목이다(사유 기록 표에 '전송수정').
+  assert.deepEqual(r.autoIncluded,[]);
+  assert.equal(r.missingReasons,3);
   // 직접 입력은 달력 칸(days)에 넣지 않고 claims에만 둔다.
   assert.equal(r.days.some(x=>x.date==='2026-12-27'),false);
   assert.equal(r.days.some(x=>x.date==='2026-12-03'),true);
@@ -88,9 +88,9 @@ test('closed 전송기록 없음 without a claim is a missing reason row, except
   const old=claimPrepFrom('2026-11',people,[miss('2026-11-05','병원 동행')],{through:'',version:1});
   assert.deepEqual(old.recipients[0].reasonLog,[]);
 });
-test('종료미전송이 붙은 수정 전송은 자동 포함에 넣지 않는다', () => {
+test('종료미전송이 붙은 수정 전송은 사유 기록 한 줄로 남는다', () => {
   const fixed=kase(it('2026-12-08',{actual:act('2026-12-08','09:00','12:00',{correctedAt:'2026-12-09 10:00:00'}),flags:['수정 전송','종료미전송']}),[ev({reason:'태그 미전송'})]);
   const [r]=claimPrepFrom(M,people,[fixed],{through:'',version:1}).recipients;
   assert.deepEqual(r.autoIncluded,[]);
-  assert.deepEqual(r.reasonLog.map(x=>x.flags),[['수정 전송','종료미전송']]);
+  assert.deepEqual(r.reasonLog.map(x=>x.flags),[['전송수정','종료미전송']]);
 });

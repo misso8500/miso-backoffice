@@ -306,3 +306,41 @@
     /* 좁은 칸에서는 시안처럼 색 점만 남긴다(글자는 읽기 도구용). */
   .rfid-cmp-cal[data-claim] .rfid-cmp-cell .rfid-cmp-chip:is([data-tone=reason], [data-tone=miss], [data-tone=out], [data-tone=mgr], [data-tone=resolved], [data-tone=direct]) { font-size: 0; padding: 0; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 }
+
+/* 2026-12-31 청구 규칙 달 색: 빨강 = 태그·시작미전송, 주황 = 종료미전송·전송수정, 파랑 = 관리자 전송, 보라 = 그 밖의 사유 필요.
+   사유를 남기면 색은 그대로 두고 흰 바탕 + 왼쪽 띠로 가라앉는다. 칸 오른쪽 위 원형 스티커 ! = 롱텀 전송수정 필요, ✓ = 전송수정됨. */
+.rfid-cmp-cal[data-claim] .rfid-cmp-cell { position: relative; }
+.rfid-cmp-cal[data-claim] .rfid-cmp-cell[data-tone=miss] { background: var(--state-danger-surface); border-color: color-mix(in srgb, var(--state-danger) 45%, var(--surface)); }
+.rfid-cmp-cal[data-claim] .rfid-cmp-cell[data-tone=orange] { background: var(--state-fix-surface); border-color: color-mix(in srgb, var(--state-fix) 45%, var(--surface)); }
+.rfid-cmp-cal[data-claim] .rfid-cmp-cell[data-tone=purple] { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 40%, var(--surface)); }
+.rfid-cmp-cal[data-claim] .rfid-cmp-cell[data-tone=mgr] { background: var(--info-surface); border-color: color-mix(in srgb, var(--info-text) 40%, var(--surface)); }
+.rfid-cmp-cal[data-claim] .rfid-cmp-cell[data-done] { background: var(--surface); border-left-width: 4px; }
+.rfid-cmp-cal[data-claim] .rfid-cmp-cell .rfid-cmp-chip:is([data-tone=miss], [data-tone=orange], [data-tone=purple], [data-tone=mgr]) { background: var(--surface); border: 1px solid currentColor; white-space: normal; border-radius: 8px; overflow-wrap: anywhere; }
+.rfid-cmp-chip[data-tone=orange] { background: var(--state-fix-surface); color: var(--state-fix); }
+.rfid-cmp-chip[data-tone=purple] { background: var(--brand-soft); color: var(--brand); }
+.rfid-cmp-cal[data-claim] .rfid-cmp-mg { color: var(--info-text); }
+.rfid-cmp-input { color: var(--state-danger); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+.rfid-cmp-input small { font-weight: var(--weight-regular); }
+.rfid-cmp-why { color: var(--ink-muted); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.rfid-cmp-stk { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: var(--text-caption); font-weight: var(--weight-strong); line-height: 1; color: var(--on-brand); }
+.rfid-cmp-stk[data-k=need] { background: var(--state-fix); }
+.rfid-cmp-stk[data-k=done] { background: var(--state-success); }
+.rfid-cmp-box[data-tone=fix] { background: var(--state-fix-surface); border-color: color-mix(in srgb, var(--state-fix) 30%, var(--surface)); }
+.rfid-cmp-tally [data-k=auto] { background: var(--state-fix-surface); }
+.rfid-cmp-tally [data-k=auto] strong { color: var(--state-fix); }
+.rfid-cmp-tally [data-k=reason] { background: var(--brand-soft); }
+.rfid-cmp-tally [data-k=reason] strong { color: var(--brand); }
+.rfid-cmp-legend .rfid-cmp-lg-c { display: inline-flex; align-items: center; gap: 4px; font-style: normal; }
+.rfid-cmp-legend .rfid-cmp-lg-c::before { content: ""; width: 12px; height: 9px; border-radius: 3px; border: 1px solid; }
+.rfid-cmp-legend .rfid-cmp-lg-c[data-c=red]::before { background: var(--state-danger-surface); border-color: var(--state-danger); }
+.rfid-cmp-legend .rfid-cmp-lg-c[data-c=orange]::before { background: var(--state-fix-surface); border-color: var(--state-fix); }
+.rfid-cmp-legend .rfid-cmp-lg-c[data-c=blue]::before { background: var(--info-surface); border-color: var(--info-text); }
+.rfid-cmp-legend .rfid-cmp-lg-c[data-c=purple]::before { background: var(--brand-soft); border-color: var(--brand); }
+.rfid-cmp-legend .rfid-cmp-stk { position: static; display: inline-grid; width: 16px; height: 16px; margin-right: 3px; vertical-align: middle; }
+@media (max-width: 760px) {
+  .rfid-cmp-cal[data-claim] .rfid-cmp-cell .rfid-cmp-chip:is([data-tone=orange], [data-tone=purple]) { font-size: 0; padding: 0; width: 8px; height: 8px; border-radius: 50%; background: currentColor; border: 0; flex: none; }
+  .rfid-cmp-cal[data-claim] .rfid-cmp-cell .rfid-cmp-chip:is([data-tone=miss], [data-tone=mgr]) { border: 0; background: currentColor; }
+  .rfid-cmp-why { display: none; }
+  .rfid-cmp-stk { width: 16px; height: 16px; top: 2px; right: 2px; }
+}
+.rfid-cmp-legend .rfid-cmp-lg-s::before { display: none; }

@@ -8,5 +8,6 @@ export const reasons:string[];
 export const noteReasons:string[];
 export const legacyReasons:string[];
 export function reasonFlags(item:Comparison):string[];
+export function claimReasonFlags(item:Comparison):string[];
 export function evidence(item:Comparison):string;
 export function reviewCases(report:Comparison[],events:ReviewEvent[],options?:ReviewOptions):ReviewCase[];

@@ -30,7 +30,7 @@ function dayTone(days: ClaimDay[], manager: ClaimManager[], claims = 0): Tone {
   if (days.some(d => d.corrected)) return 'fixed';
   return days.length || manager.length || claims ? 'ok' : 'none';
 }
-/** 청구 규칙 달 요약 줄: 사유 미기록 · 급여청구 직접 입력 · 사유 기록 · 자동 포함 · 관리자 방문 확인 필요. */
+/** 청구 규칙 달 요약 줄: 사유 미기록 · 급여청구 직접 입력 · 사유 기록 · 전송수정 · 관리자 방문 확인 필요. */
 function CountLine({ counts, label, className }: { counts: ClaimCounts; label: string; className: string }) {
   return <p className={className} aria-label={label} title={countsText(counts)}>
     {COUNT_LABELS.map(([k, text], i) => <span key={k} data-k={k} data-zero={counts[k] ? undefined : ''}>{i ? ' · ' : ''}{text} {counts[k]}</span>)}
@@ -237,7 +237,7 @@ function DayPanel({ r, date, busy, claimRules, onClose, saveNote, saveReview, na
         {d.corrected && <div className="claim-sub">
           <h5>✎ 수정 전송 · {d.corrected.at}</h5>
           {d.corrected.reason && <p className="claim-saved">사유: {d.corrected.reason}{d.corrected.note ? ' · ' + d.corrected.note : ''}</p>}
-          {claimRules ? <p className="claim-muted">전송수정은 사유 없이 청구에 자동 포함됩니다.</p>
+          {claimRules ? <p className="claim-muted">전송수정 사유는 RFID 확인에서 남깁니다. 사유를 남겨야 청구 전 점검이 끝납니다.</p>
             : <ReasonForm options={MANAGER_REASONS} reason={d.corrected.reason} note={d.corrected.note} busy={busy}
               onSave={(reason, note) => saveNote(d.corrected!.key, reason, note)} onClear={() => saveNote(d.corrected!.key, '', '')} />}
         </div>}

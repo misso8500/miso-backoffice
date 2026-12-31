@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RFID 확인 · 달력 색과 스티커 시안</title>
+<style>
+  :root {
+    --ink: #1f2328; --ink-muted: #57606a; --line: #e5e7eb; --surface: #fff; --canvas: #f7f7f9; --sunken: #f1f2f4;
+    --brand: #6f5a9f; --brand-soft: #f2eefa;
+    --red: #b42318; --red-soft: #fef3f2;
+    --orange: #b54708; --orange-soft: #fff1e5;   /* 새 색: 지금 '주의'(#8a5a00)는 갈색에 가까워 주황으로 따로 둔다 */
+    --blue: #18468b; --blue-soft: #e0edff;
+    --green: #1a7f37; --green-soft: #edf7ef;
+    font-family: "Pretendard", "Apple SD Gothic Neo", system-ui, sans-serif;
+    color: var(--ink); background: var(--canvas);
+  }
+  body { margin: 0; padding: 24px; }
+  main { max-width: 1120px; margin: 0 auto; display: grid; gap: 20px; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  p { margin: 0; line-height: 1.55; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .muted { color: var(--ink-muted); font-size: 13px; }
+
+  /* 범례 */
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 22px; height: 14px; border-radius: 4px; border: 1px solid; }
+  .sw.red { background: var(--red-soft); border-color: var(--red); }
+  .sw.orange { background: var(--orange-soft); border-color: var(--orange); }
+  .sw.blue { background: var(--blue-soft); border-color: var(--blue); }
+  .sw.purple { background: var(--brand-soft); border-color: var(--brand); }
+  .sw.green { background: var(--surface); border-color: var(--green); }
+
+  /* 달력 */
+  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .wd { font-size: 12px; text-align: center; color: var(--ink-muted); padding-bottom: 4px; }
+  .cell { position: relative; min-height: 118px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 5px 7px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .cell:hover { outline: 2px solid color-mix(in srgb, var(--brand) 40%, transparent); }
+  .n { font-weight: 700; }
+  .plan { color: var(--brand); }
+  .sent.none { color: var(--ink-muted); }
+  .input { color: var(--red); font-weight: 700; }
+  .input small { font-weight: 400; }
+  .mg { color: var(--blue); font-weight: 700; }
+  .chip { margin-top: auto; align-self: flex-start; border-radius: 8px; padding: 1px 7px; font-size: 11.5px; font-weight: 600; }
+
+  .cell[data-tone=red] { background: var(--red-soft); border-color: color-mix(in srgb, var(--red) 45%, white); }
+  .cell[data-tone=orange] { background: var(--orange-soft); border-color: color-mix(in srgb, var(--orange) 45%, white); }
+  .cell[data-tone=purple] { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 40%, white); }
+  .cell[data-tone=blue] { background: var(--blue-soft); border-color: color-mix(in srgb, var(--blue) 40%, white); }
+  .cell[data-tone=ok] { border-color: color-mix(in srgb, var(--green) 35%, white); }
+  /* 사유를 남기면 색은 그대로, 칸은 흰 바탕 + 왼쪽 띠로 가라앉는다 */
+  .cell[data-done] { background: var(--surface); border-left-width: 4px; }
+
+  .chip.red { background: var(--surface); color: var(--red); border: 1px solid currentColor; }
+  .chip.orange { background: var(--surface); color: var(--orange); border: 1px solid currentColor; }
+  .chip.purple { background: var(--surface); color: var(--brand); border: 1px solid currentColor; }
+  .chip.blue { background: var(--surface); color: var(--blue); border: 1px solid currentColor; }
+  .chip.ok { background: var(--green-soft); color: var(--green); }
+  .chip.done { background: transparent; color: var(--ink-muted); padding-left: 0; font-weight: 500; }
+
+  /* 원형 스티커: 칸 오른쪽 위 */
+  .sticker { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff; box-shadow: 0 0 0 2px var(--surface); }
+  .sticker.bang { background: var(--orange); }
+  .sticker.check { background: var(--green); }
+
+  /* 그날 패널 시안 */
+  .panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .box { border-radius: 8px; padding: 12px; display: grid; gap: 8px; font-size: 13px; align-content: start; }
+  .box.red { background: var(--red-soft); }
+  .box.orange { background: var(--orange-soft); }
+  .box.blue { background: var(--blue-soft); }
+  .box b.t { font-size: 14px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .fake { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 8px; color: var(--ink-muted); }
+  .btn { border: 0; border-radius: 6px; padding: 8px; font-weight: 600; background: var(--brand); color: #fff; font: inherit; font-weight: 600; }
+
+  .q { border-left: 4px solid var(--brand); }
+  .q ol { margin: 6px 0 0; padding-left: 20px; line-height: 1.7; font-size: 14px; }
+  table.map { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.map td, table.map th { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: left; vertical-align: top; }
+  table.map th { color: var(--ink-muted); font-weight: 600; }
+  @media (max-width: 760px) { .panels { grid-template-columns: 1fr; } .cell { min-height: 96px; font-size: 11px; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="panel">
+    <h1>RFID 확인 · 달력 색과 스티커 시안</h1>
+    <p class="muted">한 주에 경우를 모아 보여 줍니다. 칸을 눌러도 동작하지 않는 그림입니다. 아래 그날 패널 세 개는 각 색의 입력 칸입니다.</p>
+  </header>
+
+  <section class="panel">
+    <h2>색이 뜻하는 것</h2>
+    <div class="legend">
+      <span><i class="sw red"></i>빨강 · 태그미전송·시작미전송 — 청구 시간 직접 입력 + 사유</span>
+      <span><i class="sw orange"></i>주황 · 종료미전송·전송수정 — 사유</span>
+      <span><i class="sw blue"></i>파랑 · 관리자 전송 — 시작~종료</span>
+      <span><i class="sw purple"></i>보라 · 그 밖의 사유 필요(210분 이상·시간 초과·1일 2회·계획 외)</span>
+      <span><i class="sw green"></i>정상</span>
+    </div>
+    <div class="legend" style="margin-top:10px">
+      <span><b class="sticker bang" style="position:static">!</b>롱텀에서 전송수정해야 함</span>
+      <span><b class="sticker check" style="position:static">✓</b>롱텀에서 전송수정됨</span>
+      <span class="muted">사유를 남기면 칸이 흰 바탕 + 왼쪽 색 띠로 바뀝니다(색은 유지).</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>달력 (12월 둘째 주 예시)</h2>
+    <div class="week"><div class="wd">월</div><div class="wd">화</div><div class="wd">수</div><div class="wd">목</div><div class="wd">금</div><div class="wd" style="color:#3b6fd8">토</div><div class="wd" style="color:var(--red)">일</div></div>
+    <div class="week">
+      <div class="cell" data-tone="red">
+        <span class="n">7</span><span class="plan">09:00–12:00</span><span class="sent none">전송 없음</span>
+        <span class="chip red">미전송 · 입력 필요</span>
+      </div>
+      <div class="cell" data-tone="red" data-done>
+        <span class="n">8</span><span class="plan">09:00–12:00</span>
+        <span class="input">09:05–12:00 <small>입력</small></span>
+        <span class="chip red">태그미전송</span><span class="chip done">사유 · 카드 두고 옴</span>
+      </div>
+      <div class="cell" data-tone="orange">
+        <b class="sticker bang" title="롱텀에서 종료 시각 입력 필요">!</b>
+        <span class="n">9</span><span class="plan">09:00–12:00</span><span class="sent">09:01–?</span>
+        <span class="chip orange">종료미전송</span>
+      </div>
+      <div class="cell" data-tone="orange">
+        <b class="sticker check" title="12/10 전송수정됨">✓</b>
+        <span class="n">10</span><span class="plan">09:00–12:00</span><span class="sent">09:02–11:58</span>
+        <span class="chip orange">전송수정 · 사유 필요</span>
+      </div>
+      <div class="cell" data-tone="orange" data-done>
+        <b class="sticker check" title="12/12 전송수정됨">✓</b>
+        <span class="n">11</span><span class="plan">09:00–12:00</span><span class="sent">09:00–12:00</span>
+        <span class="mg">관 08:50–09:40</span>
+        <span class="chip orange">전송수정</span><span class="chip done">사유 · 병원 동행</span>
+      </div>
+      <div class="cell" data-tone="purple">
+        <span class="n">12</span><span class="plan">09:00–12:00</span><span class="sent">08:40–12:50</span>
+        <span class="chip purple">210분 이상</span>
+      </div>
+      <div class="cell" data-tone="ok">
+        <span class="n">13</span><span class="plan">07:00–08:00</span><span class="sent">07:05–08:05</span>
+        <span class="mg">관 08:10–08:40</span>
+        <span class="chip ok">✓ 정상</span>
+      </div>
+    </div>
+    <div class="week" style="margin-top:6px">
+      <div class="cell" data-tone="orange">
+        <b class="sticker bang" title="시간 차이: 롱텀에서 전송수정해야 함">!</b>
+        <span class="n">14</span><span class="plan">14:00–17:00</span><span class="sent">15:00–17:00</span>
+        <span class="chip orange">시간 차이 · 전송수정 필요</span>
+      </div>
+      <div class="cell" data-tone="red" data-done>
+        <span class="n">15</span><span class="plan">09:00–12:00</span>
+        <span class="input">09:20–12:00 <small>입력</small></span>
+        <span class="chip red">시작미전송</span><span class="chip done">사유 · 장보기 동행</span>
+      </div>
+      <div class="cell" data-tone="blue">
+        <span class="n">16</span><span class="plan">09:00–12:00</span><span class="sent">09:00–12:00</span>
+        <span class="mg">관 13:10–13:40</span>
+        <span class="chip blue">관리자 · 달력 시간 밖</span>
+      </div>
+      <div class="cell"><span class="n">17</span></div>
+      <div class="cell" data-tone="red" data-done>
+        <span class="n">18</span><span class="plan muted">계획 없음</span>
+        <span class="input">10:00–13:00 <small>입력</small></span>
+        <span class="chip red">일정 없는 날 입력</span><span class="chip done">사유 · 일정 변경</span>
+      </div>
+      <div class="cell"><span class="n">19</span></div>
+      <div class="cell"><span class="n">20</span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>그날 패널</h2>
+    <div class="panels">
+      <div class="box red">
+        <b class="t">태그미전송 · 롱텀에 넣을 시간</b>
+        <div class="row2"><span class="fake">시작 09:05</span><span class="fake">종료 12:00</span></div>
+        <span class="fake">요양보호사 가상요원</span>
+        <div class="row2"><span class="fake">사유 선택</span><span class="fake">메모</span></div>
+        <button class="btn" type="button">기입하고 사유 남기기</button>
+        <p class="muted">저장하면 달력 칸에 입력한 시간이 빨간 글씨로 남습니다.</p>
+      </div>
+      <div class="box orange">
+        <b class="t">전송수정 · 12/10 수정</b>
+        <p>롱텀에서 고친 시간으로 청구됩니다. 왜 고쳤는지 남겨야 청구 전 점검이 끝납니다. 나중에 소명할 때 쓰는 기록입니다.</p>
+        <div class="row2"><span class="fake">사유 선택</span><span class="fake">메모</span></div>
+        <button class="btn" type="button">사유 남기기</button>
+      </div>
+      <div class="box blue">
+        <b class="t">서비스관리자 방문 · 13:10–13:40</b>
+        <p>요양요원 가상요원 · 그날 달력 09:00–12:00</p>
+        <p class="muted">달력 시간 밖 · 사유 칸은 지금과 같습니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel q">
+    <h2>정해 주실 것</h2>
+    <ol>
+      <li><b>! 스티커를 붙일 항목</b>: 롱텀에서 종료 시각이 아직 비어 있는 종료미전송, 그리고 시간 차이·제공자 변경처럼 “롱텀에서 수정함”으로 처리하던 항목으로 잡았습니다. 롱텀에서 고친 뒤 다시 올리면 ✓로 바뀝니다. 맞나요?</li>
+      <li><b>시간 차이·제공자 변경</b>도 주황으로 두었습니다(전송수정할 항목이라서). 따로 색을 두지 않아도 되나요?</li>
+      <li><b>210분 이상·서비스 시간 초과·1일 2회·계획 외 전송</b>은 정해 주신 색이 없어 보라로 두었습니다. 주황과 같이 둘까요, 보라로 둘까요?</li>
+      <li><b>사유를 남긴 칸</b>은 색을 지우지 않고 흰 바탕 + 왼쪽 색 띠로 가라앉혔습니다(지금은 회색 “사유 기록됨”). 이렇게 바꿀까요?</li>
+    </ol>
+  </section>
+
+  <section class="panel">
+    <h2>지금과 바뀌는 것</h2>
+    <table class="map">
+      <tr><th>항목</th><th>지금</th><th>바뀐 뒤</th></tr>
+      <tr><td>태그·시작미전송</td><td>빨강, 입력한 시간은 그날 패널에만</td><td>빨강, 입력한 시간을 달력 칸에도 표시</td></tr>
+      <tr><td>종료미전송</td><td>노랑(주의)</td><td>주황, 롱텀 종료 비어 있으면 !</td></tr>
+      <tr><td>전송수정</td><td>파랑, 자동 포함(사유 없음)</td><td>주황 + ✓, <b>사유 필수</b>(사유 미기록·청구 밑작업 인쇄에 반영)</td></tr>
+      <tr><td>관리자 전송</td><td>“관 08:50” 시작만</td><td>파랑 “관 08:50–09:40”</td></tr>
+    </table>
+  </section>
+</main>
+</body>
+</html>

@@ -49,12 +49,12 @@ export const reasonedCount = (r: ClaimRecipient) => r.reasoned + (r.managerReaso
 export const needsLook = (r: ClaimRecipient) => pendingCount(r) > 0 || reasonedCount(r) > 0 || !!r.managerMissing || !!r.claims?.length || !!r.missingReasons;
 
 export type ClaimCounts = { missing: number; claims: number; reasoned: number; auto: number; manager: number };
-/** 청구 규칙 달(2026-12~)의 요약 수: 사유 미기록 · 급여청구 직접 입력 · 사유 기록 · 자동 포함 · 관리자 방문 확인 필요. */
+/** 청구 규칙 달(2026-12~)의 요약 수: 사유 미기록 · 급여청구 직접 입력 · 사유 기록 · 전송수정 · 관리자 방문 확인 필요. */
 export const claimCounts = (list: ClaimRecipient[]): ClaimCounts => list.reduce((c, r) => ({
   missing: c.missing + (r.missingReasons ?? 0), claims: c.claims + (r.claims?.length ?? 0),
-  reasoned: c.reasoned + (r.reasonLog ?? []).filter(x => x.reason).length, auto: c.auto + (r.autoIncluded?.length ?? 0), manager: c.manager + (r.managerOpen ?? 0),
+  reasoned: c.reasoned + (r.reasonLog ?? []).filter(x => x.reason).length, auto: c.auto + (r.autoIncluded?.length ?? 0) + (r.reasonLog ?? []).filter(x => x.flags.includes('전송수정')).length, manager: c.manager + (r.managerOpen ?? 0),
 }), { missing: 0, claims: 0, reasoned: 0, auto: 0, manager: 0 });
-export const COUNT_LABELS: [keyof ClaimCounts, string][] = [['missing', '사유 미기록'], ['claims', '급여청구 직접 입력'], ['reasoned', '사유 기록'], ['auto', '자동 포함'], ['manager', '관리자 방문 확인 필요']];
+export const COUNT_LABELS: [keyof ClaimCounts, string][] = [['missing', '사유 미기록'], ['claims', '급여청구 직접 입력'], ['reasoned', '사유 기록'], ['auto', '전송수정'], ['manager', '관리자 방문 확인 필요']];
 export const countsText = (c: ClaimCounts) => COUNT_LABELS.map(([k, label]) => `${label} ${c[k]}`).join(' · ');
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];

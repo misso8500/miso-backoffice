@@ -3,17 +3,18 @@ import { monthWeeks } from './design/calendar';
 import { visitResult, type DayCell } from '../shared/rfid-compare-view.mjs';
 import type { ReviewCase } from '../shared/calendar-exceptions.mjs';
 import type { PlanVisit, PlanWarning } from '../shared/schedule-changes.mjs';
-import { claimBox, claimMatches, reasonLabel, type ClaimFilter } from './lib/rfid-claim-view';
+import { claimBox, claimColor, claimMatches, fixSticker, isDirect, reasonLabel, type ClaimColor, type ClaimFilter } from './lib/rfid-claim-view';
 import './design/rfid-compare.css';
 
 export type CompareFilter = 'all' | 'ok' | 'fixed' | 'edit' | 'miss' | 'auto' | 'reason';
 /** 달력 칸의 관리자 방문 표시와 일정 없는 날 직접 입력. */
-export type ManagerMark = { key: string; start: string; open: boolean; label: string };
-export type DirectMark = { key: string; start: string };
+export type ManagerMark = { key: string; start: string; end: string; open: boolean; label: string };
+export type DirectMark = { key: string; start: string; end: string };
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 // 좁은 칸에서는 대시 앞에서 줄을 바꾼다.
 const split = (t: string) => { const i = t.indexOf('–'); return i < 0 ? t : <>{t.slice(0, i)}<wbr/>{t.slice(i)}</>; };
 const hm = (stamp?: string | null) => stamp ? stamp.slice(11, 16) : '';
+const CLAIM_FLAGS_END_BLANK = '종료 입력 필요';
 
 export function planText(entry: ReviewCase) {
   const plan = entry.item.plan;
@@ -28,17 +29,27 @@ export function sentText(entry: ReviewCase, short = false) {
 // 전송수정일 "2026-12-04 18:53" → "수정 12/4".
 export const fixedText = (stamp: string) => `수정 ${Number(stamp.slice(5, 7))}/${Number(stamp.slice(8, 10))}`;
 
-// 청구 규칙 달의 칩: 미전송 · 종료미전송 · 210분 이상 · 서비스 시간 초과 · 1일 2회 · 계획 외 전송 · 사유 기록됨.
-function ClaimChip({ entry, calendar }: { entry: ReviewCase; calendar: boolean }) {
-  const r = visitResult(entry), box = claimBox(entry);
-  const progress = !r.progress ? '' : calendar ? <b className="rfid-cmp-prog" role="img" aria-label="처리 중" title="처리 중"/> : ' · 처리 중';
-  const fixed = r.correctedAt && r.kind !== 'fixed' ? <span className="rfid-cmp-chip rfid-cmp-chip-more" data-tone="fixed">{calendar ? fixedText(r.correctedAt) : `수정 전송 · ${fixedText(r.correctedAt).slice(3)}`}</span> : null;
-  if (r.resolved) return <>{fixed}<span className="rfid-cmp-chip" data-tone="resolved">{!calendar && <i>✓</i>}사유 기록됨</span></>;
-  // 달력 칸은 좁아서 점 없이 글자만 둔다(시안과 같이).
-  const dot = calendar ? null : <i>●</i>;
-  if (box === 'claim') return <span className="rfid-cmp-chip" data-tone="miss">{dot}{calendar && progress}미전송{!calendar && progress}</span>;
+// 청구 규칙 달의 칩. 색은 claimColor(빨강·주황·보라), 사유를 남기면 칩 아래에 사유가 붙는다.
+const COLOR_TONE: Record<ClaimColor, string> = { red: 'miss', orange: 'orange', purple: 'purple' };
+// 달력 칸(short)은 스티커(! · ✓)가 전송수정을 말해 주므로 짧게, 목록은 길게 쓴다.
+function claimLabel(entry: ReviewCase, color: ClaimColor, short: boolean) {
+  const box = claimBox(entry), r = visitResult(entry);
+  const open = entry.open;
+  if (color === 'red') return open ? '미전송' : entry.history.at(-1)?.claim?.kind ?? (isDirect(entry) ? '직접 입력' : '미전송');
+  if (box === 'end') return !short && entry.item.flags.includes(CLAIM_FLAGS_END_BLANK) ? '종료미전송 · 롱텀 입력 필요' : '종료미전송';
+  if (box === 'edit') { const f = entry.item.flags.find(x => !['정상', '수정 전송', '요원 다름', '중복 전송'].includes(x)) ?? '일정 수정'; return open && !short ? `${f} · 전송수정 필요` : f; }
+  if (box === 'auto') return open ? short ? '사유 필요' : '전송수정 · 사유 필요' : '전송수정';
   const label = reasonLabel(entry);
-  return <>{fixed}<span className="rfid-cmp-chip" data-tone={label === '계획 외 전송' ? 'out' : 'reason'}>{dot}{calendar && progress}{label}{!calendar && progress}</span></>;
+  return r.correctedAt && !short ? `${label} · 전송수정` : label;
+}
+function ClaimColorChip({ entry, color, calendar }: { entry: ReviewCase; color: ClaimColor; calendar: boolean }) {
+  const r = visitResult(entry), last = entry.history.at(-1);
+  const progress = !r.progress ? '' : calendar ? <b className="rfid-cmp-prog" role="img" aria-label="처리 중" title="처리 중"/> : ' · 처리 중';
+  const why = !entry.open && last?.reason ? <small className="rfid-cmp-why">사유 · {last.reason}{!calendar && last.note ? ' · ' + last.note : ''}</small> : null;
+  return <>
+    <span className="rfid-cmp-chip" data-tone={COLOR_TONE[color]}>{calendar && progress}{claimLabel(entry, color, calendar)}{!calendar && progress}</span>
+    {why}
+  </>;
 }
 
 // 결과 칩. calendar=true면 달력 칸용 짧은 글.
@@ -47,7 +58,8 @@ export function ResultChip({ entry, calendar = false, claim = false }: { entry: 
   const progress = !r.progress ? '' : calendar ? <b className="rfid-cmp-prog" role="img" aria-label="처리 중" title="처리 중"/> : ' · 처리 중';
   if ((entry.item.plan as PlanVisit | null)?.cancelled) return <span className="rfid-cmp-chip" data-tone="cancel">취소됨</span>;
   if (r.kind === 'wait') return <span className="rfid-cmp-chip" data-tone="wait">예정</span>;
-  if (claim && ['claim', 'twice', 'end', 'reason'].includes(claimBox(entry))) return <ClaimChip entry={entry} calendar={calendar}/>;
+  const color = claim ? claimColor(entry) : null;
+  if (color) return <ClaimColorChip entry={entry} color={color} calendar={calendar}/>;
   if (r.kind === 'dup') return <span className="rfid-cmp-chip" data-tone="ok"><i>✓</i>중복 전송</span>;
   if (r.resolved && r.kind !== 'ok' && r.kind !== 'fixed') return <span className="rfid-cmp-chip" data-tone="resolved"><i>✓</i>{claim ? '사유 기록됨' : '조치함'}</span>;
   const fixed = r.correctedAt ? <small className="rfid-cmp-fixed">{fixedText(r.correctedAt)}</small> : null;
@@ -81,11 +93,19 @@ function ChangedPlan({ entry }: { entry: ReviewCase }) {
   </>;
 }
 
-// 청구 규칙 달: 남은 미전송(태그) 방문이 없으면 종료미전송 칸도 사유 색으로 둔다.
-function claimTone(tone: DayCell['tone'], visits: ReviewCase[]) {
-  if (tone !== 'miss') return tone;
-  return visits.some(v => claimBox(v) === 'claim' && !visitResult(v).resolved) ? 'miss' : 'reason';
+// 청구 규칙 달의 칸 색: 남은 일 중 가장 무거운 색(빨강 > 주황 > 보라). 남은 일이 없으면 사유를 남긴 방문의 색을 흰 바탕 + 띠로.
+const RANK: Record<ClaimColor, number> = { red: 3, orange: 2, purple: 1 };
+function claimCell(visits: ReviewCase[]) {
+  const colored = visits.flatMap(v => { const c = claimColor(v); return c ? [{ v, c }] : []; });
+  const top = (list: typeof colored) => list.reduce<(typeof colored)[number] | undefined>((a, b) => !a || RANK[b.c] > RANK[a.c] ? b : a, undefined);
+  const open = top(colored.filter(x => x.v.open));
+  const chosen = open ?? top(colored);
+  const stickers = visits.map(fixSticker);
+  return { chosen, done: !!chosen && !open, sticker: stickers.includes('need') ? 'need' as const : stickers.includes('done') ? 'done' as const : null };
 }
+const Sticker = ({ kind }: { kind: 'need' | 'done' | null }) => kind === 'need'
+  ? <b className="rfid-cmp-stk" data-k="need" role="img" aria-label="롱텀에서 전송수정 필요" title="롱텀에서 전송수정 필요">!</b>
+  : kind === 'done' ? <b className="rfid-cmp-stk" data-k="done" role="img" aria-label="롱텀에서 전송수정됨" title="롱텀에서 전송수정됨">✓</b> : null;
 
 export default function RfidCompareCalendar({ month, cells, selected, onSelect, filter, changed, warnings, claim = false, managers, direct, children }: {
   month: string;
@@ -104,6 +124,8 @@ export default function RfidCompareCalendar({ month, cells, selected, onSelect, 
   return <div className={`rfid-cmp-calwrap ${selected && children ? '' : 'is-solo'}`}>
     <div className="rfid-cmp-cal" data-claim={claim || undefined}>
       <div className="rfid-cmp-legend"><span data-k="plan">계획</span><span data-k="sent">전송</span>
+        {claim && <><i className="rfid-cmp-lg-c" data-c="red">미전송</i><i className="rfid-cmp-lg-c" data-c="orange">종료미전송·전송수정</i><i className="rfid-cmp-lg-c" data-c="blue">관리자</i><i className="rfid-cmp-lg-c" data-c="purple">그 밖의 사유</i>
+          <i className="rfid-cmp-lg-c rfid-cmp-lg-s"><b className="rfid-cmp-stk" data-k="need">!</b>롱텀 수정 필요</i><i className="rfid-cmp-lg-c rfid-cmp-lg-s"><b className="rfid-cmp-stk" data-k="done">✓</b>수정됨</i></>}
         {!!changed?.size && <><i className="rfid-cmp-lg-chg"><s>09:00–12:00</s> 원래</i><i className="rfid-cmp-lg-chg"><b>14:00–17:00</b> 지금(변경)</i><i className="rfid-cmp-lg-chg">판정은 지금 시간 기준</i></>}</div>
       <div className="rfid-cmp-week">{WEEKDAYS.map((w, i) => <div key={w} className="rfid-cmp-wd" data-day={i === 5 ? 'sat' : i === 6 ? 'sun' : undefined}>{w}</div>)}</div>
       {weeks.map((week, w) => <div className="rfid-cmp-week" key={w}>{week.map((date, i) => {
@@ -115,29 +137,33 @@ export default function RfidCompareCalendar({ month, cells, selected, onSelect, 
         const notes = warnings?.get(date) ?? [];
         const note = notes.length ? <small className="rfid-cmp-warn" title={notes.map(w => WARN_SHORT[w.kind]).join(', ')}>{WARN_SHORT[notes[0].kind]}</small> : null;
         const mv = managers?.get(date) ?? [], dc = direct?.get(date) ?? [];
-        const marks = <>
-          {mv.map(v => <span key={v.key} className="rfid-cmp-mg">관<span className="rfid-cmp-mgt"> {v.start}</span></span>)}
-          {dc.map(d => <span key={d.key} className="rfid-cmp-chip" data-tone="direct">직접 입력 {d.start}</span>)}
-          {mv.filter(v => v.open).map(v => <span key={'o' + v.key} className="rfid-cmp-chip" data-tone="mgr">관리자 {v.label}</span>)}
-        </>;
+        const mgLine = mv.map(v => <span key={v.key} className="rfid-cmp-mg">관<span className="rfid-cmp-mgt"> {claim ? `${v.start}–${v.end}` : v.start}</span></span>);
+        const dcChips = dc.map(d => <span key={d.key} className="rfid-cmp-chip" data-tone={claim ? 'miss' : 'direct'}>직접 입력 {claim ? `${d.start}–${d.end}` : d.start}</span>);
+        const mgChips = mv.filter(v => v.open).map(v => <span key={'o' + v.key} className="rfid-cmp-chip" data-tone="mgr">관리자 {v.label}</span>);
         // 계획 없는 날도 눌러서 방문 추가를 기록할 수 있다.
-        if (!shown) return <button type="button" key={date} className="rfid-cmp-cell is-none" data-date={date} data-changed={isChanged || undefined} aria-pressed={selected === date} onClick={() => onSelect(selected === date ? '' : date)}>
-          <span className="rfid-cmp-n">{n}</span>{isChanged && <span className="rfid-cmp-tag">변경</span>}{note}{marks}
-        </button>;
-        const tone = filter === 'all' ? claim ? claimTone(shown.tone, shown.visits) : shown.tone : filter === 'auto' ? 'fixed' : filter;
+        if (!shown) {
+          const noneTone = claim ? dc.length ? 'miss' : mv.some(v => v.open) ? 'mgr' : undefined : undefined;
+          return <button type="button" key={date} className="rfid-cmp-cell is-none" data-date={date} data-tone={noneTone} data-done={claim && !!dc.length && noneTone === 'miss' || undefined} data-changed={isChanged || undefined} aria-pressed={selected === date} onClick={() => onSelect(selected === date ? '' : date)}>
+            <span className="rfid-cmp-n">{n}</span>{isChanged && <span className="rfid-cmp-tag">변경</span>}{note}{mgLine}{dcChips}{mgChips}
+          </button>;
+        }
         const own = shown.visits.filter(v => matchesFilter(v, filter, claim));
-        const first = own.find(v => { const r = visitResult(v); return tone === 'resolved' ? r.resolved : r.kind === tone && !r.resolved; }) ??
-          (claim ? own.find(v => !visitResult(v).resolved && claimBox(v) !== 'ok' && claimBox(v) !== 'auto') : undefined) ?? own[0];
-        return <button type="button" key={date} className="rfid-cmp-cell" data-date={date} data-tone={tone} data-changed={isChanged || undefined} aria-pressed={selected === date} onClick={() => onSelect(selected === date ? '' : date)}>
+        const cc = claim ? claimCell(own) : undefined;
+        const tone = cc?.chosen ? COLOR_TONE[cc.chosen.c] : claim && mv.some(v => v.open) ? 'mgr'
+          : filter === 'all' ? shown.tone : filter === 'auto' ? 'fixed' : filter;
+        const first = cc?.chosen?.v ?? own.find(v => { const r = visitResult(v); return tone === 'resolved' ? r.resolved : r.kind === tone && !r.resolved; }) ?? own[0];
+        const input = claim && !first.item.actual ? first.history.at(-1)?.claim : undefined;
+        return <button type="button" key={date} className="rfid-cmp-cell" data-date={date} data-tone={tone} data-done={cc?.done || undefined} data-changed={isChanged || undefined} aria-pressed={selected === date} onClick={() => onSelect(selected === date ? '' : date)}>
           <span className="rfid-cmp-n">{n}</span>
+          {cc && <Sticker kind={cc.sticker}/>}
           {isChanged && <span className="rfid-cmp-tag">변경</span>}
           <ChangedPlan entry={first}/>
-          <span className="rfid-cmp-sent">{split(sentText(first, true))}</span>
+          {input ? <span className="rfid-cmp-input">{split(`${input.start}–${input.end}`)} <small>입력</small></span> : <span className="rfid-cmp-sent">{split(sentText(first, true))}</span>}
           {note}
-          {mv.map(v => <span key={v.key} className="rfid-cmp-mg">관<span className="rfid-cmp-mgt"> {v.start}</span></span>)}
+          {mgLine}
           <ResultChip entry={first} calendar claim={claim}/>
-          {dc.map(d => <span key={d.key} className="rfid-cmp-chip" data-tone="direct">직접 입력 {d.start}</span>)}
-          {mv.filter(v => v.open).map(v => <span key={'o' + v.key} className="rfid-cmp-chip" data-tone="mgr">관리자 {v.label}</span>)}
+          {dcChips}
+          {mgChips}
           {shown.extra > 0 && <small className="rfid-cmp-extra">외 {shown.extra}건</small>}
         </button>;
       })}</div>)}
