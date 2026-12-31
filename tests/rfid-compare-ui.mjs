@@ -232,8 +232,10 @@ try{
     await screen.locator('.rfid-cmp-main .rfid-cmp-empty').waitFor();
     assert.equal((await screen.locator('.rfid-cmp-main .rfid-cmp-empty').textContent()).trim(),`이 수급자의 ${Number(M.slice(5))}월 달력이 없습니다.`);
     const pick=async(button,file)=>{const c=page.waitForEvent('filechooser');await screen.getByRole('button',{name:button}).click();await (await c).setFiles(file);};
+    // 그 수급자 파일을 골랐으므로 확인 없이 바로 등록·교체하고 바뀐 날을 알린다.
     await pick('이 수급자 달력 올리기',await calendarFile({month:Number(M.slice(5)),name:'가상셋',number:'L3333333333'}));
-    await screen.getByRole('button',{name:'달력 1명 등록'}).click();
+    await screen.getByText(/가상셋 달력을 교체했습니다 · 바뀐 날 \d+일/).first().waitFor();
+    assert.equal(await screen.getByRole('button',{name:'달력 1명 등록'}).count(),0);
     await page.waitForFunction(()=>{const b=[...document.querySelectorAll('.rfid-cmp-roster li button')].find(b=>b.textContent.includes('가상셋'));return b&&!b.textContent.includes('달력 없음');});
     // 이 수급자 RFID 올리기
     await who('가상하나').click();
@@ -274,8 +276,8 @@ try{
     // 이 수급자 달력 올리기: 다른 수급자 달력은 등록 대상에서 뺀다
     await who('가상하나').click();
     await pick('이 수급자 달력 올리기',await calendarBundle([{month:Number(M.slice(5)),name:'가상하나',number:'L1111111111',time:'07:00'},{month:Number(M.slice(5)),name:'가상둘',number:'L2222222222',time:'07:00'}]));
-    await screen.getByText(/다른 수급자 1명 제외/).waitFor();
-    await screen.getByRole('button',{name:'달력 1명 등록'}).waitFor();
+    await screen.getByText(/가상하나 달력을 교체했습니다 · 바뀐 날 \d+일/).first().waitFor();
+    assert.equal(await screen.getByRole('button',{name:'달력 1명 등록'}).count(),0);
     await screen.getByRole('button',{name:'닫기'}).click();
     // 자료 없는 달
     await screen.getByRole('button',{name:'다음 달'}).click();
@@ -584,7 +586,7 @@ try{
     await list.getByRole('button').filter({hasText:'가상하나'}).click();
     // 숫자 줄(청구 규칙 달)
     assert.deepEqual(await tally.getByRole('button').locator('span').allTextContents(),['계획','정상 전송','전송수정','사유 필요','미전송']);
-    assert.deepEqual([await value('계획'),await value('정상 전송'),await value('전송수정'),await value('사유 필요'),await value('미전송')],['8일','2','2','9','1']);
+    assert.deepEqual([await value('계획'),await value('정상 전송'),await value('전송수정'),await value('사유 필요'),await value('미전송')],['8일','2','2','7','3']);
     assert.equal(await cell('11').locator('.rfid-cmp-mg').textContent(),'관 08:50–09:10');
     assert.equal(await cell('11').getAttribute('data-tone'),'mgr');
     // 색과 스티커(2026-12-31 시안): 미전송 빨강, 종료미전송·전송수정 주황, ! 롱텀 수정 필요, ✓ 수정됨.
@@ -615,7 +617,9 @@ try{
     // 미전송: 태그미전송·시작미전송 → 시간·요양보호사·사유 → 저장 한 번에 claim과 사유
     await cell('03').click();
     // 서비스 취소·입원·일시중지는 청구 입력 없이 사유만 남긴다.
-    const cancelBox=side.locator('.rfid-cmp-box[data-tone=miss]');
+    // 03일에는 미전송 방문과 일정에 없던 전송이 함께 있다. 첫 방문(미전송)에서 본다.
+    const firstVisit=side.locator('.rfid-cmp-visit').first();
+    const cancelBox=firstVisit.locator('.rfid-cmp-box[data-tone=miss]');
     await cancelBox.getByLabel('사유',{exact:true}).selectOption('서비스 취소');
     await cancelBox.getByText('취소한 방문은 일정 변경에서 취소로 기록해 주세요.',{exact:true}).waitFor();
     assert.equal(await cancelBox.getByLabel('시작',{exact:true}).count(),0);
@@ -625,7 +629,7 @@ try{
     await side.getByRole('button',{name:'사유 고치기'}).click();
     assert.equal(reviewPuts.length,puts0+1);
     assert.equal(reviewPuts.at(-1).reason,'서비스 취소');assert.equal('claim' in reviewPuts.at(-1),false);
-    const missBox=side.locator('.rfid-cmp-box').filter({hasText:'롱텀 급여청구에 직접 넣을 시간'});
+    const missBox=firstVisit.locator('.rfid-cmp-box').filter({hasText:'롱텀 급여청구에 직접 넣을 시간'});
     await missBox.waitFor();
     const kindGroup=missBox.getByRole('group',{name:'구분'});
     assert.equal(await kindGroup.getByRole('button',{name:'태그미전송'}).getAttribute('aria-pressed'),'true');
@@ -653,15 +657,16 @@ try{
     await missBox.getByLabel('메모',{exact:true}).fill('카드 두고 옴');
     if(wide)await page.screenshot({path:`${shots}/rfid-claim-miss-1400.png`,fullPage:true});
     await saveMiss.click();
-    // 03일 칸은 아직 남은 계획 외 전송을 먼저 보인다. 미전송 방문은 그날 패널에서 사유 기록됨.
+    // 03일 칸은 아직 남은 일정 없는 전송(미전송)을 먼저 보인다. 미전송 방문은 그날 패널에서 사유 기록됨.
     await side.locator('.rfid-cmp-visit').first().getByText('태그미전송',{exact:true}).waitFor();
     await side.locator('.rfid-cmp-visit').first().getByRole('button',{name:'사유 고치기'}).waitFor();
-    await cell('03').getByText('계획 외 전송').waitFor();
+    await cell('03').getByText('미전송',{exact:true}).waitFor();
+    assert.equal(await cell('03').getByText('계획 외 전송').count(),0);
     const missPut=reviewPuts.at(-1);
     assert.deepEqual(missPut.claim,{kind:'태그미전송',start:'09:00',end:'12:00',workerId:'c1'});
     assert.equal(missPut.reason,'태그 미전송');assert.equal(missPut.note,'카드 두고 옴');assert.equal(missPut.done,true);assert.equal(missPut.sameDay,undefined);
     await side.getByText('태그미전송 · 09:00–12:00 · 가상요원',{exact:false}).waitFor();
-    assert.equal(await value('미전송'),'0');
+    assert.equal(await value('미전송'),'2');
     // 전송수정만: 사유를 남겨야 끝난다(소명용). 남기면 칸은 흰 바탕 + 띠, ✓ 스티커는 그대로.
     await cell('04').click();
     await side.getByText('전송수정 · 12/05 수정',{exact:true}).waitFor();
@@ -705,14 +710,23 @@ try{
     assert.equal(await side.locator('.rfid-cmp-visit').count(),2);
     assert.equal(await side.getByRole('button',{name:'그날 방문 모두에 사유 남기기'}).count(),1);
     await side.locator('.rfid-cmp-visit').first().getByRole('button',{name:'롱텀에서 수정함'}).waitFor();
+    // 수기 수정: 롱텀에서 고쳤지만 자료에 안 남은 시각을 적는다.
+    const editVisit=side.locator('.rfid-cmp-visit').first();
+    await editVisit.getByRole('button',{name:'수기로 시간 고치기'}).click();
+    await editVisit.getByLabel('고친 시작').waitFor();
+    await editVisit.getByRole('button',{name:'고친 시간과 사유 남기기'}).waitFor();
+    await editVisit.getByRole('button',{name:'수기로 시간 고치기'}).click();
+    assert.equal(await editVisit.getByLabel('고친 시작').count(),0);
     // 종료미전송: 롱텀에서 종료 먼저
     await cell('16').click();
     await side.getByText('롱텀에서 종료 시각을 먼저 입력해 주세요.',{exact:false}).waitFor();
     await side.getByRole('button',{name:'사유 남기기',exact:true}).waitFor();
-    // 계획 외 전송
+    // 일정에 없던 전송: 태그미전송·시작미전송을 골라 청구 시간과 사유를 남긴다('계획 외 전송' 이름 없음).
     await cell('21').click();
-    await side.getByText('일정이 없어 쓰지 못한 전송입니다.',{exact:false}).waitFor();
-    await side.getByRole('button',{name:'사유 남기기',exact:true}).waitFor();
+    const outsideBox=side.locator('.rfid-cmp-box').filter({hasText:'롱텀 급여청구에 직접 넣을 시간'});
+    await outsideBox.getByRole('group',{name:'구분'}).getByRole('button',{name:'시작미전송'}).waitFor();
+    assert.equal(await outsideBox.getByLabel('시작',{exact:true}).inputValue(),'13:10');
+    assert.equal(await side.getByText('계획 외 전송').count(),0);
     // 서비스관리자 방문: 그날 패널에서 사유 저장
     await cell('11').click();
     const mgrBox=side.locator('.rfid-cmp-box').filter({hasText:'서비스관리자 방문'});
@@ -776,7 +790,7 @@ try{
     // 하나로 확정: 같은 날 전송 둘(12일) → 하나 고르고 확정 → 나머지는 '확정 안 함', 확정 칸은 사라진다.
     await cell('12').click();
     const confirmBox=side.locator('.rfid-cmp-confirm');
-    await confirmBox.getByText('이 날 전송이 2건입니다.',{exact:false}).waitFor();
+    await confirmBox.getByText('이 날 전송이 2건입니다',{exact:false}).waitFor();
     assert.equal(await confirmBox.getByRole('button',{name:'이 전송으로 확정'}).isDisabled(),true);
     await confirmBox.getByRole('radio').first().check();
     const before=reviewPuts.length;
@@ -787,6 +801,8 @@ try{
     assert.deepEqual([reviewPuts.at(-1).excluded,reviewPuts.at(-1).reason],[true,'다른 전송으로 확정']);
     assert.equal(await side.locator('.rfid-cmp-confirm').count(),0);
     await side.getByText('하나로 확정에서 뺀 전송입니다',{exact:false}).waitFor();
+    // 달력 칸은 확정한 전송 하나로 보인다(외 n건 없음).
+    assert.equal(await cell('12').locator('.rfid-cmp-extra').count(),0);
     // 화면 찍기: 미전송 날 열림
     await cell('03').click();
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);

@@ -14,7 +14,7 @@ export type ClaimDay = {
   review?: { signature: string; previous: number; orphan: boolean; open: boolean; status: '' | 'done' | 'progress' };
   corrected?: { at: string; key: string; reason: string; note: string };
   /** 2026-12~: RFID 확인 달력과 같은 색·칩 글자·스티커, 미전송에 입력한 청구 시간. */
-  color?: 'red' | 'orange' | 'purple'; label?: string; sticker?: 'need' | 'done'; input?: { kind: string; start: string; end: string };
+  color?: 'red' | 'orange' | 'purple'; label?: string; sticker?: 'need' | 'done'; input?: { kind: string; start: string; end: string }; excluded?: boolean;
   /** 정상 전송·전송수정·중복 전송에 덧붙인 참고 사유(2026-12~). */
   noteOnly?: boolean;
 };
@@ -86,7 +86,7 @@ function claimGrid(r: ClaimRecipient, month: string): string {
   const cells: string[] = Array.from({ length: lead }, () => '<div class="cq-cell cq-blank"></div>');
   for (let d = 1; d <= last; d++) {
     const date = `${month}-${String(d).padStart(2, '0')}`;
-    const days = r.days.filter(x => x.date === date), mv = manager.filter(x => x.date === date), dc = direct.filter(x => x.date === date);
+    const days = r.days.filter(x => x.date === date && !x.excluded), mv = manager.filter(x => x.date === date), dc = direct.filter(x => x.date === date);
     const colored = days.filter(x => x.color);
     const top = (list: ClaimDay[]) => list.reduce<ClaimDay | undefined>((a, b) => !a || RANK[b.color!] > RANK[a.color!] ? b : a, undefined);
     const open = top(colored.filter(x => x.mark === 'open')), chosen = open ?? top(colored);

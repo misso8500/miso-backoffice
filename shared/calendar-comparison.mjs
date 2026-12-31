@@ -59,8 +59,12 @@ function near(matched, actual) {
     return a.some(x => x !== null && b.some(y => y !== null && Math.abs(x - y) <= 1800));
 }
 const totalMinutes = (actual) => actual.minutes ?? (actual.end ? (seconds(actual.end) - seconds(actual.start)) / 60 : null);
+// 기준 시각을 정하지 않은 달(2026-12~)은 올린 전송자료의 마지막 전송 시각까지를 판정 범위로 본다.
+// 기준 시각이 없으면 짝 없는 계획이 모두 '자료 범위 미확인'으로 남아 미전송을 못 잡았다(2026-12-31 QA).
+export const latestTransferTime = (rows) => rows.reduce((max, r) => { for (const t of [r.start, r.end]) if (t && t > max) max = t; return max; }, '').replace(' ', 'T').slice(0, 16);
 export function compareCalendar(people, rows, now, through, options = {}) {
     const claimRules = !!options.claimRules;
+    if (claimRules && !through && rows.length) through = latestTransferTime(rows);
     const result = [];
     const directory = new Map();
     const days = new Map();
@@ -125,19 +129,26 @@ export function compareCalendar(people, rows, now, through, options = {}) {
         const surplus = active.length + outside.filter(a => a.active).length > plans.length;
         const duplicate = (actual) => claimRules && actual.active && surplus &&
             paired.some(m => m.service === actual.service && hasPlanWorker(m.worker, actual.worker) && near(m, actual));
+        const missingItems = [], pairedItems = [];
         for (const plan of plans) {
             const actual = matches.get(plan);
             const from = start(plan), to = end(plan);
             if (!actual) {
                 const status = ambiguous ? '연결 확인' : from > seconds(now) ? '예정' : to > seconds(now) ? '진행 중' :
                     !rows.length ? '전송자료 없음' : !through || to > seconds(through) ? '자료 범위 미확인' : '전송기록 없음';
-                result.push({ ...base, plan, flags: status === '전송기록 없음' && unused ? [status, '미사용 기록 있음'] : [status] });
+                const item = { ...base, plan, flags: status === '전송기록 없음' && unused ? [status, '미사용 기록 있음'] : [status] };
+                result.push(item);
+                missingItems.push(item);
                 continue;
             }
             const a = seconds(actual.start), b = actual.end ? seconds(actual.end) : null;
             const status = checkRfid({ from, to, start: a, end: b, kind: actual.correctedAt ? '' : actual.kind, worker: actual.worker, line: 0 });
             const flags = actual.correctedAt && b !== null ? [correctedFlag] : [];
-            if (status !== '정상')
+            // 2026-12~: 시작·종료가 어긋나도 서비스 시간이 계획 이상이면 정상(30분 이상 길면 '서비스 시간 초과'가 따로 붙는다).
+            // 계획보다 짧을 때만 시간 차이(화면에서는 미만전송)로 둔다(2026-12-31 사용자). 시작은 1시간 안에서만 봐준다.
+            // 시작이 1시간 넘게 어긋나면 다른 시간대 방문이라 일정 변경 확인이 필요하다(그대로 시간 차이).
+            const servedEnough = claimRules && b !== null && Math.abs(a - from) <= 3600 && (actual.minutes ?? (b - a) / 60) >= (to - from) / 60;
+            if (status !== '정상' && !((status === '계획 불일치' || status === '초과전송') && servedEnough))
                 flags.push(status === '계획 불일치' || status === '초과전송' ? '시간 차이' : status);
             if (b === null && Math.abs(a - from) > 1800)
                 flags.push('시간 차이');
@@ -157,9 +168,21 @@ export function compareCalendar(people, rows, now, through, options = {}) {
                     addFlag(item, CLAIM_FLAGS.endBlank);
             }
             result.push(item);
+            pairedItems.push(item);
         }
-        for (const actual of outside)
+        for (const actual of outside) {
+            // 종료 없이 한 번만 찍힌 태그(시작전송)는 따로 세우지 않고 가까운 계획에 붙인다(2026-12-31 QA).
+            // · 전송이 없는 계획 근처(시작 30분 전 ~ 종료 1시간 뒤)면 그 계획의 시작미전송 단서로(그 시각이 종료 태그).
+            // · 이미 짝지은 전송의 끝 근처(±30분)면 종료를 찍으려던 태그로 보고 흡수한다.
+            if (claimRules && !actual.end && !actual.active) {
+                const at = seconds(actual.start);
+                const lone = missingItems.find(m => !m.tagOnly && at >= start(m.plan) - 1800 && at <= end(m.plan) + 3600);
+                if (lone) { lone.tagOnly = actual.start.slice(11, 16); continue; }
+                const host = pairedItems.find(m => { const e = m.actual.end ? seconds(m.actual.end) : end(m.plan); return Math.abs(at - e) <= 1800; });
+                if (host) { host.endTag = actual.start.slice(11, 16); continue; }
+            }
             result.push({ ...base, actual, flags: [duplicate(actual) ? CLAIM_FLAGS.dup : CLAIM_FLAGS.outside] });
+        }
         for (const actual of extra) {
             if (!ambiguous && duplicate(actual)) {
                 result.push({ ...base, actual, flags: [CLAIM_FLAGS.dup] });

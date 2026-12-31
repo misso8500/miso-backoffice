@@ -290,6 +290,21 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
       setNotice(`전송내역 ${saved.rows.length}건 등록`);
     });
   }
+  // 이 수급자 달력 올리기: 그 수급자 파일을 골랐으므로 확인 없이 바로 교체하고, 바뀐 날을 알려 준다(2026-12-31 QA).
+  async function uploadOne(files: File[]) {
+    if (!current) return;
+    const who = current.row.name;
+    const { candidates, errors } = await calendar.preview(files, { number: current.number });
+    if (candidates.length !== 1 || errors.length) return; // 다른 사람 파일·읽기 오류·기존과 같음은 미리보기 안내 그대로.
+    const [item] = candidates;
+    const key = (e: { date: string; start: string; end: string; worker?: unknown }) => `${e.date} ${e.start}-${e.end} ${typeof e.worker === 'string' ? e.worker : ''}`;
+    const before = new Set(item.before.map(key)), after = new Set(item.entries.map(key));
+    const days = new Set([...item.entries.filter(e => !before.has(key(e))), ...item.before.filter(e => !after.has(key(e)))].map(e => e.date));
+    if (await calendar.save(saveCalendars, candidates)) {
+      const text = `${who} 달력을 교체했습니다 · 바뀐 날 ${days.size}일${days.size ? ` (${[...days].sort().map(d => Number(d.slice(8))).join(', ')}일)` : ''}`;
+      calendar.setMessage(text); setNotice(text);
+    }
+  }
   async function saveCalendars(items: CalendarCandidate[], version: number) {
     const calendars = items.map(({ recipientId, entries, name, number, before }) => ({ recipientId, entries, name, number, replace: !!before.length }));
     await requestJson(`/api/work/service-month?month=${month}`, { method: 'PUT', body: JSON.stringify({ version, calendars }) });
@@ -457,7 +472,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
           {claimRules && <button type="button" className="rfid-cmp-direct-btn" disabled={busy || !batch} onClick={() => setDirectInit({ date: openDate || `${month}-01` })}>일정 없는 날 기입</button>}
           <button type="button" disabled={service?.month !== month || busy} onClick={() => calendarInput.current?.click()}>이 수급자 달력 올리기</button>
           <button type="button" disabled={!batch || busy} onClick={() => rfidInput.current?.click()}>이 수급자 RFID 올리기</button>
-          <input ref={calendarInput} hidden type="file" accept=".xlsx" aria-label="이 수급자 달력 파일" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void calendar.preview(f, current ? { number: current.number } : undefined); }}/>
+          <input ref={calendarInput} hidden type="file" accept=".xlsx" aria-label="이 수급자 달력 파일" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void uploadOne(f); }}/>
           <input ref={rfidInput} hidden type="file" accept=".xlsx" aria-label="이 수급자 RFID 파일" onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; uploadRfid(f); }}/>
         </div>}
       </nav>
@@ -587,8 +602,9 @@ function ConfirmOne({ visits, busy, onConfirm }: { visits: ReviewCase[]; busy: b
   const [pick, setPick] = useState(-1);
   if (sent.length < 2) return null;
   const chosen = sent[pick];
-  return <div className="rfid-cmp-box rfid-cmp-confirm" data-tone="reason">
-    <p><b>하나로 확정</b> · 이 날 전송이 {sent.length}건입니다. 실제 방문 하나를 고르면 나머지는 청구·근무 근거에서 뺍니다.</p>
+  return <div className="rfid-cmp-box rfid-cmp-confirm" data-tone="confirm">
+    <p className="rfid-cmp-confirm-title"><b>하나로 확정</b> · 이 날 전송이 {sent.length}건입니다</p>
+    <p>실제 방문 하나를 고르면 나머지는 청구·근무 근거에서 빼고, 달력에는 고른 전송으로 보입니다.</p>
     <div className="rfid-cmp-confirm-list" role="radiogroup" aria-label="확정할 전송">
       {sent.map((e, i) => <label key={i}><input type="radio" name="rfid-confirm-one" checked={pick === i} disabled={busy} onChange={() => setPick(i)}/>
         <span>{sentText(e)}{e.item.actual?.kind && e.item.actual.kind !== '자동전송' ? ` · ${e.item.actual.kind}` : ''}{e.item.plan ? ` · 계획 ${planText(e)}` : ' · 계획 없음'}</span></label>)}

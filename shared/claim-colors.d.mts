@@ -9,3 +9,4 @@ export function fixSticker(entry:ReviewCase):'need'|'done'|null;
 export function reasonLabel(entry:ReviewCase):string;
 export function claimLabel(entry:ReviewCase,color:ClaimColor,short:boolean):string;
 export function isExcluded(entry:ReviewCase):boolean;
+export function isShort(item:ReviewCase['item']):boolean;
