@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { monthWeeks } from './design/calendar';
 import { visitResult, type DayCell } from '../shared/rfid-compare-view.mjs';
-import type { ReviewCase } from '../shared/calendar-exceptions.mjs';
+import { reasonText, type ReviewCase } from '../shared/calendar-exceptions.mjs';
 import type { PlanVisit, PlanWarning } from '../shared/schedule-changes.mjs';
 import { claimColor, claimLabel, claimMatches, fixSticker, type ClaimColor, type ClaimFilter } from './lib/rfid-claim-view';
 import './design/rfid-compare.css';
@@ -33,7 +33,7 @@ const COLOR_TONE: Record<ClaimColor, string> = { red: 'miss', orange: 'orange', 
 function ClaimColorChip({ entry, color, calendar }: { entry: ReviewCase; color: ClaimColor; calendar: boolean }) {
   const r = visitResult(entry), last = entry.history.at(-1);
   const progress = !r.progress ? '' : calendar ? <b className="rfid-cmp-prog" role="img" aria-label="처리 중" title="처리 중"/> : ' · 처리 중';
-  const why = !entry.open && last?.reason ? <small className="rfid-cmp-why">사유 · {last.reason}{!calendar && last.note ? ' · ' + last.note : ''}</small> : null;
+  const why = !entry.open && last?.reason ? <small className="rfid-cmp-why">사유 · {reasonText(last)}{!calendar && last.note ? ' · ' + last.note : ''}</small> : null;
   return <>
     <span className="rfid-cmp-chip" data-tone={COLOR_TONE[color]}>{calendar && progress}{claimLabel(entry, color, calendar)}{!calendar && progress}</span>
     {why}

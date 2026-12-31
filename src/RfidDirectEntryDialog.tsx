@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { reasons } from '../shared/calendar-exceptions.mjs';
+import { plainReasons as reasons } from '../shared/calendar-exceptions.mjs';
 import type { ClaimInput, Worker } from './RfidDayActions';
 
 export type DirectDraft = { date: string; claim: ClaimInput; reason: string; note: string; requestId: string };

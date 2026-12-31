@@ -208,3 +208,20 @@ test('남긴 사유·청구 입력을 취소하면 처음 기록하기 전 상�
   // 없는 기록은 404.
   await assert.rejects(store.cancelCalendarReview(month,{id:999,previous:1},current),{status:404});
 });
+
+test('새 사유 네 가지와 태그 오류의 오류 지정일',async t=>{
+  const {store,current,find}=await setup(t);
+  const missing=find('2026-12-01','09:00');
+  for(const r of ['서비스하느라 깜빡함','일정 착오하여 전송함','기기 오류로 전송되지 않음','태그 오류'])assert.ok(reasons.includes(r),r);
+  // 태그 오류는 오류 지정일이 있어야 하고, 다른 사유에는 붙일 수 없다.
+  await assert.rejects(store.saveCalendarReview(month,{...base(missing),reason:'태그 오류',claim},current),{status:400,message:'태그 오류는 오류 지정일을 함께 적어 주세요.'});
+  await assert.rejects(store.saveCalendarReview(month,{...base(missing),reason:'태그 오류',errorDate:'2026-12-32',claim},current),{status:400});
+  await assert.rejects(store.saveCalendarReview(month,{...base(missing),reason:'서비스하느라 깜빡함',errorDate:'2026-12-01',claim},current),{status:400});
+  const events=await store.saveCalendarReview(month,{...base(missing),reason:'태그 오류',errorDate:'2026-12-01',note:'공단 공지',claim},current);
+  assert.equal(events.at(-1).errorDate,'2026-12-01');
+  const r=(await store.claimPrep(month)).recipients[0];
+  assert.equal(r.claims[0].reason,'태그 오류 (오류 지정일 12/1)');
+  assert.equal(r.days.find(d=>d.date==='2026-12-01').reason,'태그 오류 (오류 지정일 12/1) · 공단 공지');
+  // 직접 입력 창에는 오류 지정일 칸이 없으므로 태그 오류를 받지 않는다.
+  await assert.rejects(store.saveDirectEntry(month,{requestId:crypto.randomUUID(),number,date:'2026-12-20',claim:{...claim,start:'09:00',end:'10:00'},reason:'태그 오류',note:''},current),{status:400});
+});

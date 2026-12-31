@@ -14,7 +14,7 @@ const ev=(seq,item,extra={})=>({id:1,seq,item,orphan:false,reason:'태그 미전
 const opts={claimRules:true};
 
 test('사유 목록은 정한 순서이고 예전 값도 받는다',()=>{
-  assert.deepEqual(reasons,['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','입원·일시중지','서비스 취소','기타']);
+  assert.deepEqual(reasons,['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','입원·일시중지','서비스 취소','서비스하느라 깜빡함','일정 착오하여 전송함','기기 오류로 전송되지 않음','태그 오류','기타']);
   assert.ok(Array.isArray(legacyReasons));
   for(const old of ['서비스 취소','입원·일시중지','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','기타'])
     assert.ok([...reasons,...legacyReasons].includes(old),old);

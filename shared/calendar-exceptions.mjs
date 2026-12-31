@@ -1,6 +1,17 @@
 import {needsReview,okFlags,pendingFlags,correctedFlag} from './calendar-comparison.mjs';
 
-export const reasons=['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','입원·일시중지','서비스 취소','기타'];
+// 미전송·전송수정에 흔한 사유(2026-12-31 사용자). 태그 오류는 오류 지정일(공시 날짜)을 함께 받는다.
+export const TAG_ERROR='태그 오류';
+export const missFixReasons=['서비스하느라 깜빡함','일정 착오하여 전송함','기기 오류로 전송되지 않음',TAG_ERROR];
+export const reasons=['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','입원·일시중지','서비스 취소',...missFixReasons,'기타'];
+/** 미전송·종료미전송·전송수정 사유 칸: 새 네 가지를 맨 위에. */
+export const missFixReasonOrder=[...missFixReasons,...reasons.filter(r=>!missFixReasons.includes(r))];
+/** 오류 지정일을 받지 않는 칸(직접 입력 창·청구 밑작업·예전 달)에서 쓰는 목록. */
+export const plainReasons=reasons.filter(r=>r!==TAG_ERROR);
+const dot=d=>`${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`;
+/** 보여 줄 사유 글자: 태그 오류는 오류 지정일을 붙인다. */
+export const reasonText=event=>event?.reason?event.reason+(event.reason===TAG_ERROR&&event.errorDate?` (오류 지정일 ${dot(event.errorDate)})`:''):'';
+export const validDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
 // 예전에만 쓰던 사유. 남은 기록을 읽고 다시 저장할 수 있게 검사에서 받아 준다(지금은 모두 새 목록에 있다).
 export const legacyReasons=[];
 // 정상 전송·전송수정·중복 전송 방문에 덧붙이는 사유(2026-12~). 급여 근거를 바꾸는 사유(취소·입원·미전송·수기)는 받지 않는다.
