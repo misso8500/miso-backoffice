@@ -1,4 +1,4 @@
-import {needsReview,okFlags,pendingFlags,correctedFlag,CLAIM_FLAGS} from './calendar-comparison.mjs';
+import {isShort,needsReview,okFlags,pendingFlags,correctedFlag,CLAIM_FLAGS} from './calendar-comparison.mjs';
 
 // 미전송·전송수정에 흔한 사유(2026-12-31 사용자). 태그 오류는 오류 지정일(공시 날짜)을 함께 받는다.
 export const TAG_ERROR='태그 오류';
@@ -111,7 +111,9 @@ export function reviewCases(report,events,options={}) {
       const before=last.orphan?[]:claimReasonFlags(last.item);
       const reasoned=!!last.reason;
       const now=claimReasonFlags(item).filter(flag=>!(flag===correctedFlag&&reasoned));
-      status=!now.every(flag=>before.includes(flag))?'변경 후 재확인':last.done?'예외 처리 완료':'처리 중';
+      // 종료 보완 후 처음 확인된 미만전송은 기존 시작 시각 차이 사유로 닫지 않는다.
+      const newShort=!last.excluded && now.includes('시간 차이') && isShort(item) && !isShort(last.item);
+      status=newShort||!now.every(flag=>before.includes(flag))?'변경 후 재확인':last.done?'예외 처리 완료':'처리 중';
     }
     else if(!same)status='변경 후 재확인';
     else status=last.done?'예외 처리 완료':'처리 중';

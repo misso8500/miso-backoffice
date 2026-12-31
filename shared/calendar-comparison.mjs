@@ -58,6 +58,10 @@ function near(matched, actual) {
         return true;
     return a.some(x => x !== null && b.some(y => y !== null && Math.abs(x - y) <= 1800));
 }
+export function isShort({plan,actual}) {
+    if (!plan || !actual?.end) return false;
+    return totalMinutes(actual) < (end(plan) - start(plan)) / 60;
+}
 const totalMinutes = (actual) => actual.minutes ?? (actual.end ? (seconds(actual.end) - seconds(actual.start)) / 60 : null);
 // 기준 시각을 정하지 않은 달(2026-12~)은 올린 전송자료의 마지막 전송 시각까지를 판정 범위로 본다.
 // 기준 시각이 없으면 짝 없는 계획이 모두 '자료 범위 미확인'으로 남아 미전송을 못 잡았다(2026-12-31 QA).
@@ -152,13 +156,12 @@ export function compareCalendar(people, rows, now, through, options = {}) {
                 continue;
             }
             const a = seconds(actual.start), b = actual.end ? seconds(actual.end) : null;
-            const status = checkRfid({ from, to, start: a, end: b, kind: actual.correctedAt ? '' : actual.kind, worker: actual.worker, line: 0 });
+            const status = checkRfid({ from, to, start: a, end: b, kind: actual.correctedAt || (claimRules && b !== null && actual.kind === CLAIM_FLAGS.endMissing) ? '' : actual.kind, worker: actual.worker, line: 0 });
             const flags = actual.correctedAt && b !== null ? [correctedFlag] : [];
             // 2026-12~: 시작·종료가 어긋나도 서비스 시간이 계획 이상이면 정상(30분 이상 길면 '서비스 시간 초과'가 따로 붙는다).
             // 계획보다 짧을 때만 시간 차이(화면에서는 미만전송)로 둔다(2026-12-31 사용자). 시작은 1시간 안에서만 봐준다.
             // 시작이 1시간 넘게 어긋나면 다른 시간대 방문이라 일정 변경 확인이 필요하다(그대로 시간 차이).
-            const duration = totalMinutes(actual);
-            const short = claimRules && b !== null && duration !== null && duration < (to - from) / 60;
+            const short = claimRules && isShort({plan,actual});
             const servedEnough = claimRules && b !== null && Math.abs(a - from) <= 3600 && !short;
             // 자동전송도 시작·종료 허용 범위와 별개로 계획 총시간을 확인한다.
             if (short && status === '정상') flags.push('시간 차이');
@@ -223,9 +226,9 @@ export function compareCalendar(people, rows, now, through, options = {}) {
             count.set(key(item), (count.get(key(item)) ?? 0) + 1);
         for (const item of counted) {
             const total = totalMinutes(item.actual);
-            if (total >= 210)
+            if (item.actual.end && total >= 210)
                 addFlag(item, CLAIM_FLAGS.long);
-            if (item.plan && total !== null && total - (end(item.plan) - start(item.plan)) / 60 >= OVER_MINUTES)
+            if (item.plan && item.actual.end && total !== null && total - (end(item.plan) - start(item.plan)) / 60 >= OVER_MINUTES)
                 addFlag(item, CLAIM_FLAGS.over);
             if (count.get(key(item)) >= 2)
                 addFlag(item, CLAIM_FLAGS.twice);

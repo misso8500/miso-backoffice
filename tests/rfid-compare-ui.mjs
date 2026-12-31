@@ -481,7 +481,7 @@ try{
       sent(L1,'가상하나','11','09:00','12:00'),{...sent(L1,'가상하나','12','09:00','11:00'),minutes:120},{...sent(L1,'가상하나','12','14:00','15:30'),minutes:90},
       // 15일: 1일 2회 두 방문 중 첫 방문은 요양보호사도 달라(그 밖의 차이) 입력 칸을 둘째 방문에 둔다.
       {...sent(L1,'가상하나','15','09:00','10:59'),minutes:119,kind:'자동전송',worker:'박가상'},{...sent(L1,'가상하나','15','14:00','15:30'),minutes:90},
-      {...sent(L1,'가상하나','16','09:01',null),kind:'종료미전송'},{...sent(L1,'가상하나','21','13:10','15:05'),outside:true,active:false},
+      {...sent(L1,'가상하나','16','09:45',null),kind:'종료미전송'},{...sent(L1,'가상하나','21','13:10','15:05'),outside:true,active:false},
       sent('L2222222222','가상둘','05','09:00','12:00')];
     let version=3;
     let sources=wide?{worker:{fileName:'w.xlsx',updatedAt:`${M}-19T05:20:00Z`,count:9}}:{realtime:{fileName:'r.xlsx',updatedAt:`${M}-19T05:21:00Z`,count:10}};
@@ -691,6 +691,8 @@ try{
     await side.getByRole('button',{name:'사유 고치기'}).waitFor();
     // 210분 이상 + 전송수정: 사유·메모 → 사유 남기기
     await cell('09').click();
+    await cell('09').getByText('전송수정',{exact:true}).waitFor();
+    await cell('09').getByText('210분 이상',{exact:true}).waitFor();
     await side.getByText('전송수정(12/10 수정)도 이 사유로 함께 남습니다.',{exact:true}).waitFor();
     await side.getByLabel('사유',{exact:true}).selectOption('병원 동행');
     await side.getByRole('button',{name:'사유 남기기',exact:true}).click();
@@ -724,6 +726,10 @@ try{
     assert.deepEqual(reviewPuts.at(-1).fix,{start:'09:00',end:'11:00'});
     // 종료미전송: 롱텀에서 종료 먼저
     await cell('16').click();
+    await cell('16').getByText('종료미전송',{exact:true}).waitFor();
+    await cell('16').getByText('시작 시각 차이',{exact:true}).waitFor();
+    await side.getByText('시작 45분 늦음',{exact:false}).waitFor();
+    assert.equal(await side.getByText('미만전송',{exact:true}).count(),0);
     await side.getByText('롱텀에서 종료 시각을 먼저 입력해 주세요.',{exact:false}).waitFor();
     await side.getByRole('button',{name:'사유 남기기',exact:true}).waitFor();
     // 일정에 없던 전송: 태그미전송·시작미전송을 골라 청구 시간과 사유를 남긴다('계획 외 전송' 이름 없음).

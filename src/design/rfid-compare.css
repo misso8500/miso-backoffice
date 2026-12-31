@@ -352,3 +352,11 @@
 .rfid-cmp-confirm-title { font-size: var(--text-body); color: var(--brand); }
 .rfid-cmp-confirm-list label { padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); cursor: pointer; }
 .rfid-cmp-confirm-list label:has(input:checked) { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
+
+/* 복수 판정은 휴대폰에서도 각각의 이름을 읽을 수 있게 한다. */
+@media (max-width: 760px) {
+  .rfid-cmp-cal[data-claim] .rfid-cmp-cell .rfid-cmp-chip.rfid-cmp-multi {
+    width: auto; height: auto; font-size: 11px; line-height: 1.25; padding: 1px 2px;
+    background: var(--surface); border-radius: 4px; white-space: normal; overflow-wrap: anywhere;
+  }
+}
