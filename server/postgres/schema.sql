@@ -1062,3 +1062,12 @@ CREATE TABLE IF NOT EXISTS care_year_settings (
 );
 ALTER TABLE care_year_settings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON care_year_settings FROM PUBLIC, anon, authenticated;
+
+-- 확인대장(수급자·보호자 서명 공용 대장). server/sign-ledger-schema.sql과 같다.
+CREATE TABLE IF NOT EXISTS work_sign_ledgers (
+ id TEXT PRIMARY KEY,title TEXT NOT NULL,payload TEXT NOT NULL,version INTEGER NOT NULL,
+ created_by TEXT NOT NULL,updated_by TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sign_ledgers_updated ON work_sign_ledgers(updated_at DESC);
+ALTER TABLE work_sign_ledgers ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE work_sign_ledgers FROM anon, authenticated;

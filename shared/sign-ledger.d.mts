@@ -1,0 +1,9 @@
+export type LedgerRow={date:string;item:string;recipient:string;signer:string;relation:string};
+export type LedgerBody={title:string;content:string;period:string;manager:string;issuedOn:string;rows:LedgerRow[]};
+export const LEDGER_ROWS_PER_PAGE:number;
+export const LEDGER_MAX_ROWS:number;
+export const LEDGER_RELATIONS:string[];
+export function emptyLedgerRow(item?:string):LedgerRow;
+export function emptyLedger(issuedOn?:string):LedgerBody;
+export function paperRowCount(n:number):number;
+export function checkLedger(body:unknown):LedgerBody;

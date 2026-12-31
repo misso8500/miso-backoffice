@@ -1,0 +1,40 @@
+/* 확인대장: 목록 · 입력 · 종이 미리보기(A4 세로). */
+.sign-ledger-shell { display: grid; grid-template-columns: 200px minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+.sign-ledger-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.sign-ledger-item { display: grid; gap: 2px; text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 10px; color: var(--ink); cursor: pointer; }
+.sign-ledger-item b { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.sign-ledger-item small { color: var(--ink-muted); font-size: var(--text-caption); }
+.sign-ledger-item[aria-current] { border-color: var(--brand); background: var(--brand-soft); }
+.sign-ledger-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.sign-ledger-f { display: grid; gap: 4px; font-size: var(--text-small); color: var(--ink-muted); min-width: 0; }
+.sign-ledger-f small { font-size: var(--text-caption); }
+.sign-ledger-f input, .sign-ledger-f textarea { font: inherit; font-size: var(--text-body); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 6px; padding: 7px 9px; background: var(--surface); min-width: 0; }
+.sign-ledger-f textarea { min-height: 72px; resize: vertical; }
+.sign-ledger-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.sign-ledger-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sign-ledger-muted { margin: 0; color: var(--ink-muted); font-size: var(--text-small); }
+.sign-ledger-saved { color: var(--state-success); font-size: var(--text-small); }
+.sign-ledger-error { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--state-danger-surface); color: var(--state-danger); }
+.sign-ledger-table-wrap { position: relative; overflow-x: auto; }
+.sign-ledger-rows { width: 100%; min-width: 500px; border-collapse: collapse; font-size: var(--text-small); }
+.sign-ledger-rows th { text-align: left; color: var(--ink-muted); font-weight: var(--weight-strong); padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.sign-ledger-rows td { padding: 3px 4px; border-bottom: 1px solid var(--line); }
+.sign-ledger-rows .no { width: 40px; text-align: center; }
+.sign-ledger-rows .date { width: 64px; }
+.sign-ledger-rows .who { width: 16%; }
+.sign-ledger-rows .rel { width: 76px; }
+.sign-ledger-rows .x { width: 34px; }
+.sign-ledger-rows input, .sign-ledger-rows select { width: 100%; box-sizing: border-box; font: inherit; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 6px; padding: 5px 6px; background: var(--surface); }
+.sign-ledger-drop { border: 0; background: none; color: var(--ink-muted); padding: 4px; cursor: pointer; }
+.sign-ledger-drop:hover { color: var(--state-danger); }
+.sign-ledger-delete { margin-left: auto; color: var(--state-danger); }
+.sign-ledger-preview { position: sticky; top: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface-sunken); }
+.sign-ledger-preview iframe { display: block; width: 100%; aspect-ratio: 210 / 305; border: 0; }
+@media (max-width: 1200px) {
+  .sign-ledger-shell { grid-template-columns: 200px minmax(0, 1fr); }
+  .sign-ledger-preview { grid-column: 1 / -1; position: static; }
+}
+@media (max-width: 760px) {
+  .sign-ledger-shell { grid-template-columns: minmax(0, 1fr); }
+  .sign-ledger-row3 { grid-template-columns: minmax(0, 1fr); }
+}
