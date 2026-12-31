@@ -37,9 +37,9 @@ const data=month=>({month,through:`${month}-28T23:59`,rfidVersion:1,longterm:lon
   {key:'L1',name:'가상 가',careNumber:'L0000000001',hasCalendar:true,open:1,reasoned:0,corrected:1,managerOpen:1,managerReasoned:0,
     changes:[{id:'c1',date:`${month}-05`,kind:'time',before:{date:`${month}-05`,start:'09:00',end:'10:00'},after:{date:`${month}-05`,start:'13:00',end:'14:00'},reason:'병원 동행',actorName:'직원A',createdAt:'2026-01-01T00:00:00Z'}],
     manager:[mgr(`${month}-04`,{start:'08:30',end:'08:50',result:'outside',mark:'open'}),mgr(`${month}-11`)],
-    days:[day(`${month}-02`,{mark:'open',flags:['전송기록 없음'],actual:null,review:{signature:'s2',previous:0,orphan:false,open:true,status:''}}),day(`${month}-04`),
+    days:[day(`${month}-02`,{mark:'open',flags:['전송기록 없음'],actual:null,color:'red',label:'미전송',review:{signature:'s2',previous:0,orphan:false,open:true,status:''}}),day(`${month}-04`),
       day(`${month}-05`,{plan:{start:'13:00',end:'14:00',worker:'직원',original:{start:'09:00',end:'10:00',worker:'직원'},changeId:'c1'}}),
-      day(`${month}-08`,{corrected:{at:`${month}-09 10:00`,key:'corrected|x',reason:'',note:''}})],
+      day(`${month}-08`,{mark:'open',flags:['수정 전송'],color:'orange',label:'사유 필요',sticker:'done',corrected:{at:`${month}-09 10:00`,key:'corrected|x',reason:'',note:''}})],
     claims:[{date:`${month}-06`,kind:'시작미전송',start:'10:00',end:'12:00',worker:'가상요원',reason:'병원 동행',note:'',direct:true}],
     reasonLog:[{date:`${month}-02`,flags:['전송 없음'],time:'09:00–10:00',reason:'',note:'',actor:'',at:''},{date:`${month}-04`,flags:['관리자 방문 · 달력 시간 밖'],time:'08:30–08:50 · 관리자',reason:'',note:'',actor:'',at:''}],
     autoIncluded:[{date:`${month}-08`,time:'09:00–10:00',correctedAt:`${month}-09 10:00`}],missingReasons:2},
@@ -70,13 +70,21 @@ try{
     await main.getByText('관리자 방문 없음 1명').waitFor();
     await main.getByText('일정 변경 1',{exact:true}).first().waitFor();
     // 일정 없는 날 직접 입력은 달력 칸과 그날 창에 보인다.
-    await main.locator('.claim-day[data-date$="-06"]').getByText('직접 입력 10:00').waitFor();
+    await main.locator('.rfid-cmp-cell[data-date$="-06"]').getByText('직접 입력 10:00–12:00').waitFor();
+    // 2026-12~ 달력은 RFID 확인과 같은 칸·색·스티커.
+    const cal=main.locator('.claim-rfid-cal');
+    assert.equal(await cal.locator('[data-date$="-02"]').getAttribute('data-tone'),'miss');
+    assert.equal(await cal.locator('[data-date$="-04"]').getAttribute('data-tone'),'mgr');
+    assert.equal(await cal.locator('[data-date$="-04"] .rfid-cmp-mg').textContent(),'관 08:30–08:50');
+    assert.equal(await cal.locator('[data-date$="-08"]').getAttribute('data-tone'),'orange');
+    assert.equal(await cal.locator('[data-date$="-08"] .rfid-cmp-stk').getAttribute('data-k'),'done');
+    assert.equal(await cal.locator('[data-date$="-06"]').getAttribute('data-tone'),'miss');
     // Marked-only roster: 가 and 나; 다 has nothing to look at.
     const roster=main.getByRole('list',{name:'수급자'});
     assert.equal(await roster.getByRole('button').count(),2);
     // The first recipient's calendar is shown; open the manager-problem day.
     await main.getByRole('region',{name:'가상 가 달력'}).waitFor();
-    await main.locator('.claim-day[data-date$="-04"]').click();
+    await main.locator('.rfid-cmp-cell[data-date$="-04"]').click();
     const panel=main.getByRole('complementary');
     await panel.getByText('달력 시간 밖',{exact:true}).waitFor();
     await panel.getByText('08:30–08:50 · 관리자 · 요양요원 직원').waitFor();
@@ -91,18 +99,18 @@ try{
     await materials.getByText('3명 중 3명 등록',{exact:false}).waitFor();
     await page.screenshot({path:`.superpowers/sdd/2026-12-30-rfid-claim-reasons/shots/claim-prep-${viewport.width}.png`,fullPage:true});
     // Schedule change day shows the change and its reason.
-    await main.locator('.claim-day[data-date$="-05"]').click();
+    await main.locator('.rfid-cmp-cell[data-date$="-05"]').click();
     await panel.getByText('사유: 병원 동행 · 직원A').waitFor();
     // Corrected transmission day: 2026-12~ no reason input, it is included automatically.
-    await main.locator('.claim-day[data-date$="-08"]').click();
+    await main.locator('.rfid-cmp-cell[data-date$="-08"]').click();
     await panel.getByText(/✎ 수정 전송/).waitFor();
     await panel.getByText('전송수정 사유는 RFID 확인에서 남깁니다.').waitFor();
     assert.equal(await panel.locator('.claim-sub').getByRole('button',{name:'사유 저장'}).count(),0);
-    await main.locator('.claim-day[data-date$="-06"]').click();
+    await main.locator('.rfid-cmp-cell[data-date$="-06"]').click();
     await panel.getByText('급여청구 직접 입력',{exact:true}).waitFor();
     await panel.getByText('사유: 병원 동행').waitFor();
     // 2026-12~ 미전송 방문: 여기서 사유만 닫지 않고 RFID 확인에서 청구 시간과 함께 남긴다.
-    await main.locator('.claim-day[data-date$="-02"]').click();
+    await main.locator('.rfid-cmp-cell[data-date$="-02"]').click();
     await panel.getByText('미전송 방문은 청구 시간과 함께 RFID 확인에서 남깁니다.',{exact:false}).waitFor();
     assert.equal(await panel.locator('.claim-reason').count(),0);
     await panel.getByRole('button',{name:'RFID 확인에서 기입',exact:true}).waitFor();

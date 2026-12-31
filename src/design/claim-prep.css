@@ -159,3 +159,48 @@
   .lt-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lt-table th, .lt-table td { padding: 4px; }
 }
+
+/* 2026-12-31 인쇄 달력: RFID 확인 달력과 같은 칸(월요일 시작) · 색 · 스티커. 사유는 아래 목록에서 강조한다. */
+.cp-page, .cq-grid, .cp-table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.cq-legend { display: flex; flex-wrap: wrap; gap: 2pt 10pt; margin: 0 0 3pt; font-size: 8pt; color: var(--ink-muted); }
+.cq-legend i { font-style: normal; display: inline-flex; align-items: center; gap: 3pt; }
+.cq-legend i::before { content: ""; width: 9pt; height: 6pt; border: 1px solid; border-radius: 2pt; }
+.cq-legend [data-c=red]::before { background: var(--state-danger-surface); border-color: var(--state-danger); }
+.cq-legend [data-c=orange]::before { background: var(--state-fix-surface); border-color: var(--state-fix); }
+.cq-legend [data-c=blue]::before { background: var(--info-surface); border-color: var(--info-text); }
+.cq-legend [data-c=purple]::before { background: var(--brand-soft); border-color: var(--brand); }
+.cq-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2pt; }
+.cq-wd { text-align: center; font-size: 8pt; color: var(--ink-muted); }
+.cq-cell { position: relative; min-height: 46pt; border: 1px solid var(--line-strong); border-radius: 3pt; padding: 1.5pt 3pt; display: flex; flex-direction: column; gap: 0.5pt; font-size: 7.5pt; font-variant-numeric: tabular-nums; overflow: hidden; break-inside: avoid; }
+.cq-blank { border: 0; }
+.cq-n { font-weight: var(--weight-strong); }
+.cq-plan { color: var(--brand); }
+.cq-input { color: var(--state-danger); font-weight: var(--weight-strong); }
+.cq-input small { font-weight: var(--weight-regular); }
+.cq-mg { color: var(--info-text); font-weight: var(--weight-strong); }
+.cq-chip { margin-top: auto; align-self: flex-start; border: 1px solid currentColor; border-radius: 6pt; padding: 0 3pt; background: var(--surface); font-weight: var(--weight-strong); }
+.cq-chip + .cq-chip { margin-top: 0; }
+.cq-chip[data-tone=miss] { color: var(--state-danger); }
+.cq-chip[data-tone=orange] { color: var(--state-fix); }
+.cq-chip[data-tone=purple] { color: var(--brand); }
+.cq-chip[data-tone=mgr] { color: var(--info-text); }
+.cq-extra { color: var(--ink-muted); }
+.cq-cell[data-tone=ok] { border-color: var(--state-success); }
+.cq-cell[data-tone=miss] { background: var(--state-danger-surface); border-color: var(--state-danger); }
+.cq-cell[data-tone=orange] { background: var(--state-fix-surface); border-color: var(--state-fix); }
+.cq-cell[data-tone=purple] { background: var(--brand-soft); border-color: var(--brand); }
+.cq-cell[data-tone=mgr] { background: var(--info-surface); border-color: var(--info-text); }
+.cq-cell[data-done] { background: var(--surface); border-left-width: 3pt; }
+.cq-stk { position: absolute; top: 1.5pt; right: 1.5pt; width: 10pt; height: 10pt; border-radius: 50%; display: grid; place-items: center; font-size: 7pt; color: var(--on-brand); font-weight: var(--weight-strong); }
+.cq-stk[data-k=need] { background: var(--state-fix); }
+.cq-stk[data-k=done] { background: var(--state-success); }
+/* 사유 목록 강조: 사유를 남긴 줄은 노란 바탕, 미전송·전송수정 줄은 사유를 빨간 굵은 글씨로. */
+.cp-table tr.cp-has td { background: var(--postit); }
+.cp-table td.cp-why { font-weight: var(--weight-strong); }
+.cp-table tr.cp-strong td.cp-why { color: var(--state-danger); }
+.cp-table td.cp-why small { font-weight: var(--weight-regular); color: var(--ink-muted); }
+.cp-tag { border: 1px solid currentColor; border-radius: 4pt; padding: 0 3pt; font-weight: var(--weight-strong); white-space: nowrap; }
+.cp-tag[data-c=red] { color: var(--state-danger); }
+.cp-tag[data-c=orange] { color: var(--state-fix); }
+.cp-tag[data-c=blue] { color: var(--info-text); }
+.cp-tag[data-c=purple] { color: var(--brand); }

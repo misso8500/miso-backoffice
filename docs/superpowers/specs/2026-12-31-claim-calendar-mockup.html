@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>청구 밑작업 달력 · 시안</title>
+<style>
+  :root { --ink:#1f2328; --muted:#57606a; --line:#e5e7eb; --surface:#fff; --canvas:#f7f7f9; --brand:#6f5a9f; --brand-soft:#f2eefa;
+    --red:#b42318; --red-soft:#fef3f2; --orange:#b54708; --orange-soft:#fff1e5; --blue:#18468b; --blue-soft:#e0edff; --green:#1a7f37; --green-soft:#edf7ef;
+    --hl:#fff3b0; --hl-ink:#5c4400;
+    font-family:"Pretendard","Apple SD Gothic Neo",system-ui,sans-serif; color:var(--ink); background:var(--canvas); }
+  body { margin:0; padding:20px; }
+  main { max-width:1240px; margin:0 auto; display:grid; gap:18px; }
+  h1 { font-size:20px; margin:0; } h2 { font-size:15px; margin:0 0 8px; }
+  p { margin:0; line-height:1.55; }
+  .muted { color:var(--muted); font-size:13px; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12.5px; color:var(--muted); margin:4px 0 8px; align-items:center; }
+  .lg { display:inline-flex; align-items:center; gap:4px; }
+  .lg::before { content:""; width:12px; height:9px; border-radius:3px; border:1px solid; }
+  .lg.r::before { background:var(--red-soft); border-color:var(--red); } .lg.o::before { background:var(--orange-soft); border-color:var(--orange); }
+  .lg.b::before { background:var(--blue-soft); border-color:var(--blue); } .lg.p::before { background:var(--brand-soft); border-color:var(--brand); }
+  .week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+  .wd { font-size:12px; text-align:center; color:var(--muted); }
+  .cell { position:relative; min-height:108px; border:1px solid var(--line); border-radius:6px; background:var(--surface); padding:4px 6px; display:flex; flex-direction:column; gap:2px; font-size:11.5px; font-variant-numeric:tabular-nums; overflow:hidden; }
+  .n { font-weight:700; } .plan { color:var(--brand); } .none { color:var(--muted); } .in { color:var(--red); font-weight:700; } .in small { font-weight:400; }
+  .mg { color:var(--blue); font-weight:700; }
+  .chip { margin-top:auto; align-self:flex-start; border-radius:8px; padding:1px 6px; font-size:11px; font-weight:600; background:var(--surface); border:1px solid currentColor; }
+  .chip.r { color:var(--red); } .chip.o { color:var(--orange); } .chip.p { color:var(--brand); } .chip.b { color:var(--blue); }
+  .chip.ok { background:var(--green-soft); color:var(--green); border-color:transparent; }
+  .cell[data-t=r] { background:var(--red-soft); border-color:#e7a19b; } .cell[data-t=o] { background:var(--orange-soft); border-color:#e4b08c; }
+  .cell[data-t=p] { background:var(--brand-soft); border-color:#c6bbdc; } .cell[data-t=b] { background:var(--blue-soft); border-color:#a4bde3; }
+  .cell[data-t=ok] { border-color:#a8d5b4; }
+  .stk { position:absolute; top:3px; right:3px; width:17px; height:17px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:11px; font-weight:800; }
+  .stk.need { background:var(--orange); } .stk.done { background:var(--green); }
+  .open { font-weight:700; font-size:11px; }
+  /* 안 A: 사유를 남긴 칸은 색 배경을 그대로 두고, 사유를 칸 아래 흰 띠로 */
+  .A .why { margin-top:2px; background:var(--surface); border-radius:4px; padding:1px 5px; font-weight:700; font-size:11px; color:var(--ink); border-left:3px solid currentColor; }
+  .A .why.r { border-left-color:var(--red); } .A .why.o { border-left-color:var(--orange); } .A .why.p { border-left-color:var(--brand); } .A .why.b { border-left-color:var(--blue); }
+  .A .cell.open-cell { border-width:2px; }
+  /* 안 B: 사유를 남긴 칸은 흰 바탕 + 왼쪽 색 띠(RFID와 같음), 사유 글자를 형광펜처럼 */
+  .B .cell[data-done] { background:var(--surface); border-left-width:4px; }
+  .B .why { margin-top:2px; background:var(--hl); color:var(--hl-ink); border-radius:3px; padding:1px 5px; font-weight:700; font-size:11px; }
+  .need-reason { color:var(--red); font-weight:700; font-size:11px; }
+  /* 인쇄 쪽 */
+  .paper { background:#fff; border:1px solid var(--line); box-shadow:0 2px 10px rgba(0,0,0,.06); padding:18px 22px; font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif; display:flex; flex-direction:column; gap:6px; }
+  .paper .head { display:flex; gap:12px; align-items:baseline; } .paper .head b { font-size:15px; } .paper .head span { font-size:11px; color:var(--muted); }
+  .paper .week .cell { min-height:62px; font-size:9px; border-radius:3px; padding:2px 4px; }
+  .paper .chip, .paper .why, .paper .need-reason { font-size:8.5px; }
+  .paper .stk { width:13px; height:13px; font-size:8px; }
+  .paper table { width:100%; border-collapse:collapse; font-size:9px; margin-top:6px; }
+  .paper th, .paper td { border:1px solid #d0d4da; padding:2px 4px; text-align:left; }
+  .paper th { background:var(--brand-soft); }
+  .paper table.log tr.has td { background:#fff8db; }
+  .paper table.log td.why { font-weight:700; font-size:10px; color:#3d2f00; }
+  .paper table.log td.none-why { color:var(--red); font-weight:700; }
+  .paper .tag { border:1px solid currentColor; border-radius:6px; padding:0 4px; font-weight:600; }
+  .paper .tag.r { color:var(--red); } .paper .tag.o { color:var(--orange); } .paper .tag.b { color:var(--blue); } .paper .tag.p { color:var(--brand); }
+  .q { border-left:4px solid var(--brand); }
+  .q ol { margin:6px 0 0; padding-left:20px; line-height:1.75; font-size:14px; }
+  table.map { border-collapse:collapse; width:100%; font-size:13px; }
+  table.map td, table.map th { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+</style>
+</head>
+<body>
+<main>
+  <header class="panel">
+    <h1>청구 밑작업 달력 · 시안</h1>
+    <p class="muted">RFID 확인 달력과 같은 칸·색·스티커로 맞춥니다. 달력은 RFID 확인과 똑같이 맞추고, 사유는 인쇄한 쪽의 목록에서 강조합니다. 그림이라 눌러도 동작하지 않습니다.</p>
+  </header>
+
+  <section class="panel">
+    <h2>색 · 스티커 (RFID 확인과 같음)</h2>
+    <div class="legend"><span class="lg r">미전송(태그·시작) — 입력한 청구 시간을 빨간 글씨로</span><span class="lg o">종료미전송 · 전송수정 · 시간 차이</span><span class="lg b">관리자 방문(시작~종료)</span><span class="lg p">그 밖의 사유(210분 · 시간 초과 · 1일 2회 · 계획 외)</span>
+      <span><b class="stk need" style="position:static;display:inline-grid">!</b> 롱텀 수정 필요</span><span><b class="stk done" style="position:static;display:inline-grid">✓</b> 전송수정됨</span></div>
+  </section>
+
+  <section class="panel B">
+    <h2>화면 달력 · RFID 확인 달력과 똑같이</h2>
+    <p class="muted" style="margin-bottom:8px">사유를 남긴 칸은 RFID 확인처럼 흰 바탕 + 왼쪽 색 띠와 “사유 · …” 한 줄. 아직 남은 칸은 색 바탕.</p>
+    <div class="week"><div class="wd">월</div><div class="wd">화</div><div class="wd">수</div><div class="wd">목</div><div class="wd">금</div><div class="wd">토</div><div class="wd">일</div></div>
+    <div class="week">
+      <div class="cell" data-t="r"><span class="n">7</span><span class="plan">09:00–12:00</span><span class="none">태그 없음</span><span class="chip r">미전송</span></div>
+      <div class="cell" data-t="r" data-done><span class="n">8</span><span class="plan">09:00–12:00</span><span class="in">09:05–12:00 <small>입력</small></span><span class="chip r">태그미전송</span><span class="muted" style="font-size:11px">사유 · 태그 미전송</span></div>
+      <div class="cell" data-t="o"><b class="stk need">!</b><span class="n">9</span><span class="plan">09:00–12:00</span><span>09:01–?</span><span class="chip o">종료미전송</span></div>
+      <div class="cell" data-t="o" data-done><b class="stk done">✓</b><span class="n">10</span><span class="plan">09:00–12:00</span><span>09:02–11:58</span><span class="chip o">전송수정</span><span class="muted" style="font-size:11px">사유 · 병원 동행</span></div>
+      <div class="cell" data-t="b"><span class="n">11</span><span class="plan">09:00–12:00</span><span>09:00–12:00</span><span class="mg">관 13:10–13:40</span><span class="chip b">관리자 · 달력 시간 밖</span></div>
+      <div class="cell" data-t="p" data-done><span class="n">12</span><span class="plan">09:00–12:00</span><span>08:40–12:50</span><span class="chip p">210분 이상</span><span class="muted" style="font-size:11px">사유 · 외출 동행</span></div>
+      <div class="cell" data-t="ok"><span class="n">13</span><span class="plan">07:00–08:00</span><span>07:05–08:05</span><span class="chip ok">✓ 정상</span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>인쇄 한 쪽 (A4 가로 · 수급자마다 한 장) — 사유는 아래 목록에서 강조</h2>
+    <div class="paper B">
+      <div class="head"><b>가상하나</b><span>L0000000001 · 2026년 12월</span><span style="margin-left:auto;color:var(--red);font-weight:700">사유 미기록 2건</span></div>
+      <div class="legend" style="margin:0;font-size:9px"><span class="lg r">미전송</span><span class="lg o">종료미전송·전송수정</span><span class="lg b">관리자</span><span class="lg p">그 밖의 사유</span><span>! 롱텀 수정 필요 · ✓ 전송수정됨</span></div>
+      <div class="week"><div class="wd">월</div><div class="wd">화</div><div class="wd">수</div><div class="wd">목</div><div class="wd">금</div><div class="wd">토</div><div class="wd">일</div></div>
+      <div class="week">
+        <div class="cell" data-t="r"><span class="n">7</span><span class="plan">09:00–12:00</span><span class="none">태그 없음</span><span class="chip r">미전송</span></div>
+        <div class="cell" data-t="r" data-done><span class="n">8</span><span class="plan">09:00–12:00</span><span class="in">09:05–12:00 <small>입력</small></span><span class="chip r">태그미전송</span></div>
+        <div class="cell" data-t="o"><b class="stk need">!</b><span class="n">9</span><span class="plan">09:00–12:00</span><span>09:01–?</span><span class="chip o">종료미전송</span></div>
+        <div class="cell" data-t="o" data-done><b class="stk done">✓</b><span class="n">10</span><span class="plan">09:00–12:00</span><span>09:02–11:58</span><span class="chip o">전송수정</span></div>
+        <div class="cell" data-t="b"><span class="n">11</span><span class="plan">09:00–12:00</span><span>09:00–12:00</span><span class="mg">관 13:10–13:40</span><span class="chip b">관리자</span></div>
+        <div class="cell" data-t="p" data-done><span class="n">12</span><span class="plan">09:00–12:00</span><span>08:40–12:50</span><span class="chip p">210분 이상</span></div>
+        <div class="cell" data-t="ok"><span class="n">13</span><span class="plan">07:00–08:00</span><span>07:05–08:05</span></div>
+      </div>
+      <h3 style="font-size:10px;margin:8px 0 0">사유 기록</h3>
+      <table class="log"><thead><tr><th>날짜</th><th>항목</th><th>시간</th><th>사유</th><th>메모</th><th>기록한 사람</th></tr></thead>
+        <tbody>
+        <tr class="has"><td>12/08</td><td><span class="tag r">태그미전송</span></td><td>09:05–12:00</td><td class="why">태그 미전송</td><td>카드 두고 옴</td><td>12/20 담당자</td></tr>
+        <tr class="miss"><td>12/09</td><td><span class="tag o">종료미전송</span></td><td>09:01–(롱텀 입력 필요)</td><td class="none-why">미기록</td><td></td><td></td></tr>
+        <tr class="has"><td>12/10</td><td><span class="tag o">전송수정</span></td><td>09:02–11:58</td><td class="why">병원 동행</td><td>내과 정기 진료</td><td>12/22 담당자</td></tr>
+        <tr class="miss"><td>12/11</td><td><span class="tag b">관리자 · 달력 시간 밖</span></td><td>13:10–13:40 · 가상관리자</td><td class="none-why">미기록</td><td></td><td></td></tr>
+        <tr class="has"><td>12/12</td><td><span class="tag p">210분 이상</span></td><td>08:40–12:50</td><td class="why">외출 동행</td><td></td><td>12/22 담당자</td></tr>
+        </tbody></table>
+      <p class="muted" style="font-size:9px">사유를 남긴 줄: 연한 노란 바탕 + 사유 굵게 · 미기록 줄: 빨간 “미기록” · 항목은 달력과 같은 색 테두리 글자.</p>
+    </div>
+  </section>
+
+  <section class="panel q">
+    <h2>정해 주실 것</h2>
+    <ol>
+      <li><b>달력</b>: 화면·인쇄 모두 RFID 확인 달력과 똑같이(색·스티커·흰 바탕+띠).</li>
+      <li><b>인쇄 목록 강조</b>: 사유를 남긴 줄은 연한 노란 바탕 + 사유 굵게, 아직 없는 줄은 빨간 “미기록”. 이렇게 하면 될까요?</li>
+      <li>사유 기록 목록에 <b>전송수정·관리자 방문</b>도 함께 들어갑니다(지금도 같음). 급여청구 직접 입력 표도 같은 방식으로 사유를 강조합니다.</li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

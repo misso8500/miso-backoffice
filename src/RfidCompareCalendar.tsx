@@ -3,7 +3,7 @@ import { monthWeeks } from './design/calendar';
 import { visitResult, type DayCell } from '../shared/rfid-compare-view.mjs';
 import type { ReviewCase } from '../shared/calendar-exceptions.mjs';
 import type { PlanVisit, PlanWarning } from '../shared/schedule-changes.mjs';
-import { claimBox, claimColor, claimMatches, fixSticker, isDirect, reasonLabel, type ClaimColor, type ClaimFilter } from './lib/rfid-claim-view';
+import { claimColor, claimLabel, claimMatches, fixSticker, type ClaimColor, type ClaimFilter } from './lib/rfid-claim-view';
 import './design/rfid-compare.css';
 
 export type CompareFilter = 'all' | 'ok' | 'fixed' | 'edit' | 'miss' | 'auto' | 'reason';
@@ -14,7 +14,6 @@ const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 // 좁은 칸에서는 대시 앞에서 줄을 바꾼다.
 const split = (t: string) => { const i = t.indexOf('–'); return i < 0 ? t : <>{t.slice(0, i)}<wbr/>{t.slice(i)}</>; };
 const hm = (stamp?: string | null) => stamp ? stamp.slice(11, 16) : '';
-const CLAIM_FLAGS_END_BLANK = '종료 입력 필요';
 
 export function planText(entry: ReviewCase) {
   const plan = entry.item.plan;
@@ -31,17 +30,6 @@ export const fixedText = (stamp: string) => `수정 ${Number(stamp.slice(5, 7))}
 
 // 청구 규칙 달의 칩. 색은 claimColor(빨강·주황·보라), 사유를 남기면 칩 아래에 사유가 붙는다.
 const COLOR_TONE: Record<ClaimColor, string> = { red: 'miss', orange: 'orange', purple: 'purple' };
-// 달력 칸(short)은 스티커(! · ✓)가 전송수정을 말해 주므로 짧게, 목록은 길게 쓴다.
-function claimLabel(entry: ReviewCase, color: ClaimColor, short: boolean) {
-  const box = claimBox(entry), r = visitResult(entry);
-  const open = entry.open;
-  if (color === 'red') return open ? '미전송' : entry.history.at(-1)?.claim?.kind ?? (isDirect(entry) ? '직접 입력' : '미전송');
-  if (box === 'end') return !short && entry.item.flags.includes(CLAIM_FLAGS_END_BLANK) ? '종료미전송 · 롱텀 입력 필요' : '종료미전송';
-  if (box === 'edit') { const f = entry.item.flags.find(x => !['정상', '수정 전송', '요원 다름', '중복 전송'].includes(x)) ?? '일정 수정'; return open && !short ? `${f} · 전송수정 필요` : f; }
-  if (box === 'auto') return open ? short ? '사유 필요' : '전송수정 · 사유 필요' : '전송수정';
-  const label = reasonLabel(entry);
-  return r.correctedAt && !short ? `${label} · 전송수정` : label;
-}
 function ClaimColorChip({ entry, color, calendar }: { entry: ReviewCase; color: ClaimColor; calendar: boolean }) {
   const r = visitResult(entry), last = entry.history.at(-1);
   const progress = !r.progress ? '' : calendar ? <b className="rfid-cmp-prog" role="img" aria-label="처리 중" title="처리 중"/> : ' · 처리 중';
