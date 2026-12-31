@@ -1,7 +1,7 @@
 import { normalizeNumber } from '../shared/service-calendar.mjs';
 import { evidence } from '../shared/calendar-exceptions.mjs';
 import { claimReasonFlags, reasonText } from '../shared/calendar-exceptions.mjs';
-import { claimColor, claimLabel, fixSticker } from '../shared/claim-colors.mjs';
+import { claimColor, claimLabel, fixSticker, isExcluded } from '../shared/claim-colors.mjs';
 import { judgeManagerVisits, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
 import { CLAIM_FLAGS, claimRulesFor, correctedFlag } from '../shared/calendar-comparison.mjs';
 // 청구 밑작업(§7.5 step 9): 수급자별로 그 달의 계획·RFID 판정·수정 전송·일정 변경·관리자 방문을 한 달력에 모은다.
@@ -75,6 +75,8 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
       const sticker = fixSticker(entry);
       if (sticker) day.sticker = sticker;
       if (!item.actual && last?.claim) day.input = { kind: last.claim.kind, start: last.claim.start, end: last.claim.end };
+      // 하나로 확정에서 뺀 전송: 달력 칸에는 그리지 않는다(확정한 방문으로 보인다).
+      if (isExcluded(entry)) day.excluded = true;
     }
     if (correctedAt) {
       r.corrected++;

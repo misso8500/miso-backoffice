@@ -790,7 +790,7 @@ try{
     // 하나로 확정: 같은 날 전송 둘(12일) → 하나 고르고 확정 → 나머지는 '확정 안 함', 확정 칸은 사라진다.
     await cell('12').click();
     const confirmBox=side.locator('.rfid-cmp-confirm');
-    await confirmBox.getByText('이 날 전송이 2건입니다.',{exact:false}).waitFor();
+    await confirmBox.getByText('이 날 전송이 2건입니다',{exact:false}).waitFor();
     assert.equal(await confirmBox.getByRole('button',{name:'이 전송으로 확정'}).isDisabled(),true);
     await confirmBox.getByRole('radio').first().check();
     const before=reviewPuts.length;
@@ -801,6 +801,8 @@ try{
     assert.deepEqual([reviewPuts.at(-1).excluded,reviewPuts.at(-1).reason],[true,'다른 전송으로 확정']);
     assert.equal(await side.locator('.rfid-cmp-confirm').count(),0);
     await side.getByText('하나로 확정에서 뺀 전송입니다',{exact:false}).waitFor();
+    // 달력 칸은 확정한 전송 하나로 보인다(외 n건 없음).
+    assert.equal(await cell('12').locator('.rfid-cmp-extra').count(),0);
     // 화면 찍기: 미전송 날 열림
     await cell('03').click();
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);

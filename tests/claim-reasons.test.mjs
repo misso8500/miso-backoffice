@@ -238,3 +238,19 @@ test('한 번만 찍힌 태그: 전송 없는 계획 근처면 그 계획의 시
   // 예전 달은 지금처럼 기준 시각이 없으면 자료 범위 미확인.
   assert.deepEqual(compareCalendar(ppl,tx,'2026-12-03T12:00','',{claimRules:false}).find(i=>i.date==='2026-12-01'&&i.plan?.start==='09:00').flags,['자료 범위 미확인']);
 });
+
+test('시작·종료가 어긋나도 서비스 시간이 계획 이상이면 정상, 짧으면 시간 차이(미만전송)',()=>{
+  // 계획 14:10–16:10(120분), 33분 일찍 시작해 129분 → 정상.
+  const early=decide([{...plan,start:'14:10',end:'16:10'}],[{...row,start:day+' 13:37:38',end:day+' 15:47:06',minutes:129}]);
+  assert.deepEqual(early[0].flags,['정상']);
+  // 40분 늦게 시작해 100분 → 시간 차이.
+  const late=decide([{...plan,start:'14:10',end:'16:10'}],[{...row,start:day+' 14:50:00',end:day+' 16:30:00',minutes:100}]);
+  assert.deepEqual(late[0].flags,['시간 차이']);
+  // 시작이 1시간 넘게 어긋나면(다른 시간대) 시간 차이.
+  assert.deepEqual(decide([{...plan,start:'09:00',end:'12:00'}],[{...row,start:day+' 14:00:00',end:day+' 17:00:00',minutes:180}])[0].flags,['시간 차이']);
+  // 30분 이상 길면 서비스 시간 초과만.
+  const long=decide([{...plan,start:'14:10',end:'16:10'}],[{...row,start:day+' 14:10:00',end:day+' 16:45:00',minutes:155}]);
+  assert.deepEqual(long[0].flags,['서비스 시간 초과']);
+  // 예전 달은 그대로(시작이 30분 넘게 어긋나면 시간 차이).
+  assert.deepEqual(decide([{...plan,start:'14:10',end:'16:10'}],[{...row,start:day+' 13:37:38',end:day+' 15:47:06',minutes:129}],false)[0].flags,['시간 차이']);
+});

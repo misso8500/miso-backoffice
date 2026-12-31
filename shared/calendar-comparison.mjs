@@ -144,7 +144,11 @@ export function compareCalendar(people, rows, now, through, options = {}) {
             const a = seconds(actual.start), b = actual.end ? seconds(actual.end) : null;
             const status = checkRfid({ from, to, start: a, end: b, kind: actual.correctedAt ? '' : actual.kind, worker: actual.worker, line: 0 });
             const flags = actual.correctedAt && b !== null ? [correctedFlag] : [];
-            if (status !== '정상')
+            // 2026-12~: 시작·종료가 어긋나도 서비스 시간이 계획 이상이면 정상(30분 이상 길면 '서비스 시간 초과'가 따로 붙는다).
+            // 계획보다 짧을 때만 시간 차이(화면에서는 미만전송)로 둔다(2026-12-31 사용자). 시작은 1시간 안에서만 봐준다.
+            // 시작이 1시간 넘게 어긋나면 다른 시간대 방문이라 일정 변경 확인이 필요하다(그대로 시간 차이).
+            const servedEnough = claimRules && b !== null && Math.abs(a - from) <= 3600 && (actual.minutes ?? (b - a) / 60) >= (to - from) / 60;
+            if (status !== '정상' && !((status === '계획 불일치' || status === '초과전송') && servedEnough))
                 flags.push(status === '계획 불일치' || status === '초과전송' ? '시간 차이' : status);
             if (b === null && Math.abs(a - from) > 1800)
                 flags.push('시간 차이');

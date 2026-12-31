@@ -136,7 +136,11 @@ export default function RfidCompareCalendar({ month, cells, selected, onSelect, 
             <span className="rfid-cmp-n">{n}</span>{isChanged && <span className="rfid-cmp-tag">변경</span>}{note}{mgLine}{dcChips}{mgChips}
           </button>;
         }
-        const own = shown.visits.filter(v => matchesFilter(v, filter, claim));
+        // 하나로 확정에서 뺀 전송은 칸에 그리지 않는다: 확정한 방문으로 칸을 보인다(2026-12-31).
+        const kept = claim ? shown.visits.filter(v => !isExcluded(v)) : shown.visits;
+        const own = (kept.length ? kept : shown.visits).filter(v => matchesFilter(v, filter, claim));
+        const liveSent = claim ? kept.filter(v => v.item.actual).length : 0;
+        const extra = kept.length - 1;
         const cc = claim ? claimCell(own) : undefined;
         const tone = cc?.chosen ? COLOR_TONE[cc.chosen.c] : claim && mv.some(v => v.open) ? 'mgr'
           : filter === 'all' ? shown.tone : filter === 'auto' ? 'fixed' : filter;
@@ -153,7 +157,8 @@ export default function RfidCompareCalendar({ month, cells, selected, onSelect, 
           <ResultChip entry={first} calendar claim={claim}/>
           {dcChips}
           {mgChips}
-          {shown.extra > 0 && <small className="rfid-cmp-extra">외 {shown.extra}건</small>}
+          {liveSent >= 2 && kept.some(v => v.item.actual && !v.item.plan) && <span className="rfid-cmp-chip rfid-cmp-confirm-chip" data-tone="purple">전송 {liveSent}건 · 확정 필요</span>}
+          {extra > 0 && <small className="rfid-cmp-extra">외 {extra}건</small>}
         </button>;
       })}</div>)}
     </div>

@@ -602,8 +602,9 @@ function ConfirmOne({ visits, busy, onConfirm }: { visits: ReviewCase[]; busy: b
   const [pick, setPick] = useState(-1);
   if (sent.length < 2) return null;
   const chosen = sent[pick];
-  return <div className="rfid-cmp-box rfid-cmp-confirm" data-tone="reason">
-    <p><b>하나로 확정</b> · 이 날 전송이 {sent.length}건입니다. 실제 방문 하나를 고르면 나머지는 청구·근무 근거에서 뺍니다.</p>
+  return <div className="rfid-cmp-box rfid-cmp-confirm" data-tone="confirm">
+    <p className="rfid-cmp-confirm-title"><b>하나로 확정</b> · 이 날 전송이 {sent.length}건입니다</p>
+    <p>실제 방문 하나를 고르면 나머지는 청구·근무 근거에서 빼고, 달력에는 고른 전송으로 보입니다.</p>
     <div className="rfid-cmp-confirm-list" role="radiogroup" aria-label="확정할 전송">
       {sent.map((e, i) => <label key={i}><input type="radio" name="rfid-confirm-one" checked={pick === i} disabled={busy} onChange={() => setPick(i)}/>
         <span>{sentText(e)}{e.item.actual?.kind && e.item.actual.kind !== '자동전송' ? ` · ${e.item.actual.kind}` : ''}{e.item.plan ? ` · 계획 ${planText(e)}` : ' · 계획 없음'}</span></label>)}

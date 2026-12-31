@@ -214,7 +214,7 @@ function ClaimRuleCalendar({ month, r, date, onDate }: { month: string; r: Claim
     <div className="rfid-cmp-week">{WEEK_MON.map((w, i) => <div key={w} className="rfid-cmp-wd" data-day={i === 5 ? 'sat' : i === 6 ? 'sun' : undefined}>{w}</div>)}</div>
     {monthWeeks(month).map((week, w) => <div className="rfid-cmp-week" key={w}>{week.map((d, i) => {
       if (!d) return <div key={i} className="rfid-cmp-cell is-blank" aria-hidden="true"/>;
-      const days = r.days.filter(x => x.date === d), mv = manager.filter(x => x.date === d), dc = direct.filter(x => x.date === d);
+      const days = r.days.filter(x => x.date === d && !x.excluded), mv = manager.filter(x => x.date === d), dc = direct.filter(x => x.date === d);
       const changed = (r.changes ?? []).some(c => c.date === d);
       const colored = days.filter(x => x.color);
       const top = (list: ClaimDay[]) => list.reduce<ClaimDay | undefined>((a, b) => !a || RANK[b.color!] > RANK[a.color!] ? b : a, undefined);

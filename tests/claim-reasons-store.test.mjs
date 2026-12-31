@@ -251,6 +251,8 @@ test('하나로 확정: 고르지 않은 전송은 다른 전송으로 확정으
   assert.equal(records.filter(r=>r.date==='2026-12-04').length,1);
   const r=(await store.claimPrep(month)).recipients[0];
   assert.equal(r.days.filter(d=>d.date==='2026-12-04'&&d.color).length,0);
+  // 청구 밑작업 달력·인쇄는 뺀 전송을 그리지 않는다.
+  assert.deepEqual(r.days.filter(d=>d.date==='2026-12-04').map(d=>!!d.excluded).sort(),[false,true]);
   // 사유 취소로 되돌린다.
   const ex=events.at(-1);
   events=await store.cancelCalendarReview(month,{id:ex.id,previous:ex.seq},current);
