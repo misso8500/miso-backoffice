@@ -254,3 +254,17 @@ test('시작·종료가 어긋나도 서비스 시간이 계획 이상이면 정
   // 예전 달은 그대로(시작이 30분 넘게 어긋나면 시간 차이).
   assert.deepEqual(decide([{...plan,start:'14:10',end:'16:10'}],[{...row,start:day+' 13:37:38',end:day+' 15:47:06',minutes:129}],false)[0].flags,['시간 차이']);
 });
+
+test('실시간전송내용에만 있는 사용 전송도 전송 없는 계획과 같은 요양보호사·시작 1시간 안이면 짝짓는다(달력을 나중에 고친 경우)',()=>{
+  const realtime={...row,start:day+' 13:46:00',end:day+' 15:04:00',minutes:78,outside:true,active:true};
+  const items=decide([{...plan,start:'14:00',end:'15:00'}],[realtime]);
+  assert.equal(items.length,1);
+  assert.ok(items[0].plan&&items[0].actual);
+  assert.ok(!items[0].flags.includes('계획 외 전송')&&!items[0].flags.includes('전송기록 없음'));
+  // 1시간 넘게 떨어지면 그대로 따로.
+  const far=decide([{...plan,start:'09:00',end:'10:00'}],[realtime]);
+  assert.equal(far.length,2);
+  // 다른 요양보호사·미사용 전송은 짝짓지 않는다.
+  assert.equal(decide([{...plan,start:'14:00',end:'15:00'}],[{...realtime,worker:'다른'}]).length,2);
+  assert.equal(decide([{...plan,start:'14:00',end:'15:00'}],[{...realtime,active:false}]).length,2);
+});
