@@ -193,6 +193,21 @@ test('전송수정만 있는 방문도 사유를 남겨야 닫힌다',()=>{
   assert.deepEqual([entry.status,entry.open],['예외 처리 완료',false]);
 });
 
+test('5등급: 전송 엑셀 이름 칸의 "(5등급)" 꼬리표가 있어도 수급자와 짝짓고, 요양보호사·프로그램관리자 두 이름 계획도 정상',()=>{
+  const tagged={...row,name:name+'\n\n(5등급)',worker:'요원A',minutes:180,end:day+' 12:00:00'};
+  const [item]=decide([{...plan,end:'12:00',worker:'요원A,관리자B'}],[tagged]);
+  assert.deepEqual(item.flags,['정상']);
+  assert.ok(item.plan&&item.actual);
+});
+
+test('프로그램관리자만 적힌 계획(",관리자")은 대조에서 뺀다',()=>{
+  const t={...row,worker:'요원A',minutes:180,end:day+' 12:00:00'};
+  const items=decide([{...plan,end:'12:00',worker:',관리자B'},{...plan,end:'12:00',worker:'요원A'}],[t]);
+  assert.equal(items.length,1);
+  assert.deepEqual(items[0].flags,['정상']);
+  assert.equal(items[0].plan.worker,'요원A');
+});
+
 test('계획 외 전송은 빨강, 칩 글자는 계획 외 전송',async()=>{
   const {claimColor,claimLabel}=await import('../shared/claim-colors.mjs');
   const outside={...row,start:day+' 15:00:10',end:day+' 16:00:00',minutes:60,worker:'다른',outside:true};
