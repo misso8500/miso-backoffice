@@ -17,6 +17,7 @@ import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs
 import {claimLongtermIn} from './claim-longterm.mjs';
 import {loadServiceWorkers} from './recipient-service-months.mjs';
 import {workRequestId} from './work-journal.mjs';
+import {recipientNotDeleted} from './recipient-deletions.mjs';
 import {normalizeNumber} from '../shared/service-calendar.mjs';
 import {checkKeys} from '../shared/claim-longterm.mjs';
 
@@ -161,6 +162,30 @@ export function createCalendarReviewStore(transaction) {
           ON CONFLICT(month,item_key) DO UPDATE SET done_on=excluded.done_on,note=excluded.note,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
           [month,key,doneOn,note.trim(),current.me.id,new Date().toISOString()]);
         return claimPrepIn(q,month);
+      });
+    },
+    managerRounding(month) {
+      checkMonth(month);
+      return transaction(async q=>{
+        const batch=await latestManagerVisits(q,month);
+        if(!batch)return {month,registered:false};
+        const people=(await q(`SELECT id,long_term_care_number FROM recipients WHERE ${recipientNotDeleted()}`,[])).rows;
+        const ids=new Map();
+        for(const person of people){
+          const number=normalizeNumber(person.long_term_care_number);
+          if(!ids.has(number))ids.set(number,[]);
+          ids.get(number).push(person.id);
+        }
+        // 동명이인에게 전송 내역이 붙지 않도록 고유한 인정번호로만 연결한다.
+        const unverified=[];
+        for(const [number,list] of ids)if(!/^L\d{10}$/.test(number)||list.length!==1)unverified.push(...list);
+        const visits=[];
+        for(const {number,date,start,end,manager} of batch.rows){
+          const matches=ids.get(normalizeNumber(number));
+          if(matches?.length===1)visits.push({recipientId:matches[0],date,start,end,manager});
+        }
+        visits.sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start));
+        return {month,registered:true,visits,unverified,unmatched:batch.rows.length-visits.length};
       });
     },
     async saveManagerVisits(month,body,current) {

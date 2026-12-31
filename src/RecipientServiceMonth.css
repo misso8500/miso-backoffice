@@ -28,3 +28,8 @@
   .service-period .service-years button { word-break:keep-all; }
 }
 @media (max-width: 420px) { .service-period .year-unit { display:none; } }
+.manager-rounding-summary { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; margin:12px 0; font-size:var(--text-small); }
+.manager-rounding-summary small,.manager-rounding-cell small { display:block; color:var(--text-secondary); }
+.manager-rounding-summary button { margin-left:auto; }
+.manager-rounding-cell strong { color:var(--success-text); }
+.manager-rounding-cell div + div { margin-top:6px; }

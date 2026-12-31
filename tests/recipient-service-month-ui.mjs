@@ -11,6 +11,10 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   const empty={status:'unplanned',date:'',assigneeId:'',version:0,taskId:null,taskVersion:null};
   const assignees=[{id:'staff-park-jungyu',name:'사회복지사 A'}];
   await page.route('**/src/auth.ts',r=>r.fulfill({contentType:'application/javascript',body:'export const getAuthHeaders=async()=>({});export const authFailureEvent="test";'}));
+  await page.route('**/api/work/manager-rfid?*',route=>{
+    const month=new URL(route.request().url()).searchParams.get('month');
+    return route.fulfill({json:month==='2026-10'?{month,registered:true,visits:['02','09'].map(day=>({recipientId:'A',date:month+'-'+day,start:'09:10',end:'09:30',manager:'가상담당'}))}:{month,registered:false}});
+  });
   let failOverview=true;
   await page.route('**/api/work/month-overview?*',r=>failOverview?r.fulfill({status:503,json:{error:'조회 실패'}}):r.fulfill({json:{version:0,through:'',manual:0,open:0,provided:0,payroll:null}}));
   await page.route('**/api/work/calendar-directory?*',route=>route.fulfill({json:['A','B'].map((id,i)=>({id,name:id,number:'L123456789'+i,previous:true}))}));
@@ -41,6 +45,13 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await page.goto(server.resolvedUrls.local[0]+'tests/fixtures/recipient-service-month.html');
   const roster=page.locator('.service-month-table tbody');
   await roster.getByRole('rowheader',{name:'A',exact:true}).waitFor();
+  await roster.getByText('10/02 전송').waitFor();
+  await roster.getByText('10/09 전송').waitFor();
+  assert.equal(await roster.getByText('09:10–09:30 · 가상담당').count(),2);
+  const statusFilter=page.getByRole('combobox',{name:'월별 서비스 상태'});
+  await statusFilter.selectOption('absent');
+  assert.equal(await roster.getByRole('row').count(),0);
+  await statusFilter.selectOption('all');
   const help=page.getByRole('region',{name:'이 화면에서 하는 일'});
   const show=help.getByRole('button',{name:'이 화면에서 하는 일 보기'});
   await show.waitFor();
@@ -66,6 +77,7 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await page.getByRole('button',{name:'A 라운딩 일자 수정'}).click();
   const dateInput=page.getByRole('textbox',{name:'A 라운딩 일자 입력'});assert.equal(await dateInput.getAttribute('maxlength'),'8');await dateInput.fill('20261001');await page.getByRole('button',{name:'A 라운딩 일자 저장'}).click();await dateInput.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'A 담당자 수정'}).click();await page.getByRole('combobox',{name:'A 담당자 선택'}).selectOption(assignees[0].id);await page.getByRole('combobox',{name:'A 담당자 선택'}).waitFor({state:'hidden'});
+  await roster.getByText('라운딩 일자와 다름').waitFor();
   // Status, date and assignee wait on screen and are sent once.
   assert.equal(batches.length,0);
   const applyBar=page.getByRole('region',{name:'적용하지 않은 변경'});
@@ -78,6 +90,8 @@ try{browser=await chromium.launch({executablePath:process.env.WORK_UI_CHROME_PAT
   await page.getByRole('button',{name:'A 방문완료',exact:true}).click();await page.getByRole('dialog').waitFor();assert.equal(completed,0);await page.getByRole('dialog').getByRole('button',{name:'취소',exact:true}).click();assert.equal(completed,0);
   await page.getByRole('button',{name:'A 방문완료',exact:true}).click();await page.getByRole('button',{name:'확인 · 할일 완료'}).click();await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(completed,1);await page.waitForFunction(()=>document.querySelector('[aria-label="A 방문완료"]').getAttribute('aria-pressed')==='true');
   await page.getByRole('button',{name:'11월',exact:true}).click();
+  await page.getByText('이 달 자료 미등록',{exact:false}).waitFor();
+  assert.equal(await roster.getByText('10/02 전송').count(),0);
   await page.getByText('이달 달력을 등록하거나 서비스 매칭에서 배정을 적용하세요.',{exact:false}).waitFor();
   const box=page.locator('.service-calendar-import');
   // R6b: 달력이 0명인 달은 재료 줄이 먼저 보이고, [달력 올리기]가 등록 상자를 열고 파일 선택을 연다.
