@@ -257,3 +257,24 @@ test('하나로 확정: 고르지 않은 전송은 다른 전송으로 확정으
   const back=pick(events,false);
   assert.deepEqual([back.open,isExcluded(back)],[true,false]);
 });
+
+test('수기 수정(미만전송): 고친 시각과 사유로 마감하고 청구 밑작업에 전송수정(수기)로 남는다',async t=>{
+  const {store,current}=await setup(t,{plans:[['2026-12-04','09:00','12:00']],rows:[['2026-12-04','09:00','11:00',{minutes:120}]]});
+  const people=(await store.rfidMonth(month)).rows;
+  const report=compareCalendar(people,(await store.transferMonth(month)).rows,'2026-12-30T12:00','2026-12-29T23:59',{claimRules:true});
+  const short=report.find(r=>r.date==='2026-12-04');
+  assert.ok(short.flags.includes('시간 차이'));
+  const {claimLabel,isShort}=await import('../shared/claim-colors.mjs');
+  assert.equal(isShort(short),true);
+  await assert.rejects(store.saveCalendarReview(month,{...base(short),reason:'전산 정정',fix:{start:'12:00',end:'09:00'}},current),{status:400});
+  await assert.rejects(store.saveCalendarReview(month,{...base(short),reason:'전산 정정',fix:{start:'09:00',end:'12:00'},claim:{kind:'태그미전송',start:'09:00',end:'12:00',workerId:'w1'}},current),{status:400});
+  const events=await store.saveCalendarReview(month,{...base(short),reason:'전산 정정',note:'롱텀 수정',fix:{start:'09:00',end:'12:00'}},current);
+  assert.deepEqual(events.at(-1).fix,{start:'09:00',end:'12:00'});
+  const entry=reviewCases(report,events,{claimRules:true}).find(c=>c.item.date==='2026-12-04');
+  assert.equal(entry.open,false);
+  assert.equal(claimLabel(entry,'orange',true),'수기 수정 09:00–12:00');
+  const open=reviewCases(report,[],{claimRules:true}).find(c=>c.item.date==='2026-12-04');
+  assert.equal(claimLabel(open,'orange',true),'미만전송');
+  const row=(await store.claimPrep(month)).recipients[0].reasonLog.find(x=>x.date==='2026-12-04');
+  assert.deepEqual([row.flags,row.time,row.reason],[['전송수정(수기)'],'수기 수정 09:00–12:00 (전송 09:00–11:00)','전산 정정']);
+});

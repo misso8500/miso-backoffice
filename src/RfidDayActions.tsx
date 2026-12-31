@@ -6,7 +6,7 @@ import { claimBox, isExcluded, md } from './lib/rfid-claim-view';
 import './design/rfid-compare.css';
 
 export type ClaimInput = { kind: '태그미전송' | '시작미전송'; start: string; end: string; workerId: string };
-export type Decision = { reason: string; note: string; done: boolean; claim?: ClaimInput; sameDay?: true; errorDate?: string; excluded?: true };
+export type Decision = { reason: string; note: string; done: boolean; claim?: ClaimInput; sameDay?: true; errorDate?: string; excluded?: true; fix?: Span };
 export type Worker = { id: string; name: string };
 type Span = { start: string; end: string };
 const LONGTERM_FIX = '전산 정정';
@@ -60,19 +60,25 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
 }) {
   const plan = entry.item.plan, actual = entry.item.actual;
   const [reason, setReason] = useState(''), [note, setNote] = useState(''), [errorDate, setErrorDate] = useState('');
-  const [kind, setKind] = useState<ClaimInput['kind']>('태그미전송');
-  const planSpan = { start: plan?.start ?? '09:00', end: plan?.end ?? '12:00' };
+  // 기본값: 계획 근처에 태그가 한 번만 찍혔으면 시작미전송(그 시각이 종료), 일정 없는 전송이면 그 전송 시각.
+  const tagOnly = (entry.item as { tagOnly?: string }).tagOnly;
+  const firstKind: ClaimInput['kind'] = tagOnly ? '시작미전송' : '태그미전송';
+  const planSpan = plan ? { start: plan.start, end: tagOnly ?? plan.end } : actual ? { start: hm(actual.start), end: hm(actual.end) } : { start: '09:00', end: '12:00' };
+  const [kind, setKind] = useState<ClaimInput['kind']>(firstKind);
   const [times, setTimes] = useState<Span>(planSpan);
   const [workerId, setWorkerId] = useState('');
   const [editing, setEditing] = useState(false);
+  // 수기 수정(미만전송 등): 롱텀에서 고쳤지만 자료에 안 남은 시각.
+  const [fixOpen, setFixOpen] = useState(false);
+  const [fixTimes, setFixTimes] = useState<Span>({ start: plan?.start ?? '09:00', end: plan?.end ?? '12:00' });
   // 계획의 요양보호사가 명부에 있을 때만 미리 고른다. 없으면 직접 골라야 저장된다.
   const fallback = workers?.find(w => w.name === plan?.worker)?.id ?? '';
   // 사유·메모뿐 아니라 구분·시각·요양보호사를 바꿔도 저장 전 변경으로 본다.
-  const dirty = !!reason || !!note.trim() || kind !== '태그미전송' || times.start !== planSpan.start || times.end !== planSpan.end || (!!workerId && workerId !== fallback);
+  const dirty = !!reason || !!note.trim() || kind !== firstKind || times.start !== planSpan.start || times.end !== planSpan.end || (!!workerId && workerId !== fallback);
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   useEffect(() => () => onDirty?.(false), [onDirty]);
   const r = visitResult(entry);
-  const reset = () => { setReason(''); setNote(''); setErrorDate(''); setEditing(false); setKind('태그미전송'); setTimes(planSpan); setWorkerId(''); };
+  const reset = () => { setFixOpen(false); setReason(''); setNote(''); setErrorDate(''); setEditing(false); setKind(firstKind); setTimes(planSpan); setWorkerId(''); };
   const save = (d: Decision) => { void onSave(d.reason === TAG_ERROR ? { ...d, errorDate } : d).then(reset, () => {}); };
   const invalid = disabled || !reason || (reason === '기타' && !note.trim()) || (reason === TAG_ERROR && !errorDate);
   const log = !!entry.history.length && <ul className="rfid-cmp-log">
@@ -107,9 +113,19 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
           </select>
           <input aria-label="메모" placeholder={reason === '기타' ? '메모 (필수)' : '메모'} value={note} maxLength={500} disabled={disabled} onChange={e => setNote(e.target.value)}/>
         </div>
+        {claimRules && actual && <div className="rfid-cmp-actrow">
+          <button type="button" aria-pressed={fixOpen} disabled={disabled} onClick={() => setFixOpen(o => !o)}>수기로 시간 고치기</button>
+        </div>}
+        {claimRules && fixOpen && <div className="rfid-cmp-box" data-tone="fix">
+          <p><b>수기 수정</b> · 롱텀에서 시간을 고쳤지만 전송자료에 남지 않을 때(미만전송 등) 고친 시각을 적고 사유와 함께 마감합니다.</p>
+          <div className="rfid-cmp-row2">
+            <label className="rfid-cmp-f">고친 시작<input aria-label="고친 시작" type="time" value={fixTimes.start} disabled={disabled} onChange={e => setFixTimes(t => ({ ...t, start: e.target.value }))}/></label>
+            <label className="rfid-cmp-f">고친 종료<input aria-label="고친 종료" type="time" value={fixTimes.end} disabled={disabled} onChange={e => setFixTimes(t => ({ ...t, end: e.target.value }))}/></label>
+          </div>
+        </div>}
         <div className="rfid-cmp-actrow">
-          <button type="button" className="rfid-cmp-primary" disabled={invalid} onClick={() => save({ reason, note, done: true })}>사유 남기기</button>
-          <button type="button" disabled={invalid} onClick={() => save({ reason, note, done: false })}>처리 중으로 저장</button>
+          <button type="button" className="rfid-cmp-primary" disabled={invalid || (fixOpen && !(fixTimes.start && fixTimes.end && fixTimes.start < fixTimes.end))} onClick={() => save(fixOpen ? { reason, note, done: true, fix: fixTimes } : { reason, note, done: true })}>{fixOpen ? '고친 시간과 사유 남기기' : '사유 남기기'}</button>
+          {!fixOpen && <button type="button" disabled={invalid} onClick={() => save({ reason, note, done: false })}>처리 중으로 저장</button>}
         </div>
       </div>}
       {cancelBtn && <div className="rfid-cmp-actrow">{cancelBtn}</div>}
@@ -156,7 +172,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
   </div>;
 
   if (box === 'claim') {
-    const defaults = (k: ClaimInput['kind']) => k === '시작미전송' && outside ? outside : planSpan;
+    const defaults = (k: ClaimInput['kind']) => k === '시작미전송' && outside && !tagOnly ? outside : planSpan;
     const choose = (k: ClaimInput['kind']) => { setKind(k); setTimes(defaults(k)); };
     const picked = workers?.some(w => w.id === workerId) ? workerId : fallback;
     const noClaim = NO_CLAIM_REASONS.includes(reason);
@@ -170,7 +186,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
         <div className="rfid-cmp-seg" role="group" aria-label="구분">
           {(['태그미전송', '시작미전송'] as const).map(k => <button type="button" key={k} aria-pressed={kind === k} disabled={disabled} onClick={() => choose(k)}>{k}</button>)}
         </div>
-        {kind === '시작미전송' && <p className="rfid-cmp-note">롱텀 실전송내역에서 시작 시각을 확인해 적어 주세요.{outside ? ` 실시간전송내용의 같은 날 전송(${outside.start}–${outside.end})을 채워 두었습니다.` : ''}</p>}
+        {kind === '시작미전송' && <p className="rfid-cmp-note">{tagOnly ? `${tagOnly}에 태그가 한 번만 찍혔습니다(종료 시각으로 채워 두었습니다). 시작 시각을 확인해 적어 주세요.` : <>롱텀 실전송내역에서 시작 시각을 확인해 적어 주세요.{outside ? ` 실시간전송내용의 같은 날 전송(${outside.start}–${outside.end})을 채워 두었습니다.` : ''}</>}</p>}
         <div className="rfid-cmp-row2">
           <label className="rfid-cmp-f">시작<input aria-label="시작" type="time" value={times.start} disabled={disabled} onChange={e => setTimes(t => ({ ...t, start: e.target.value }))}/></label>
           <label className="rfid-cmp-f">종료<input aria-label="종료" type="time" value={times.end} disabled={disabled} onChange={e => setTimes(t => ({ ...t, end: e.target.value }))}/></label>

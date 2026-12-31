@@ -41,9 +41,9 @@ export function useCalendarImport(month:string,rows:Row[],version:number,onBusy:
     return list;
   };
   // only: 한 수급자만 올릴 때. 다른 수급자 달력은 등록 대상에서 빼고 개수만 알린다.
-  async function preview(files:File[],only?:{number:string}) {
+  async function preview(files:File[],only?:{number:string}):Promise<{candidates:Candidate[];errors:string[]}> {
     setError('');setMessage('');setIssues([]);setPending([]);setConfirmed(false);
-    if(files.length>300){setError('한 번에 300개까지 선택해 주세요.');return;}
+    if(files.length>300){setError('한 번에 300개까지 선택해 주세요.');return {candidates:[],errors:[]};}
     previewVersion.current=version;
     onBusy(true);
     try{
@@ -81,16 +81,20 @@ export function useCalendarImport(month:string,rows:Row[],version:number,onBusy:
       });
       setPending(candidates);setIssues(errors);
       setMessage('등록 대상 '+candidates.length+'명 · 기존과 동일 '+same+'명 · 중복 파일 '+repeated+'개'+(other?' · 다른 수급자 '+other+'명 제외':''));
-    }catch(e){setMessage('');setError(e instanceof Error?e.message:'명단을 읽지 못했습니다.');}
+      return {candidates,errors};
+    }catch(e){setMessage('');setError(e instanceof Error?e.message:'명단을 읽지 못했습니다.');return {candidates:[],errors:[]};}
     finally{onBusy(false);}
   }
-  async function save(onSave:Props['onSave']) {
+  // items: 미리보기 직후 바로 저장할 때(한 수급자 올리기) 넘긴다. 없으면 지금 미리보기 목록.
+  async function save(onSave:Props['onSave'],items?:Candidate[]):Promise<boolean> {
+    const list=items??pending;
     setError('');onBusy(true);
     try{
-      await onSave(pending,previewVersion.current);
-      setMessage(month+' 달력 '+pending.length+'명 · '+pending.reduce((sum,p)=>sum+p.entries.length,0)+'건 등록 완료');
+      await onSave(list,previewVersion.current);
+      setMessage(month+' 달력 '+list.length+'명 · '+list.reduce((sum,p)=>sum+p.entries.length,0)+'건 등록 완료');
       setPending([]);setConfirmed(false);
-    }catch(e){setError(e instanceof Error?e.message:'저장하지 못했습니다.');}
+      return true;
+    }catch(e){setError(e instanceof Error?e.message:'저장하지 못했습니다.');return false;}
     finally{onBusy(false);}
   }
   const clear=()=>{setPending([]);setIssues([]);setMessage('');setConfirmed(false);};

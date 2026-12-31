@@ -265,7 +265,9 @@ export function createCalendarReviewStore(transaction) {
     },
     async saveCalendarReview(month,body,current) {
       checkMonth(month);
-      const {reason,note,done,version,previous,signature,orphan,claim,sameDay,errorDate,excluded}=body??{};
+      const {reason,note,done,version,previous,signature,orphan,claim,sameDay,errorDate,excluded,fix}=body??{};
+      // 수기 수정: 롱텀에서 시간을 고쳤지만 자료에 남지 않은 전송(미만전송 등)에 고친 시각을 적는다.
+      if(fix!==undefined&&(!fix||typeof fix!=='object'||!clock(fix.start)||!clock(fix.end)||fix.start>=fix.end||claim!==undefined||excluded))throw workError(400,'수기로 고친 시작·종료 시각을 확인해 주세요.');
       if(excluded!==undefined&&excluded!==true)throw workError(400,'확정에서 뺄 전송을 확인해 주세요.');
       // 하나로 확정: 고르지 않은 전송에는 정해진 사유만 남긴다(사유 목록에 없는 값).
       if(excluded){if(reason!==EXCLUDE_REASON||typeof note!=='string'||note.length>500||done!==true||claim!==undefined||sameDay!==undefined||errorDate!==undefined)throw workError(400,'확정에서 뺄 전송을 확인해 주세요.');}
@@ -290,7 +292,8 @@ export function createCalendarReviewStore(transaction) {
         if(excluded&&(!claimRules||orphan||!entry.item.actual||entry.status==='대기'))throw workError(400,'같은 날 전송만 하나로 확정할 수 있습니다.');
         if(!entry.open&&entry.status!=='예외 처리 완료'&&!noteOnly&&!excluded)throw workError(400,'점검이 필요한 항목만 기록할 수 있습니다.');
         if(noteOnly&&!excluded&&(claim!==undefined||sameDay||!done||!noteReasons.includes(reason)))throw workError(400,'전송한 방문에는 동행·일정 변경 같은 참고 사유만 남길 수 있습니다.');
-        if(claim!==undefined&&(orphan||!entry.item.flags.includes('전송기록 없음')))throw workError(400,'청구 입력은 미전송 방문에만 남길 수 있습니다.');
+        if(fix!==undefined&&(!claimRules||orphan||!entry.item.actual))throw workError(400,'수기 수정은 전송이 있는 방문에만 남길 수 있습니다.');
+        if(claim!==undefined&&(orphan||!(entry.item.flags.includes('전송기록 없음')||entry.item.flags.includes(CLAIM_FLAGS.outside))))throw workError(400,'청구 입력은 미전송 방문에만 남길 수 있습니다.');
         const saved=claim===undefined?undefined:await claimOf(q,claim);
         let targets=[entry];
         if(sameDay) {
@@ -305,7 +308,7 @@ export function createCalendarReviewStore(transaction) {
         const added=targets.map(target=>{
           seq++;
           return {id:target.history[0]?.id??seq,seq,item:target.item,orphan,reason,note:note.trim(),done,at,
-            actor:current.me.name||current.me.id,actorId:current.me.id,version,...(saved?{claim:saved}:{}),...(errorDate?{errorDate}:{}),...(excluded?{excluded:true}:{})};
+            actor:current.me.name||current.me.id,actorId:current.me.id,version,...(saved?{claim:saved}:{}),...(errorDate?{errorDate}:{}),...(excluded?{excluded:true}:{}),...(fix?{fix:{start:fix.start,end:fix.end}}:{})};
         });
         await append(q,month,added);
         return [...events,...added];
