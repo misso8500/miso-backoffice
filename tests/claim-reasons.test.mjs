@@ -199,3 +199,11 @@ test('5등급: 전송 엑셀 이름 칸의 "(5등급)" 꼬리표가 있어도 �
   assert.deepEqual(item.flags,['정상']);
   assert.ok(item.plan&&item.actual);
 });
+
+test('프로그램관리자만 적힌 계획(",관리자")은 대조에서 뺀다',()=>{
+  const t={...row,worker:'요원A',minutes:180,end:day+' 12:00:00'};
+  const items=decide([{...plan,end:'12:00',worker:',관리자B'},{...plan,end:'12:00',worker:'요원A'}],[t]);
+  assert.equal(items.length,1);
+  assert.deepEqual(items[0].flags,['정상']);
+  assert.equal(items[0].plan.worker,'요원A');
+});

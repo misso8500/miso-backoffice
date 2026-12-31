@@ -1,4 +1,4 @@
-import { hasPlanWorker, normalizeName, normalizeNumber } from './service-calendar.mjs';
+import { hasPlanWorker, managerOnlyPlan, normalizeName, normalizeNumber } from './service-calendar.mjs';
 import { checkRfid } from './rfid-review.mjs';
 export const pendingFlags = ['예정', '진행 중', '자료 범위 미확인', '전송자료 없음'];
 // Schedule-change verdicts that are not errors.
@@ -78,6 +78,8 @@ export function compareCalendar(people, rows, now, through, options = {}) {
     for (const person of people) {
         const number = normalizeNumber(person.careNumber ?? '');
         for (const plan of person.schedule ?? []) {
+            if (managerOnlyPlan(plan.worker))
+                continue;
             if (directory.get(number) !== person)
                 result.push({ number, name: person.name, date: plan.date, plan, flags: ['수급자 확인'] });
             else

@@ -5,6 +5,8 @@ export const stripNameTags = value => String(value ?? '').replace(/\s*\((?:[YN]|
 export const normalizeName = value => stripNameTags(String(value ?? '').replace(/\s/g,''));
 // 롱텀 달력 칸에 요원이 여럿 적힐 수 있다('[가족/요원A,관리자B]': 5등급 인지활동형의 요양보호사+프로그램관리자).
 // 태그는 그중 한 명만 하므로 적힌 이름 중 하나와 같으면 예정 제공자로 본다.
+// 요양보호사 자리가 비고 프로그램관리자만 적힌 칸(',관리자B')은 방문 계획이 아니다. 대조에서 뺀다(2026-12-31 사용자).
+export const managerOnlyPlan = planned => { const parts = String(typeof planned === 'string' ? planned : planned?.name ?? '').split(/[,，]/); return parts.length > 1 && !normalizeName(parts[0]); };
 export const hasPlanWorker = (planned, worker) => {
   const name = normalizeName(worker);
   return !!name && String(planned ?? '').split(/[,，]/).some(part => normalizeName(part) === name);
