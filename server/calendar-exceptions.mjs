@@ -9,7 +9,7 @@ import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
 import {snapshotReader} from './read-snapshot.mjs';
 import {CLAIM_FLAGS,claimRulesFor,compareCalendar} from '../shared/calendar-comparison.mjs';
-import {evidence,legacyReasons,noteReasons,reasonFlags,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
+import {evidence,legacyReasons,noteReasons,reasonFlags,reasons,reviewCases,TAG_ERROR,validDay} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
 import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs';
@@ -67,9 +67,10 @@ function payrollSkip(cases) {
     return (claims.get(item.number+'/'+item.date)??[]).some(c=>from<c.end&&c.start<to||from===to&&from>=c.start&&from<c.end);
   };
 }
-const checkReason=(reason,note)=>{
+const checkReason=(reason,note,errorDate)=>{
   if(![...reasons,...legacyReasons].includes(reason)||typeof note!=='string'||note.length>500||(reason==='기타'&&!note.trim()))
     throw workError(400,'사유와 처리 상태를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
+  if(reason===TAG_ERROR?!validDay(errorDate):errorDate!==undefined)throw workError(400,'태그 오류는 오류 지정일을 함께 적어 주세요.');
 };
 async function append(q,month,events) {
   for(const event of events) {
@@ -264,8 +265,8 @@ export function createCalendarReviewStore(transaction) {
     },
     async saveCalendarReview(month,body,current) {
       checkMonth(month);
-      const {reason,note,done,version,previous,signature,orphan,claim,sameDay}=body??{};
-      checkReason(reason,note);
+      const {reason,note,done,version,previous,signature,orphan,claim,sameDay,errorDate}=body??{};
+      checkReason(reason,note,errorDate);
       if(typeof done!=='boolean'||typeof orphan!=='boolean'||
         !Number.isInteger(previous)||typeof signature!=='string')throw workError(400,'사유와 처리 상태를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
       const claimRules=claimRulesFor(month);
@@ -300,7 +301,7 @@ export function createCalendarReviewStore(transaction) {
         const added=targets.map(target=>{
           seq++;
           return {id:target.history[0]?.id??seq,seq,item:target.item,orphan,reason,note:note.trim(),done,at,
-            actor:current.me.name||current.me.id,actorId:current.me.id,version,...(saved?{claim:saved}:{})};
+            actor:current.me.name||current.me.id,actorId:current.me.id,version,...(saved?{claim:saved}:{}),...(errorDate?{errorDate}:{})};
         });
         await append(q,month,added);
         return [...events,...added];

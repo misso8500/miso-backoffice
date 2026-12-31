@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { noteReasons, reasons, type ReviewCase } from '../shared/calendar-exceptions.mjs';
+import { missFixReasonOrder, noteReasons, plainReasons, reasons, reasonText, TAG_ERROR, type ReviewCase } from '../shared/calendar-exceptions.mjs';
 import { visitResult } from '../shared/rfid-compare-view.mjs';
 import { CLAIM_FLAGS } from '../shared/calendar-comparison.mjs';
 import { claimBox, md } from './lib/rfid-claim-view';
 import './design/rfid-compare.css';
 
 export type ClaimInput = { kind: '태그미전송' | '시작미전송'; start: string; end: string; workerId: string };
-export type Decision = { reason: string; note: string; done: boolean; claim?: ClaimInput; sameDay?: true };
+export type Decision = { reason: string; note: string; done: boolean; claim?: ClaimInput; sameDay?: true; errorDate?: string };
 export type Worker = { id: string; name: string };
 type Span = { start: string; end: string };
 const LONGTERM_FIX = '전산 정정';
@@ -25,14 +25,18 @@ function overText(item: ReviewCase['item']) {
   return real === null ? '' : `계획 ${minutesOf(plan.date, plan.end) - minutesOf(plan.date, plan.start)}분 → 실제 ${Math.round(real)}분.`;
 }
 
-function ReasonFields({ reason, note, disabled, onReason, onNote, options = reasons }: { reason: string; note: string; disabled: boolean; onReason: (v: string) => void; onNote: (v: string) => void; options?: readonly string[] }) {
-  return <div className="rfid-cmp-row2">
-    <label className="rfid-cmp-f">사유<select aria-label="사유" value={reason} disabled={disabled} onChange={e => onReason(e.target.value)}>
-      <option value="">사유 선택</option>
-      {options.map(v => <option key={v}>{v}</option>)}
-    </select></label>
-    <label className="rfid-cmp-f">메모<input aria-label="메모" placeholder={reason === '기타' ? '메모 (필수)' : '메모'} value={note} maxLength={500} disabled={disabled} onChange={e => onNote(e.target.value)}/></label>
-  </div>;
+function ReasonFields({ reason, note, disabled, onReason, onNote, options = reasons, errorDate = '', onErrorDate }: { reason: string; note: string; disabled: boolean; onReason: (v: string) => void; onNote: (v: string) => void; options?: readonly string[]; errorDate?: string; onErrorDate?: (v: string) => void }) {
+  return <>
+    <div className="rfid-cmp-row2">
+      <label className="rfid-cmp-f">사유<select aria-label="사유" value={reason} disabled={disabled} onChange={e => onReason(e.target.value)}>
+        <option value="">사유 선택</option>
+        {options.map(v => <option key={v}>{v}</option>)}
+      </select></label>
+      <label className="rfid-cmp-f">메모<input aria-label="메모" placeholder={reason === '기타' ? '메모 (필수)' : '메모'} value={note} maxLength={500} disabled={disabled} onChange={e => onNote(e.target.value)}/></label>
+    </div>
+    {/* 태그 오류: 공시에 나온 오류 지정일을 함께 남긴다. */}
+    {reason === TAG_ERROR && onErrorDate && <label className="rfid-cmp-f">오류 지정일 (공시 날짜, 필수)<input aria-label="오류 지정일" type="date" value={errorDate} disabled={disabled} onChange={e => onErrorDate(e.target.value)}/></label>}
+  </>;
 }
 
 // 그날 패널·목록 펼침의 처리 영역과 기록.
@@ -55,7 +59,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
   onDirect?: (init: { date: string; start: string; end: string }) => void;
 }) {
   const plan = entry.item.plan, actual = entry.item.actual;
-  const [reason, setReason] = useState(''), [note, setNote] = useState('');
+  const [reason, setReason] = useState(''), [note, setNote] = useState(''), [errorDate, setErrorDate] = useState('');
   const [kind, setKind] = useState<ClaimInput['kind']>('태그미전송');
   const planSpan = { start: plan?.start ?? '09:00', end: plan?.end ?? '12:00' };
   const [times, setTimes] = useState<Span>(planSpan);
@@ -68,11 +72,11 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   useEffect(() => () => onDirty?.(false), [onDirty]);
   const r = visitResult(entry);
-  const reset = () => { setReason(''); setNote(''); setEditing(false); setKind('태그미전송'); setTimes(planSpan); setWorkerId(''); };
-  const save = (d: Decision) => { void onSave(d).then(reset, () => {}); };
-  const invalid = disabled || !reason || (reason === '기타' && !note.trim());
+  const reset = () => { setReason(''); setNote(''); setErrorDate(''); setEditing(false); setKind('태그미전송'); setTimes(planSpan); setWorkerId(''); };
+  const save = (d: Decision) => { void onSave(d.reason === TAG_ERROR ? { ...d, errorDate } : d).then(reset, () => {}); };
+  const invalid = disabled || !reason || (reason === '기타' && !note.trim()) || (reason === TAG_ERROR && !errorDate);
   const log = !!entry.history.length && <ul className="rfid-cmp-log">
-    {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.cancelled ? '사유 취소' : event.reason, event.note].filter(Boolean).join(' · ')}</li>)}
+    {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.cancelled ? '사유 취소' : reasonText(event), event.note].filter(Boolean).join(' · ')}</li>)}
   </ul>;
   const lastEvent = entry.history.at(-1);
   // 지금 살아 있는 사유(또는 청구 입력)가 있을 때만 취소할 수 있다.
@@ -93,7 +97,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
         <div className="rfid-cmp-actrow">
           <select aria-label="사유" value={reason} disabled={disabled} onChange={e => setReason(e.target.value)}>
             <option value="">사유 선택</option>
-            {reasons.map(v => <option key={v}>{v}</option>)}
+            {plainReasons.map(v => <option key={v}>{v}</option>)}
           </select>
           <input aria-label="메모" placeholder={reason === '기타' ? '메모 (필수)' : '메모'} value={note} maxLength={500} disabled={disabled} onChange={e => setNote(e.target.value)}/>
         </div>
@@ -134,7 +138,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
     {recorded ? fix : <div className="rfid-cmp-box" data-tone="fix">
       <p><b>전송수정 · {md(r.correctedAt ?? '')} 수정</b></p>
       <p className="rfid-cmp-quiet">롱텀에서 고친 시간으로 청구됩니다. 왜 고쳤는지 남겨야 청구 전 점검이 끝납니다. 나중에 소명할 때 쓰는 기록입니다.</p>
-      <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote}/>
+      <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote} errorDate={errorDate} onErrorDate={setErrorDate} options={missFixReasonOrder}/>
       <div className="rfid-cmp-actrow">
         <button type="button" className="rfid-cmp-primary" disabled={invalid} onClick={() => save({ reason, note, done: true })}>사유 남기기</button>
       </div>
@@ -169,7 +173,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
           {workers ? workers.length ? <><option value="">요양보호사 선택</option>{workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</> : <option value="">근로자 명부에 고를 사람이 없습니다</option> : <option value="">근로자 명부를 불러오는 중</option>}
         </select></label>
         </>}
-        <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote}/>
+        <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote} errorDate={errorDate} onErrorDate={setErrorDate} options={missFixReasonOrder}/>
         <div className="rfid-cmp-actrow">
           <button type="button" className="rfid-cmp-primary" disabled={bad} onClick={() => save(noClaim ? { reason, note, done: true } : { reason, note, done: true, claim: { kind, start: times.start, end: times.end, workerId: picked } })}>{label}</button>
           {manual}
@@ -194,7 +198,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
     {recorded ? <>{fixedNote}{fix}</> : <div className="rfid-cmp-box" data-tone="reason">
       {head}
       {fixedNote}
-      <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote}/>
+      <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote} errorDate={errorDate} onErrorDate={setErrorDate} options={box === 'end' ? missFixReasonOrder : reasons}/>
       <div className="rfid-cmp-actrow">
         <button type="button" className="rfid-cmp-primary" disabled={invalid} onClick={() => save(twice ? { reason, note, done: true, sameDay: true } : { reason, note, done: true })}>{twice ? '그날 방문 모두에 사유 남기기' : '사유 남기기'}</button>
       </div>

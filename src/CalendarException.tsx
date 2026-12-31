@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {reasons,type ReviewCase} from '../shared/calendar-exceptions.mjs';
+import {plainReasons as reasons,type ReviewCase} from '../shared/calendar-exceptions.mjs';
 
 export type Decision={reason:string;note:string;done:boolean};
 type Props={entry:ReviewCase;disabled:boolean;onSave:(value:Decision)=>void};

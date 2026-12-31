@@ -641,7 +641,15 @@ try{
     assert.equal(await missBox.getByLabel('시작',{exact:true}).inputValue(),'09:00');
     const saveMiss=missBox.getByRole('button',{name:'기입하고 사유 남기기',exact:true});
     assert.equal(await saveMiss.isDisabled(),true);
+    // 미전송 사유 목록: 새 네 가지가 맨 위. 태그 오류는 오류 지정일이 있어야 저장된다.
+    assert.deepEqual((await missBox.getByLabel('사유',{exact:true}).locator('option').allTextContents()).slice(1,5),['서비스하느라 깜빡함','일정 착오하여 전송함','기기 오류로 전송되지 않음','태그 오류']);
+    await missBox.getByLabel('사유',{exact:true}).selectOption('태그 오류');
+    assert.equal(await missBox.getByLabel('오류 지정일').count(),1);
+    assert.equal(await saveMiss.isDisabled(),true);
+    await missBox.getByLabel('오류 지정일').fill(`${M}-03`);
+    assert.equal(await saveMiss.isDisabled(),false);
     await missBox.getByLabel('사유',{exact:true}).selectOption('태그 미전송');
+    assert.equal(await missBox.getByLabel('오류 지정일').count(),0);
     await missBox.getByLabel('메모',{exact:true}).fill('카드 두고 옴');
     if(wide)await page.screenshot({path:`${shots}/rfid-claim-miss-1400.png`,fullPage:true});
     await saveMiss.click();

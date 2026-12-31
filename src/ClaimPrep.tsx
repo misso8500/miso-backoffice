@@ -8,7 +8,7 @@ import { bundleMarkup, monthLabel } from './lib/print-bundle';
 import { ClaimPrepLongterm } from './ClaimPrepLongterm';
 import { claimSections, longtermSection, changeText, pendingCount, reasonedCount, needsLook, claimCounts, countsText, COUNT_LABELS, type ClaimCounts, type ClaimEntryRow, type ClaimDay, type ClaimManager, type ClaimPrep as ClaimData, type ClaimRecipient } from './lib/claim-prep-print';
 import { MANAGER_REASONS, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
-import { reasons as RFID_REASONS } from '../shared/calendar-exceptions.mjs';
+import { plainReasons as RFID_REASONS } from '../shared/calendar-exceptions.mjs';
 import { CLAIM_FLAGS, claimRulesFor } from '../shared/calendar-comparison.mjs';
 import { useServiceMonth } from './lib/service-month';
 import { requestJson } from './storage';

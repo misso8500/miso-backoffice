@@ -1,6 +1,6 @@
 import { normalizeNumber } from '../shared/service-calendar.mjs';
 import { evidence } from '../shared/calendar-exceptions.mjs';
-import { claimReasonFlags } from '../shared/calendar-exceptions.mjs';
+import { claimReasonFlags, reasonText } from '../shared/calendar-exceptions.mjs';
 import { claimColor, claimLabel, fixSticker } from '../shared/claim-colors.mjs';
 import { judgeManagerVisits, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
 import { CLAIM_FLAGS, claimRulesFor, correctedFlag } from '../shared/calendar-comparison.mjs';
@@ -10,7 +10,7 @@ const hm = v => v ? String(v).slice(11, 16) || String(v).slice(0, 5) : '';
 const lastReason = history => {
   const last = history.at(-1);
   if (!last?.reason) return '';
-  return last.note ? `${last.reason} · ${last.note}` : last.reason;
+  return last.note ? `${reasonText(last)} · ${last.note}` : reasonText(last);
 };
 export const noteKey = { manager: key => 'manager|' + key, corrected: item => 'corrected|' + evidence(item) };
 
@@ -51,7 +51,7 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
     const last = history.at(-1);
     // 2026-12~: 급여청구 직접 입력(태그·시작 미전송 기입과 일정 없는 날 직접 입력)은 청구 표로 모은다.
     if (claimRules && last?.claim) r.claims.push({ date: item.date, kind: last.claim.kind, start: last.claim.start, end: last.claim.end, worker: last.claim.worker?.name ?? '',
-      reason: last.reason ?? '', note: last.note ?? '', direct: item.flags.includes(DIRECT) });
+      reason: reasonText(last), note: last.note ?? '', direct: item.flags.includes(DIRECT) });
     // 직접 입력은 계획도 전송도 없어 달력 칸(days)에 넣지 않는다. 인쇄·화면 달력은 claims로 그린다.
     if (claimRules && orphan && item.flags.includes(DIRECT)) continue;
     if (orphan && !open && !lastReason(history)) continue;
@@ -94,7 +94,7 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
       } else if (need.length) {
         const kept = !open && last?.reason;
         r.reasonLog.push({ date: item.date, flags: item.flags.filter(f => need.includes(f)).map(f => f === correctedFlag ? FIXED : f), time: visitTime(item),
-          reason: kept ? last.reason : '', note: kept ? last.note ?? '' : '', actor: kept ? last.actor ?? '' : '', at: kept ? last.at ?? '' : '' });
+          reason: kept ? reasonText(last) : '', note: kept ? last.note ?? '' : '', actor: kept ? last.actor ?? '' : '', at: kept ? last.at ?? '' : '' });
       }
       // 전송수정은 자동 포함이 아니라 사유 기록 표에 '전송수정'으로 남는다(2026-12-31 사용자 결정: 소명용 사유 필수).
     }
