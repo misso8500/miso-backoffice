@@ -54,8 +54,9 @@ export function createRecipientMonthHistoryStore(transaction) {
             const roundingRow = rounding.find(row => row.month === month);
             const rfidRow = rfid.find(row => row.month === month);
             const rfidPayload = rfidRow ? parse(rfidRow.payload, null) : null;
-            const copayRow = parse(copay.find(row => row.month === month)?.payload ?? 'null', null)?.rows?.find(row => row.recipientId === recipientId);
-            const due = copayRow ? Number(copayRow.sourceTotal ?? (Number(copayRow.copay || 0) + Number(copayRow.extra || 0))) : null;
+            const copayRows = parse(copay.find(row => row.month === month)?.payload ?? 'null', null)?.rows?.filter(row => row.recipientId === recipientId) ?? [];
+            const due = copayRows.reduce((sum,r)=>sum+Number(r.sourceTotal ?? (Number(r.copay || 0)+Number(r.extra || 0))),0);
+            const payments = copayRows.flatMap(r=>r.payment?[r.payment]:[]);
             const value = roundingRow || task ? roundingValue(roundingRow, task) : null;
             return {
               month,
@@ -66,7 +67,7 @@ export function createRecipientMonthHistoryStore(transaction) {
                 scheduled: rfidMonthDates(month).filter(date => rfidScheduled(date, rfidPayload.settings, span)).length,
                 checked: Object.values(rfidPayload.records ?? {}).filter(record => record?.checked).length
               } : null,
-              copay: copayRow ? { due, paid: copayRow.payment?.amount ?? null, paidDate: copayRow.payment?.date ?? '' } : null
+              copay: copayRows.length ? { due, paid: payments.length ? payments.reduce((sum,p)=>sum+p.amount,0) : null, paidDate: payments.map(p=>p.date).sort().at(-1) ?? '' } : null
             };
           })
         };

@@ -1,5 +1,5 @@
 import {recipientLabels} from '../shared/recipient-labels.mjs';
-import {carryover,copayIdentity} from '../shared/copay-carryover.mjs';
+import {carryover,copayIdentity,copayTotals} from '../shared/copay-carryover.mjs';
 import {randomUUID} from 'node:crypto';
 import {workError} from './work-tasks.mjs';
 import {parseCopayWorkbook} from './copay-import.mjs';
@@ -20,6 +20,48 @@ export function validateCopayPayment(input,due){
   if(!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||!Number.isSafeInteger(amount)||amount<0||amount>9999999999||(amount===0&&due>0)||(amount>0&&!payer)||typeof input.bank!=='boolean')throw workError(400,'실제 수납일, 수납금액, 납부자명을 확인해 주세요.');
   return {date,amount,payer,item,bank:input.bank};
 }
+// 연번은 재업로드 시 달라질 수 있다. 같은 사람의 수납·공제는 한 행에만 이전한다.
+function restorePayments(old, parsed) {
+  const groups = rows => {
+    const map = new Map();
+    for (const r of rows) {
+      const key = identity(r);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(r);
+    }
+    return map;
+  };
+  const incoming = groups(parsed.rows);
+  const restored = new Map();
+  const signature = r => JSON.stringify([r.sourceCode, r.grade, r.rate, r.limit, r.usage, r.copay, r.extra, r.sourceTotal]);
+  for (const [key, prior] of groups(old.rows)) {
+    const next = incoming.get(key) ?? [];
+    const nextById = new Map(next.map(r=>[r.id,r]));
+    // 엑셀을 다시 저장해 파일 해시만 달라져도 동일한 행은 연번으로 구분한다.
+    const unchanged = prior.length === next.length && prior.every(r=>{
+      const n = nextById.get(r.id);
+      return n && normalizeName(n.name) === normalizeName(r.name) && signature(n) === signature(r);
+    });
+    for (const r of prior) {
+      if (!r.payment && !r.familyCare && !r.deductionNote) continue;
+      let match;
+      if (old.hash === parsed.hash || unchanged) match = nextById.get(r.id);
+      else if (prior.length === 1 && next.length === 1) match = next[0];
+      else {
+        const same = n => signature(n) === signature(r);
+        const matches = next.filter(same);
+        if (matches.length === 1 && prior.filter(same).length === 1) match = matches[0];
+      }
+      if (!match || restored.has(match.id)) throw workError(409,`기존 ${r.id}번 행의 수납·공제 내역을 옮길 행을 특정할 수 없습니다. 수급자 연결과 원본 금액을 확인해 주세요.`);
+      restored.set(match.id, r);
+    }
+  }
+  return parsed.rows.map(r => {
+    const previous = restored.get(r.id);
+    return {...r,payment:previous?.payment??null,familyCare:previous?.familyCare??false,deductionNote:previous?.deductionNote??'',statementReviewed:false,receiptReviewed:false};
+  });
+}
+
 export function createCopayStore(transaction, read){
   const select=async(q,month,lock=false)=>(await q(`SELECT * FROM copay_months WHERE month=$1${lock?(q.forUpdate||''):''}`,[month])).rows[0];
   const list=async q=>(await q('SELECT month,version FROM copay_months ORDER BY month DESC',[])).rows.map(r=>({month:r.month,version:Number(r.version)}));
@@ -53,7 +95,7 @@ export function createCopayStore(transaction, read){
       monthKey(month);
       const [[row]] = await read(['SELECT payload FROM copay_months WHERE month=$1'], [month]);
       const rows = row ? JSON.parse(row.payload).rows ?? [] : [];
-      return { rows: rows.filter(r => r?.recipientId).map(({recipientId, copay}) => ({recipientId, copay})) };
+      return { rows: copayTotals(rows.filter(r => r?.recipientId)).map(({recipientId, copay}) => ({recipientId, copay})) };
     },
     async copayCarryover(month){
       monthKey(month);
@@ -68,24 +110,32 @@ export function createCopayStore(transaction, read){
       if(typeof body.file!=='string'||body.file.length>2800000||!/^[A-Za-z0-9+/]*={0,2}$/.test(body.file))throw workError(400,'2MB 이하의 엑셀 파일을 선택해 주세요.');
       const parsed=await parseCopayWorkbook(Buffer.from(body.file,'base64'),safeText(body.filename,200));
       return transaction(async q=>{
-        const recipients=await people(q),links=body.links||{},used=new Set();
+        const recipients=await people(q),links=body.links||{},labels=recipientLabels(recipients);
+        const previous=unpack(parsed.month,await select(q,parsed.month));
+        const savedLinks=new Map(previous.hash===parsed.hash?previous.rows.map(r=>[r.id,r.recipientId]):[]);
         for(const r of parsed.rows){
           const candidates=recipients.filter(p=>r.code?p.long_term_care_number===r.code:normalizeName(p.name)===normalizeName(r.name));
-          const explicit=Object.hasOwn(links,String(r.id)),chosen=explicit?links[r.id]:(candidates.length===1?candidates[0].id:null);
+          const saved=savedLinks.get(r.id);
+          const suggested=saved&&recipients.some(p=>p.id===saved)?saved:(candidates.length===1?candidates[0].id:null);
+          const chosen=Object.hasOwn(links,String(r.id))?links[r.id]:suggested;
           if(chosen!==null&&typeof chosen!=='string')throw workError(400,'수급자 연결을 확인해 주세요.');
           const p=chosen?recipients.find(p=>p.id===chosen):null;
           if(chosen&&!p)throw workError(400,'연결할 수급자를 찾을 수 없습니다.');
-          if(body.apply===true&&p&&used.has(p.id))throw workError(400,'한 수급자를 여러 행에 연결할 수 없습니다.');
-          if(p)used.add(p.id);
           Object.assign(r,{sourceCode:r.code||'',recipientId:p?.id||null,code:p?visibleCareNumber(p.long_term_care_number):(r.code||''),match:p?'linked':candidates.length>1?'ambiguous':'unmatched'});
         }
-        const duplicates=new Set();for(const r of parsed.rows){const key=identity(r);if(body.apply===true&&duplicates.has(key))throw workError(400,'동명이인 행은 수급자 명부에 각각 연결해 주세요.');duplicates.add(key);}
-        if(body.apply!==true)return {...parsed,version:Number((await select(q,parsed.month))?.version||0),recipients:recipients.map(p=>({id:p.id,name:p.name})),unmatched:parsed.rows.filter(r=>!r.recipientId).length};
+        if(body.apply!==true)return {...parsed,version:previous.version,
+          recipients:recipients.map(p=>({id:p.id,name:p.name,identityLabel:labels.get(p.id)||'',
+            birthYear:/^\d{4}/.exec(p.birth_date||'')?.[0]||'',careSuffix:visibleCareNumber(p.long_term_care_number)?.slice(-4)||''})),
+          unmatched:parsed.rows.filter(r=>!r.recipientId).length};
+        const unlinked=new Set();
+        for(const r of parsed.rows)if(!r.recipientId){
+          const key=identity(r);
+          if(unlinked.has(key))throw workError(400,'이름과 등급이 같은 미연결 행이 있습니다. 수급자 명부에서 각 행을 연결해 주세요.');
+          unlinked.add(key);
+        }
         if(body.acknowledged!==true)throw workError(400,'전처리 결과를 확인한 뒤 적용해 주세요.');
         return write(q,parsed.month,body,current,'import',old=>{
-          const prior=new Map(old.rows.map(r=>[identity(r),r]));
-          if(old.rows.some(r=>(r.payment||r.familyCare)&&!duplicates.has(identity(r))))throw workError(409,'기존 수납·공제 내역이 있는 수급자가 새 파일에서 빠졌거나 연결이 변경되었습니다. 기존 연결을 유지해 주세요.');
-          const rows=parsed.rows.map(r=>{const previous=prior.get(identity(r));return {...r,payment:previous?.payment||null,familyCare:previous?.familyCare||false,deductionNote:previous?.deductionNote||'',statementReviewed:false,receiptReviewed:false};});
+          const rows=restorePayments(old,parsed);
           return {...parsed,rows,meta:old.meta};
         });
       });
@@ -100,7 +150,6 @@ export function createCopayStore(transaction, read){
           const r=rows.find(r=>r.id===body.link.id),recipients=await people(q),p=recipients.find(p=>p.id===body.link.recipientId);
           if(!r||!p)throw workError(400,'연결할 종합현황 행과 수급자를 확인해 주세요.');
           if(r.recipientId&&r.recipientId!==p.id&&recipients.some(p=>p.id===r.recipientId))throw workError(409,'이 행은 이미 다른 수급자와 연결되어 있습니다. 최신 연결을 확인해 주세요.');
-          if(rows.some(other=>other.id!==r.id&&other.recipientId===p.id))throw workError(400,'이 수급자는 이 달의 다른 행에 이미 연결되어 있습니다.');
           const code=visibleCareNumber(p.long_term_care_number),changed=r.recipientId!==p.id||r.code!==code;
           Object.assign(r,{sourceCode:r.sourceCode??r.code??'',recipientId:p.id,code,match:'linked',...(changed?{statementReviewed:false,receiptReviewed:false}:{})});
         }

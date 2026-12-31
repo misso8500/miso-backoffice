@@ -87,7 +87,7 @@ render=function(){
   for(const item of copayState?.months||[])years.add(Number(item.month.slice(0,4)));
   const low=Math.min(...years)-1,high=Math.max(...years)+1;
   $('#year').innerHTML=Array.from({length:high-low+1},(_,i)=>`<option ${String(low+i)===period.slice(0,4)?'selected':''}>${low+i}</option>`).join('');
-  $('#sourcebar').innerHTML=source.length?`<div class="sourcebar"><strong>${esc(copayState.filename)}</strong><span>${source.length}명 · ${periodLabel()} · 저장 버전 ${copayState.version}</span><button onclick="openImport()">${copayState.warnings?.length?'△ 확인 사항 '+copayState.warnings.length+'건':'다른 파일 가져오기'}</button><button onclick="if(copayLeave())copayLoad(period,true)">새로고침</button></div>`:'';
+  $('#sourcebar').innerHTML=source.length?`<div class="sourcebar"><strong>${esc(copayState.filename)}</strong><span>${source.length}행 · ${periodLabel()} · 저장 버전 ${copayState.version}</span><button onclick="openImport()">${copayState.warnings?.length?'△ 확인 사항 '+copayState.warnings.length+'건':'다른 파일 가져오기'}</button><button onclick="if(copayLeave())copayLoad(period,true)">새로고침</button></div>`:'';
   if(!source.length)$('#content').innerHTML='<div class="empty"><h2>이 달의 종합현황이 없습니다.</h2><p>엑셀 파일을 가져오면 수납대장과 문서가 함께 만들어집니다.</p><button onclick="openImport()">종합현황 엑셀 가져오기</button><button onclick="copayLoad(period,true)">새로고침</button></div>';
   else if($('.stat>small'))$('.stat>small').textContent=periodLabel()+' 저장 자료';
 };
@@ -98,7 +98,7 @@ saveLedger=async function(){
     const clear=!v.date&&!v.amount&&!v.payer.trim()&&!v.bank&&!v.item.trim();
     return {id,payment:clear?null:{date:v.date.length===8?`${v.date.slice(0,4)}-${v.date.slice(4,6)}-${v.date.slice(6,8)}`:v.date,amount:/^\d{1,10}$/.test(v.amount)?Number(v.amount):null,payer:v.payer.trim(),bank:v.bank,item:v.item.trim()},familyCare:v.familyCare,deductionNote:v.deductionNote.trim()};
   });
-  await copayRun(async()=>{const data=await copayApi(`/api/work/copay?month=${period}`,{method:'PUT',body:JSON.stringify({version:copayState.version,changes})});copayAccept(data);notify(`${changes.length}명의 수납 정보를 저장했습니다.`);});
+  await copayRun(async()=>{const data=await copayApi(`/api/work/copay?month=${period}`,{method:'PUT',body:JSON.stringify({version:copayState.version,changes})});copayAccept(data);notify(`${changes.length}건의 수납 정보를 저장했습니다.`);});
 };
 confirmDocument=async function(id,type){
   if(!copayLeave())return;
@@ -125,9 +125,45 @@ showChosenFile=async function(input){
     copayShowPreview();$('#copay-status').textContent='';$('#copay-import-error').textContent='';
   });
 };
+function copayRecipientLabel(p){
+  const year=p.birthYear ? p.birthYear+'년생' : '';
+  const label=p.identityLabel?.replace(/^\d{4}\s*·?\s*/,'');
+  return [p.name,year,label,p.careSuffix?'인정번호 끝 '+p.careSuffix:'인정번호 미등록'].filter(Boolean).join(' · ');
+}
 function copayShowPreview(){
   const d=copayPreview;
-  $('#copay-preview').innerHTML=`<h3>${esc(d.month)} · ${d.rows.length}명 · 본인부담금 ${money(d.sums.copay)}원</h3>${d.warnings.map(w=>`<p class="warning">${esc(w)}</p>`).join('')}<p>수급자 명부 연결: 미연결 ${d.unmatched}명. 동명이인은 직접 선택하세요. 미연결 행도 별도 수납 기록으로 보관되며 기초정보는 새로 생성하지 않습니다.</p><div class="table-wrap" style="max-height:320px"><table><thead><tr><th>연번</th><th>파일 수급자</th><th>본인부담금</th><th>수급자 명부 연결</th></tr></thead><tbody>${d.rows.map(r=>`<tr><td>${r.id}</td><td>${esc(r.name)}</td><td>${money(r.copay)}</td><td><select data-link="${r.id}" aria-label="${esc(r.name)} 수급자 연결"><option value="">미연결로 보관</option>${d.recipients.map(p=>`<option value="${esc(p.id)}" ${r.recipientId===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div><label style="display:flex;gap:8px;margin:16px 0"><input id="import-ack" type="checkbox" onchange="$('#import-apply').disabled=!this.checked">연월, 금액, 연결과 확인 사항을 검토했습니다.</label><button id="import-apply" class="primary" disabled onclick="applyImport()">${esc(d.month)} 자료 저장${d.version?' · 기존 종합현황 갱신':''}</button>`;
+  $('#copay-preview').innerHTML=`<h3>${esc(d.month)} · ${d.rows.length}행 · 본인부담금 ${money(d.sums.copay)}원</h3>
+    ${d.warnings.map(w=>`<p class="warning">${esc(w)}</p>`).join('')}
+    <p>갱신·등급 변경으로 나뉜 행은 같은 수급자에게 연결할 수 있습니다. 동명이인은 출생연도와 인정번호 끝자리를 확인하세요. 미연결 행은 명부 등록 없이 별도로 보관합니다.</p>
+    <p id="copay-link-summary" role="status"></p>
+    <div class="table-wrap" style="max-height:min(32dvh,320px)"><table><thead><tr><th>연번</th><th>파일 수급자</th><th>본인부담금</th><th>수급자 명부 연결</th></tr></thead>
+    <tbody>${d.rows.map(r=>`<tr><td>${r.id}</td>
+      <td>${esc(r.name)}<br><small>${esc(r.grade)}등급 · ${esc(r.rate)}${r.sourceCode?' · 인정번호 끝 '+esc(r.sourceCode.slice(-4)):''}</small></td>
+      <td>${money(r.copay)}원</td>
+      <td><select data-link="${r.id}" aria-label="${r.id}번 ${esc(r.name)} 수급자 연결"><option value="">미연결로 보관</option>
+      ${d.recipients.map(p=>`<option value="${esc(p.id)}" ${r.recipientId===p.id?'selected':''}>${esc(copayRecipientLabel(p))}</option>`).join('')}</select>
+      <small data-group></small></td></tr>`).join('')}</tbody></table></div>
+    <div class="copay-confirm"><label><input id="import-ack" type="checkbox" onchange="$('#import-apply').disabled=!this.checked">연월, 금액, 연결과 확인 사항을 검토했습니다.</label>
+    <button id="import-apply" class="primary" disabled onclick="applyImport()">${esc(d.month)} 자료 저장${d.version?' · 기존 종합현황 갱신':''}</button></div>`;
+  const selects=[...document.querySelectorAll('#copay-preview select[data-link]')];
+  function summarize(){
+    const groups=new Map();
+    let unmatched=0;
+    for(const el of selects){
+      if(!el.value){unmatched++;continue;}
+      if(!groups.has(el.value))groups.set(el.value,[]);
+      groups.get(el.value).push(el.dataset.link);
+    }
+    for(const el of selects){
+      const ids=groups.get(el.value);
+      el.nextElementSibling.textContent=ids?.length>1?'같은 수급자 · '+ids.join(', ')+'번 행':'';
+    }
+    $('#copay-link-summary').textContent=`연결 ${groups.size}명 · 미연결 ${unmatched}행`;
+    $('#import-ack').checked=false;
+    $('#import-apply').disabled=true;
+  }
+  for(const el of selects)el.onchange=summarize;
+  summarize();
 }
 applyImport=async function(){
   if(!copayPreview||!$('#import-ack').checked||!copayLeave())return;

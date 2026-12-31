@@ -17,6 +17,7 @@ import recipientLinkCss from './copay-recipient.css?raw';
 const documentHtml = prototype
   .replace(/(<script[^>]*id="source-data"[^>]*>)[\s\S]*?(<\/script>)/, '$1[]$2')
   .replace('focusId=source[0].id', 'focusId=source[0]?.id')
+  .replaceAll('.length}명', '.length}건')
   .replaceAll('${r.name}', '${esc(r.name)}')
   .replaceAll('${row.name}', '${esc(row.name)}')
   .replace('시안 · 수급자명 가명 · 제공한 예시의 인영 사용', '')
@@ -57,7 +58,7 @@ export function copayBundle(docs:CopayDocuments,createdAt:string){
     {id:`statement-${r.id}`,title:`${r.name} 이용명세서`,html:r.statement},
     {id:`receipt-${r.id}`,title:`${r.name} 영수증`,html:`<div class="copay-landscape">${r.receipt}</div>`},
   ]);
-  if(docs.ledger)sections.push({id:'ledger',title:'수납대장',html:docs.ledger,note:`수납완료 ${docs.paidCount}명 / 전체 ${docs.rows.length}명`});
+  if(docs.ledger)sections.push({id:'ledger',title:'수납대장',html:docs.ledger,note:`수납완료 ${docs.paidCount}건 / 전체 ${docs.rows.length}건`});
   const excluded=docs.rows.filter(r=>!r.linked).map(r=>`${r.name}(명부 미연결)`);
   return {title:'본인부담금 서류 묶음',css:docs.css+'\n'+bundlePageCss,markup:bundleMarkup({title:'본인부담금 서류 묶음',month:docs.month,createdAt,sections,excluded})};
 }

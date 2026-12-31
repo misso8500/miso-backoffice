@@ -1,3 +1,4 @@
+import {copayTotals} from '../shared/copay-carryover.mjs';
 import { randomUUID } from 'node:crypto';
 import { workError } from './work-tasks.mjs';
 import { defaultPayrollSettings, workerLedger } from '../shared/payroll-rules.mjs';
@@ -285,7 +286,7 @@ export function createPayrollStore(transaction, read, postgres) {
         const profiles = new Map((await q('SELECT worker_key,payload FROM payroll_worker_profiles', [])).rows.map(r => [r.worker_key, JSON.parse(r.payload)]));
         const copayRow = (await q('SELECT payload FROM copay_months WHERE month=$1', [month])).rows[0];
         const copays = {};
-        for (const r of copayRow ? JSON.parse(copayRow.payload).rows ?? [] : []) if (r?.recipientId) copays[r.recipientId] = Number(r.copay) || 0;
+        for (const r of copayTotals(copayRow ? JSON.parse(copayRow.payload).rows ?? [] : [])) if (r?.recipientId) copays[r.recipientId] = Number(r.copay) || 0;
         return writeMonth(q, month, version, current, old => {
           if (old.status !== 'draft') conflict('이미 확정한 달입니다.');
           if (!old.rows.length) invalid('확정할 근무시간 행이 없습니다.');

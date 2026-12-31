@@ -3,3 +3,4 @@ export type CarryField = { field: 'copay' | 'grade' | 'rate' | 'usage' | 'extra'
 export type Change = { key: string; name: string; kind: 'changed' | 'new' | 'gone'; fields: CarryField[] };
 export function copayIdentity(row: Pick<CopayRow, 'name' | 'grade' | 'recipientId'>): string;
 export function carryover(previous: CopayRow[], current: CopayRow[]): Change[];
+export function copayTotals(rows: CopayRow[]): CopayRow[];

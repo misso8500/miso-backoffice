@@ -41,3 +41,9 @@ test('a row linked this month but unlinked last month is still the same person',
 test('a link removed this month still matches last month by name and grade', () => {
   assert.deepEqual(carryover([row({recipientId:'r1'})],[row({recipientId:null})]),[]);
 });
+
+test('갱신·등급 변경 행은 수급자별 합계로 한 번만 비교한다',()=>{
+  const rows=[row({grade:'3',copay:30000,usage:200000}),row({grade:'4',copay:45000,usage:300000})];
+  assert.deepEqual(carryover(rows,rows.slice().reverse()),[]);
+  assert.deepEqual(carryover([row()],rows).map(c=>c.fields),[[{field:'grade',before:'3',after:'3 / 4'}]]);
+});
