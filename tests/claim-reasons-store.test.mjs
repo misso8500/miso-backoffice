@@ -280,3 +280,27 @@ test('수기 수정(미만전송): 고친 시각과 사유로 마감하고 청�
   const row=(await store.claimPrep(month)).recipients[0].reasonLog.find(x=>x.date==='2026-12-04');
   assert.deepEqual([row.flags,row.time,row.reason],[['전송수정(수기)'],'수기 수정 09:00–12:00 (전송 09:00–11:00)','전산 정정']);
 });
+
+test('단일 전송 미사용 처리 시 청구 일정과 근무 근거를 비우고 복원할 수 있다',async t=>{
+  const date='2026-12-04';
+  const {store,current,find}=await setup(t,{plans:[[date,'09:00','10:00']],rows:[[date,'09:00','10:00']]});
+  const item=find(date,'09:00');
+  const events=await store.saveCalendarReview(month,{...base(item),reason:'미사용 처리',excluded:true},current);
+  const counts=async()=>[(await store.claimPrep(month)).recipients[0].days.filter(d=>d.date===date).length,
+    (await store.payrollAudit(month,null,true)).records.filter(r=>r.date===date).length];
+  assert.deepEqual(await counts(),[0,0]);
+  const last=events.at(-1);
+  await store.cancelCalendarReview(month,{id:last.id,previous:last.seq},current);
+  assert.deepEqual(await counts(),[1,1]);
+});
+
+test('미사용 처리 취소 시 기존 전송 사유도 복원한다',async t=>{
+  const date='2026-12-04';
+  const {store,current,find}=await setup(t,{plans:[[date,'09:00','10:00']],rows:[[date,'09:00','10:00']]});
+  const input=base(find(date,'09:00'));
+  const saved=await store.saveCalendarReview(month,{...input,reason:'외출 동행'},current);
+  const events=await store.saveCalendarReview(month,{...input,previous:saved.at(-1).seq,reason:'미사용 처리',excluded:true},current);
+  const last=events.at(-1);
+  await store.cancelCalendarReview(month,{id:last.id,previous:last.seq},current);
+  assert.equal((await store.claimPrep(month)).recipients[0].days.find(d=>d.date===date).reason,'외출 동행');
+});

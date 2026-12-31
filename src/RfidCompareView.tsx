@@ -26,7 +26,7 @@ import { useCalendarImport, type CalendarCandidate, type CalendarRow } from './S
 import RfidCompareCalendar, { planText, sentText, ResultChip, type CompareFilter, type DirectMark, type ManagerMark } from './RfidCompareCalendar';
 import RfidCompareList, { caseKey } from './RfidCompareList';
 import RfidDayActions, { type Decision } from './RfidDayActions';
-import { EXCLUDE_REASON } from '../shared/calendar-exceptions.mjs';
+import { EXCLUDE_REASON, UNUSED_REASON, isUnused } from '../shared/calendar-exceptions.mjs';
 import ManualRecordDialog from './ManualRecordDialog';
 import RfidCheck from './RfidCheck';
 import RfidBulkCheck from './RfidBulkCheck';
@@ -169,8 +169,8 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     const number = normalizeNumber(row.careNumber ?? '');
     const all = byNumber.get(number) ?? [];
     // 일정 없는 날 직접 입력은 방문 판정과 따로 보인다.
-    const own = all.filter(c => !isDirect(c)), direct = all.filter(isDirect);
-    return { row, number, cases: own, direct, summary: recipientSummary(own), hasCalendar: !!row.schedule?.length };
+    const own = all.filter(c => !isDirect(c) && !isUnused(c)), direct = all.filter(isDirect);
+    return { row, number, unused: all.filter(isUnused), cases: own, direct, summary: recipientSummary(own), hasCalendar: !!row.schedule?.length };
   }).sort((a, b) => a.row.name.localeCompare(b.row.name, 'ko') || a.number.localeCompare(b.number)), [people, byNumber]);
   const shownRoster = roster.filter(r => r.row.name.includes(query.trim()));
   const current = roster.find(r => r.number === selectedNumber) ?? roster[0];
@@ -267,9 +267,18 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   // 방문에 남긴 사유(·청구 입력)를 취소한다. 처음 기록하기 전 상태로 돌아가고, 취소 기록은 이력에 남는다.
   function cancelReview(entry: ReviewCase) {
     const last = entry.history.at(-1);
-    if (!last || !window.confirm(`남긴 사유${last.claim ? '와 청구 입력' : ''}을 취소할까요? 취소한 기록도 남습니다.`)) return;
+    if (!last || !window.confirm(isUnused(entry) ? `${sentText(entry)} 방문의 미사용 처리를 취소하고 일정을 복원할까요?` : `남긴 사유${last.claim ? '와 청구 입력' : ''}을 취소할까요? 취소한 기록도 남습니다.`)) return;
     void run(async () => {
       setEvents(await requestJson<ReviewEvent[]>(`/api/work/calendar-reviews/cancel?month=${month}`, { method: 'POST', body: JSON.stringify({ id: entry.history[0].id, previous: last.seq }) }));
+    });
+  }
+  function markUnused(entry: ReviewCase) {
+    if (!window.confirm(`${entry.item.date} ${sentText(entry)} 전송을 미사용 처리할까요?\n이 방문만 RFID 일정에서 비우고 청구·근무 근거에서 제외합니다. 같은 날짜에서 복원할 수 있습니다.`)) return;
+    void run(async () => {
+      await record(entry, { reason: UNUSED_REASON, note: '', done: true, excluded: true });
+      setFilter('all');
+      setOpenKey('');
+      setNotice('미사용 처리했습니다. 해당 날짜를 선택하면 일정을 복원할 수 있습니다.');
     });
   }
   // 하나로 확정: 고른 전송만 남기고 같은 날 다른 전송에는 '다른 전송으로 확정'을 남긴다. [사유 취소]로 되돌린다.
@@ -346,8 +355,11 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     const o = current?.cases.find(c => c.item.date === entry.item.date && !c.item.plan && c.item.actual?.end && c.item.flags.includes(CLAIM_FLAGS.outside))?.item.actual;
     return o ? { start: hm(o.start), end: hm(o.end) } : undefined;
   };
-  const renderActions = (entry: ReviewCase, lead = true): ReactNode => <RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onCancel={() => cancelReview(entry)} onDirty={draftFor(caseKey(entry))}
-    claimRules={claimRules} workers={staffList} outside={claimRules ? outsideFor(entry) : undefined} sameDayLead={lead} onDirect={claimRules ? init => setDirectInit(init) : undefined}/>;
+  const renderActions = (entry: ReviewCase, lead = true): ReactNode => <><RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onCancel={() => cancelReview(entry)} onDirty={draftFor(caseKey(entry))}
+    claimRules={claimRules} workers={staffList} outside={claimRules ? outsideFor(entry) : undefined} sameDayLead={lead} onDirect={claimRules ? init => setDirectInit(init) : undefined}/>
+    {claimRules && entry.item.actual && !entry.orphan && !isExcluded(entry) && entry.status !== '대기' &&
+      <button type="button" className="rfid-cmp-btn" disabled={busy} onClick={() => markUnused(entry)}>미사용 처리</button>}
+  </>;
   const selectDate = (date: string) => {
     if (!leaveDraft()) return;
     setOpenDate(date);
@@ -364,7 +376,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   const changes = current ? changeMap?.get(current.row.id) ?? noChanges : noChanges;
   const shares = current && sharesBy.month === month ? sharesBy.map.get(current.row.id) ?? noShares : noShares;
   const active = useMemo(() => activeChanges(changes), [changes]);
-  const currentPlan: PlanVisit[] = current ? plans.get(current.row.id)?.visits ?? current.row.schedule ?? [] : [];
+  const currentPlan: PlanVisit[] = current ? (current.row.schedule ?? []).filter(plan => !current.unused.some(e => e.item.plan === plan)) : [];
   // 경고는 날짜별로 모은다(달력 칸 메모와 그날 패널).
   const warningsByDate = useMemo(() => {
     const out = new Map<string, PlanWarning[]>();
@@ -512,6 +524,11 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
           : tab === 'calendar' ? <RfidCompareCalendar month={month} cells={cells} selected={openDate} onSelect={selectDate} filter={filter} changed={changedDates} warnings={warningsByDate} claim={claimRules} managers={managerMarks} direct={directMarks}>
             <aside className="rfid-cmp-side" aria-label="그날 패널">
               <h3>{m}월 {Number(openDate.slice(-2))}일</h3>
+              {current.unused.filter(e => e.item.date === openDate).map(e =>
+                <div className="rfid-cmp-actrow" key={caseKey(e)}>
+                  <span>{sentText(e)} · 미사용</span>
+                  <button type="button" className="rfid-cmp-btn" disabled={busy} onClick={() => cancelReview(e)}>일정 복원</button>
+                </div>)}
               {claimRules && <ConfirmOne visits={dayVisits} busy={busy} onConfirm={confirmOne}/>}
               {dayVisits.map(entry => {
                 const p = entry.item.plan as PlanVisit | null, o = p?.original;

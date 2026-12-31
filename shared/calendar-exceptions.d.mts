@@ -6,6 +6,8 @@ export type ReviewCase={item:Comparison;history:ReviewEvent[];status:string;orph
 export type ReviewOptions={claimRules?:boolean};
 export const reasons:string[];
 export const TAG_ERROR:string;
+export const UNUSED_REASON:string;
+export function isUnused(entry:ReviewCase):boolean;
 export const EXCLUDE_REASON:string;
 export const missFixReasons:string[];
 export const missFixReasonOrder:string[];

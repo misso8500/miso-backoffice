@@ -1,5 +1,5 @@
 import { normalizeNumber } from '../shared/service-calendar.mjs';
-import { evidence } from '../shared/calendar-exceptions.mjs';
+import { evidence, isUnused } from '../shared/calendar-exceptions.mjs';
 import { claimReasonFlags, reasonText } from '../shared/calendar-exceptions.mjs';
 import { claimColor, claimLabel, fixSticker, isExcluded } from '../shared/claim-colors.mjs';
 import { judgeManagerVisits, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
@@ -44,6 +44,7 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
     for (const c of changes.get(p.id) ?? []) r.changes.push(changeOf(c));
   }
   for (const entry of cases) {
+    if (isUnused(entry)) continue;
     const { item, history, open, orphan } = entry;
     const k = keyOf(item.number, item.name);
     if (!byKey.has(k)) byKey.set(k, blank(k, item.name, item.number || '', false));
