@@ -189,6 +189,13 @@ export function compareCalendar(people, rows, now, through, options = {}) {
                 const lone = missingItems.find(m => !m.tagOnly && at >= start(m.plan) - 1800 && at <= end(m.plan) + 3600);
                 if (lone) { lone.tagOnly = actual.start.slice(11, 16); continue; }
                 const host = pairedItems.find(m => { const e = m.actual.end ? seconds(m.actual.end) : end(m.plan); return Math.abs(at - e) <= 1800; });
+                // 종료 시각을 이미 보정한 방문은 별도 태그를 선택 목록에 남긴다.
+                // 원본 구분은 보존하고, 보정 시각이 있는 방문에는 종료 입력을 다시 요구하지 않는다.
+                if (host?.actual.correctedAt && host.actual.end && host.actual.kind === '종료미전송') {
+                    host.flags = host.flags.filter(flag => flag !== CLAIM_FLAGS.endMissing);
+                    result.push({ ...base, actual, flags: [CLAIM_FLAGS.dup] });
+                    continue;
+                }
                 if (host) { host.endTag = actual.start.slice(11, 16); continue; }
             }
             result.push({ ...base, actual, flags: [duplicate(actual) ? CLAIM_FLAGS.dup : CLAIM_FLAGS.outside] });

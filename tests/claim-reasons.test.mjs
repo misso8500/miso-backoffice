@@ -268,3 +268,13 @@ test('실시간전송내용에만 있는 사용 전송도 전송 없는 계획�
   assert.equal(decide([{...plan,start:'14:00',end:'15:00'}],[{...realtime,worker:'다른'}]).length,2);
   assert.equal(decide([{...plan,start:'14:00',end:'15:00'}],[{...realtime,active:false}]).length,2);
 });
+
+test('종료 보정 뒤 남은 시작 태그는 하나로 확정할 수 있고 미전송으로 세지 않는다',()=>{
+  const fixed={...row,kind:'종료미전송',start:day+' 09:00:15',end:day+' 11:01:00',minutes:120,correctedAt:'2026-12-29 17:48'};
+  const tag={...row,kind:'시작전송',start:day+' 11:02:09',end:null,minutes:0,active:false,outside:true};
+  const items=decide([{...plan,end:'11:00'}],[fixed,tag]);
+  assert.deepEqual(items.map(i=>i.flags),[['수정 전송'],['중복 전송']]);
+  const cases=reviewCases(items,[ev(1,items[1],{excluded:true,reason:'다른 전송으로 확정'})],opts);
+  assert.equal(cases.find(c=>c.item.actual.start===tag.start).open,false);
+  assert.equal(visitResult(cases.find(c=>c.item.plan)).kind,'fixed');
+});
