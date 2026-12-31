@@ -204,3 +204,9 @@
 .cp-tag[data-c=orange] { color: var(--state-fix); }
 .cp-tag[data-c=blue] { color: var(--info-text); }
 .cp-tag[data-c=purple] { color: var(--brand); }
+
+.lt-worker-toggle { border: 0; background: transparent; font: inherit; font-weight: var(--weight-strong); color: var(--brand); cursor: pointer; padding: 6px 0; text-align: left; }
+.lt-worker-toggle:hover { text-decoration: underline; }
+.lt-table .lt-worker-detail { background: var(--surface-tint); padding: 6px 10px; }
+.lt-worker-detail .lt-table th { white-space: normal; }
+.lt-worker-detail small { color: var(--ink-muted); }

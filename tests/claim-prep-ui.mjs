@@ -28,7 +28,7 @@ const longterm=month=>({
   attendance:{people:[{staffId:'s1',name:'가상센터장',title:'센터장',status:'confirmed',confirmedAt:'x',submittedAt:`${month}-28T09:00:00Z`,days:att(month,'8'),workDays:19,leaveDays:1,hours:152,pending:0},
     {staffId:'s2',name:'가상복지',title:'사회복지사',status:'draft',confirmedAt:null,submittedAt:null,days:att(month,'?'),workDays:18,leaveDays:1,hours:144,pending:1}],counts:{total:2,confirmed:1,submitted:1}},
   insurance:{join:[{key:'p1',name:'가상요원A',reason:'방문요양 시작 · 가상 가'}],leave:[{key:'p2',name:'가상요원C',reason:'15일 근로계약 종료'}],keep:[{key:'p3',name:'가상요원B'}],counts:{previous:2,current:2,join:1,leave:1,keep:1}},
-  over60:{status:'draft',list:[{workerKey:'w1',name:'가상요원B',hours:92,visit:32,family:60,monthsOver60:null,longevity:null}],near:[{workerKey:'w2',name:'가상요원D',hours:58,visit:58,family:0,monthsOver60:null,longevity:null}]},
+  over60:{status:'calendar',ambiguous:0,below:[{workerKey:'w3',name:'가상요원E',hours:1.5,visit:0,family:1.5}],list:[{workerKey:'w1',name:'가상요원B',details:[{recipientId:'a',name:'가상가',care:'방문',count:16,minutes:1920},{recipientId:'b',name:'가상나',care:'가족',count:30,minutes:3600}],hours:92,visit:32,family:60,monthsOver60:null,longevity:null}],near:[{workerKey:'w2',name:'가상요원D',hours:58,visit:58,family:0,monthsOver60:null,longevity:null}]},
   laborCost:{month:'2000-01',status:'ready',groups:{센터장:{count:1,gross:3000000,employer:300000},사회복지사:{count:1,gross:2500000,employer:250000},요양보호사:{count:3,gross:4000000,employer:300000},사무원:{count:0,gross:0,employer:0}},unset:[],accidentZero:true},
   checks});
 const data=month=>({month,through:`${month}-28T23:59`,rfidVersion:1,longterm:longterm(month),
@@ -128,8 +128,17 @@ try{
     assert.equal(saved[0].key,'insurance|join|p1');assert.equal(saved[0].done,true);assert.match(saved[0].doneOn,/^\d{4}-\d{2}-\d{2}$/);
     await lt.getByLabel('처리함 날짜').first().waitFor();
     await lt.getByRole('button',{name:/60시간 이상/}).click();
-    await lt.getByText('데이터 없음').first().waitFor();
-    await lt.getByText('60시간 바로 아래 (50~60시간) · 롱텀 입력 대상 아님').waitFor();
+    await lt.getByRole('row',{name:/가상요원B.*92시간.*32시간.*60시간/}).waitFor();
+    const expandHours=lt.getByRole('button',{name:'가상요원B',exact:true});
+    await expandHours.click();
+    const detail=lt.getByRole('table',{name:'가상요원B 수급자별 급여일정'});
+    await detail.getByRole('row',{name:/가상가.*방문요양.*16회.*32시간/}).waitFor();
+    await detail.getByRole('row',{name:/가상나.*가족요양.*30회.*60시간/}).waitFor();
+    await expandHours.click();
+    await detail.waitFor({state:'hidden'});
+    await lt.getByText('급여일정 달력 기준',{exact:true}).waitFor();
+    await lt.getByText('50시간 이상 60시간 미만 · 1명').waitFor();
+    await lt.getByText('1시간 30분').first().waitFor();
     await lt.getByRole('button',{name:/인건비 비율/}).click();
     await lt.getByText('3,000,000').waitFor();
     await lt.getByText('산재(회사) 0원 — 급여 설정의 산재 요율을 확인해 주세요.').waitFor();

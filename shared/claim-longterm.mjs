@@ -1,3 +1,4 @@
+import {normalizeName, managerOnlyPlan} from './service-calendar.mjs';
 // 롱텀 청구 전 입력 네 칸(출근부·배상책임보험·60시간·인건비 비율)의 계산. 롱텀에 넣는 숫자는 저장하지 않고 시스템 자료로 보여 준다.
 import { personKey } from './employment-events.mjs';
 
@@ -80,19 +81,60 @@ export function insuranceChanges(month, prev, cur, ends) {
   return { join, leave, keep, counts: { previous: count(before), current: count(after), join: join.length, leave: leave.length, keep: keep.length } };
 }
 
-/** 이번 달 60시간 이상 근무자. 방문·가족 시간을 합치고 월급제 행은 뺀다. 지난 달 수·장기근속은 자료가 없어 null. */
-export function over60(rows, status) {
-  const people = new Map();
-  for (const r of rows) {
-    if (r.fixed || r.care === '상근직' || !r.workerKey) continue;
-    const p = people.get(r.workerKey) ?? { workerKey: r.workerKey, name: r.workerName ?? '', hours: 0, visit: 0, family: 0, monthsOver60: null, longevity: null };
-    const h = Number(r.hours) || 0;
-    p.hours = half(p.hours + h);
-    if (String(r.care).includes('가족')) p.family = half(p.family + h); else p.visit = half(p.visit + h);
-    people.set(r.workerKey, p);
+// 급여일정은 분 단위로 합산한다. 59시간 59분을 60시간으로 반올림하지 않는다.
+export function calendarHours(people, assignments, unused = new Set()) {
+  const roster = new Map(), local = new Map(), totals = new Map();
+  let ambiguous = 0;
+  function index(map, key, id) {
+    if (!map.has(key)) map.set(key, new Set());
+    map.get(key).add(id);
   }
-  const all = [...people.values()].sort((a, b) => b.hours - a.hours || byName(a, b));
-  return { status: all.length ? status : 'none', list: all.filter(p => p.hours >= 60), near: all.filter(p => p.hours >= 50 && p.hours < 60) };
+  for (const w of assignments) {
+    if (!w.workerId) continue;
+    const name = normalizeName(w.name);
+    index(roster, name, w.workerId);
+    index(local, JSON.stringify([w.recipientId, name]), w.workerId);
+  }
+  const minute = text => Number(text.slice(0,2)) * 60 + Number(text.slice(3,5));
+  for (const person of people) for (const plan of person.schedule ?? []) {
+    if (plan.cancelled || unused.has(plan) || managerOnlyPlan(plan.worker)) continue;
+    // 프로그램관리자 병기 시 첫 번째가 요양보호사다.
+    const name = normalizeName(plan.worker?.split(/[,，]/)[0]);
+    const duration = minute(plan.end) - minute(plan.start);
+    if (!name || !(duration > 0)) continue;
+    const candidates = local.get(JSON.stringify([person.id, name])) ?? roster.get(name);
+    if (!plan.workerId && candidates?.size > 1) { ambiguous++; continue; }
+    const id = plan.workerId ?? candidates?.values().next().value;
+    const workerKey = id ? 'id:' + id : 'name:' + name;
+    const p = totals.get(workerKey) ?? { workerKey, name, details: new Map() };
+    const care = plan.kind?.includes('가족') ? '가족' : '방문';
+    const key = JSON.stringify([person.id, care]);
+    const detail = p.details.get(key) ?? { recipientId: person.id, name: person.name,
+      identityLabel: person.identityLabel || '', care, count: 0, minutes: 0 };
+    detail.count++;
+    detail.minutes += duration;
+    p.details.set(key, detail);
+    totals.set(workerKey, p);
+  }
+  const all = [...totals.values()].map(p => {
+    const details = [...p.details.values()].sort((a,b) => b.minutes - a.minutes || byName(a,b));
+    let visit = 0, family = 0;
+    for (const d of details) {
+      if (d.care === '가족') family += d.minutes;
+      else visit += d.minutes;
+    }
+    return {...p, details, hours: (visit + family) / 60, visit: visit / 60, family: family / 60,
+      monthsOver60: null, longevity: null };
+  })
+    .sort((a, b) => b.hours - a.hours || byName(a, b));
+  return { status: all.length ? 'calendar' : 'none', ambiguous,
+    list: all.filter(p => p.hours >= 60), near: all.filter(p => p.hours >= 50 && p.hours < 60),
+    below: all.filter(p => p.hours < 50) };
+}
+
+export function formatHours(hours) {
+  const minutes = Math.round(hours * 60);
+  return Math.floor(minutes / 60) + '시간' + (minutes % 60 ? ' ' + minutes % 60 + '분' : '');
 }
 
 /** 지급된 달의 급여대장으로 직위별 인원·급여총액·기관 사회보험부담금. */
