@@ -51,18 +51,17 @@ test('사유를 남긴 뒤 210분 이상이 새로 생기면 다시 확인한다
   assert.equal(entry.status,'변경 후 재확인');assert.equal(entry.open,true);
 });
 
-test('210분 사유를 남긴 뒤 200분으로 고치면 그 사유로 전송수정까지 닫힌다',()=>{
+test('210분 사유를 남긴 뒤 200분으로 고치면 미만전송을 다시 확인한다',()=>{
   const before=decide([plan],[row]);
   assert.deepEqual(before[0].flags,['210분 이상']);
   const events=[ev(1,before[0],{reason:'병원 동행'})];
   assert.equal(reviewCases(before,events,opts)[0].status,'예외 처리 완료');
   assert.equal(visitResult(reviewCases(before,events,opts)[0]).kind,'reason');
   const after=decide([plan],[{...row,end:day+' 12:20:00',minutes:200,correctedAt:'2026-12-02'}]);
-  assert.deepEqual(after[0].flags,['수정 전송']);
+  assert.deepEqual(after[0].flags,['수정 전송','시간 차이']);
   const [entry]=reviewCases(after,events,opts);
-  // 2026-12-31: 전송수정도 사유가 필요하다. 이미 남긴 사유가 전송수정까지 설명한다.
-  assert.equal(entry.status,'예외 처리 완료');assert.equal(entry.open,false);
-  assert.equal(visitResult(entry).kind,'fixed');
+  assert.equal(entry.status,'변경 후 재확인');assert.equal(entry.open,true);
+  assert.equal(visitResult(entry).kind,'edit');
 });
 
 test('사유를 남겼지만 처리 중이면 시각이 바뀌어도 처리 중으로 남는다',()=>{
@@ -184,7 +183,7 @@ test('달력 계획 시각을 고쳐 다시 올려도 같은 전송이면 남긴
 });
 
 test('전송수정만 있는 방문도 사유를 남겨야 닫힌다',()=>{
-  const fixed=decide([plan],[{...row,end:day+' 12:00:00',minutes:180,correctedAt:'2026-12-02'}]);
+  const fixed=decide([{...plan,end:'12:00'}],[{...row,end:day+' 12:00:00',minutes:180,correctedAt:'2026-12-02'}]);
   assert.deepEqual(fixed[0].flags,['수정 전송']);
   assert.deepEqual([reviewCases(fixed,[],opts)[0].status,reviewCases(fixed,[],opts)[0].open],['미처리',true]);
   // 예전 달은 지금처럼 정상.

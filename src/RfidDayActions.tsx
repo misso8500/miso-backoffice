@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { missFixReasonOrder, noteReasons, plainReasons, reasons, reasonText, TAG_ERROR, type ReviewCase } from '../shared/calendar-exceptions.mjs';
 import { visitResult } from '../shared/rfid-compare-view.mjs';
+import { isShort } from '../shared/claim-colors.mjs';
 import { CLAIM_FLAGS } from '../shared/calendar-comparison.mjs';
 import { claimBox, isExcluded, md } from './lib/rfid-claim-view';
 import './design/rfid-compare.css';
@@ -69,20 +70,21 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
   const [workerId, setWorkerId] = useState('');
   const [editing, setEditing] = useState(false);
   // 수기 수정(미만전송 등): 롱텀에서 고쳤지만 자료에 안 남은 시각.
+  const short = claimRules && entry.item.flags.includes('시간 차이') && !!actual?.end && isShort(entry.item);
   const [fixOpen, setFixOpen] = useState(false);
   const [fixTimes, setFixTimes] = useState<Span>({ start: plan?.start ?? '09:00', end: plan?.end ?? '12:00' });
   // 계획의 요양보호사가 명부에 있을 때만 미리 고른다. 없으면 직접 골라야 저장된다.
   const fallback = workers?.find(w => w.name === plan?.worker)?.id ?? '';
   // 사유·메모뿐 아니라 구분·시각·요양보호사를 바꿔도 저장 전 변경으로 본다.
-  const dirty = !!reason || !!note.trim() || kind !== firstKind || times.start !== planSpan.start || times.end !== planSpan.end || (!!workerId && workerId !== fallback);
+  const dirty = fixOpen || !!reason || !!note.trim() || kind !== firstKind || times.start !== planSpan.start || times.end !== planSpan.end || (!!workerId && workerId !== fallback);
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   useEffect(() => () => onDirty?.(false), [onDirty]);
   const r = visitResult(entry);
   const reset = () => { setFixOpen(false); setReason(''); setNote(''); setErrorDate(''); setEditing(false); setKind(firstKind); setTimes(planSpan); setWorkerId(''); };
   const save = (d: Decision) => { void onSave(d.reason === TAG_ERROR ? { ...d, errorDate } : d).then(reset, () => {}); };
-  const invalid = disabled || !reason || (reason === '기타' && !note.trim()) || (reason === TAG_ERROR && !errorDate);
+  const invalid = disabled || (short && reason === LONGTERM_FIX && !fixOpen) || !reason || (reason === '기타' && !note.trim()) || (reason === TAG_ERROR && !errorDate);
   const log = !!entry.history.length && <ul className="rfid-cmp-log">
-    {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.cancelled ? '사유 취소' : reasonText(event), event.note].filter(Boolean).join(' · ')}</li>)}
+    {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.cancelled ? '사유 취소' : reasonText(event), event.fix && `수기 수정 ${event.fix.start}–${event.fix.end}`, event.note].filter(Boolean).join(' · ')}</li>)}
   </ul>;
   const lastEvent = entry.history.at(-1);
   // 지금 살아 있는 사유(또는 청구 입력)가 있을 때만 취소할 수 있다.
@@ -101,10 +103,15 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
     const actionable = r.kind === 'edit' || r.kind === 'miss';
     return <div className="rfid-cmp-actions">
       {r.kind === 'ok' && <p className="rfid-cmp-quiet">정상 전송</p>}
+      {short && plan && actual && <p className="rfid-cmp-note"><b>미만전송</b> · {overText(entry.item)} {lastEvent?.fix && !entry.open ? `수정 기록 ${lastEvent.fix.start}–${lastEvent.fix.end}` : '자동전송으로 표시돼도 롱텀에서 수정한 시각과 사유를 기록해 주세요.'}</p>}
       {actionable && <div className="rfid-cmp-acts">
         <div className="rfid-cmp-actrow">
           {manual}
-          <button type="button" disabled={disabled} onClick={() => save({ reason: LONGTERM_FIX, note: '', done: true })}>롱텀에서 수정함</button>
+          <button type="button" disabled={disabled} onClick={() => {
+            if (!short) return save({ reason: LONGTERM_FIX, note: '', done: true });
+            setFixOpen(true);
+            setReason(reason || LONGTERM_FIX);
+          }}>롱텀에서 수정함</button>
         </div>
         <div className="rfid-cmp-actrow">
           <select aria-label="사유" value={reason} disabled={disabled} onChange={e => setReason(e.target.value)}>
@@ -113,6 +120,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
           </select>
           <input aria-label="메모" placeholder={reason === '기타' ? '메모 (필수)' : '메모'} value={note} maxLength={500} disabled={disabled} onChange={e => setNote(e.target.value)}/>
         </div>
+        {short && reason === LONGTERM_FIX && !fixOpen && <p>전산 정정은 고친 시작·종료 시각을 함께 입력해 주세요.</p>}
         {claimRules && actual && <div className="rfid-cmp-actrow">
           <button type="button" aria-pressed={fixOpen} disabled={disabled} onClick={() => setFixOpen(o => !o)}>수기로 시간 고치기</button>
         </div>}

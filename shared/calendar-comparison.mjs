@@ -157,7 +157,11 @@ export function compareCalendar(people, rows, now, through, options = {}) {
             // 2026-12~: 시작·종료가 어긋나도 서비스 시간이 계획 이상이면 정상(30분 이상 길면 '서비스 시간 초과'가 따로 붙는다).
             // 계획보다 짧을 때만 시간 차이(화면에서는 미만전송)로 둔다(2026-12-31 사용자). 시작은 1시간 안에서만 봐준다.
             // 시작이 1시간 넘게 어긋나면 다른 시간대 방문이라 일정 변경 확인이 필요하다(그대로 시간 차이).
-            const servedEnough = claimRules && b !== null && Math.abs(a - from) <= 3600 && (actual.minutes ?? (b - a) / 60) >= (to - from) / 60;
+            const duration = totalMinutes(actual);
+            const short = claimRules && b !== null && duration !== null && duration < (to - from) / 60;
+            const servedEnough = claimRules && b !== null && Math.abs(a - from) <= 3600 && !short;
+            // 자동전송도 시작·종료 허용 범위와 별개로 계획 총시간을 확인한다.
+            if (short && status === '정상') flags.push('시간 차이');
             if (status !== '정상' && !((status === '계획 불일치' || status === '초과전송') && servedEnough))
                 flags.push(status === '계획 불일치' || status === '초과전송' ? '시간 차이' : status);
             if (b === null && Math.abs(a - from) > 1800)
