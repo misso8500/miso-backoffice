@@ -20,12 +20,16 @@ import LimitChip from './LimitChip';
 import BasicsChips from './BasicsChips';
 import type {LimitStatus} from '../shared/limit-check.mjs';
 import RecipientRoundingCells,{emptyRounding,type Rounding} from './RecipientRoundingCells';
+type ManagerTag={recipientId:string;date:string;start:string;end:string;manager:string};
+type ManagerData={month:string;registered:boolean;visits?:ManagerTag[];unverified?:string[];unmatched?:number};
 type Row={limit?:LimitStatus;servicePaused?:boolean;schedule?:ScheduleEntry[];id:string;name:string;identityLabel:string;careGrade?:string;serviceStartDate:string;serviceEndDate:string;enabled:boolean;isDraft:boolean;basics?:string[];checked:boolean;workers?:WorkerMatch[];rounding?:Rounding};
 type Data={month:string;version:number;updatedAt:string|null;rows:Row[];assignees?:{id:string;name:string}[]};
 export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,connectionContracts,connectionRecipients,directoryLoading,onManageStaff}:{connectionRecipients?:Recipient[];directoryLoading?:boolean;connectionContracts?:EmploymentContract[];onManageStaff?:()=>void;initialRecipient?:{id:string;name:string};onDirty:(value:boolean)=>void;onBusy:(value:boolean)=>void}) {
  const compact=connectionContracts!==undefined;
  const [month,setMonth]=useServiceMonth(),[data,setData]=useState<Data|null>(null),[draft,setDraft]=useState<Set<string>>(new Set());
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[query,setQuery]=useState(initialRecipient?.name||''),[filter,setFilter]=useState('all');
+ const [manager,setManager]=useState<ManagerData|null>(null);
+ const [managerError,setManagerError]=useState('');
  const [yearBase,setYearBase]=useState(()=>Math.min(9995,Math.max(1000,Number(month.slice(0,4))-2)));
  const [workerOptions,setWorkerOptions]=useState<ServiceWorker[]>([]),[workerLoading,setWorkerLoading]=useState(true),[workerError,setWorkerError]=useState(''),[workerDraft,setWorkerDraft]=useState<Record<string,WorkerMatch[]>>({});
  const sourceVersion=useRef<number|undefined>(undefined);
@@ -48,16 +52,42 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
  useEffect(()=>{onDirty(dirty);return ()=>onDirty(false);},[dirty,onDirty]);
  useEffect(()=>{onBusy(busy);return ()=>onBusy(false);},[busy,onBusy]);
  useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
- async function load(force=false){const current=++generation.current;setLoading(true);setError('');setNotice('');try{const value=await requestJson<Data>(path,force?{cache:'reload'}:undefined);if(current===generation.current)accept(value);}catch(e){if(current===generation.current)setError(e instanceof Error?e.message:'목록을 불러오지 못했습니다.');}finally{if(current===generation.current)setLoading(false);}}
+ async function loadManager(current:number){
+  setManager(null);setManagerError('');
+  try{
+   const result=await requestJson<ManagerData>(`/api/work/manager-rfid?month=${month}`,{cache:'no-store'});
+   if(current===generation.current)setManager(result);
+  }catch{
+   if(current===generation.current)setManagerError('서비스관리자 RFID를 불러오지 못했습니다.');
+  }
+ }
+ async function load(force=false){const current=++generation.current;if(!compact)void loadManager(current);setLoading(true);setError('');setNotice('');try{const value=await requestJson<Data>(path,force?{cache:'reload'}:undefined);if(current===generation.current)accept(value);}catch(e){if(current===generation.current)setError(e instanceof Error?e.message:'목록을 불러오지 못했습니다.');}finally{if(current===generation.current)setLoading(false);}}
  useEffect(()=>{void load();return()=>{generation.current++;};},[month]);
  function move(next:string){if(next===month||busy)return;if(dirty&&!window.confirm('적용하지 않은 수급자 선택·매칭·라운딩 변경을 버리고 이동할까요?'))return;setMonth(next);setNotice('');setQuery(initialRecipient?.name||'');}
  const matched = (row: Row) => row.checked && row.workers?.some(worker => worker.workerId);
  const [includeEnded,setIncludeEnded]=useState(false);
  const [scope,setScope]=useState('all');
+ const source=manager?.month===month?manager:null;
+ const tags=new Map<string,ManagerTag[]>();
+ for(const tag of source?.visits??[]){
+  const list=tags.get(tag.recipientId)??[];
+  list.push(tag);tags.set(tag.recipientId,list);
+ }
+ const unknown=new Set(source?.unverified);
+ const registered=!!source?.registered;
  const scheduled=(row:Row)=>!!row.schedule?.length;
- const inScope=(row:Row)=>scope==='all'||(scope==='renewal'?!!renewalLabel(getRecipientStatus(row)):
-   scope==='paused'?row.servicePaused:scheduled(row));
- const managed=rows.filter(row=>(includeEnded||row.enabled)&&(matched(row)||scheduled(row)));
+ const activeScope=!registered&&(scope==='sent'||scope==='absent')?'all':scope;
+ function inScope(row:Row){
+  switch(activeScope){
+   case 'sent':return tags.has(row.id);
+   case 'absent':return !tags.has(row.id)&&!unknown.has(row.id);
+   case 'renewal':return !!renewalLabel(getRecipientStatus(row));
+   case 'paused':return !!row.servicePaused;
+   case 'scheduled':return scheduled(row);
+   default:return true;
+  }
+ }
+ const managed=rows.filter(row=>(includeEnded||row.enabled)&&(matched(row)||scheduled(row)||tags.has(row.id)));
  const visible = (compact?rows:managed).filter(row =>
    (compact ? (filter === 'all' || (filter === 'checked') === draft.has(row.id)) : inScope(row)) &&
    (!initialRecipient || query !== initialRecipient.name || row.id === initialRecipient.id) &&
@@ -170,8 +200,10 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
  {initialRecipient&&query===initialRecipient.name&&<p className="recipient-handoff-note">{initialRecipient.name}님의 서비스 명단을 보고 있습니다. <button type="button" disabled={busy} onClick={()=>setQuery('')}>전체 대상 보기</button></p>}
  {!compact&&<div className="service-month-toolbar">
   <h2>{month.replace('-','년 ')}월 <small>매칭 완료 {managed.filter(matched).length}명 · 갱신과 일시정지는 현재 기준</small></h2>
-  <select aria-label="월별 서비스 상태" value={scope} onChange={e=>setScope(e.target.value)}>
+  <select aria-label="월별 서비스 상태" value={activeScope} onChange={e=>setScope(e.target.value)}>
     <option value="all">서비스 전체</option><option value="scheduled">일정 등록</option>
+    <option value="sent" disabled={!registered}>관리자 RFID 전송</option>
+    <option value="absent" disabled={!registered}>관리자 RFID 기록 없음</option>
     <option value="renewal">현재 갱신 대상</option><option value="paused">현재 일시정지</option>
   </select>
   <label><input type="checkbox" checked={includeEnded} onChange={e=>setIncludeEnded(e.target.checked)}/> 해지자 포함</label>
@@ -179,6 +211,14 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
     clearFilters={() => { setScope('all'); setIncludeEnded(true); }}/>
  </div>}
 
+ {!compact&&<div className="manager-rounding-summary">
+  <strong>서비스관리자 RFID</strong>
+  {managerError?<span role="alert">{managerError}</span>:!source?'조회 중…':!registered?'이 달 자료 미등록 · RFID 확인에서 서비스관리자 전송내역을 등록해 주세요.':
+   <><span>전송 {managed.filter(r=>tags.has(r.id)).length}명 · 기록 없음 {managed.filter(r=>!tags.has(r.id)&&!unknown.has(r.id)).length}명</span>
+    {!!source.unmatched&&<span>수급자 연결 확인 {source.unmatched}건</span>}
+    <small>전송 기록만 표시하며 방문완료 상태는 직접 확인합니다.</small></>}
+  <button type="button" className="secondary-button" disabled={!source&&!managerError} onClick={()=>void loadManager(generation.current)}>RFID 다시 조회</button>
+ </div>}
  {compact&&ambiguousCount>0&&<p>같은 요양보호사의 적용 계약이나 서비스 구분이 여러 개인 연결 {ambiguousCount}건은 직접 선택하세요.</p>}
  {compact&&!loading&&!error&&!draft.size&&!suggestions.size&&<p>적용된 서비스 대상이 없습니다. 수급자별 근무 조건을 등록하거나 ‘전체 수급자’에서 직접 선택하세요.</p>}
  {workerError&&<div className="error-banner" role="alert">{workerError} <button type="button" disabled={busy||workerLoading} onClick={()=>void loadWorkers()}>근로자 명부 다시 불러오기</button></div>}{invalidMatches&&<p className="service-notice">추가한 매칭의 근로자를 선택하거나 빈 매칭을 해제해 주세요.</p>}
@@ -193,7 +233,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
     <thead><tr>
      {compact&&<th scope="col">대상</th>}<th scope="col">수급자</th><th scope="col">동명이인 구분</th>
      {compact ? <><th scope="col">등급</th><th scope="col">요양보호사 · 서비스 구분</th><th scope="col">담당자</th></> :
-      <><th scope="col">서비스 계약 기간</th><th scope="col">라운딩 계획</th><th scope="col">라운딩 일자</th><th scope="col">담당자</th><th scope="col">서비스 상태</th></>}
+      <><th scope="col">서비스 계약 기간</th><th scope="col">라운딩 계획</th><th scope="col">라운딩 일자</th><th scope="col">담당자</th><th scope="col">서비스관리자 RFID</th><th scope="col">서비스 상태</th></>}
     </tr></thead>
     <tbody>{visible.map(row => <tr key={row.id} className={[(draft.has(row.id)?'is-checked':''),(!compact&&row.servicePaused?'is-paused':'')].join(' ')}>
      {compact&&<td><input type="checkbox" aria-label={`${row.name} 이 달의 수급자`} checked={draft.has(row.id)} disabled={busy}
@@ -208,7 +248,11 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
      </> : <td>{row.serviceStartDate || '미입력'} ~ {row.serviceEndDate || '미입력'}</td>}
      <RecipientRoundingCells key={`${month}:${row.id}`} name={row.name} value={roundingDraft[row.id] ?? row.rounding ?? emptyRounding} pending={Boolean(roundingDraft[row.id])} assignees={data?.assignees ?? []}
       ownerOnly={compact} busy={busy} serverError={error} onEditing={onEditing} onSave={(value,confirmed)=>confirmed?saveRounding(row,value,true).then(ok=>{if(ok)setRoundingDraft(({[row.id]:_,...rest})=>rest);return ok;}):Promise.resolve(stageRounding(row,value))}/>
-     {!compact&&<td>{!row.enabled?'계약 해지':row.isDraft?'정보 입력 중':row.servicePaused?'현재 일시정지':scheduled(row)?'일정 등록':'배정만 등록'}
+     {!compact&&<td className="manager-rounding-cell">
+      {!registered?'—':unknown.has(row.id)?'인정번호 확인':!tags.has(row.id)?'기록 없음':
+       <ManagerRounding tags={tags.get(row.id)!} date={(roundingDraft[row.id]??row.rounding)?.date}/>}
+     </td>}
+     {!compact&&<td>{!row.enabled?'계약 해지':row.isDraft?'정보 입력 중':row.servicePaused?'현재 일시정지':scheduled(row)?'일정 등록':matched(row)?'배정만 등록':'관리자 전송만 등록'}
       {row.enabled&&row.servicePaused&&scheduled(row)&&<small>일정 등록</small>}
       {renewalLabel(getRecipientStatus(row))&&<strong className="renewal-label">{renewalLabel(getRecipientStatus(row))}</strong>}
       {row.enabled&&getRecipientStatus(row)==='계약종료'&&<small>기간 만료</small>}</td>}
@@ -216,7 +260,7 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
    </table>
    {!visible.length&&<p className="service-empty">{compact
     ? (rows.length ? '조건에 맞는 수급자가 없습니다.' : '등록된 수급자가 없습니다.')
-    : (query||scope!=='all' ? '검색 조건에 맞는 수급자가 없습니다.' : '이달 달력을 등록하거나 서비스 매칭에서 배정을 적용하세요.')}</p>}
+    : (query||activeScope!=='all' ? '검색 조건에 맞는 수급자가 없습니다.' : '이달 달력을 등록하거나 서비스 매칭에서 배정을 적용하세요.')}</p>}
   </div>}
  {(compact||roundingChanges>0)&&<footer className="service-apply" role="region" aria-label="적용하지 않은 변경">
   <div><strong>{changes ? `${changes}명 변경됨` : '적용할 변경이 없습니다.'}</strong><small>{compact?'검색으로 숨겨진 수급자의 선택도 유지됩니다. 매칭은 이 달에만 저장됩니다.':'라운딩 상태·일자·담당자 변경을 모아 한 번에 저장합니다. 방문완료는 확인 즉시 반영됩니다.'}</small></div>
@@ -226,4 +270,12 @@ export default function RecipientServiceMonth({onDirty,onBusy,initialRecipient,c
   </button>
  </footer>}
  </section>;
+}
+
+function ManagerRounding({tags,date}:{tags:ManagerTag[];date?:string}){
+ return <>
+  {tags.map((tag,i)=><div key={i}><strong>{tag.date.slice(5).replace('-','/')} 전송</strong>
+    <small>{tag.start}–{tag.end} · {tag.manager}</small></div>)}
+  {date&&!tags.some(tag=>tag.date===date)&&<small className="renewal-label">라운딩 일자와 다름</small>}
+ </>;
 }

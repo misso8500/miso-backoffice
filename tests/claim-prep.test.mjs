@@ -159,3 +159,18 @@ test('in claim months a saved manager reason shows who wrote it in the reason lo
   assert.equal(row.reason,'달력 수정함');assert.equal(row.actor,'가상담당자');
   assert.equal(d.recipients.find(r=>r.name==='가').missingReasons,0);
 });
+
+test('서비스 관리 라운딩은 월별 최신 관리자 전송을 고유 인정번호로만 연결한다',async t=>{
+  const store=await setup(t),current={me:{id:'tester'}};
+  assert.equal((await store.managerRounding('2000-02')).registered,false);
+  await store.saveManagerVisits('2000-02',{version:0,rows:[mv()]},current);
+  await store.saveManagerVisits('2000-02',{version:1,rows:[mv({date:'2000-02-04'}),mv({date:'2000-02-02'}),mv({number:'L9999999999'})]},current);
+  const result=await store.managerRounding('2000-02');
+  assert.deepEqual(result.visits.map(v=>[v.recipientId,v.date]),[['a','2000-02-02'],['a','2000-02-04']]);
+  assert.equal(result.unmatched,1);
+  assert.equal((await store.managerRounding('2000-03')).registered,false);
+  lastDb.exec("UPDATE recipients SET long_term_care_number='L0000000001' WHERE id='b'");
+  const ambiguous=await store.managerRounding('2000-02');
+  assert.deepEqual(ambiguous.visits,[]);
+  assert.deepEqual(ambiguous.unverified.sort(),['a','b']);
+});

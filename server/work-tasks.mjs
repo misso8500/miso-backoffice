@@ -439,6 +439,10 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       return true;
     }
     if(path==='/api/work/manager-rfid') {
+      if(request.method==='GET'){
+        sendJson(response,200,await store.managerRounding(new URL(request.url,'http://localhost').searchParams.get('month')));
+        return true;
+      }
       if(request.method!=='PUT')throw workError(405,'지원하지 않는 요청입니다.');
       sendJson(response,200,await store.saveManagerVisits(new URL(request.url,'http://localhost').searchParams.get('month'),await readWorkBody(request,500000),current));
       return true;
