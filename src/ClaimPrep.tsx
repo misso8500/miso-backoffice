@@ -209,7 +209,7 @@ function ClaimRuleCalendar({ month, r, date, onDate }: { month: string; r: Claim
   const manager = r.manager ?? [], direct = (r.claims ?? []).filter(c => c.direct);
   return <div className="rfid-cmp-cal claim-rfid-cal" data-claim>
     <div className="rfid-cmp-legend"><span data-k="plan">계획</span><span data-k="sent">전송</span>
-      <i className="rfid-cmp-lg-c" data-c="red">미전송</i><i className="rfid-cmp-lg-c" data-c="orange">종료미전송·전송수정</i><i className="rfid-cmp-lg-c" data-c="blue">관리자</i><i className="rfid-cmp-lg-c" data-c="purple">그 밖의 사유</i>
+      <i className="rfid-cmp-lg-c" data-c="red">미전송·계획 외</i><i className="rfid-cmp-lg-c" data-c="orange">종료미전송·전송수정</i><i className="rfid-cmp-lg-c" data-c="blue">관리자</i><i className="rfid-cmp-lg-c" data-c="purple">그 밖의 사유</i>
       <i className="rfid-cmp-lg-c rfid-cmp-lg-s"><b className="rfid-cmp-stk" data-k="need">!</b>롱텀 수정 필요</i><i className="rfid-cmp-lg-c rfid-cmp-lg-s"><b className="rfid-cmp-stk" data-k="done">✓</b>수정됨</i></div>
     <div className="rfid-cmp-week">{WEEK_MON.map((w, i) => <div key={w} className="rfid-cmp-wd" data-day={i === 5 ? 'sat' : i === 6 ? 'sun' : undefined}>{w}</div>)}</div>
     {monthWeeks(month).map((week, w) => <div className="rfid-cmp-week" key={w}>{week.map((d, i) => {

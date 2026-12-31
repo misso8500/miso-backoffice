@@ -207,3 +207,12 @@ test('프로그램관리자만 적힌 계획(",관리자")은 대조에서 뺀�
   assert.deepEqual(items[0].flags,['정상']);
   assert.equal(items[0].plan.worker,'요원A');
 });
+
+test('계획 외 전송은 빨강, 칩 글자는 계획 외 전송',async()=>{
+  const {claimColor,claimLabel}=await import('../shared/claim-colors.mjs');
+  const outside={...row,start:day+' 15:00:10',end:day+' 16:00:00',minutes:60,worker:'다른',outside:true};
+  const item=decide([plan],[row,outside]).find(i=>!i.plan);
+  const [entry]=reviewCases([item],[],opts);
+  assert.equal(claimColor(entry),'red');
+  assert.equal(claimLabel(entry,'red',true),'계획 외 전송');
+});
