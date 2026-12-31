@@ -1,6 +1,6 @@
 import { normalizeNumber } from '../shared/service-calendar.mjs';
 import { evidence } from '../shared/calendar-exceptions.mjs';
-import { reasonFlags } from '../shared/calendar-exceptions.mjs';
+import { claimReasonFlags } from '../shared/calendar-exceptions.mjs';
 import { judgeManagerVisits, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
 import { CLAIM_FLAGS, claimRulesFor, correctedFlag } from '../shared/calendar-comparison.mjs';
 // 청구 밑작업(§7.5 step 9): 수급자별로 그 달의 계획·RFID 판정·수정 전송·일정 변경·관리자 방문을 한 달력에 모은다.
@@ -22,6 +22,7 @@ const planOf = p => {
   return out;
 };
 const DIRECT = '직접 입력';
+const FIXED = '전송수정';
 const MISSING = '전송기록 없음';
 // 미전송 방문을 청구 입력 없이 닫아도 되는 사유(청구하지 않는 방문).
 const NO_CLAIM_REASONS = ['서비스 취소', '입원·일시중지'];
@@ -71,25 +72,21 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
       day.corrected = { at: correctedAt, key: noteKey.corrected(item), reason: n?.reason ?? '', note: n?.note ?? '' };
     }
     if (claimRules && !last?.claim) {
-      const need = reasonFlags(item);
+      const need = claimReasonFlags(item);
       // 2026-12~: 미전송 방문은 청구 입력으로 닫는다. 청구 입력 없이 닫힌 방문은 청구 시간 미기입으로 남는다.
       if (!open && item.flags.includes(MISSING) && !NO_CLAIM_REASONS.includes(last?.reason)) {
         r.reasonLog.push({ date: item.date, flags: ['청구 시간 미기입'], time: visitTime(item), reason: '', note: lastReason(history), actor: '', at: '' });
       } else if (!need.length && !open && !orphan && item.actual && last?.reason) {
         // 정상 전송·전송수정·중복 전송에 덧붙인 참고 사유.
         day.noteOnly = true;
-        const kind = item.flags.includes(correctedFlag) ? '전송수정' : item.flags.includes(CLAIM_FLAGS.dup) ? '중복 전송' : '정상 전송';
+        const kind = item.flags.includes(correctedFlag) ? FIXED : item.flags.includes(CLAIM_FLAGS.dup) ? '중복 전송' : '정상 전송';
         r.reasonLog.push({ date: item.date, flags: [kind], time: visitTime(item), reason: last.reason, note: last.note ?? '', actor: last.actor ?? '', at: last.at ?? '' });
       } else if (need.length) {
         const kept = !open && last?.reason;
-        r.reasonLog.push({ date: item.date, flags: item.flags.filter(f => need.includes(f) || f === correctedFlag), time: visitTime(item),
+        r.reasonLog.push({ date: item.date, flags: item.flags.filter(f => need.includes(f)).map(f => f === correctedFlag ? FIXED : f), time: visitTime(item),
           reason: kept ? last.reason : '', note: kept ? last.note ?? '' : '', actor: kept ? last.actor ?? '' : '', at: kept ? last.at ?? '' : '' });
       }
-      // 전송수정은 자동 포함(사유가 필요한 플래그가 함께 있으면 사유 기록에도 남는다). 종료미전송이 붙으면 넣지 않는다.
-      if (correctedAt && !item.flags.includes(CLAIM_FLAGS.endMissing)) {
-        const n = notes.get(noteKey.corrected(item));
-        r.autoIncluded.push({ date: item.date, time: visitTime(item), correctedAt, ...(n?.reason ? { note: n.note ? `${n.reason} · ${n.note}` : n.reason } : {}) });
-      }
+      // 전송수정은 자동 포함이 아니라 사유 기록 표에 '전송수정'으로 남는다(2026-12-31 사용자 결정: 소명용 사유 필수).
     }
     r.days.push(day);
   }

@@ -7,6 +7,8 @@ export const legacyReasons=[];
 export const noteReasons=['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','전산 정정','기타'];
 // 사유가 필요한 플래그: 전송수정·안내용·대기 플래그는 뺀다.
 export const reasonFlags=item=>item.flags.filter(flag=>!okFlags.includes(flag)&&flag!==correctedFlag&&!pendingFlags.includes(flag));
+// 청구 규칙(2026-12~): 전송수정도 왜 고쳤는지 사유를 남겨야 끝난다(나중에 소명할 기록).
+export const claimReasonFlags=item=>item.flags.includes(correctedFlag)?[...reasonFlags(item),correctedFlag]:reasonFlags(item);
 const DIRECT='직접 입력';
 // The same plan or transfer can arrive with a different JSON field order.
 function canonical(values) {
@@ -68,12 +70,15 @@ export function reviewCases(report,events,options={}) {
     if(orphan&&claimRules&&item.flags.includes(DIRECT))status=last.done?'예외 처리 완료':'처리 중';
     else if(orphan)status=last.done&&same?'예외 처리 완료':'기록 변경 확인';
     else if(item.flags.some(flag=>pendingFlags.includes(flag)))status='대기';
-    else if(!needsReview(item))status=last?'재점검 정상':'정상';
+    else if(!(claimRules?claimReasonFlags(item).length>0:needsReview(item)))status=last?'재점검 정상':'정상';
     else if(!last)status='미처리';
     else if(claimRules) {
       // 전송 시각·총시간·전송수정일이 바뀌어도, 사유가 필요한 플래그가 새로 생기지 않으면 남긴 사유가 그대로 간다.
-      const before=last.orphan?[]:reasonFlags(last.item);
-      status=!reasonFlags(item).every(flag=>before.includes(flag))?'변경 후 재확인':last.done?'예외 처리 완료':'처리 중';
+      // 사유를 남긴 방문을 롱텀에서 고쳐 다시 올리면(전송수정이 새로 붙음) 그 사유로 전송수정도 설명된 것으로 본다.
+      const before=last.orphan?[]:claimReasonFlags(last.item);
+      const reasoned=!!last.reason;
+      const now=claimReasonFlags(item).filter(flag=>!(flag===correctedFlag&&reasoned));
+      status=!now.every(flag=>before.includes(flag))?'변경 후 재확인':last.done?'예외 처리 완료':'처리 중';
     }
     else if(!same)status='변경 후 재확인';
     else status=last.done?'예외 처리 완료':'처리 중';

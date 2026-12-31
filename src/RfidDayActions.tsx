@@ -102,13 +102,13 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
 
   const box = claimBox(entry);
   const claim = entry.history.at(-1)?.claim;
-  const fixedNote = r.correctedAt && box !== 'auto' && <p className="rfid-cmp-quiet">전송수정({md(r.correctedAt)} 수정)은 자동 포함됩니다.</p>;
+  const fixedNote = r.correctedAt && box !== 'auto' && <p className="rfid-cmp-quiet">전송수정({md(r.correctedAt)} 수정)도 이 사유로 함께 남습니다.</p>;
   const recorded = !entry.open && !editing;
-  const fix = recorded && (box === 'claim' || box === 'twice' || box === 'end' || box === 'reason') && entry.history.length > 0 &&
+  const fix = recorded && (box === 'claim' || box === 'twice' || box === 'end' || box === 'reason' || box === 'auto') && entry.history.length > 0 &&
     <div className="rfid-cmp-actrow"><button type="button" disabled={disabled} onClick={() => setEditing(true)}>사유 고치기</button></div>;
   const claimLine = claim && <p className="rfid-cmp-claimline"><b>청구 입력</b> {claim.kind} · {claim.start}–{claim.end} · {claim.worker.name}</p>;
 
-  // 정상 전송·자동 포함·중복 전송: 할 일은 없지만 동행 같은 참고 사유를 덧붙일 수 있다(청구 밑작업 사유 기록에 나온다).
+  // 정상 전송·중복 전송: 할 일은 없지만 동행 같은 참고 사유를 덧붙일 수 있다(청구 밑작업 사유 기록에 나온다).
   const noted = entry.history.at(-1)?.reason;
   const noteValid = !disabled && noteReasons.includes(reason) && (reason !== '기타' || !!note.trim());
   const noteBox = actual && (editing ? <div className="rfid-cmp-box" data-tone="reason">
@@ -122,9 +122,17 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
 
   if (box === 'wait') return <div className="rfid-cmp-actions">{log}</div>;
   if (box === 'ok') return <div className="rfid-cmp-actions"><p className="rfid-cmp-quiet">정상 전송</p>{noteBox}{log}</div>;
+  // 전송수정(2026-12-31): 왜 고쳤는지 사유를 남겨야 청구 전 점검이 끝난다. 나중에 소명할 기록이다.
   if (box === 'auto') return <div className="rfid-cmp-actions">
-    <div className="rfid-cmp-box" data-tone="auto"><p><b>자동 포함 · {md(r.correctedAt ?? '')} 수정</b></p><p className="rfid-cmp-quiet">롱텀에서 고친 시간으로 청구됩니다. 따로 할 일은 없습니다.</p></div>
-    {noteBox}{log}
+    {recorded ? fix : <div className="rfid-cmp-box" data-tone="fix">
+      <p><b>전송수정 · {md(r.correctedAt ?? '')} 수정</b></p>
+      <p className="rfid-cmp-quiet">롱텀에서 고친 시간으로 청구됩니다. 왜 고쳤는지 남겨야 청구 전 점검이 끝납니다. 나중에 소명할 때 쓰는 기록입니다.</p>
+      <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote}/>
+      <div className="rfid-cmp-actrow">
+        <button type="button" className="rfid-cmp-primary" disabled={invalid} onClick={() => save({ reason, note, done: true })}>사유 남기기</button>
+      </div>
+    </div>}
+    {log}
   </div>;
   if (box === 'dup') return <div className="rfid-cmp-actions">
     <p className="rfid-cmp-quiet">중복 전송 · 같은 방문을 한 번 더 보낸 전송입니다. 따로 할 일은 없습니다.</p>{noteBox}{log}
