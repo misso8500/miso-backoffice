@@ -27,6 +27,9 @@
   /* RFID 확인: 종료미전송·전송수정(주황). 주의(#8a5a00)는 갈색에 가까워 따로 둔다. */
   --state-fix: #b54708;
   --state-fix-surface: #fff1e5;
+  /* 관리자 방문(파랑). styles.css와 같은 값: 인쇄 묶음은 이 파일만 싣는다. */
+  --info-surface: #e0edff;
+  --info-text: #18468b;
   --state-success: #1a7f37;
   --state-success-surface: #edf7ef;
   /* calendar */

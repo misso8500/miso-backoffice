@@ -1,0 +1,10 @@
+import type {ReviewCase} from './calendar-exceptions.mjs';
+export type ClaimBox='claim'|'twice'|'end'|'reason'|'edit'|'auto'|'dup'|'ok'|'wait';
+export type ClaimColor='red'|'orange'|'purple';
+export const DIRECT_FLAG:string;
+export function isDirect(entry:ReviewCase):boolean;
+export function claimBox(entry:ReviewCase):ClaimBox;
+export function claimColor(entry:ReviewCase):ClaimColor|null;
+export function fixSticker(entry:ReviewCase):'need'|'done'|null;
+export function reasonLabel(entry:ReviewCase):string;
+export function claimLabel(entry:ReviewCase,color:ClaimColor,short:boolean):string;

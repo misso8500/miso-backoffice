@@ -1,6 +1,7 @@
 import { normalizeNumber } from '../shared/service-calendar.mjs';
 import { evidence } from '../shared/calendar-exceptions.mjs';
 import { claimReasonFlags } from '../shared/calendar-exceptions.mjs';
+import { claimColor, claimLabel, fixSticker } from '../shared/claim-colors.mjs';
 import { judgeManagerVisits, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
 import { CLAIM_FLAGS, claimRulesFor, correctedFlag } from '../shared/calendar-comparison.mjs';
 // 청구 밑작업(§7.5 step 9): 수급자별로 그 달의 계획·RFID 판정·수정 전송·일정 변경·관리자 방문을 한 달력에 모은다.
@@ -42,7 +43,8 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
     const r = byKey.get(k);
     for (const c of changes.get(p.id) ?? []) r.changes.push(changeOf(c));
   }
-  for (const { item, history, open, orphan } of cases) {
+  for (const entry of cases) {
+    const { item, history, open, orphan } = entry;
     const k = keyOf(item.number, item.name);
     if (!byKey.has(k)) byKey.set(k, blank(k, item.name, item.number || '', false));
     const r = byKey.get(k);
@@ -66,6 +68,14 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
       // RFID 확인의 처리 기록(PUT /api/work/calendar-reviews)에 그대로 쓰는 값.
       review: { signature: evidence(item), previous: history.at(-1)?.seq ?? 0, orphan, open, status: history.length ? history.at(-1).done ? 'done' : 'progress' : '' },
     };
+    // 2026-12~: RFID 확인 달력과 같은 색·스티커·칩 글자, 미전송에 입력한 청구 시간.
+    if (claimRules) {
+      const color = claimColor(entry);
+      if (color) { day.color = color; day.label = claimLabel(entry, color, true); }
+      const sticker = fixSticker(entry);
+      if (sticker) day.sticker = sticker;
+      if (!item.actual && last?.claim) day.input = { kind: last.claim.kind, start: last.claim.start, end: last.claim.end };
+    }
     if (correctedAt) {
       r.corrected++;
       const n = notes.get(noteKey.corrected(item));

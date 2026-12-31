@@ -57,7 +57,7 @@
 .rfid-cmp-pop button { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 6px; padding: 4px 10px; }
 .rfid-cmp-empty { margin: 0; padding: 28px 16px; color: var(--ink-muted); }
 .rfid-cmp-roster .rfid-cmp-empty { padding: 12px; }
-.rfid-cmp-legend { display: flex; gap: 14px; padding: 0 0 6px; color: var(--ink-muted); font-size: var(--text-caption); }
+.rfid-cmp-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 0 6px; color: var(--ink-muted); font-size: var(--text-caption); }
 .rfid-cmp-legend span::before { content: ""; display: inline-block; width: 14px; height: 5px; border-radius: 2px; margin-right: 5px; vertical-align: middle; background: var(--brand); }
 .rfid-cmp-legend [data-k=sent]::before { background: var(--ink); }
 .rfid-cmp-legend [data-k=ok]::before { background: var(--state-success); }
@@ -344,3 +344,4 @@
   .rfid-cmp-stk { width: 16px; height: 16px; top: 2px; right: 2px; }
 }
 .rfid-cmp-legend .rfid-cmp-lg-s::before { display: none; }
+.rfid-cmp-legend > * { white-space: nowrap; }

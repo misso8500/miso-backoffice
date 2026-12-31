@@ -13,6 +13,8 @@ export type ClaimDay = {
   reason: string;
   review?: { signature: string; previous: number; orphan: boolean; open: boolean; status: '' | 'done' | 'progress' };
   corrected?: { at: string; key: string; reason: string; note: string };
+  /** 2026-12~: RFID 확인 달력과 같은 색·칩 글자·스티커, 미전송에 입력한 청구 시간. */
+  color?: 'red' | 'orange' | 'purple'; label?: string; sticker?: 'need' | 'done'; input?: { kind: string; start: string; end: string };
   /** 정상 전송·전송수정·중복 전송에 덧붙인 참고 사유(2026-12~). */
   noteOnly?: boolean;
 };
@@ -62,15 +64,65 @@ const md = (date: string) => `${date.slice(5, 7)}/${date.slice(8, 10)}(${WEEK[ne
 const slash = (stamp: string) => stamp.slice(5, 10).replace('-', '/');
 // 날짜·시각을 KST로 짧게(12/22). at은 ISO(UTC) 또는 'YYYY-MM-DD hh:mm' 형식.
 const kstDay = (at: string) => { const t = Date.parse(at); return /Z$|[+-]\d\d:\d\d$/.test(at) && Number.isFinite(t) ? slash(new Date(t + 9 * 3600000).toISOString()) : slash(at); };
-const joined = (reason: string, note: string) => reason ? reason + (note ? ' · ' + note : '') : '';
+
+// 사유 기록 줄의 항목 색(달력과 같다)과, 사유를 빨갛게 강조할 줄(미전송·전송수정).
+const STRONG = /미전송|전송기록 없음|청구 시간 미기입|전송수정|수정 전송/;
+export const strongRow = (flags: string[]) => flags.some(f => STRONG.test(f));
+export function tagColor(flags: string[]): 'red' | 'orange' | 'blue' | 'purple' {
+  const all = flags.join(' ');
+  if (/관리자/.test(all)) return 'blue';
+  if (/종료미전송|전송수정|수정 전송|시간 차이|제공자 변경|일정 수정/.test(all)) return 'orange';
+  if (/미전송|전송기록 없음|청구 시간 미기입|직접 입력/.test(all)) return 'red';
+  return 'purple';
+}
+
+/** 2026-12~ 인쇄: RFID 확인 달력과 같은 칸(월요일 시작). 색·칩·스티커·입력 시간은 서버가 준 값. */
+const RANK = { red: 3, orange: 2, purple: 1 } as const;
+const TONE = { red: 'miss', orange: 'orange', purple: 'purple' } as const;
+function claimGrid(r: ClaimRecipient, month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate(), lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+  const manager = r.manager ?? [], direct = (r.claims ?? []).filter(c => c.direct);
+  const cells: string[] = Array.from({ length: lead }, () => '<div class="cq-cell cq-blank"></div>');
+  for (let d = 1; d <= last; d++) {
+    const date = `${month}-${String(d).padStart(2, '0')}`;
+    const days = r.days.filter(x => x.date === date), mv = manager.filter(x => x.date === date), dc = direct.filter(x => x.date === date);
+    const colored = days.filter(x => x.color);
+    const top = (list: ClaimDay[]) => list.reduce<ClaimDay | undefined>((a, b) => !a || RANK[b.color!] > RANK[a.color!] ? b : a, undefined);
+    const open = top(colored.filter(x => x.mark === 'open')), chosen = open ?? top(colored);
+    const mgOpen = mv.some(v => v.mark === 'open');
+    const tone = chosen ? TONE[chosen.color!] : dc.length ? 'miss' : mgOpen ? 'mgr' : days.some(x => x.actual) ? 'ok' : '';
+    const done = (!!chosen && !open) || (!chosen && !!dc.length);
+    const first = chosen ?? days[0];
+    const sticker = days.some(x => x.sticker === 'need') ? 'need' : days.some(x => x.sticker === 'done') ? 'done' : '';
+    let body = `<span class="cq-n">${d}</span>` + (sticker ? `<b class="cq-stk" data-k="${sticker}">${sticker === 'need' ? '!' : '✓'}</b>` : '');
+    if (first) {
+      body += `<span class="cq-plan">${esc(first.plan ? first.plan.cancelled ? '취소' : span(first.plan) : '계획 없음')}</span>`;
+      body += first.input ? `<span class="cq-input">${esc(first.input.start)}–${esc(first.input.end)} <small>입력</small></span>` : `<span>${esc(first.actual ? span(first.actual) : '태그 없음')}</span>`;
+    }
+    body += mv.map(v => `<span class="cq-mg">관 ${esc(v.start)}–${esc(v.end)}</span>`).join('');
+    if (first?.color) body += `<span class="cq-chip" data-tone="${TONE[first.color]}">${esc(first.label ?? '')}</span>`;
+    body += dc.map(c => `<span class="cq-chip" data-tone="miss">직접 입력 ${esc(c.start)}–${esc(c.end)}</span>`).join('');
+    body += mv.filter(v => v.mark === 'open').map(v => `<span class="cq-chip" data-tone="mgr">관리자 ${esc(MANAGER_RESULT_LABEL[v.result])}</span>`).join('');
+    if (days.length > 1) body += `<small class="cq-extra">외 ${days.length - 1}건</small>`;
+    cells.push(`<div class="cq-cell"${tone ? ` data-tone="${tone}"` : ''}${done ? ' data-done' : ''}>${body}</div>`);
+  }
+  const week = ['월', '화', '수', '목', '금', '토', '일'].map(w => `<div class="cq-wd">${w}</div>`).join('');
+  const legend = '<p class="cq-legend"><i data-c="red">미전송</i><i data-c="orange">종료미전송·전송수정</i><i data-c="blue">관리자</i><i data-c="purple">그 밖의 사유</i><span>! 롱텀 수정 필요 · ✓ 전송수정됨</span></p>';
+  return legend + `<div class="cq-grid">${week}${cells.join('')}</div>`;
+}
 
 /** 2026-12~ 인쇄 위쪽: 급여청구 직접 입력 표 → 사유 기록 표 → 자동 포함 줄. 빈 표는 그리지 않는다. */
 function claimTables(r: ClaimRecipient): string {
   const claims = r.claims ?? [], log = r.reasonLog ?? [], auto = r.autoIncluded ?? [];
   const table = (cls: string, title: string, small: string, head: string[], body: string) => body
     ? `<section class="${cls}"><h3 class="cp-sub">${title} <small>${small}</small></h3><table class="cp-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></section>` : '';
-  const crows = claims.map(c => `<tr><td class="cp-t">${esc(md(c.date))}</td><td>${esc(c.kind)}${c.direct ? ' <small>(일정 없음)</small>' : ''}</td><td class="cp-t">${esc(c.start)}–${esc(c.end)}</td><td>${esc(c.worker)}</td><td>${esc(joined(c.reason, c.note) || '—')}</td></tr>`).join('');
-  const lrows = log.map(x => `<tr><td class="cp-t">${esc(md(x.date))}</td><td>${esc(x.flags.join(' · '))}</td><td class="cp-t">${esc(x.time)}</td>${x.reason ? `<td>${esc(x.reason)}</td>` : '<td class="cp-missing">미기록</td>'}<td>${esc(x.note)}</td><td>${esc([x.at ? kstDay(x.at) : '', x.actor].filter(Boolean).join(' '))}</td></tr>`).join('');
+  // 사유를 남긴 줄은 노란 바탕. 미전송·전송수정 줄은 사유를 빨간 굵은 글씨로 더 강조한다(2026-12-31 사용자).
+  const crows = claims.map(c => `<tr${c.reason ? ' class="cp-has cp-strong"' : ''}><td class="cp-t">${esc(md(c.date))}</td><td><span class="cp-tag" data-c="red">${esc(c.kind)}</span>${c.direct ? ' <small>(일정 없음)</small>' : ''}</td><td class="cp-t">${esc(c.start)}–${esc(c.end)}</td><td>${esc(c.worker)}</td>${c.reason ? `<td class="cp-why">${esc(c.reason)}${c.note ? ` <small>· ${esc(c.note)}</small>` : ''}</td>` : '<td class="cp-missing">미기록</td>'}</tr>`).join('');
+  const lrows = log.map(x => {
+    const cls = x.reason ? ` class="cp-has${strongRow(x.flags) ? ' cp-strong' : ''}"` : '';
+    return `<tr${cls}><td class="cp-t">${esc(md(x.date))}</td><td><span class="cp-tag" data-c="${tagColor(x.flags)}">${esc(x.flags.join(' · '))}</span></td><td class="cp-t">${esc(x.time)}</td>${x.reason ? `<td class="cp-why">${esc(x.reason)}</td>` : '<td class="cp-missing">미기록</td>'}<td>${esc(x.note)}</td><td>${esc([x.at ? kstDay(x.at) : '', x.actor].filter(Boolean).join(' '))}</td></tr>`;
+  }).join('');
   const autoLine = auto.length ? `<p class="cp-auto">자동 포함(전송수정) ${auto.map(a => `${esc(slash(a.date))} ${esc(a.time)} (${esc(slash(a.correctedAt))} 수정${a.note ? ' · ' + esc(a.note) : ''})`).join(' · ')}</p>` : '';
   return table('cp-direct', '급여청구 직접 입력', '롱텀 급여청구 화면에 이 시간을 넣습니다', ['날짜', '구분', '시작~종료', '요양보호사', '사유'], crows)
     + table('cp-log', '사유 기록', '종료미전송 · 210분 이상 · 서비스 시간 초과 · 1일 2회 · 계획 외 전송 · 관리자 방문', ['날짜', '항목', '시간', '사유', '메모', '기록한 사람'], lrows)
@@ -112,9 +164,10 @@ export function recipientPage(r: ClaimRecipient, month: string): string {
   // 2026-12~: 머리(사유 미기록 배지) → 급여청구 직접 입력 → 사유 기록 → 자동 포함 줄 → 달력 → 일정 변경.
   if (claimRulesFor(month)) {
     const tables = claimTables(r);
-    return head + (r.missingReasons ? `<span class="cp-warn">사유 미기록 ${r.missingReasons}건</span>` : '') + `<span class="cp-legend">${legend}</span></header>`
+    // 2026-12-31 시안: 달력(RFID 확인과 같은 칸) → 급여청구 직접 입력 → 사유 기록(사유 강조) → 일정 변경.
+    return head + (r.missingReasons ? `<span class="cp-warn">사유 미기록 ${r.missingReasons}건</span>` : '') + '</header>'
+      + claimGrid(r, month)
       + (tables || '<p class="cp-none">✓ 이상 건 없음</p>')
-      + `<h3 class="cp-sub">${Number(month.slice(5))}월 달력 <small>계획 / 실제 · 관리자 방문 · 직접 입력</small></h3>` + grid
       + table('일정 변경', ['날짜', '변경', '사유', '기록'], crows)
       + '</article>';
   }
