@@ -93,7 +93,7 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
         r.reasonLog.push({ date: item.date, flags: [kind], time: visitTime(item), reason: last.reason, note: last.note ?? '', actor: last.actor ?? '', at: last.at ?? '' });
       } else if (need.length) {
         const kept = !open && last?.reason;
-        r.reasonLog.push({ date: item.date, flags: item.flags.filter(f => need.includes(f)).map(f => f === correctedFlag ? FIXED : f), time: visitTime(item),
+        r.reasonLog.push({ date: item.date, flags: item.flags.filter(f => need.includes(f)).map(f => f === correctedFlag ? FIXED : f === CLAIM_FLAGS.outside ? '미전송' : f === '시간 차이' && kept && last.fix ? '전송수정(수기)' : f), time: kept && last.fix ? `수기 수정 ${last.fix.start}–${last.fix.end} (전송 ${visitTime(item)})` : visitTime(item),
           reason: kept ? reasonText(last) : '', note: kept ? last.note ?? '' : '', actor: kept ? last.actor ?? '' : '', at: kept ? last.at ?? '' : '' });
       }
       // 전송수정은 자동 포함이 아니라 사유 기록 표에 '전송수정'으로 남는다(2026-12-31 사용자 결정: 소명용 사유 필수).

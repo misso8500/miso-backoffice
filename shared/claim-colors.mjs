@@ -9,6 +9,8 @@ export function claimBox(entry){
   const r=visitResult(entry);
   if(r.kind==='wait')return 'wait';
   if(r.kind==='miss'&&r.miss==='tag'&&!entry.orphan)return 'claim';
+  // 일정에 없던 전송도 태그미전송·시작미전송 중 골라 청구 시간과 사유를 남긴다(2026-12-31 QA, '계획 외 전송' 이름은 쓰지 않는다).
+  if(entry.item.flags.includes(CLAIM_FLAGS.outside)&&!entry.orphan)return 'claim';
   if(r.kind==='edit')return 'edit';
   if(entry.item.flags.includes(CLAIM_FLAGS.twice))return 'twice';
   if(r.kind==='miss')return 'end';
@@ -43,6 +45,14 @@ export function fixSticker(entry){
   return visitResult(entry).correctedAt?'done':null;
 }
 
+const mins=hhmm=>Number(hhmm.slice(0,2))*60+Number(hhmm.slice(3,5));
+/** 미만전송: 전송 총시간이 계획보다 짧다(서비스 시간을 못 채움). */
+export function isShort(item){
+  if(!item.plan||!item.actual)return false;
+  const planned=mins(item.plan.end)-mins(item.plan.start);
+  const real=item.actual.minutes??(item.actual.end?(Date.parse(item.actual.end.replace(' ','T')+'Z')-Date.parse(item.actual.start.replace(' ','T')+'Z'))/60000:null);
+  return real!==null&&real<planned;
+}
 /** 첫 사유 플래그 이름(칩 글자). */
 export function reasonLabel(entry){
   const flags=entry.item.flags;
@@ -51,10 +61,15 @@ export function reasonLabel(entry){
 /** 색 칩 글자. 달력 칸(short)은 스티커(! · ✓)가 전송수정을 말해 주므로 짧게, 목록은 길게 쓴다. */
 export function claimLabel(entry,color,short){
   const box=claimBox(entry),r=visitResult(entry),open=entry.open;
-  if(color==='red'&&entry.item.flags.includes(CLAIM_FLAGS.outside))return '계획 외 전송';
   if(color==='red')return open?'미전송':entry.history.at(-1)?.claim?.kind??(isDirect(entry)?'직접 입력':'미전송');
   if(box==='end')return !short&&entry.item.flags.includes(CLAIM_FLAGS.endBlank)?'종료미전송 · 롱텀 입력 필요':'종료미전송';
-  if(box==='edit'){const f=entry.item.flags.find(x=>!['정상','수정 전송','요원 다름','중복 전송'].includes(x))??'일정 수정';return open&&!short?`${f} · 전송수정 필요`:f;}
+  if(box==='edit'){
+    const fix=!open&&entry.history.at(-1)?.fix;
+    if(fix)return `수기 수정 ${fix.start}–${fix.end}`;
+    let f=entry.item.flags.find(x=>!['정상','수정 전송','요원 다름','중복 전송'].includes(x))??'일정 수정';
+    if(f==='시간 차이'&&isShort(entry.item))f='미만전송';
+    return open&&!short?`${f} · 전송수정 필요`:f;
+  }
   if(box==='auto')return open?short?'사유 필요':'전송수정 · 사유 필요':'전송수정';
   const label=reasonLabel(entry);
   return r.correctedAt&&!short?`${label} · 전송수정`:label;

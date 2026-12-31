@@ -208,11 +208,33 @@ test('프로그램관리자만 적힌 계획(",관리자")은 대조에서 뺀�
   assert.equal(items[0].plan.worker,'요원A');
 });
 
-test('계획 외 전송은 빨강, 칩 글자는 계획 외 전송',async()=>{
-  const {claimColor,claimLabel}=await import('../shared/claim-colors.mjs');
+test('일정에 없던 전송은 빨강, 미전송처럼 청구 입력 칸(계획 외 전송 이름은 쓰지 않음)',async()=>{
+  const {claimColor,claimLabel,claimBox}=await import('../shared/claim-colors.mjs');
   const outside={...row,start:day+' 15:00:10',end:day+' 16:00:00',minutes:60,worker:'다른',outside:true};
   const item=decide([plan],[row,outside]).find(i=>!i.plan);
   const [entry]=reviewCases([item],[],opts);
   assert.equal(claimColor(entry),'red');
-  assert.equal(claimLabel(entry,'red',true),'계획 외 전송');
+  assert.equal(claimLabel(entry,'red',true),'미전송');
+  assert.equal(claimBox(entry),'claim');
+});
+
+test('한 번만 찍힌 태그: 전송 없는 계획 근처면 그 계획의 시작미전송 단서, 짝지은 전송 끝 근처면 흡수',()=>{
+  const lone={...row,kind:'시작전송',start:'2026-12-01 12:12:11',end:null,minutes:0,active:false,outside:true};
+  const items=decide([{...plan,start:'09:42',end:'12:12'}],[lone]);
+  assert.equal(items.length,1);
+  assert.deepEqual([items[0].flags,items[0].tagOnly],[['전송기록 없음'],'12:12']);
+  const done={...row,start:'2026-12-01 09:37:28',end:'2026-12-01 11:37:59',minutes:120};
+  const endTry={...lone,start:'2026-12-01 11:40:00'};
+  const both=decide([{...plan,start:'09:30',end:'11:30'}],[done,endTry]);
+  assert.equal(both.length,1);
+  assert.equal(both[0].endTag,'11:40');
+  // 기준 시각이 없어도 마지막 전송 시각까지는 미전송으로 판정한다.
+  const ppl=[{name,careNumber:number,schedule:[{...plan,start:'09:00',end:'10:00'},{...plan,start:'15:00',end:'16:00'},{...plan,date:'2026-12-02',start:'09:00',end:'10:00'}]}];
+  const tx=[{...row,start:'2026-12-01 15:01:00',end:'2026-12-01 16:00:00',minutes:59}];
+  const out=compareCalendar(ppl,tx,'2026-12-03T12:00','',{claimRules:true});
+  assert.deepEqual(out.find(i=>i.date==='2026-12-01'&&i.plan?.start==='09:00').flags,['전송기록 없음']);
+  // 마지막 전송 뒤의 계획은 아직 자료 범위 밖.
+  assert.deepEqual(out.find(i=>i.date==='2026-12-02').flags,['자료 범위 미확인']);
+  // 예전 달은 지금처럼 기준 시각이 없으면 자료 범위 미확인.
+  assert.deepEqual(compareCalendar(ppl,tx,'2026-12-03T12:00','',{claimRules:false}).find(i=>i.date==='2026-12-01'&&i.plan?.start==='09:00').flags,['자료 범위 미확인']);
 });
