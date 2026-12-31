@@ -1,3 +1,4 @@
+import { stripNameTags } from '../../shared/service-calendar.mjs';
 import {checkRfid} from '../../shared/rfid-review.mjs'
 import type {Snapshot,Review} from '../../shared/rfid-review.mjs'
 import type {RfidRecipient} from '../../shared/work-rfid.mjs'
@@ -49,7 +50,7 @@ export async function parseRfid(buffer:ArrayBuffer, plans=false){
   sheet.eachRow((row,line)=>{
     if(line<=2)return
     const get=(key:string)=>columns.has(key)?row.getCell(columns.get(key)!).master.text.trim():''
-    const clean=(key:string)=>get(key).replace(/\s*\([YN]\)$/i,'').trim()
+    const clean=(key:string)=>stripNameTags(get(key)).replace(/\s+/g,' ')
     const name=clean('수급자성명(서명)'), number=get('인정관리번호').replace(/\s/g,'').toUpperCase()
     if(!name&&!number&&!get('NO')&&!get('급여계약통보시작'))return
     try{
