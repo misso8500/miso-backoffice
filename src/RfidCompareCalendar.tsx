@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { additionalLabels } from '../shared/claim-colors.mjs';
 import { monthWeeks } from './design/calendar';
 import { visitResult, type DayCell } from '../shared/rfid-compare-view.mjs';
 import { reasonText, type ReviewCase } from '../shared/calendar-exceptions.mjs';
@@ -33,9 +34,14 @@ const COLOR_TONE: Record<ClaimColor, string> = { red: 'miss', orange: 'orange', 
 function ClaimColorChip({ entry, color, calendar }: { entry: ReviewCase; color: ClaimColor; calendar: boolean }) {
   const r = visitResult(entry), last = entry.history.at(-1);
   const progress = !r.progress ? '' : calendar ? <b className="rfid-cmp-prog" role="img" aria-label="처리 중" title="처리 중"/> : ' · 처리 중';
+  const primary = claimLabel(entry, color, calendar);
+  const extra = additionalLabels(entry, primary);
+  const chipClass = extra.length ? 'rfid-cmp-chip rfid-cmp-multi' : 'rfid-cmp-chip';
   const why = !entry.open && last?.reason ? <small className="rfid-cmp-why">사유 · {reasonText(last)}{!calendar && last.note ? ' · ' + last.note : ''}</small> : null;
   return <>
-    <span className="rfid-cmp-chip" data-tone={COLOR_TONE[color]}>{calendar && progress}{claimLabel(entry, color, calendar)}{!calendar && progress}</span>
+    <span className={chipClass} data-tone={COLOR_TONE[color]}>{calendar && progress}{primary}{!calendar && progress}</span>
+    {extra.map(label =>
+      <span key={label} className={chipClass} data-tone={COLOR_TONE[color]}>{label}</span>)}
     {why}
   </>;
 }

@@ -355,7 +355,9 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     const o = current?.cases.find(c => c.item.date === entry.item.date && !c.item.plan && c.item.actual?.end && c.item.flags.includes(CLAIM_FLAGS.outside))?.item.actual;
     return o ? { start: hm(o.start), end: hm(o.end) } : undefined;
   };
-  const renderActions = (entry: ReviewCase, lead = true): ReactNode => <><RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onCancel={() => cancelReview(entry)} onDirty={draftFor(caseKey(entry))}
+  const renderActions = (entry: ReviewCase, lead = true): ReactNode => <>
+    {claimRules && !isExcluded(entry) && <ScheduleDifference entry={entry}/>}
+    <RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onCancel={() => cancelReview(entry)} onDirty={draftFor(caseKey(entry))}
     claimRules={claimRules} workers={staffList} outside={claimRules ? outsideFor(entry) : undefined} sameDayLead={lead} onDirect={claimRules ? init => setDirectInit(init) : undefined}/>
     {claimRules && entry.item.actual && !entry.orphan && !isExcluded(entry) && entry.status !== '대기' &&
       <button type="button" className="rfid-cmp-btn" disabled={busy} onClick={() => markUnused(entry)}>미사용 처리</button>}
@@ -629,4 +631,24 @@ function ConfirmOne({ visits, busy, onConfirm }: { visits: ReviewCase[]; busy: b
     </div>
     <div className="rfid-cmp-actrow"><button type="button" className="rfid-cmp-primary" disabled={busy || !chosen} onClick={() => chosen && onConfirm(chosen, sent.filter(e => e !== chosen))}>이 전송으로 확정</button></div>
   </div>;
+}
+
+function ScheduleDifference({ entry }: { entry: ReviewCase }) {
+  const { plan, actual, startDelta, endDelta, flags } = entry.item;
+  if (!plan || !actual || !flags.some(f => f === '시간 차이' || f === CLAIM_FLAGS.over || f === CLAIM_FLAGS.endMissing || f === '수정 전송')) return null;
+  function delta(label: string, seconds?: number | null, later = '늦음', earlier = '빠름') {
+    if (!seconds) return '';
+    const n = Math.abs(seconds);
+    const time = [Math.floor(n / 60) && `${Math.floor(n / 60)}분`, n % 60 && `${n % 60}초`].filter(Boolean).join(' ');
+    return `${label} ${time} ${seconds > 0 ? later : earlier}`;
+  }
+  const parts = [delta('시작', startDelta), actual.end && delta('종료', endDelta)];
+  if (actual.end) {
+    const minutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+    const planned = minutes(plan.end) - minutes(plan.start);
+    const diff = actual.minutes != null ? (actual.minutes - planned) * 60 : (endDelta ?? 0) - (startDelta ?? 0);
+    if (diff) parts.push(delta('제공', diff, '초과', '부족'));
+  }
+  const text = parts.filter(Boolean).join(' · ');
+  return text ? <p className="rfid-cmp-note">계획 대비 {text}</p> : null;
 }

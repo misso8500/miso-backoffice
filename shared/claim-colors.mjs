@@ -1,4 +1,5 @@
-import {CLAIM_FLAGS} from './calendar-comparison.mjs';
+export {isShort} from './calendar-comparison.mjs';
+import {CLAIM_FLAGS,isShort} from './calendar-comparison.mjs';
 import {visitResult} from './rfid-compare-view.mjs';
 // 청구 규칙 달(2026-12~)의 방문 분류. RFID 확인 화면(src/lib/rfid-claim-view.ts)과 청구 밑작업(server/claim-prep.mjs·인쇄)이 같이 쓴다.
 export const DIRECT_FLAG='직접 입력';
@@ -11,9 +12,9 @@ export function claimBox(entry){
   if(r.kind==='miss'&&r.miss==='tag'&&!entry.orphan)return 'claim';
   // 일정에 없던 전송도 태그미전송·시작미전송 중 골라 청구 시간과 사유를 남긴다(2026-12-31 QA, '계획 외 전송' 이름은 쓰지 않는다).
   if(entry.item.flags.includes(CLAIM_FLAGS.outside)&&!entry.orphan)return 'claim';
-  if(r.kind==='edit')return 'edit';
-  if(entry.item.flags.includes(CLAIM_FLAGS.twice))return 'twice';
+  if(r.kind==='edit' || (entry.item.actual?.end && entry.item.flags.includes('시간 차이')))return 'edit';
   if(r.kind==='miss')return 'end';
+  if(entry.item.flags.includes(CLAIM_FLAGS.twice))return 'twice';
   if(r.kind==='reason')return 'reason';
   if(r.kind==='fixed')return 'auto';
   if(r.kind==='dup')return 'dup';
@@ -45,14 +46,6 @@ export function fixSticker(entry){
   return visitResult(entry).correctedAt?'done':null;
 }
 
-const mins=hhmm=>Number(hhmm.slice(0,2))*60+Number(hhmm.slice(3,5));
-/** 미만전송: 전송 총시간이 계획보다 짧다(서비스 시간을 못 채움). */
-export function isShort(item){
-  if(!item.plan||!item.actual)return false;
-  const planned=mins(item.plan.end)-mins(item.plan.start);
-  const real=item.actual.minutes??(item.actual.end?(Date.parse(item.actual.end.replace(' ','T')+'Z')-Date.parse(item.actual.start.replace(' ','T')+'Z'))/60000:null);
-  return real!==null&&real<planned;
-}
 /** 첫 사유 플래그 이름(칩 글자). */
 export function reasonLabel(entry){
   const flags=entry.item.flags;
@@ -73,4 +66,26 @@ export function claimLabel(entry,color,short){
   if(box==='auto')return open?short?'사유 필요':'전송수정 · 사유 필요':'전송수정';
   const label=reasonLabel(entry);
   return r.correctedAt&&!short?`${label} · 전송수정`:label;
+}
+
+// 한 방문의 처리 상태는 유지하면서 대표 칩에 없는 판정만 보인다.
+export function additionalLabels(entry,primary){
+  const {flags,actual,plan,startDelta}=entry.item;
+  if(!actual || !plan || isExcluded(entry))return [];
+  const labels=[];
+  if(visitResult(entry).correctedAt && claimBox(entry)!=='auto')labels.push('전송수정');
+  if(flags.includes(CLAIM_FLAGS.endMissing))labels.push(CLAIM_FLAGS.endMissing);
+  if(flags.includes('시간 차이')){
+    if(!actual.end)labels.push('시작 시각 차이');
+    else {
+      const short=isShort(entry.item);
+      if(short)labels.push('미만전송');
+      if(!short||Math.abs(startDelta)>3600)labels.push('시간 차이');
+    }
+  }
+  for(const flag of [CLAIM_FLAGS.over,CLAIM_FLAGS.long,CLAIM_FLAGS.twice,'일정 수정','제공자 변경']){
+    if(flags.includes(flag))labels.push(flag);
+  }
+  const shown=primary.split(' · ');
+  return labels.filter(label=>!shown.includes(label));
 }

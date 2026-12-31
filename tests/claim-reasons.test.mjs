@@ -277,3 +277,39 @@ test('종료 보정 뒤 남은 시작 태그는 하나로 확정할 수 있고 �
   assert.equal(cases.find(c=>c.item.actual.start===tag.start).open,false);
   assert.equal(visitResult(cases.find(c=>c.item.plan)).kind,'fixed');
 });
+
+test('수정 전송의 시간 차이·미만·초과를 함께 표시하고 사유와 미해결 수는 방문 단위로 처리한다',async()=>{
+  const {claimLabel,claimColor,additionalLabels}=await import('../shared/claim-colors.mjs');
+  for(const [start,end,minutes,expected] of [
+    ['09:00','11:50',170,'미만전송'],
+    ['10:30','13:30',180,'시간 차이'],
+    ['09:00','12:40',220,'서비스 시간 초과'],
+  ]){
+    const report=decide([{...plan,end:'12:00'}],[{...row,correctedAt:'2026-12-02',start:day+' '+start+':00',end:day+' '+end+':00',minutes}]);
+    const cases=reviewCases(report,[],opts);
+    assert.equal(recipientSummary(cases).open,1);
+    const [entry]=cases;
+    const primary=claimLabel(entry,claimColor(entry),true);
+    const labels=[primary,...additionalLabels(entry,primary)];
+    assert.ok(labels.includes(expected));
+    assert.ok(labels.includes('전송수정'));
+    assert.equal(new Set(labels).size,labels.length);
+    assert.equal(recipientSummary(reviewCases(report,[ev(1,report[0],{reason:'일정 변경'})],opts)).open,0);
+  }
+});
+
+test('종료미전송은 시작 차이만 표시하고 종료 보완 후 새 미만전송을 재확인한다',async()=>{
+  const {additionalLabels,claimBox,isShort}=await import('../shared/claim-colors.mjs');
+  const plans=[{...plan,end:'12:00'}];
+  const tx={...row,kind:'종료미전송',start:day+' 09:45:00',end:null,minutes:0};
+  const before=decide(plans,[tx]);
+  const [entry]=reviewCases(before,[],opts);
+  assert.equal(claimBox(entry),'end');
+  assert.equal(isShort(entry.item),false);
+  assert.deepEqual(additionalLabels(entry,'종료미전송'),['시작 시각 차이']);
+  const after=decide(plans,[{...tx,end:day+' 12:00:00',minutes:135}]);
+  const [updated]=reviewCases(after,[ev(1,before[0])],opts);
+  assert.equal(updated.status,'변경 후 재확인');
+  assert.equal(claimBox(updated),'edit');
+  assert.deepEqual(additionalLabels(updated,'미만전송'),['종료미전송']);
+});

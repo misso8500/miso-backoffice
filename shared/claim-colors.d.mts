@@ -7,6 +7,7 @@ export function claimBox(entry:ReviewCase):ClaimBox;
 export function claimColor(entry:ReviewCase):ClaimColor|null;
 export function fixSticker(entry:ReviewCase):'need'|'done'|null;
 export function reasonLabel(entry:ReviewCase):string;
+export function additionalLabels(entry:ReviewCase,primary:string):string[];
 export function claimLabel(entry:ReviewCase,color:ClaimColor,short:boolean):string;
 export function isExcluded(entry:ReviewCase):boolean;
 export function isShort(item:ReviewCase['item']):boolean;
