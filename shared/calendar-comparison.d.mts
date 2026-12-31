@@ -11,7 +11,7 @@ export const pendingFlags:string[];
 export const okFlags:string[];
 export const correctedFlag:string;
 export function needsReview(item:Comparison):boolean;
-export const CLAIM_FLAGS:{endMissing:'종료미전송';endBlank:'종료 입력 필요';long:'210분 이상';twice:'1일 2회';outside:'계획 외 전송';dup:'중복 전송'};
+export const CLAIM_FLAGS:{endMissing:'종료미전송';endBlank:'종료 입력 필요';long:'210분 이상';twice:'1일 2회';outside:'계획 외 전송';dup:'중복 전송';over:'서비스 시간 초과'};
 export function claimRulesFor(month:string):boolean;
 export type CompareOptions={claimRules?:boolean};
 export function compareCalendar(people:Person[],rows:Transfer[],now:string,through:string,options?:CompareOptions):Comparison[];

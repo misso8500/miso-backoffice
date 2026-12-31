@@ -15,6 +15,15 @@ const NO_CLAIM_REASONS = ['서비스 취소', '입원·일시중지'];
 const MANUAL_BLOCKED = ['수급자 확인', '연결 확인', '예정', '진행 중'];
 const shortDay = (iso: string) => { const d = new Date(new Date(iso).getTime() + 9 * 3600000).toISOString(); return `${d.slice(5, 7)}/${d.slice(8, 10)}`; };
 const hm = (stamp?: string | null) => stamp ? stamp.slice(11, 16) : '';
+const minutesOf = (date: string, hhmm: string) => Date.parse(`${date}T${hhmm}:00Z`) / 60000;
+// "계획 60분 → 실제 90분." 총시간이 없으면 시작·종료로 잰다.
+function overText(item: ReviewCase['item']) {
+  const plan = item.plan as { date: string; start: string; end: string } | null;
+  const actual = item.actual as { start: string; end: string | null; minutes: number | null } | null;
+  if (!plan || !actual) return '';
+  const real = actual.minutes ?? (actual.end ? (Date.parse(actual.end.replace(' ', 'T') + 'Z') - Date.parse(actual.start.replace(' ', 'T') + 'Z')) / 60000 : null);
+  return real === null ? '' : `계획 ${minutesOf(plan.date, plan.end) - minutesOf(plan.date, plan.start)}분 → 실제 ${Math.round(real)}분.`;
+}
 
 function ReasonFields({ reason, note, disabled, onReason, onNote }: { reason: string; note: string; disabled: boolean; onReason: (v: string) => void; onNote: (v: string) => void }) {
   return <div className="rfid-cmp-row2">
@@ -143,7 +152,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
     </div>;
   }
 
-  // 1일 2회 · 210분 이상 · 종료미전송 · 계획 외 전송: 사유와 메모만 남긴다.
+  // 1일 2회 · 210분 이상 · 서비스 시간 초과 · 종료미전송 · 계획 외 전송: 사유와 메모만 남긴다.
   const twice = box === 'twice';
   const endBlank = entry.item.flags.includes(CLAIM_FLAGS.endBlank);
   const outsideFlag = entry.item.flags.includes(CLAIM_FLAGS.outside);
@@ -151,6 +160,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
     : box === 'end' ? endBlank ? <p className="rfid-cmp-note">롱텀에서 종료 시각을 먼저 입력해 주세요. 입력한 뒤 요양요원전송내역을 다시 올리면 그 시각이 들어옵니다.</p>
       : <p><b>종료미전송</b> · 사유를 남겨야 청구 점검이 끝납니다.</p>
     : outsideFlag ? <p><b>계획 외 전송</b> · 일정이 없어 쓰지 못한 전송입니다. 실제 서비스였는지 사유를 남겨 주세요.</p>
+    : !entry.item.flags.includes(CLAIM_FLAGS.long) && entry.item.flags.includes(CLAIM_FLAGS.over) ? <p><b>서비스 시간 초과</b> · {overText(entry.item)} 사유를 남겨야 청구 점검이 끝납니다.</p>
     : <p><b>210분 이상 전송</b> · 사유를 남겨야 청구 점검이 끝납니다.</p>;
   if (twice && !sameDayLead && entry.open) return <div className="rfid-cmp-actions"><p className="rfid-cmp-quiet">1일 2회 · 같은 날 첫 방문에서 함께 남깁니다.</p>{log}</div>;
   return <div className="rfid-cmp-actions">

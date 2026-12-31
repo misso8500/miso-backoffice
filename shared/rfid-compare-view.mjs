@@ -4,7 +4,7 @@ const CHECK=['수급자 확인','연결 확인','미사용 기록 있음','달�
 const RESOLVED=['예외 처리 완료','재점검 정상'];
 const PROGRESS=['처리 중','변경 후 재확인'];
 // 사유만 남기면 되는 청구 판정(2026-12~).
-const REASON=[CLAIM_FLAGS.long,CLAIM_FLAGS.twice,CLAIM_FLAGS.outside];
+const REASON=[CLAIM_FLAGS.long,CLAIM_FLAGS.over,CLAIM_FLAGS.twice,CLAIM_FLAGS.outside];
 
 // Priority: wait > miss/tag > miss/end > edit > reason > fixed > dup > ok.
 // fixed = 롱텀에서 전송수정된 건(수정 전송). correctedAt은 수정일 표시용.

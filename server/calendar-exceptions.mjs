@@ -288,8 +288,8 @@ export function createCalendarReviewStore(transaction) {
         if(sameDay) {
           const twice=CLAIM_FLAGS.twice;
           if(orphan||!entry.item.flags.includes(twice))throw workError(400,'같은 날 두 번 방문한 항목에서만 한 번에 기록할 수 있습니다.');
-          // 사유 플래그가 1일 2회·210분 이상뿐인 방문만 함께 닫는다. 다른 확인이 남은 방문은 열린 채 둔다.
-          const plain=c=>reasonFlags(c.item).every(f=>f===twice||f===CLAIM_FLAGS.long);
+          // 사유 플래그가 1일 2회·210분 이상·서비스 시간 초과뿐인 방문만 함께 닫는다. 다른 확인이 남은 방문은 열린 채 둔다.
+          const plain=c=>reasonFlags(c.item).every(f=>f===twice||f===CLAIM_FLAGS.long||f===CLAIM_FLAGS.over);
           targets=[entry,...cases.filter(c=>c!==entry&&!c.orphan&&c.open&&c.item.number===entry.item.number&&
             c.item.date===entry.item.date&&c.item.flags.includes(twice)&&plain(c))];
         }

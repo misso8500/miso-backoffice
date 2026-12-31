@@ -71,7 +71,7 @@ function claimTables(r: ClaimRecipient): string {
   const lrows = log.map(x => `<tr><td class="cp-t">${esc(md(x.date))}</td><td>${esc(x.flags.join(' · '))}</td><td class="cp-t">${esc(x.time)}</td>${x.reason ? `<td>${esc(x.reason)}</td>` : '<td class="cp-missing">미기록</td>'}<td>${esc(x.note)}</td><td>${esc([x.at ? kstDay(x.at) : '', x.actor].filter(Boolean).join(' '))}</td></tr>`).join('');
   const autoLine = auto.length ? `<p class="cp-auto">자동 포함(전송수정) ${auto.map(a => `${esc(slash(a.date))} ${esc(a.time)} (${esc(slash(a.correctedAt))} 수정${a.note ? ' · ' + esc(a.note) : ''})`).join(' · ')}</p>` : '';
   return table('cp-direct', '급여청구 직접 입력', '롱텀 급여청구 화면에 이 시간을 넣습니다', ['날짜', '구분', '시작~종료', '요양보호사', '사유'], crows)
-    + table('cp-log', '사유 기록', '종료미전송 · 210분 이상 · 1일 2회 · 계획 외 전송 · 관리자 방문', ['날짜', '항목', '시간', '사유', '메모', '기록한 사람'], lrows)
+    + table('cp-log', '사유 기록', '종료미전송 · 210분 이상 · 서비스 시간 초과 · 1일 2회 · 계획 외 전송 · 관리자 방문', ['날짜', '항목', '시간', '사유', '메모', '기록한 사람'], lrows)
     + autoLine;
 }
 

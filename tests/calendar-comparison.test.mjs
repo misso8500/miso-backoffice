@@ -89,7 +89,7 @@ test('청구 규칙은 2026-12부터 켠다',()=>{
   assert.equal(claimRulesFor('2026-11'),false);
   assert.equal(claimRulesFor('2026-12'),true);
   assert.equal(claimRulesFor('2027-01'),true);
-  assert.deepEqual(CLAIM_FLAGS,{endMissing:'종료미전송',endBlank:'종료 입력 필요',long:'210분 이상',twice:'1일 2회',outside:'계획 외 전송',dup:'중복 전송'});
+  assert.deepEqual(CLAIM_FLAGS,{endMissing:'종료미전송',endBlank:'종료 입력 필요',long:'210분 이상',twice:'1일 2회',outside:'계획 외 전송',dup:'중복 전송',over:'서비스 시간 초과'});
 });
 test('종료미전송 구분은 종료 시각이 채워져 있어도, 수정 전송이 있어도 종료미전송으로 남긴다',()=>{
   const filled={...row,kind:'종료미전송',correctedAt:'2026-11-02 10:00'};
@@ -105,6 +105,18 @@ test('전송수정과 210분 이상은 함께 붙는다',()=>{
   assert.deepEqual(claim([long],[{...fixed,minutes:null}])[0].flags,['수정 전송','총시간 확인','210분 이상']);
   assert.deepEqual(claim([long],[{...fixed,minutes:209}])[0].flags,['수정 전송']);
   assert.deepEqual(claim([{...plan,end:'12:30'}],[{...row,end:'2026-11-01 12:30:00',minutes:210}])[0].flags,['210분 이상']);
+});
+test('계획보다 30분 이상 길게 서비스하면 서비스 시간 초과, 29분까지는 그대로',()=>{
+  const at=(end,minutes)=>claim([plan],[{...row,end:'2026-11-01 '+end+':00',minutes}])[0].flags;
+  assert.deepEqual(at('10:29',89),['정상']);
+  assert.deepEqual(at('10:30',90),['서비스 시간 초과']);
+  assert.ok(needsReview(claim([plan],[{...row,end:'2026-11-01 10:30:00',minutes:90}])[0]));
+  // 총시간이 없으면 시작·종료로 잰다. 일찍 시작해 늘어난 것도 센다.
+  assert.deepEqual(claim([plan],[{...row,start:'2026-11-01 08:40:00',end:'2026-11-01 10:10:00',minutes:null}])[0].flags,['총시간 확인','서비스 시간 초과']);
+  // 종료가 없으면 길이를 모른다.
+  assert.ok(!claim([plan],[{...row,kind:'종료미전송',end:null,minutes:null}])[0].flags.includes('서비스 시간 초과'));
+  // 예전 달 규칙에는 붙이지 않는다.
+  assert.deepEqual(compareCalendar([{name:row.name,careNumber:row.number,schedule:[plan]}],[{...row,end:'2026-11-01 10:30:00',minutes:90}],noon,noon)[0].flags,['정상']);
 });
 test('같은 날 같은 급여의 사용 전송 두 건은 두 방문 모두 1일 2회, 급여가 다르면 아니다',()=>{
   const later={...row,start:'2026-11-01 14:00:00',end:'2026-11-01 15:00:00'};

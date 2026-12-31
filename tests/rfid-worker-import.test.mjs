@@ -42,6 +42,17 @@ test('요양요원전송내역을 읽는다',async()=>{
   await assert.rejects(()=>parseWorkerTransfers(wrong,'2026-12'),/요양요원 전송내역/);
 });
 
+test('머리글에 위아래로 합친 빈 칸이 있어도 요양요원전송내역으로 읽는다',async()=>{
+  // 롱텀 엑셀은 머리글 두 줄을 세로로 합치고, 위 칸이 빈 채로 합친 열도 있다.
+  const book=new ExcelJS.Workbook();await book.xlsx.load(await workerFile());
+  const s=book.worksheets[0];
+  s.getCell('P1').value=null;s.getCell('P2').value=null;s.mergeCells('P1:P2');
+  s.mergeCells('A1:A2');
+  const buf=await book.xlsx.writeBuffer();
+  assert.equal(await detectTransferFile(buf),'worker');
+  assert.equal((await parseWorkerTransfers(buf,'2026-12')).rows.length,5);
+});
+
 test('파일 종류를 구분한다',async()=>{
   assert.equal(await detectTransferFile(await workerFile()),'worker');
   assert.equal(await detectTransferFile(await realtimeFile()),'realtime');

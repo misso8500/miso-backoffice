@@ -17,8 +17,8 @@ export async function detectTransferFile(buffer:ArrayBuffer):Promise<'worker'|'r
     const [sheet] = (await load(buffer)).worksheets;
     if (!sheet) return null;
     const first:string[] = [], second:string[] = [];
-    sheet.getRow(1).eachCell({includeEmpty:false},cell => first.push(squash(cell.text)));
-    sheet.getRow(2).eachCell({includeEmpty:false},cell => second.push(squash(cell.text)));
+    sheet.getRow(1).eachCell({includeEmpty:false},cell => first.push(squash(cell.master.text)));
+    sheet.getRow(2).eachCell({includeEmpty:false},cell => second.push(squash(cell.master.text)));
     if (first.includes('수급자성명') && first.includes('사용여부')) return 'realtime';
     if (second.includes('시작') && first.includes('서비스제공')) return 'worker';
   } catch { /* 읽을 수 없으면 알 수 없는 파일 */ }
@@ -39,7 +39,7 @@ export async function parseWorkerTransfers(buffer:ArrayBuffer, month:string) {
   if (!sheet || book.worksheets.length !== 1 || sheet.rowCount > 10002) throw Error('시트 한 개, 10,000행 이하의 요양요원 전송내역을 선택해 주세요.');
   const columns = new Map<string,number>();
   sheet.getRow(2).eachCell({includeEmpty:false},(cell,index) => {
-    const group = squash(sheet.getRow(1).getCell(index).text), label = squash(cell.text);
+    const group = squash(sheet.getRow(1).getCell(index).master.text), label = squash(cell.master.text);
     if (!label) return;
     if (['시작','종료'].includes(label)) columns.set(group+label,index);
     else if (group === '사용여부') { if (!columns.has('사용여부')) columns.set('사용여부',index); }

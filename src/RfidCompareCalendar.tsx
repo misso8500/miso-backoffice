@@ -28,7 +28,7 @@ export function sentText(entry: ReviewCase, short = false) {
 // 전송수정일 "2026-12-04 18:53" → "수정 12/4".
 export const fixedText = (stamp: string) => `수정 ${Number(stamp.slice(5, 7))}/${Number(stamp.slice(8, 10))}`;
 
-// 청구 규칙 달의 칩: 미전송 · 종료미전송 · 210분 이상 · 1일 2회 · 계획 외 전송 · 사유 기록됨.
+// 청구 규칙 달의 칩: 미전송 · 종료미전송 · 210분 이상 · 서비스 시간 초과 · 1일 2회 · 계획 외 전송 · 사유 기록됨.
 function ClaimChip({ entry, calendar }: { entry: ReviewCase; calendar: boolean }) {
   const r = visitResult(entry), box = claimBox(entry);
   const progress = !r.progress ? '' : calendar ? <b className="rfid-cmp-prog" role="img" aria-label="처리 중" title="처리 중"/> : ' · 처리 중';
