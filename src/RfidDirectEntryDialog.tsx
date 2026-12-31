@@ -8,19 +8,20 @@ const lastDay = (month: string) => { const d = new Date(Date.parse(month + '-01T
 // 달력에 일정이 없지만 서비스를 한 날을 롱텀 급여청구용으로 적는 창.
 // requestId는 같은 내용을 다시 보낼 때(응답을 못 받은 재시도)만 그대로 쓰고, 내용이 바뀌면 새로 만든다.
 export default function RfidDirectEntryDialog({ name, month, init, workers, onSave, onClose }: {
-  name: string; month: string; init: { date: string; start?: string; end?: string }; workers?: Worker[];
+  name: string; month: string; init: { date: string; start?: string; end?: string; kind?: ClaimInput['kind'] }; workers?: Worker[];
   onSave: (draft: DirectDraft) => Promise<void>; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [date, setDate] = useState(init.date);
-  const [kind, setKind] = useState<ClaimInput['kind']>('태그미전송');
+  const firstKind = init.kind ?? '태그미전송';
+  const [kind, setKind] = useState<ClaimInput['kind']>(firstKind);
   const [start, setStart] = useState(init.start ?? '09:00'), [end, setEnd] = useState(init.end ?? '12:00');
   const [workerId, setWorkerId] = useState('');
   const [reason, setReason] = useState(''), [note, setNote] = useState('');
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const attempt = useRef<{ key: string; id: string } | null>(null);
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
-  const touched = date !== init.date || kind !== '태그미전송' || start !== (init.start ?? '09:00') || end !== (init.end ?? '12:00') || !!workerId || !!reason || !!note.trim();
+  const touched = date !== init.date || kind !== firstKind || start !== (init.start ?? '09:00') || end !== (init.end ?? '12:00') || !!workerId || !!reason || !!note.trim();
   const close = () => { if (!touched || window.confirm('적은 내용을 버리고 닫을까요?')) onClose(); };
   // 요양보호사는 미리 고르지 않는다. 골라야 저장된다.
   const picked = workers?.some(w => w.id === workerId) ? workerId : '';

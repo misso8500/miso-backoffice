@@ -77,7 +77,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
   const [changeDate, setChangeDate] = useState('');
   const [imageOpen, setImageOpen] = useState(false);
   const [prep, setPrep] = useState<ClaimData>();
-  const [directInit, setDirectInit] = useState<{ date: string; start?: string; end?: string }>();
+  const [directInit, setDirectInit] = useState<{ date: string; start?: string; end?: string; kind?: '태그미전송' | '시작미전송' }>();
   const claimRules = claimRulesFor(month);
   // 대체 요양보호사·청구 입력의 요양보호사는 서비스 매칭과 같은 근로자 명부(사용 중인 사람)에서 고른다. 처음 필요할 때 한 번 읽는다.
   const [staffList, setStaffList] = useState<{ id: string; name: string }[]>();
@@ -507,7 +507,13 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
               </div>; })}
               {dayManagers.map(v => <ManagerBox key={v.key} visit={v} busy={busy} onDirty={draftFor('manager|' + v.key)} onSave={(reason, note) => saveManagerNote(v, reason, note)}/>)}
               {!dayVisits.length && !dayDirect.length && !dayManagers.length && <p className="rfid-cmp-quiet">방문 계획이 없는 날입니다. 방문 추가로 기록할 수 있어요.</p>}
-              {claimRules && !dayVisits.some(e => e.item.plan) && <div><button type="button" className="rfid-cmp-btn" disabled={busy} onClick={() => setDirectInit({ date: openDate })}>이 날 일정 없는 날 기입</button></div>}
+              {/* 일정이 없는 날: 날짜를 누른 그 자리에서 태그미전송·시작미전송을 바로 기입한다(2026-12-31 QA). */}
+              {claimRules && !dayVisits.some(e => e.item.plan) && <div className="rfid-cmp-box rfid-cmp-direct-day" data-tone="miss">
+                <p><b>일정 없는 날 기입</b> · 서비스를 했는데 일정이 없던 날이면 구분을 고르세요.</p>
+                <div className="rfid-cmp-actrow">
+                  {(['태그미전송', '시작미전송'] as const).map(k => <button type="button" key={k} className="rfid-cmp-btn" disabled={busy} onClick={() => setDirectInit({ date: openDate, kind: k })}>{k}</button>)}
+                </div>
+              </div>}
               {(warningsByDate.get(openDate) ?? []).map((w, i) => <p className="rfid-cmp-warn" key={i} role="note">{WARNING_TEXT[w.kind]?.[1]}</p>)}
               <div><button type="button" className="rfid-cmp-btn rfid-cmp-primary" disabled={busy || !changeMap} onClick={() => setChangeDate(openDate)}>일정 변경</button></div>
               <ChangeHistory changes={changes} date={openDate} busy={busy} canRevert={id => canRevert(changes, id)} onRevert={revert}/>
@@ -518,7 +524,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     </div>}
     {changeDate && current && <ScheduleChangeDialog key={changeDate + current.row.id} name={current.row.name} date={changeDate} plan={currentPlan} workers={staffList} onSave={saveChange} onClose={() => setChangeDate('')}/>}
     {imageOpen && current && imageRecipient && <ScheduleChangeImageDialog key={current.row.id + month} month={month} recipient={imageRecipient} calendar={rawSchedule} changes={changes} shares={shares} onShared={recordShare} onClose={() => setImageOpen(false)}/>}
-    {directInit && current && <RfidDirectEntryDialog key={directInit.date + (directInit.start ?? '')} name={current.row.name} month={month} init={directInit} workers={staffList} onSave={saveDirect} onClose={() => setDirectInit(undefined)}/>}
+    {directInit && current && <RfidDirectEntryDialog key={directInit.date + (directInit.start ?? '') + (directInit.kind ?? '')} name={current.row.name} month={month} init={directInit} workers={staffList} onSave={saveDirect} onClose={() => setDirectInit(undefined)}/>}
     {manual && <ManualRecordDialog item={manual} version={batch?.version ?? 0} onClose={() => setManual(undefined)}/>}
     <details className="rfid-cmp-fold"><summary>날짜 묶음 점검</summary>
       <RfidCheck onPlanned={setPlanned} onRows={setTransfers} key={month + ':' + revision} month={month} people={people} locked={busy || loading} onSaving={setCheckSaving}
