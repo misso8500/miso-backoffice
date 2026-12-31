@@ -112,7 +112,7 @@ export default function RfidCompareCalendar({ month, cells, selected, onSelect, 
   return <div className={`rfid-cmp-calwrap ${selected && children ? '' : 'is-solo'}`}>
     <div className="rfid-cmp-cal" data-claim={claim || undefined}>
       <div className="rfid-cmp-legend"><span data-k="plan">계획</span><span data-k="sent">전송</span>
-        {claim && <><i className="rfid-cmp-lg-c" data-c="red">미전송</i><i className="rfid-cmp-lg-c" data-c="orange">종료미전송·전송수정</i><i className="rfid-cmp-lg-c" data-c="blue">관리자</i><i className="rfid-cmp-lg-c" data-c="purple">그 밖의 사유</i>
+        {claim && <><i className="rfid-cmp-lg-c" data-c="red">미전송·계획 외</i><i className="rfid-cmp-lg-c" data-c="orange">종료미전송·전송수정</i><i className="rfid-cmp-lg-c" data-c="blue">관리자</i><i className="rfid-cmp-lg-c" data-c="purple">그 밖의 사유</i>
           <i className="rfid-cmp-lg-c rfid-cmp-lg-s"><b className="rfid-cmp-stk" data-k="need">!</b>롱텀 수정 필요</i><i className="rfid-cmp-lg-c rfid-cmp-lg-s"><b className="rfid-cmp-stk" data-k="done">✓</b>수정됨</i></>}
         {!!changed?.size && <><i className="rfid-cmp-lg-chg"><s>09:00–12:00</s> 원래</i><i className="rfid-cmp-lg-chg"><b>14:00–17:00</b> 지금(변경)</i><i className="rfid-cmp-lg-chg">판정은 지금 시간 기준</i></>}</div>
       <div className="rfid-cmp-week">{WEEKDAYS.map((w, i) => <div key={w} className="rfid-cmp-wd" data-day={i === 5 ? 'sat' : i === 6 ? 'sun' : undefined}>{w}</div>)}</div>

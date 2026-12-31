@@ -727,6 +727,16 @@ try{
     await cell('11').getByText('관리자 달력 시간 밖').waitFor();
     assert.deepEqual(notePuts.at(-1),{key:'manager|k11',reason:'',note:''});
     assert.equal(await mgrBox.getByRole('button',{name:'사유 지우기'}).count(),0);
+    // 일정이 없는 날을 누르면 그날 패널에서 바로 태그미전송·시작미전송을 고른다(구분·날짜가 채워진 창).
+    await cell('24').click();
+    const dayBox=side.locator('.rfid-cmp-direct-day');
+    await dayBox.getByRole('button',{name:'시작미전송',exact:true}).click();
+    const quick=page.getByRole('dialog',{name:'일정 없는 날 기입'});
+    await quick.waitFor();
+    assert.equal(await quick.getByLabel('날짜').inputValue(),`${M}-24`);
+    assert.equal(await quick.getByLabel('구분').inputValue(),'시작미전송');
+    await quick.getByRole('button',{name:'닫기'}).click();
+    await quick.waitFor({state:'hidden'});
     // 일정 없는 날 기입: 저장 → 달력 칸 → 기입 취소
     await list.getByRole('button',{name:'일정 없는 날 기입'}).click();
     const dlg=page.getByRole('dialog',{name:'일정 없는 날 기입'});

@@ -19,13 +19,14 @@ export function claimBox(entry){
 }
 
 /**
- * 달력 색(2026-12-31 시안): 빨강 = 태그·시작미전송(청구 시간 직접 입력), 주황 = 종료미전송·전송수정(과 롱텀에서 고칠 시간 차이),
+ * 달력 색(2026-12-31 시안): 빨강 = 태그·시작미전송(청구 시간 직접 입력)·계획 외 전송, 주황 = 종료미전송·전송수정(과 롱텀에서 고칠 시간 차이),
  * 보라 = 그 밖의 사유 필요(210분 이상·시간 초과·1일 2회·계획 외). 할 일이 없는 방문은 null.
  */
 export function claimColor(entry){
   if(isDirect(entry))return 'red';
   const box=claimBox(entry),r=visitResult(entry);
-  if(box==='claim')return 'red';
+  // 계획 외 전송(일정에 없던 서비스)도 미전송처럼 빨강(2026-12-31 QA).
+  if(box==='claim'||entry.item.flags.includes(CLAIM_FLAGS.outside))return 'red';
   // 수급자 확인·연결 확인 같은 자료 문제는 전송수정할 일이 아니라 색을 두지 않는다.
   if(box==='edit'&&r.check)return null;
   if(box==='end'||box==='edit'||box==='auto'||r.correctedAt)return 'orange';
@@ -46,6 +47,7 @@ export function reasonLabel(entry){
 /** 색 칩 글자. 달력 칸(short)은 스티커(! · ✓)가 전송수정을 말해 주므로 짧게, 목록은 길게 쓴다. */
 export function claimLabel(entry,color,short){
   const box=claimBox(entry),r=visitResult(entry),open=entry.open;
+  if(color==='red'&&entry.item.flags.includes(CLAIM_FLAGS.outside))return '계획 외 전송';
   if(color==='red')return open?'미전송':entry.history.at(-1)?.claim?.kind??(isDirect(entry)?'직접 입력':'미전송');
   if(box==='end')return !short&&entry.item.flags.includes(CLAIM_FLAGS.endBlank)?'종료미전송 · 롱텀 입력 필요':'종료미전송';
   if(box==='edit'){const f=entry.item.flags.find(x=>!['정상','수정 전송','요원 다름','중복 전송'].includes(x))??'일정 수정';return open&&!short?`${f} · 전송수정 필요`:f;}

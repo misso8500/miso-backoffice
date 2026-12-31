@@ -192,3 +192,12 @@ test('전송수정만 있는 방문도 사유를 남겨야 닫힌다',()=>{
   const [entry]=reviewCases(fixed,[ev(1,fixed[0],{reason:'전산 정정'})],opts);
   assert.deepEqual([entry.status,entry.open],['예외 처리 완료',false]);
 });
+
+test('계획 외 전송은 빨강, 칩 글자는 계획 외 전송',async()=>{
+  const {claimColor,claimLabel}=await import('../shared/claim-colors.mjs');
+  const outside={...row,start:day+' 15:00:10',end:day+' 16:00:00',minutes:60,worker:'다른',outside:true};
+  const item=decide([plan],[row,outside]).find(i=>!i.plan);
+  const [entry]=reviewCases([item],[],opts);
+  assert.equal(claimColor(entry),'red');
+  assert.equal(claimLabel(entry,'red',true),'계획 외 전송');
+});

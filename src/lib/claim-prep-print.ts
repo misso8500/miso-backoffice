@@ -72,7 +72,7 @@ export function tagColor(flags: string[]): 'red' | 'orange' | 'blue' | 'purple' 
   const all = flags.join(' ');
   if (/관리자/.test(all)) return 'blue';
   if (/종료미전송|전송수정|수정 전송|시간 차이|제공자 변경|일정 수정/.test(all)) return 'orange';
-  if (/미전송|전송기록 없음|청구 시간 미기입|직접 입력/.test(all)) return 'red';
+  if (/미전송|전송기록 없음|청구 시간 미기입|직접 입력|계획 외 전송/.test(all)) return 'red';
   return 'purple';
 }
 
@@ -108,7 +108,7 @@ function claimGrid(r: ClaimRecipient, month: string): string {
     cells.push(`<div class="cq-cell"${tone ? ` data-tone="${tone}"` : ''}${done ? ' data-done' : ''}>${body}</div>`);
   }
   const week = ['월', '화', '수', '목', '금', '토', '일'].map(w => `<div class="cq-wd">${w}</div>`).join('');
-  const legend = '<p class="cq-legend"><i data-c="red">미전송</i><i data-c="orange">종료미전송·전송수정</i><i data-c="blue">관리자</i><i data-c="purple">그 밖의 사유</i><span>! 롱텀 수정 필요 · ✓ 전송수정됨</span></p>';
+  const legend = '<p class="cq-legend"><i data-c="red">미전송·계획 외</i><i data-c="orange">종료미전송·전송수정</i><i data-c="blue">관리자</i><i data-c="purple">그 밖의 사유</i><span>! 롱텀 수정 필요 · ✓ 전송수정됨</span></p>';
   return legend + `<div class="cq-grid">${week}${cells.join('')}</div>`;
 }
 
