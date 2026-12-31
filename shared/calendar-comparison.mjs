@@ -123,6 +123,16 @@ export function compareCalendar(people, rows, now, through, options = {}) {
         for (const plan of cancelled)
             result.push({ ...base, plan, flags: ['취소됨'] });
         const { matches, extra } = pairDay(plans, active);
+        // 실시간전송내용에만 있는 사용 전송: 전송이 없는 계획과 같은 요양보호사이고 시작이 1시간 안이면 같은 방문으로 짝짓는다.
+        // 요양요원전송내역을 받은 뒤 달력에 일정을 넣은 경우(그 파일엔 계획이 없어 빠짐) 달력을 고쳐도 짝이 안 맞던 문제(2026-12-31).
+        if (claimRules)
+            for (const plan of plans) {
+                if (plan.cancelled || matches.has(plan))
+                    continue;
+                const i = outside.findIndex(a => a.active && a.end && hasPlanWorker(workerName(plan.worker), a.worker) && Math.abs(seconds(a.start) - start(plan)) <= 3600);
+                if (i >= 0)
+                    matches.set(plan, outside.splice(i, 1)[0]);
+            }
         const ambiguous = extra.length > 0 && matches.size < plans.length;
         // 계획보다 전송이 많은 날, 짝지은 전송과 같은 요원·급여의 남는 전송은 중복 전송이다.
         const paired = [...matches.values()];
