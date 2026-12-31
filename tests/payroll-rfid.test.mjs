@@ -61,5 +61,5 @@ test('중복 전송과 청구 입력과 겹치는 계획 외 전송은 급여 �
   assert.deepEqual(hourEvidence([missing,outside]).map(r=>r.flag),['수기·미전송 확인']);
   // 다른 날짜·겹치지 않는 시간·취소된 직접 입력이면 남긴다.
   assert.equal(hourEvidence([missing,kase({actual:{...actual,start:date+' 13:00:00',end:date+' 14:00:00'},flags:['계획 외 전송']})]).length,2);
-  assert.equal(hourEvidence([{...missing,history:[{...missing.history[0],cancelled:true}]},outside]).length,1);
+  assert.equal(hourEvidence([{...missing,history:[{...missing.history[0],direct:true,cancelled:true}]},outside]).length,1);
 });

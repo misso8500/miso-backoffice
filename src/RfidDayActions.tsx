@@ -37,11 +37,13 @@ function ReasonFields({ reason, note, disabled, onReason, onNote, options = reas
 
 // 그날 패널·목록 펼침의 처리 영역과 기록.
 // claimRules 달(2026-12~)은 항목마다 다른 처리(청구 입력·사유·자동 포함)를, 예전 달은 조치 세 가지를 보인다.
-export default function RfidDayActions({ entry, disabled, onManual, onSave, onDirty, claimRules = false, workers, outside, sameDayLead = true, onDirect }: {
+export default function RfidDayActions({ entry, disabled, onManual, onSave, onCancel, onDirty, claimRules = false, workers, outside, sameDayLead = true, onDirect }: {
   entry: ReviewCase;
   disabled: boolean;
   onManual: (entry: ReviewCase) => void;
   onSave: (d: Decision) => Promise<void>;
+  /** 남긴 사유·청구 입력을 취소한다(취소 이벤트). */
+  onCancel?: () => void;
   onDirty?: (dirty: boolean) => void;
   claimRules?: boolean;
   /** 근로자 명부(사용 중인 사람). 불러오는 중이면 undefined. */
@@ -70,8 +72,12 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
   const save = (d: Decision) => { void onSave(d).then(reset, () => {}); };
   const invalid = disabled || !reason || (reason === '기타' && !note.trim());
   const log = !!entry.history.length && <ul className="rfid-cmp-log">
-    {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.reason, event.note].filter(Boolean).join(' · ')}</li>)}
+    {entry.history.map(event => <li key={event.seq}>{[`${shortDay(event.at)} ${event.actor}`, event.cancelled ? '사유 취소' : event.reason, event.note].filter(Boolean).join(' · ')}</li>)}
   </ul>;
+  const lastEvent = entry.history.at(-1);
+  // 지금 살아 있는 사유(또는 청구 입력)가 있을 때만 취소할 수 있다.
+  const cancellable = !!onCancel && !!lastEvent && !lastEvent.cancelled && !!(lastEvent.reason || lastEvent.claim);
+  const cancelBtn = cancellable && <button type="button" disabled={disabled} onClick={onCancel}>사유 취소</button>;
   const manual = !entry.orphan && !entry.item.flags.some(f => MANUAL_BLOCKED.includes(f)) &&
     <button type="button" disabled={disabled} onClick={() => onManual(entry)}>수기 기록지</button>;
 
@@ -96,6 +102,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
           <button type="button" disabled={invalid} onClick={() => save({ reason, note, done: false })}>처리 중으로 저장</button>
         </div>
       </div>}
+      {cancelBtn && <div className="rfid-cmp-actrow">{cancelBtn}</div>}
       {log}
     </div>;
   }
@@ -105,7 +112,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
   const fixedNote = r.correctedAt && box !== 'auto' && <p className="rfid-cmp-quiet">전송수정({md(r.correctedAt)} 수정)도 이 사유로 함께 남습니다.</p>;
   const recorded = !entry.open && !editing;
   const fix = recorded && (box === 'claim' || box === 'twice' || box === 'end' || box === 'reason' || box === 'auto') && entry.history.length > 0 &&
-    <div className="rfid-cmp-actrow"><button type="button" disabled={disabled} onClick={() => setEditing(true)}>사유 고치기</button></div>;
+    <div className="rfid-cmp-actrow"><button type="button" disabled={disabled} onClick={() => setEditing(true)}>사유 고치기</button>{cancelBtn}</div>;
   const claimLine = claim && <p className="rfid-cmp-claimline"><b>청구 입력</b> {claim.kind} · {claim.start}–{claim.end} · {claim.worker.name}</p>;
 
   // 정상 전송·중복 전송: 할 일은 없지만 동행 같은 참고 사유를 덧붙일 수 있다(청구 밑작업 사유 기록에 나온다).
@@ -118,7 +125,7 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
       <button type="button" className="rfid-cmp-primary" disabled={!noteValid} onClick={() => save({ reason, note, done: true })}>사유 남기기</button>
       <button type="button" disabled={disabled} onClick={reset}>취소</button>
     </div>
-  </div> : <div className="rfid-cmp-actrow"><button type="button" disabled={disabled} onClick={() => setEditing(true)}>{noted ? '사유 고치기' : '사유 달기'}</button></div>);
+  </div> : <div className="rfid-cmp-actrow"><button type="button" disabled={disabled} onClick={() => setEditing(true)}>{noted ? '사유 고치기' : '사유 달기'}</button>{noted && cancelBtn}</div>);
 
   if (box === 'wait') return <div className="rfid-cmp-actions">{log}</div>;
   if (box === 'ok') return <div className="rfid-cmp-actions"><p className="rfid-cmp-quiet">정상 전송</p>{noteBox}{log}</div>;

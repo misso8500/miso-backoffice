@@ -483,7 +483,7 @@ try{
       sent('L2222222222','가상둘','05','09:00','12:00')];
     let version=3;
     let sources=wide?{worker:{fileName:'w.xlsx',updatedAt:`${M}-19T05:20:00Z`,count:9}}:{realtime:{fileName:'r.xlsx',updatedAt:`${M}-19T05:21:00Z`,count:10}};
-    const events=[],puts=[],reviewPuts=[],directPosts=[],cancelPosts=[],notePuts=[],managerPuts=[];
+    const events=[],puts=[],reviewPuts=[],reviewCancels=[],directPosts=[],cancelPosts=[],notePuts=[],managerPuts=[];
     const mgrVisit={key:'k11',noteKey:'manager|k11',manager:'가상관리자',name:'가상하나',number:L1,worker:'가상요원',service:'방문요양',minutes:20,date:`${M}-11`,start:'08:50',end:'09:10',plans:[{start:'09:00',end:'12:00',worker:'가상요원'}],result:'outside',mark:'open',reason:'',note:''};
     const prep=()=>({month:M,through:'',rfidVersion:version,manager:{version:1,fileName:'m.xlsx',updatedAt:`${M}-19T06:00:00Z`,counts:{total:1,ok:0,open:mgrVisit.mark==='open'?1:0,reasoned:mgrVisit.mark==='reason'?1:0}},
       missingManager:[{name:'가상둘',careNumber:'L2222222222'}],
@@ -507,6 +507,13 @@ try{
           return route.fulfill({json:{version,updatedAt:at,rows:transfers,sources,replacedRecipientsDropped:body.source==='realtime'?1:0}});
         }
         return route.fulfill({json:month===M?{version,updatedAt:`${M}-19T05:21:00Z`,through:`${M}-19T23:59`,rows:transfers,sources,replacements:[]}:{version:0,updatedAt:null,rows:[],replacements:[]}});
+      }
+      if(p.endsWith('/calendar-reviews/cancel')){
+        const body=route.request().postDataJSON();reviewCancels.push(body);
+        const last=events.filter(e=>e.id===body.id).at(-1);
+        assert.equal(last.seq,body.previous);
+        events.push({id:body.id,seq:events.length+1,item:last.item,orphan:last.orphan,cancelled:true,reason:'',note:'',done:false,at,actor:'담당자'});
+        return route.fulfill({json:events});
       }
       if(p.endsWith('/calendar-reviews/direct/cancel')){
         const body=route.request().postDataJSON();cancelPosts.push(body);
@@ -657,6 +664,17 @@ try{
     assert.equal(reviewPuts.at(-1).reason,'전산 정정');
     assert.equal(await cell('04').getAttribute('data-done'),'true');
     assert.equal(await cell('04').locator('.rfid-cmp-stk').getAttribute('data-k'),'done');
+    await side.getByRole('button',{name:'사유 고치기'}).waitFor();
+    // 사유 취소: 묻고 → 취소 이벤트 → 다시 사유 필요, 이력에 '사유 취소'.
+    let cancelAsked='';page.once('dialog',d=>{cancelAsked=d.message();void d.accept();});
+    await side.getByRole('button',{name:'사유 취소'}).click();
+    await cell('04').getByText('사유 필요',{exact:true}).waitFor();
+    assert.match(cancelAsked,/취소할까요/);
+    assert.equal(reviewCancels.length,1);
+    await side.getByText('사유 취소',{exact:false}).last().waitFor();
+    assert.equal(await side.getByRole('button',{name:'사유 취소'}).count(),0);
+    await side.getByLabel('사유',{exact:true}).selectOption('전산 정정');
+    await side.getByRole('button',{name:'사유 남기기',exact:true}).click();
     await side.getByRole('button',{name:'사유 고치기'}).waitFor();
     // 210분 이상 + 전송수정: 사유·메모 → 사유 남기기
     await cell('09').click();

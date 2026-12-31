@@ -178,3 +178,33 @@ test('정상 전송 방문에도 참고 사유를 남기고 청구 밑작업 사
   const day=r.days.find(d=>d.date==='2026-12-04');
   assert.deepEqual([day.mark,day.reason,day.noteOnly],['reason','외출 동행',true]);
 });
+
+test('남긴 사유·청구 입력을 취소하면 처음 기록하기 전 상태로 돌아가고 취소 기록이 남는다',async t=>{
+  const {store,current,find}=await setup(t,{plans:[['2026-12-04','09:00','10:00']],rows:[['2026-12-04','09:00','10:00']]});
+  const ok=find('2026-12-04','09:00'),missing=find('2026-12-01','09:00');
+  let events=await store.saveCalendarReview(month,{...base(ok),reason:'병원 동행'},current);
+  events=await store.saveCalendarReview(month,{...base(missing),reason:'태그 미전송',claim},current);
+  const noteEv=events.find(e=>e.item.date==='2026-12-04'),missEv=events.find(e=>e.item.date==='2026-12-01');
+  // 참고 사유 취소 → 정상, 청구 밑작업 사유 기록에서 빠진다.
+  events=await store.cancelCalendarReview(month,{id:noteEv.id,previous:noteEv.seq},current);
+  assert.deepEqual([events.at(-1).cancelled,events.at(-1).reason,events.at(-1).actor],[true,'','복지사']);
+  // 같은 기록을 두 번 취소하면 409.
+  await assert.rejects(store.cancelCalendarReview(month,{id:noteEv.id,previous:noteEv.seq},current),{status:409});
+  // 청구 입력 취소 → 다시 미처리, 청구 표와 급여 근거의 청구 시간이 빠진다.
+  events=await store.cancelCalendarReview(month,{id:missEv.id,previous:missEv.seq},current);
+  const r=(await store.claimPrep(month)).recipients[0];
+  assert.equal(r.reasonLog.some(x=>x.date==='2026-12-04'),false);
+  assert.equal(r.claims.length,0);
+  assert.equal(r.days.find(d=>d.date==='2026-12-01').mark,'open');
+  const {records}=await store.payrollAudit(month,null,true);
+  assert.notEqual(records.find(x=>x.date==='2026-12-01')?.flag,'수기·미전송 확인');
+  // 취소한 뒤 다시 사유를 남길 수 있다(이전 이력은 이어진다).
+  const people=(await store.rfidMonth(month)).rows;
+  const report=compareCalendar(people,(await store.transferMonth(month)).rows,'2026-12-30T12:00','2026-12-29T23:59',{claimRules:true});
+  const entry=reviewCases(report,events,{claimRules:true}).find(c=>c.item.date==='2026-12-04');
+  assert.deepEqual([entry.status,entry.open,entry.history.length],['정상',false,2]);
+  events=await store.saveCalendarReview(month,{...base(ok),previous:entry.history.at(-1).seq,reason:'외출 동행'},current);
+  assert.equal(events.at(-1).id,noteEv.id);
+  // 없는 기록은 404.
+  await assert.rejects(store.cancelCalendarReview(month,{id:999,previous:1},current),{status:404});
+});

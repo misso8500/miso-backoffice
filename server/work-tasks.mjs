@@ -442,11 +442,12 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       sendJson(response,200,await store.saveClaimCheck(new URL(request.url,'http://localhost').searchParams.get('month'),await readWorkBody(request),current));
       return true;
     }
-    if(path==='/api/work/calendar-reviews/direct'||path==='/api/work/calendar-reviews/direct/cancel') {
+    if(path==='/api/work/calendar-reviews/direct'||path==='/api/work/calendar-reviews/direct/cancel'||path==='/api/work/calendar-reviews/cancel') {
       if(request.method!=='POST')throw workError(405,'지원하지 않는 요청입니다.');
       const month=new URL(request.url,'http://localhost').searchParams.get('month');
       const body=await readWorkBody(request);
-      sendJson(response,200,await (path.endsWith('/cancel')?store.cancelDirectEntry(month,body,current):store.saveDirectEntry(month,body,current)));
+      sendJson(response,200,await (path==='/api/work/calendar-reviews/cancel'?store.cancelCalendarReview(month,body,current)
+        :path.endsWith('/cancel')?store.cancelDirectEntry(month,body,current):store.saveDirectEntry(month,body,current)));
       return true;
     }
     if(path==='/api/work/calendar-reviews') {

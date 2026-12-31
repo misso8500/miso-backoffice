@@ -59,12 +59,14 @@ export function reviewCases(report,events,options={}) {
   for(const history of histories.values()) {
     const target=proposed.get(history);
     if(target&&counts.get(target)===1)target.history=history;
-    else if(claimRules&&history.at(-1).item.flags.includes(DIRECT)&&history.at(-1).cancelled)continue;
+    // 취소한 기록이 짝을 못 찾으면(직접 입력 취소 포함) 보이지 않는다.
+    else if(history.at(-1).cancelled)continue;
     else cases.push({item:history.at(-1).item,history,orphan:true});
   }
   return cases.map(entry=>{
     const {item,history,orphan}=entry;
-    const last=history.at(-1);
+    // 사유를 취소하면(cancelled 이벤트) 처음 기록하기 전과 같이 판정한다. 이력은 그대로 남는다.
+    const last=history.at(-1)?.cancelled?undefined:history.at(-1);
     const same=last && last.orphan===orphan && evidence(last.item)===evidence(item);
     let status;
     if(orphan&&claimRules&&item.flags.includes(DIRECT))status=last.done?'예외 처리 완료':'처리 중';

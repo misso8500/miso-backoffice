@@ -338,23 +338,28 @@ export function createCalendarReviewStore(transaction) {
         return [...events,event];
       });
     },
-    async cancelDirectEntry(month,body,current) {
+    // 처리 기록 취소: 직접 입력은 기입을 취소하고, 방문 기록은 사유·청구 입력을 지워 처음 기록하기 전 상태로 돌린다.
+    // 기록은 덧붙이기만 하므로 취소 이벤트를 하나 더 남긴다.
+    cancelCalendarReview:(month,body,current)=>cancelReview(month,body,current,false),
+    cancelDirectEntry:(month,body,current)=>cancelReview(month,body,current,true),
+  };
+  async function cancelReview(month,body,current,directOnly) {
       checkMonth(month);
       const {id,previous}=body??{};
       if(!Number.isInteger(id)||!Number.isInteger(previous))throw workError(400,'취소할 기록을 확인해 주세요.');
       return transaction(async q=>{
         const events=await readEvents(q,month);
         const history=events.filter(e=>e.id===id);
-        if(!history.length||!history[0].direct)throw workError(404,'직접 입력 기록을 찾을 수 없습니다.');
+        if(!history.length||(directOnly&&!history[0].direct))throw workError(404,directOnly?'직접 입력 기록을 찾을 수 없습니다.':'취소할 기록을 찾을 수 없습니다.');
         const last=history.at(-1);
         if(last.seq!==previous||last.cancelled)throw changed();
-        const event={...last,seq:(events.at(-1)?.seq??0)+1,cancelled:true,at:new Date().toISOString(),
-          actor:current.me.name||current.me.id,actorId:current.me.id};
+        const base={id,seq:(events.at(-1)?.seq??0)+1,cancelled:true,at:new Date().toISOString(),actor:current.me.name||current.me.id,actorId:current.me.id};
+        const event=last.direct?{...last,...base}
+          :{...base,item:last.item,orphan:last.orphan,reason:'',note:'',done:false,version:last.version};
         await append(q,month,[event]);
         return [...events,event];
       });
-    }
-  };
+  }
 }
 
 // Keep unresolved evidence alongside actuals so a partial total cannot fill a whole row.
@@ -365,7 +370,7 @@ export function hourEvidence(cases) {
     const {item,history,status,orphan,open}=entry;
     const {name,number,date,actual,plan}=item;
     const last=history.at(-1),reason=last?.reason;
-    if(last?.cancelled)return [];
+    if(last?.cancelled&&last.direct)return [];
     // 청구 입력(롱텀에 손으로 넣는 시작·종료)이 있으면 사유와 상관없이 그 시간을 확인할 근거로 남긴다.
     if(last?.claim&&!actual)return [{number,name,date,worker:last.claim.worker.name,service:'',care:plan?.kind||'',
       minutes:claimMinutes(last.claim),flag:'수기·미전송 확인'}];
