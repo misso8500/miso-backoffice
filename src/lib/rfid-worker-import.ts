@@ -1,3 +1,4 @@
+import { stripNameTags } from '../../shared/service-calendar.mjs';
 import {normalizeTransfers} from '../../shared/rfid-import.mjs';
 import {correctedStamp} from './rfid-check.ts';
 
@@ -57,7 +58,7 @@ export async function parseWorkerTransfers(buffer:ArrayBuffer, month:string) {
     try { correctedAt = correctedStamp(get('전송수정일')); } catch { throw Error(i+'행의 전송수정일을 확인해 주세요.'); }
     const minutes = total.match(/^(\d+)\s*분?$/);
     raw.push({...(correctedAt ? {correctedAt} : {}),kind,
-      name:name.replace(/\s*\([YN]\)$/i,'').trim(),number:number.replace(/\s/g,'').toUpperCase(),
+      name:stripNameTags(name).replace(/\s+/g,' '),number:number.replace(/\s/g,'').toUpperCase(),
       worker:worker.replace(/\s*\([YN]\)$/i,'').trim(),service:service === '요양' ? '방문요양' : service,
       minutes:minutes ? Number(minutes[1]) : null,start:time(start) ?? '',end:time(end),
       active:use === '사용' ? true : use === '미사용' ? false : null});

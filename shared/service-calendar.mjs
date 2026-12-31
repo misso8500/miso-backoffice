@@ -1,5 +1,8 @@
 export const normalizeNumber = value => String(value ?? '').replace(/[\s-]/g,'').toUpperCase();
-export const normalizeName = value => String(value ?? '').replace(/\s/g,'');
+// 롱텀 엑셀 이름 칸에는 줄바꿈과 함께 '(5등급)'·'(인지지원등급)' 같은 등급이나 서명 표시 '(Y)/(N)'가 붙어 온다.
+// 사람을 맞출 때는 공백과 이 꼬리표를 뗀다(5등급 수급자가 '수급자 확인'으로 빠지던 문제, 2026-12-31).
+export const stripNameTags = value => String(value ?? '').replace(/\s*\((?:[YN]|[^()]*등급)\)\s*$/i, '').replace(/\s*\((?:[YN]|[^()]*등급)\)\s*$/i, '').trim();
+export const normalizeName = value => stripNameTags(String(value ?? '').replace(/\s/g,''));
 // 롱텀 달력 칸에 요원이 여럿 적힐 수 있다('[가족/요원A,관리자B]': 5등급 인지활동형의 요양보호사+프로그램관리자).
 // 태그는 그중 한 명만 하므로 적힌 이름 중 하나와 같으면 예정 제공자로 본다.
 export const hasPlanWorker = (planned, worker) => {

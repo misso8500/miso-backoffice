@@ -192,3 +192,10 @@ test('전송수정만 있는 방문도 사유를 남겨야 닫힌다',()=>{
   const [entry]=reviewCases(fixed,[ev(1,fixed[0],{reason:'전산 정정'})],opts);
   assert.deepEqual([entry.status,entry.open],['예외 처리 완료',false]);
 });
+
+test('5등급: 전송 엑셀 이름 칸의 "(5등급)" 꼬리표가 있어도 수급자와 짝짓고, 요양보호사·프로그램관리자 두 이름 계획도 정상',()=>{
+  const tagged={...row,name:name+'\n\n(5등급)',worker:'요원A',minutes:180,end:day+' 12:00:00'};
+  const [item]=decide([{...plan,end:'12:00',worker:'요원A,관리자B'}],[tagged]);
+  assert.deepEqual(item.flags,['정상']);
+  assert.ok(item.plan&&item.actual);
+});
