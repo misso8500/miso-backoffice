@@ -166,3 +166,18 @@ test("claimRules가 없으면 예전 상태·결과와 같다",()=>{
   assert.deepEqual(reviewCases(second,events,{claimRules:false}),reviewCases(second,events));
   assert.deepEqual(reviewCases(second,events,{}),reviewCases(second,events));
 });
+
+test('달력 계획 시각을 고쳐 다시 올려도 같은 전송이면 남긴 기록이 새 방문으로 이어진다',()=>{
+  const opts={claimRules:true},number='L0000000009';
+  const actual={number,name:'가',worker:'요원',service:'방문요양',kind:'자동전송',minutes:60,start:'2026-12-12 07:05:14',end:'2026-12-12 08:05:55',active:true};
+  const oldItem={number,name:'가',date:'2026-12-12',plan:{date:'2026-12-12',start:'06:30',end:'07:30',worker:'요원',kind:'가족'},actual,flags:['시간 차이']};
+  const newItem={...oldItem,plan:{...oldItem.plan,start:'07:00',end:'08:00'},flags:['정상']};
+  const events=[{id:1,seq:1,item:oldItem,orphan:false,reason:'전산 정정',note:'',done:true,at:'2026-12-28T13:25:26Z',actor:'복지사'}];
+  const cases=reviewCases([newItem],events,opts);
+  assert.equal(cases.length,1);
+  assert.deepEqual([cases[0].orphan,cases[0].status,cases[0].open,cases[0].item.plan.start],[false,'재점검 정상',false,'07:00']);
+  // 계획이 그대로 있으면 계획으로 찾는다(전송이 다른 방문과 겹쳐도 옮겨 가지 않는다).
+  const other={...newItem,plan:{...newItem.plan,start:'10:00',end:'11:00'},actual:null,flags:['전송기록 없음']};
+  const kept=reviewCases([{...oldItem},other],events,opts);
+  assert.equal(kept.find(c=>c.item.plan.start==='06:30').history.length,1);
+});
