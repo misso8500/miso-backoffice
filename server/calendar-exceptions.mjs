@@ -9,7 +9,7 @@ import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
 import {snapshotReader} from './read-snapshot.mjs';
 import {CLAIM_FLAGS,claimRulesFor,compareCalendar} from '../shared/calendar-comparison.mjs';
-import {evidence,legacyReasons,noteReasons,reasonFlags,reasons,reviewCases,TAG_ERROR,validDay,EXCLUDE_REASON} from '../shared/calendar-exceptions.mjs';
+import {evidence,legacyReasons,noteReasons,reasonFlags,reasons,reviewCases,TAG_ERROR,validDay,EXCLUDE_REASON,UNUSED_REASON,isUnused} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
 import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs';
@@ -270,7 +270,7 @@ export function createCalendarReviewStore(transaction) {
       if(fix!==undefined&&(!fix||typeof fix!=='object'||!clock(fix.start)||!clock(fix.end)||fix.start>=fix.end||claim!==undefined||excluded))throw workError(400,'수기로 고친 시작·종료 시각을 확인해 주세요.');
       if(excluded!==undefined&&excluded!==true)throw workError(400,'확정에서 뺄 전송을 확인해 주세요.');
       // 하나로 확정: 고르지 않은 전송에는 정해진 사유만 남긴다(사유 목록에 없는 값).
-      if(excluded){if(reason!==EXCLUDE_REASON||typeof note!=='string'||note.length>500||done!==true||claim!==undefined||sameDay!==undefined||errorDate!==undefined)throw workError(400,'확정에서 뺄 전송을 확인해 주세요.');}
+      if(excluded){if(![EXCLUDE_REASON,UNUSED_REASON].includes(reason)||typeof note!=='string'||note.length>500||done!==true||claim!==undefined||sameDay!==undefined||errorDate!==undefined)throw workError(400,'확정에서 뺄 전송을 확인해 주세요.');}
       else checkReason(reason,note,errorDate);
       if(typeof done!=='boolean'||typeof orphan!=='boolean'||
         !Number.isInteger(previous)||typeof signature!=='string')throw workError(400,'사유와 처리 상태를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
@@ -289,6 +289,7 @@ export function createCalendarReviewStore(transaction) {
         const [entry]=matches;
         // 2026-12~: 정상으로 끝난 전송 방문에도 참고 사유를 덧붙일 수 있다(청구 밑작업 사유 기록에 남는다).
         const noteOnly=claimRules&&!orphan&&!entry.open&&!!entry.item.actual&&['정상','재점검 정상'].includes(entry.status);
+        if(excluded && isUnused(entry))throw changed();
         if(excluded&&(!claimRules||orphan||!entry.item.actual||entry.status==='대기'))throw workError(400,'같은 날 전송만 하나로 확정할 수 있습니다.');
         if(!entry.open&&entry.status!=='예외 처리 완료'&&!noteOnly&&!excluded)throw workError(400,'점검이 필요한 항목만 기록할 수 있습니다.');
         if(noteOnly&&!excluded&&(claim!==undefined||sameDay||!done||!noteReasons.includes(reason)))throw workError(400,'전송한 방문에는 동행·일정 변경 같은 참고 사유만 남길 수 있습니다.');
@@ -362,7 +363,9 @@ export function createCalendarReviewStore(transaction) {
         const last=history.at(-1);
         if(last.seq!==previous||last.cancelled)throw changed();
         const base={id,seq:(events.at(-1)?.seq??0)+1,cancelled:true,at:new Date().toISOString(),actor:current.me.name||current.me.id,actorId:current.me.id};
-        const event=last.direct?{...last,...base}
+        // 미사용 직전에 저장했던 사유·수기 입력도 함께 복원한다.
+        const prior=last.excluded&&last.reason===UNUSED_REASON ? history.at(-2) : undefined;
+        const event=prior&&!prior.cancelled ? {...prior,...base,cancelled:false} : last.direct?{...last,...base}
           :{...base,item:last.item,orphan:last.orphan,reason:'',note:'',done:false,version:last.version};
         await append(q,month,[event]);
         return [...events,event];

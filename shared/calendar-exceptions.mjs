@@ -5,6 +5,11 @@ export const TAG_ERROR='태그 오류';
 export const missFixReasons=['서비스하느라 깜빡함','일정 착오하여 전송함','기기 오류로 전송되지 않음',TAG_ERROR];
 export const reasons=['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','입원·일시중지','서비스 취소',...missFixReasons,'기타'];
 // 하루에 전송이 여럿일 때 하나로 확정하고 나머지에 남기는 사유(화면 목록에는 없다. '하나로 확정'으로만 남긴다).
+export const UNUSED_REASON='미사용 처리';
+export function isUnused(entry) {
+  const last=entry.history.at(-1);
+  return !entry.open && !!last?.excluded && !last.cancelled && last.reason===UNUSED_REASON;
+}
 export const EXCLUDE_REASON='다른 전송으로 확정';
 /** 미전송·종료미전송·전송수정 사유 칸: 새 네 가지를 맨 위에. */
 export const missFixReasonOrder=[...missFixReasons,...reasons.filter(r=>!missFixReasons.includes(r))];

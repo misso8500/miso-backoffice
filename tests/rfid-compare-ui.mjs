@@ -803,6 +803,16 @@ try{
     await side.getByText('하나로 확정에서 뺀 전송입니다',{exact:false}).waitFor();
     // 달력 칸은 확정한 전송 하나로 보인다(외 n건 없음).
     assert.equal(await cell('12').locator('.rfid-cmp-extra').count(),0);
+    await cell('04').click();
+    page.once('dialog',d=>void d.accept());
+    await side.getByRole('button',{name:'미사용 처리',exact:true}).click();
+    await side.getByRole('button',{name:'일정 복원'}).waitFor();
+    assert.equal(reviewPuts.at(-1).reason,'미사용 처리');
+    assert.ok(await cell('04').evaluate(el=>el.classList.contains('is-none')));
+    page.once('dialog',d=>void d.accept());
+    await side.getByRole('button',{name:'일정 복원'}).click();
+    await side.getByRole('button',{name:'미사용 처리',exact:true}).waitFor();
+    assert.ok(!await cell('04').evaluate(el=>el.classList.contains('is-none')));
     // 화면 찍기: 미전송 날 열림
     await cell('03').click();
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);

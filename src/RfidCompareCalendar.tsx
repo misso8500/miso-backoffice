@@ -121,7 +121,7 @@ export default function RfidCompareCalendar({ month, cells, selected, onSelect, 
         if (!date) return <div key={i} className="rfid-cmp-cell is-blank" aria-hidden="true"/>;
         const n = Number(date.slice(-2));
         const cell = cells.get(date);
-        const shown = cell && cell.visits.some(v => matchesFilter(v, filter, claim)) ? cell : undefined;
+        const shown = cell && cell.visits.some(v => (!claim || !isExcluded(v)) && matchesFilter(v, filter, claim)) ? cell : undefined;
         const isChanged = !!changed?.has(date);
         const notes = warnings?.get(date) ?? [];
         const note = notes.length ? <small className="rfid-cmp-warn" title={notes.map(w => WARN_SHORT[w.kind]).join(', ')}>{WARN_SHORT[notes[0].kind]}</small> : null;
@@ -138,7 +138,7 @@ export default function RfidCompareCalendar({ month, cells, selected, onSelect, 
         }
         // 하나로 확정에서 뺀 전송은 칸에 그리지 않는다: 확정한 방문으로 칸을 보인다(2026-12-31).
         const kept = claim ? shown.visits.filter(v => !isExcluded(v)) : shown.visits;
-        const own = (kept.length ? kept : shown.visits).filter(v => matchesFilter(v, filter, claim));
+        const own = kept.filter(v => matchesFilter(v, filter, claim));
         const liveSent = claim ? kept.filter(v => v.item.actual).length : 0;
         const extra = kept.length - 1;
         const cc = claim ? claimCell(own) : undefined;
