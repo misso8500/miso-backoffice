@@ -345,3 +345,5 @@
 }
 .rfid-cmp-legend .rfid-cmp-lg-s::before { display: none; }
 .rfid-cmp-legend > * { white-space: nowrap; }
+.rfid-cmp-confirm-list { display: grid; gap: 4px; }
+.rfid-cmp-confirm-list label { display: flex; align-items: center; gap: 6px; font-size: var(--text-small); font-variant-numeric: tabular-nums; }

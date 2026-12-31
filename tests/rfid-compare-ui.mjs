@@ -537,7 +537,7 @@ try{
           const cases=reviewCases(report,events,{claimRules:true});
           const target=cases.find(c=>evidence(c.item)===body.signature);
           const targets=body.sameDay?[target,...cases.filter(c=>c!==target&&c.open&&c.item.date===target.item.date&&c.item.flags.includes('1일 2회'))]:[target];
-          for(const t of targets){const seq=events.length+1;events.push({id:t.history[0]?.id??seq,seq,item:t.item,orphan:false,reason:body.reason,note:body.note,done:body.done,at,actor:'담당자',...(body.claim?{claim:{...body.claim,worker:{id:body.claim.workerId,name:'가상요원'}}}:{})});}
+          for(const t of targets){const seq=events.length+1;events.push({id:t.history[0]?.id??seq,seq,item:t.item,orphan:false,reason:body.reason,note:body.note,done:body.done,at,actor:'담당자',...(body.excluded?{excluded:true}:{}),...(body.claim?{claim:{...body.claim,worker:{id:body.claim.workerId,name:'가상요원'}}}:{})});}
         }
         return route.fulfill({json:month===M?events:[]});
       }
@@ -773,6 +773,20 @@ try{
     assert.match(asked,/취소할까요/);
     const first=events.find(e=>e.direct);
     assert.deepEqual(cancelPosts,[{id:first.id,previous:first.seq}]);
+    // 하나로 확정: 같은 날 전송 둘(12일) → 하나 고르고 확정 → 나머지는 '확정 안 함', 확정 칸은 사라진다.
+    await cell('12').click();
+    const confirmBox=side.locator('.rfid-cmp-confirm');
+    await confirmBox.getByText('이 날 전송이 2건입니다.',{exact:false}).waitFor();
+    assert.equal(await confirmBox.getByRole('button',{name:'이 전송으로 확정'}).isDisabled(),true);
+    await confirmBox.getByRole('radio').first().check();
+    const before=reviewPuts.length;
+    page.once('dialog',d=>void d.accept());
+    await confirmBox.getByRole('button',{name:'이 전송으로 확정'}).click();
+    await side.getByText('확정 안 함',{exact:true}).waitFor();
+    assert.equal(reviewPuts.length,before+1);
+    assert.deepEqual([reviewPuts.at(-1).excluded,reviewPuts.at(-1).reason],[true,'다른 전송으로 확정']);
+    assert.equal(await side.locator('.rfid-cmp-confirm').count(),0);
+    await side.getByText('하나로 확정에서 뺀 전송입니다',{exact:false}).waitFor();
     // 화면 찍기: 미전송 날 열림
     await cell('03').click();
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);

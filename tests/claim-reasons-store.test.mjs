@@ -225,3 +225,35 @@ test('새 사유 네 가지와 태그 오류의 오류 지정일',async t=>{
   // 직접 입력 창에는 오류 지정일 칸이 없으므로 태그 오류를 받지 않는다.
   await assert.rejects(store.saveDirectEntry(month,{requestId:crypto.randomUUID(),number,date:'2026-12-20',claim:{...claim,start:'09:00',end:'10:00'},reason:'태그 오류',note:''},current),{status:400});
 });
+
+test('하나로 확정: 고르지 않은 전송은 다른 전송으로 확정으로 닫히고 색·근무 근거에서 빠지며, 취소하면 돌아온다',async t=>{
+  const {store,current}=await setup(t,{plans:[['2026-12-04','14:30','16:00']],rows:[['2026-12-04','14:34','16:06'],['2026-12-04','06:06','07:00']]});
+  const people=(await store.rfidMonth(month)).rows;
+  const report=compareCalendar(people,(await store.transferMonth(month)).rows,'2026-12-30T12:00','2026-12-29T23:59',{claimRules:true});
+  const day=report.filter(r=>r.date==='2026-12-04');
+  const keep=day.find(r=>r.plan),extra=day.find(r=>!r.plan);
+  assert.ok(extra&&extra.actual&&extra.flags.length);
+  // 정해진 사유만, 메모 문자열, done=true, 청구 입력 없이.
+  await assert.rejects(store.saveCalendarReview(month,{...base(extra),reason:'병원 동행',excluded:true},current),{status:400});
+  await assert.rejects(store.saveCalendarReview(month,{...base(extra),reason:'다른 전송으로 확정',excluded:true,done:false},current),{status:400});
+  let events=await store.saveCalendarReview(month,{...base(extra),reason:'다른 전송으로 확정',note:'14:34–16:06 전송으로 확정',excluded:true},current);
+  assert.equal(events.at(-1).excluded,true);
+  const {claimColor,isExcluded}=await import('../shared/claim-colors.mjs');
+  const pick=(evs,planned)=>reviewCases(report,evs,{claimRules:true}).find(c=>c.item.date==='2026-12-04'&&!!c.item.plan===planned);
+  const entry=pick(events,false);
+  assert.deepEqual([entry.open,isExcluded(entry),claimColor(entry)],[false,true,null]);
+  // 남긴 쪽은 그대로 정상.
+  // 남긴 쪽은 1일 2회가 지워져 정상.
+  const kept=pick(events,true);
+  assert.deepEqual([kept.status,kept.item.flags],['정상',['정상']]);
+  assert.ok(keep.flags.includes('1일 2회'));
+  const {records}=await store.payrollAudit(month,null,true);
+  assert.equal(records.filter(r=>r.date==='2026-12-04').length,1);
+  const r=(await store.claimPrep(month)).recipients[0];
+  assert.equal(r.days.filter(d=>d.date==='2026-12-04'&&d.color).length,0);
+  // 사유 취소로 되돌린다.
+  const ex=events.at(-1);
+  events=await store.cancelCalendarReview(month,{id:ex.id,previous:ex.seq},current);
+  const back=pick(events,false);
+  assert.deepEqual([back.open,isExcluded(back)],[true,false]);
+});

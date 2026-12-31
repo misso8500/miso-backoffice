@@ -3,7 +3,7 @@ import { monthWeeks } from './design/calendar';
 import { visitResult, type DayCell } from '../shared/rfid-compare-view.mjs';
 import { reasonText, type ReviewCase } from '../shared/calendar-exceptions.mjs';
 import type { PlanVisit, PlanWarning } from '../shared/schedule-changes.mjs';
-import { claimColor, claimLabel, claimMatches, fixSticker, type ClaimColor, type ClaimFilter } from './lib/rfid-claim-view';
+import { claimColor, claimLabel, claimMatches, fixSticker, isExcluded, type ClaimColor, type ClaimFilter } from './lib/rfid-claim-view';
 import './design/rfid-compare.css';
 
 export type CompareFilter = 'all' | 'ok' | 'fixed' | 'edit' | 'miss' | 'auto' | 'reason';
@@ -46,6 +46,7 @@ export function ResultChip({ entry, calendar = false, claim = false }: { entry: 
   const progress = !r.progress ? '' : calendar ? <b className="rfid-cmp-prog" role="img" aria-label="처리 중" title="처리 중"/> : ' · 처리 중';
   if ((entry.item.plan as PlanVisit | null)?.cancelled) return <span className="rfid-cmp-chip" data-tone="cancel">취소됨</span>;
   if (r.kind === 'wait') return <span className="rfid-cmp-chip" data-tone="wait">예정</span>;
+  if (claim && isExcluded(entry)) return <span className="rfid-cmp-chip" data-tone="cancel" title="하나로 확정에서 뺀 전송">확정 안 함</span>;
   const color = claim ? claimColor(entry) : null;
   if (color) return <ClaimColorChip entry={entry} color={color} calendar={calendar}/>;
   if (r.kind === 'dup') return <span className="rfid-cmp-chip" data-tone="ok"><i>✓</i>중복 전송</span>;

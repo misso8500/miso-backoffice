@@ -22,7 +22,10 @@ export function claimBox(entry){
  * 달력 색(2026-12-31 시안): 빨강 = 태그·시작미전송(청구 시간 직접 입력)·계획 외 전송, 주황 = 종료미전송·전송수정(과 롱텀에서 고칠 시간 차이),
  * 보라 = 그 밖의 사유 필요(210분 이상·시간 초과·1일 2회·계획 외). 할 일이 없는 방문은 null.
  */
+/** 하나로 확정에서 뺀 전송(지금도 유효한 기록). */
+export const isExcluded=entry=>!entry.open&&!!entry.history?.at(-1)?.excluded;
 export function claimColor(entry){
+  if(isExcluded(entry))return null;
   if(isDirect(entry))return 'red';
   const box=claimBox(entry),r=visitResult(entry);
   // 계획 외 전송(일정에 없던 서비스)도 미전송처럼 빨강(2026-12-31 QA).
@@ -35,6 +38,7 @@ export function claimColor(entry){
 }
 /** 칸 오른쪽 위 스티커: need = 롱텀에서 전송수정해야 함(시간 차이 등·롱텀 종료 비어 있음), done = 롱텀에서 전송수정됨. */
 export function fixSticker(entry){
+  if(isExcluded(entry))return null;
   if(entry.open&&((claimBox(entry)==='edit'&&!visitResult(entry).check)||entry.item.flags.includes(CLAIM_FLAGS.endBlank)))return 'need';
   return visitResult(entry).correctedAt?'done':null;
 }

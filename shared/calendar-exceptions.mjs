@@ -1,9 +1,11 @@
-import {needsReview,okFlags,pendingFlags,correctedFlag} from './calendar-comparison.mjs';
+import {needsReview,okFlags,pendingFlags,correctedFlag,CLAIM_FLAGS} from './calendar-comparison.mjs';
 
 // 미전송·전송수정에 흔한 사유(2026-12-31 사용자). 태그 오류는 오류 지정일(공시 날짜)을 함께 받는다.
 export const TAG_ERROR='태그 오류';
 export const missFixReasons=['서비스하느라 깜빡함','일정 착오하여 전송함','기기 오류로 전송되지 않음',TAG_ERROR];
 export const reasons=['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','입원·일시중지','서비스 취소',...missFixReasons,'기타'];
+// 하루에 전송이 여럿일 때 하나로 확정하고 나머지에 남기는 사유(화면 목록에는 없다. '하나로 확정'으로만 남긴다).
+export const EXCLUDE_REASON='다른 전송으로 확정';
 /** 미전송·종료미전송·전송수정 사유 칸: 새 네 가지를 맨 위에. */
 export const missFixReasonOrder=[...missFixReasons,...reasons.filter(r=>!missFixReasons.includes(r))];
 /** 오류 지정일을 받지 않는 칸(직접 입력 창·청구 밑작업·예전 달)에서 쓰는 목록. */
@@ -73,6 +75,19 @@ export function reviewCases(report,events,options={}) {
     // 취소한 기록이 짝을 못 찾으면(직접 입력 취소 포함) 보이지 않는다.
     else if(history.at(-1).cancelled)continue;
     else cases.push({item:history.at(-1).item,history,orphan:true});
+  }
+  // 하나로 확정으로 뺀 전송이 있는 날: 1일 2회가 붙은 방문 중 남은 것이 하나뿐이면 1일 2회를 지운다.
+  if(claimRules){
+    const live=entry=>{const last=entry.history.at(-1);return !(last&&!last.cancelled&&last.excluded);};
+    const key=entry=>entry.item.number+'|'+entry.item.date;
+    const droppedDays=new Set(cases.filter(e=>!live(e)).map(key));
+    const twiceLeft=new Map();
+    for(const e of cases)if(droppedDays.has(key(e))&&live(e)&&e.item.flags.includes(CLAIM_FLAGS.twice))twiceLeft.set(key(e),(twiceLeft.get(key(e))??0)+1);
+    for(const e of cases){
+      if(!droppedDays.has(key(e))||!e.item.flags.includes(CLAIM_FLAGS.twice)||(twiceLeft.get(key(e))??0)>=2)continue;
+      const flags=e.item.flags.filter(f=>f!==CLAIM_FLAGS.twice);
+      e.item={...e.item,flags:flags.length?flags:['정상']};
+    }
   }
   return cases.map(entry=>{
     const {item,history,orphan}=entry;
