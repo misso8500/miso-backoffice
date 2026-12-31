@@ -75,6 +75,11 @@ export function claimPrepFrom(month, people, cases, batch, extra = {}) {
       // 2026-12~: 미전송 방문은 청구 입력으로 닫는다. 청구 입력 없이 닫힌 방문은 청구 시간 미기입으로 남는다.
       if (!open && item.flags.includes(MISSING) && !NO_CLAIM_REASONS.includes(last?.reason)) {
         r.reasonLog.push({ date: item.date, flags: ['청구 시간 미기입'], time: visitTime(item), reason: '', note: lastReason(history), actor: '', at: '' });
+      } else if (!need.length && !open && !orphan && item.actual && last?.reason) {
+        // 정상 전송·전송수정·중복 전송에 덧붙인 참고 사유.
+        day.noteOnly = true;
+        const kind = item.flags.includes(correctedFlag) ? '전송수정' : item.flags.includes(CLAIM_FLAGS.dup) ? '중복 전송' : '정상 전송';
+        r.reasonLog.push({ date: item.date, flags: [kind], time: visitTime(item), reason: last.reason, note: last.note ?? '', actor: last.actor ?? '', at: last.at ?? '' });
       } else if (need.length) {
         const kept = !open && last?.reason;
         r.reasonLog.push({ date: item.date, flags: item.flags.filter(f => need.includes(f) || f === correctedFlag), time: visitTime(item),

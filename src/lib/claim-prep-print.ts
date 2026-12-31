@@ -13,6 +13,8 @@ export type ClaimDay = {
   reason: string;
   review?: { signature: string; previous: number; orphan: boolean; open: boolean; status: '' | 'done' | 'progress' };
   corrected?: { at: string; key: string; reason: string; note: string };
+  /** 정상 전송·전송수정·중복 전송에 덧붙인 참고 사유(2026-12~). */
+  noteOnly?: boolean;
 };
 export type ClaimVisit = { date: string; start: string; end: string; worker?: { name: string } | string };
 export type ClaimChange = { id: string; date: string; kind: 'time' | 'cancel' | 'add' | 'substitute' | 'revert'; before: ClaimVisit | null; after: ClaimVisit | null; reason: string; actorName: string; createdAt: string };

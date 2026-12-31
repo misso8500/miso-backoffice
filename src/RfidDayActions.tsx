@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { reasons, type ReviewCase } from '../shared/calendar-exceptions.mjs';
+import { noteReasons, reasons, type ReviewCase } from '../shared/calendar-exceptions.mjs';
 import { visitResult } from '../shared/rfid-compare-view.mjs';
 import { CLAIM_FLAGS } from '../shared/calendar-comparison.mjs';
 import { claimBox, md } from './lib/rfid-claim-view';
@@ -25,11 +25,11 @@ function overText(item: ReviewCase['item']) {
   return real === null ? '' : `계획 ${minutesOf(plan.date, plan.end) - minutesOf(plan.date, plan.start)}분 → 실제 ${Math.round(real)}분.`;
 }
 
-function ReasonFields({ reason, note, disabled, onReason, onNote }: { reason: string; note: string; disabled: boolean; onReason: (v: string) => void; onNote: (v: string) => void }) {
+function ReasonFields({ reason, note, disabled, onReason, onNote, options = reasons }: { reason: string; note: string; disabled: boolean; onReason: (v: string) => void; onNote: (v: string) => void; options?: readonly string[] }) {
   return <div className="rfid-cmp-row2">
     <label className="rfid-cmp-f">사유<select aria-label="사유" value={reason} disabled={disabled} onChange={e => onReason(e.target.value)}>
       <option value="">사유 선택</option>
-      {reasons.map(v => <option key={v}>{v}</option>)}
+      {options.map(v => <option key={v}>{v}</option>)}
     </select></label>
     <label className="rfid-cmp-f">메모<input aria-label="메모" placeholder={reason === '기타' ? '메모 (필수)' : '메모'} value={note} maxLength={500} disabled={disabled} onChange={e => onNote(e.target.value)}/></label>
   </div>;
@@ -108,14 +108,26 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onDi
     <div className="rfid-cmp-actrow"><button type="button" disabled={disabled} onClick={() => setEditing(true)}>사유 고치기</button></div>;
   const claimLine = claim && <p className="rfid-cmp-claimline"><b>청구 입력</b> {claim.kind} · {claim.start}–{claim.end} · {claim.worker.name}</p>;
 
+  // 정상 전송·자동 포함·중복 전송: 할 일은 없지만 동행 같은 참고 사유를 덧붙일 수 있다(청구 밑작업 사유 기록에 나온다).
+  const noted = entry.history.at(-1)?.reason;
+  const noteValid = !disabled && noteReasons.includes(reason) && (reason !== '기타' || !!note.trim());
+  const noteBox = actual && (editing ? <div className="rfid-cmp-box" data-tone="reason">
+    <p><b>참고 사유</b> · 청구 밑작업의 사유 기록에 함께 나옵니다.</p>
+    <ReasonFields reason={reason} note={note} disabled={disabled} onReason={setReason} onNote={setNote} options={noteReasons}/>
+    <div className="rfid-cmp-actrow">
+      <button type="button" className="rfid-cmp-primary" disabled={!noteValid} onClick={() => save({ reason, note, done: true })}>사유 남기기</button>
+      <button type="button" disabled={disabled} onClick={reset}>취소</button>
+    </div>
+  </div> : <div className="rfid-cmp-actrow"><button type="button" disabled={disabled} onClick={() => setEditing(true)}>{noted ? '사유 고치기' : '사유 달기'}</button></div>);
+
   if (box === 'wait') return <div className="rfid-cmp-actions">{log}</div>;
-  if (box === 'ok') return <div className="rfid-cmp-actions"><p className="rfid-cmp-quiet">정상 전송</p>{log}</div>;
+  if (box === 'ok') return <div className="rfid-cmp-actions"><p className="rfid-cmp-quiet">정상 전송</p>{noteBox}{log}</div>;
   if (box === 'auto') return <div className="rfid-cmp-actions">
     <div className="rfid-cmp-box" data-tone="auto"><p><b>자동 포함 · {md(r.correctedAt ?? '')} 수정</b></p><p className="rfid-cmp-quiet">롱텀에서 고친 시간으로 청구됩니다. 따로 할 일은 없습니다.</p></div>
-    {log}
+    {noteBox}{log}
   </div>;
   if (box === 'dup') return <div className="rfid-cmp-actions">
-    <p className="rfid-cmp-quiet">중복 전송 · 같은 방문을 한 번 더 보낸 전송입니다. 따로 할 일은 없습니다.</p>{log}
+    <p className="rfid-cmp-quiet">중복 전송 · 같은 방문을 한 번 더 보낸 전송입니다. 따로 할 일은 없습니다.</p>{noteBox}{log}
   </div>;
 
   if (box === 'claim') {

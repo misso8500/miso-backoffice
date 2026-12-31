@@ -5,6 +5,7 @@ export type ReviewEvent={id:number;seq:number;item:Comparison;orphan:boolean;rea
 export type ReviewCase={item:Comparison;history:ReviewEvent[];status:string;orphan:boolean;open:boolean};
 export type ReviewOptions={claimRules?:boolean};
 export const reasons:string[];
+export const noteReasons:string[];
 export const legacyReasons:string[];
 export function reasonFlags(item:Comparison):string[];
 export function evidence(item:Comparison):string;
