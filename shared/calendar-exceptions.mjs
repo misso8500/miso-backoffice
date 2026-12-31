@@ -19,12 +19,13 @@ export const evidence=item=>canonical([item.number,item.name,item.date,item.plan
 function anchors(item) {
   return [item.plan,item.actual].flatMap((value,i)=>value?[canonical([item.number,item.name,item.date,i,value])]:[]);
 }
-// 청구 규칙(2026-12~): 방문은 계획 시간(계획이 없으면 전송 시작 분)으로 찾는다.
-// 롱텀에서 종료를 채우거나 전송을 고쳐 다시 올려도 같은 방문으로 이어진다.
+// 청구 규칙(2026-12~): 방문은 계획 시간과 전송 시작 분으로 찾는다.
+// 롱텀에서 종료를 채우거나 전송을 고쳐 다시 올려도(계획으로), 달력을 고쳐 다시 올려도(전송 시작으로) 같은 방문으로 이어진다.
 function claimAnchors(item) {
-  if(item.plan)return [canonical([item.number,item.date,item.plan.start,item.plan.end,item.plan.changeId??''])];
-  if(item.actual)return [canonical([item.number,item.date,item.actual.start.slice(0,16)])];
-  return [];
+  const out=[];
+  if(item.plan)out.push(canonical([item.number,item.date,item.plan.start,item.plan.end,item.plan.changeId??'']));
+  if(item.actual)out.push(canonical([item.number,item.date,item.actual.start.slice(0,16)]));
+  return out;
 }
 
 export function reviewCases(report,events,options={}) {
@@ -41,7 +42,10 @@ export function reviewCases(report,events,options={}) {
   }
   const proposed=new Map(),counts=new Map();
   for(const history of histories.values()) {
-    const candidates=new Set(anchorsOf(history.at(-1).item).map(k=>byAnchor.get(k)).filter(Boolean));
+    const keys=anchorsOf(history.at(-1).item);
+    // 청구 규칙: 계획으로 먼저 찾고, 계획이 바뀌어 못 찾을 때만 전송 시작으로 찾는다.
+    const first=claimRules?keys.find(k=>byAnchor.has(k)):undefined;
+    const candidates=new Set((claimRules?first===undefined?[]:[first]:keys).map(k=>byAnchor.get(k)).filter(Boolean));
     if(candidates.size===1) {
       const [target]=candidates;
       proposed.set(history,target);
