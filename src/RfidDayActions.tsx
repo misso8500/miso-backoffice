@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { missFixReasonOrder, noteReasons, plainReasons, reasons, reasonText, TAG_ERROR, type ReviewCase } from '../shared/calendar-exceptions.mjs';
 import { visitResult } from '../shared/rfid-compare-view.mjs';
 import { CLAIM_FLAGS } from '../shared/calendar-comparison.mjs';
-import { claimBox, md } from './lib/rfid-claim-view';
+import { claimBox, isExcluded, md } from './lib/rfid-claim-view';
 import './design/rfid-compare.css';
 
 export type ClaimInput = { kind: '태그미전송' | '시작미전송'; start: string; end: string; workerId: string };
-export type Decision = { reason: string; note: string; done: boolean; claim?: ClaimInput; sameDay?: true; errorDate?: string };
+export type Decision = { reason: string; note: string; done: boolean; claim?: ClaimInput; sameDay?: true; errorDate?: string; excluded?: true };
 export type Worker = { id: string; name: string };
 type Span = { start: string; end: string };
 const LONGTERM_FIX = '전산 정정';
@@ -85,6 +85,12 @@ export default function RfidDayActions({ entry, disabled, onManual, onSave, onCa
   const manual = !entry.orphan && !entry.item.flags.some(f => MANUAL_BLOCKED.includes(f)) &&
     <button type="button" disabled={disabled} onClick={() => onManual(entry)}>수기 기록지</button>;
 
+  // 하나로 확정에서 뺀 전송: 할 일 없음. [사유 취소]로 되돌린다.
+  if (claimRules && isExcluded(entry)) return <div className="rfid-cmp-actions">
+    <p className="rfid-cmp-quiet">하나로 확정에서 뺀 전송입니다{lastEvent?.note ? ` · ${lastEvent.note}` : ''}. 청구·근무 근거에 넣지 않습니다.</p>
+    {cancelBtn && <div className="rfid-cmp-actrow">{cancelBtn}</div>}
+    {log}
+  </div>;
   if (!claimRules || claimBox(entry) === 'edit') {
     const actionable = r.kind === 'edit' || r.kind === 'miss';
     return <div className="rfid-cmp-actions">

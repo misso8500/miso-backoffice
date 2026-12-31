@@ -9,7 +9,7 @@ import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
 import {snapshotReader} from './read-snapshot.mjs';
 import {CLAIM_FLAGS,claimRulesFor,compareCalendar} from '../shared/calendar-comparison.mjs';
-import {evidence,legacyReasons,noteReasons,reasonFlags,reasons,reviewCases,TAG_ERROR,validDay} from '../shared/calendar-exceptions.mjs';
+import {evidence,legacyReasons,noteReasons,reasonFlags,reasons,reviewCases,TAG_ERROR,validDay,EXCLUDE_REASON} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
 import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs';
@@ -265,8 +265,11 @@ export function createCalendarReviewStore(transaction) {
     },
     async saveCalendarReview(month,body,current) {
       checkMonth(month);
-      const {reason,note,done,version,previous,signature,orphan,claim,sameDay,errorDate}=body??{};
-      checkReason(reason,note,errorDate);
+      const {reason,note,done,version,previous,signature,orphan,claim,sameDay,errorDate,excluded}=body??{};
+      if(excluded!==undefined&&excluded!==true)throw workError(400,'확정에서 뺄 전송을 확인해 주세요.');
+      // 하나로 확정: 고르지 않은 전송에는 정해진 사유만 남긴다(사유 목록에 없는 값).
+      if(excluded){if(reason!==EXCLUDE_REASON||typeof note!=='string'||note.length>500||done!==true||claim!==undefined||sameDay!==undefined||errorDate!==undefined)throw workError(400,'확정에서 뺄 전송을 확인해 주세요.');}
+      else checkReason(reason,note,errorDate);
       if(typeof done!=='boolean'||typeof orphan!=='boolean'||
         !Number.isInteger(previous)||typeof signature!=='string')throw workError(400,'사유와 처리 상태를 확인해 주세요. 기타 사유에는 메모가 필요합니다.');
       const claimRules=claimRulesFor(month);
@@ -284,8 +287,9 @@ export function createCalendarReviewStore(transaction) {
         const [entry]=matches;
         // 2026-12~: 정상으로 끝난 전송 방문에도 참고 사유를 덧붙일 수 있다(청구 밑작업 사유 기록에 남는다).
         const noteOnly=claimRules&&!orphan&&!entry.open&&!!entry.item.actual&&['정상','재점검 정상'].includes(entry.status);
-        if(!entry.open&&entry.status!=='예외 처리 완료'&&!noteOnly)throw workError(400,'점검이 필요한 항목만 기록할 수 있습니다.');
-        if(noteOnly&&(claim!==undefined||sameDay||!done||!noteReasons.includes(reason)))throw workError(400,'전송한 방문에는 동행·일정 변경 같은 참고 사유만 남길 수 있습니다.');
+        if(excluded&&(!claimRules||orphan||!entry.item.actual||entry.status==='대기'))throw workError(400,'같은 날 전송만 하나로 확정할 수 있습니다.');
+        if(!entry.open&&entry.status!=='예외 처리 완료'&&!noteOnly&&!excluded)throw workError(400,'점검이 필요한 항목만 기록할 수 있습니다.');
+        if(noteOnly&&!excluded&&(claim!==undefined||sameDay||!done||!noteReasons.includes(reason)))throw workError(400,'전송한 방문에는 동행·일정 변경 같은 참고 사유만 남길 수 있습니다.');
         if(claim!==undefined&&(orphan||!entry.item.flags.includes('전송기록 없음')))throw workError(400,'청구 입력은 미전송 방문에만 남길 수 있습니다.');
         const saved=claim===undefined?undefined:await claimOf(q,claim);
         let targets=[entry];
@@ -301,7 +305,7 @@ export function createCalendarReviewStore(transaction) {
         const added=targets.map(target=>{
           seq++;
           return {id:target.history[0]?.id??seq,seq,item:target.item,orphan,reason,note:note.trim(),done,at,
-            actor:current.me.name||current.me.id,actorId:current.me.id,version,...(saved?{claim:saved}:{}),...(errorDate?{errorDate}:{})};
+            actor:current.me.name||current.me.id,actorId:current.me.id,version,...(saved?{claim:saved}:{}),...(errorDate?{errorDate}:{}),...(excluded?{excluded:true}:{})};
         });
         await append(q,month,added);
         return [...events,...added];
@@ -372,6 +376,8 @@ export function hourEvidence(cases) {
     const {name,number,date,actual,plan}=item;
     const last=history.at(-1),reason=last?.reason;
     if(last?.cancelled&&last.direct)return [];
+    // 하나로 확정에서 뺀 전송은 근무 근거가 아니다.
+    if(last?.excluded&&!last.cancelled&&!open)return [];
     // 청구 입력(롱텀에 손으로 넣는 시작·종료)이 있으면 사유와 상관없이 그 시간을 확인할 근거로 남긴다.
     if(last?.claim&&!actual)return [{number,name,date,worker:last.claim.worker.name,service:'',care:plan?.kind||'',
       minutes:claimMinutes(last.claim),flag:'수기·미전송 확인'}];

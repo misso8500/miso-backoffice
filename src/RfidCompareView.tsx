@@ -14,7 +14,7 @@ import { parseManagerVisits } from './lib/manager-rfid-import';
 import { MANAGER_REASONS, MANAGER_RESULT_LABEL } from '../shared/manager-rfid.mjs';
 import { CLAIM_FLAGS } from '../shared/calendar-comparison.mjs';
 import type { ClaimManager, ClaimPrep as ClaimData } from './lib/claim-prep-print';
-import { claimBox, claimTally, isDirect, kstStamp } from './lib/rfid-claim-view';
+import { claimBox, claimTally, isDirect, isExcluded, kstStamp } from './lib/rfid-claim-view';
 import RfidDirectEntryDialog, { type DirectDraft } from './RfidDirectEntryDialog';
 import { compareRfid, parseRfid } from './lib/rfid-check';
 import { entriesToTransfers } from './lib/rfid-recipient-replace';
@@ -26,6 +26,7 @@ import { useCalendarImport, type CalendarCandidate, type CalendarRow } from './S
 import RfidCompareCalendar, { planText, sentText, ResultChip, type CompareFilter, type DirectMark, type ManagerMark } from './RfidCompareCalendar';
 import RfidCompareList, { caseKey } from './RfidCompareList';
 import RfidDayActions, { type Decision } from './RfidDayActions';
+import { EXCLUDE_REASON } from '../shared/calendar-exceptions.mjs';
 import ManualRecordDialog from './ManualRecordDialog';
 import RfidCheck from './RfidCheck';
 import RfidBulkCheck from './RfidBulkCheck';
@@ -271,6 +272,15 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
       setEvents(await requestJson<ReviewEvent[]>(`/api/work/calendar-reviews/cancel?month=${month}`, { method: 'POST', body: JSON.stringify({ id: entry.history[0].id, previous: last.seq }) }));
     });
   }
+  // 하나로 확정: 고른 전송만 남기고 같은 날 다른 전송에는 '다른 전송으로 확정'을 남긴다. [사유 취소]로 되돌린다.
+  function confirmOne(keep: ReviewCase, others: ReviewCase[]) {
+    const time = sentText(keep);
+    if (!others.length || !window.confirm(`${time} 전송으로 확정할까요? 같은 날 다른 전송 ${others.length}건은 청구·근무 근거에서 뺍니다.`)) return;
+    void run(async () => {
+      for (const e of others) await record(e, { reason: EXCLUDE_REASON, note: `${time} 전송으로 확정`, done: true, excluded: true });
+      setNotice(`${time} 전송으로 확정했습니다.`);
+    });
+  }
   const diff = useMemo(() => batch && file && compareTransfers(batch.rows, file.rows), [batch, file]);
   function saveTransfers() {
     if (!batch || !file) return;
@@ -487,6 +497,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
           : tab === 'calendar' ? <RfidCompareCalendar month={month} cells={cells} selected={openDate} onSelect={selectDate} filter={filter} changed={changedDates} warnings={warningsByDate} claim={claimRules} managers={managerMarks} direct={directMarks}>
             <aside className="rfid-cmp-side" aria-label="그날 패널">
               <h3>{m}월 {Number(openDate.slice(-2))}일</h3>
+              {claimRules && <ConfirmOne visits={dayVisits} busy={busy} onConfirm={confirmOne}/>}
               {dayVisits.map(entry => {
                 const p = entry.item.plan as PlanVisit | null, o = p?.original;
                 const moved = !!o && (o.start !== p!.start || o.end !== p!.end), swapped = !!o && !!o.worker && o.worker !== p!.worker;
@@ -567,5 +578,21 @@ function ManagerBox({ visit, busy, onSave, onDirty }: { visit: ClaimManager; bus
           {visit.reason && <button type="button" disabled={busy} onClick={() => onSave('', '')}>사유 지우기</button>}</div>
       </>}
     </div>
+  </div>;
+}
+
+// 같은 날 전송이 둘 이상이면 실제 방문 하나를 골라 확정한다(2026-12-31). 이미 확정에서 뺀 전송은 목록에 넣지 않는다.
+function ConfirmOne({ visits, busy, onConfirm }: { visits: ReviewCase[]; busy: boolean; onConfirm: (keep: ReviewCase, others: ReviewCase[]) => void }) {
+  const sent = visits.filter(e => e.item.actual && !isExcluded(e));
+  const [pick, setPick] = useState(-1);
+  if (sent.length < 2) return null;
+  const chosen = sent[pick];
+  return <div className="rfid-cmp-box rfid-cmp-confirm" data-tone="reason">
+    <p><b>하나로 확정</b> · 이 날 전송이 {sent.length}건입니다. 실제 방문 하나를 고르면 나머지는 청구·근무 근거에서 뺍니다.</p>
+    <div className="rfid-cmp-confirm-list" role="radiogroup" aria-label="확정할 전송">
+      {sent.map((e, i) => <label key={i}><input type="radio" name="rfid-confirm-one" checked={pick === i} disabled={busy} onChange={() => setPick(i)}/>
+        <span>{sentText(e)}{e.item.actual?.kind && e.item.actual.kind !== '자동전송' ? ` · ${e.item.actual.kind}` : ''}{e.item.plan ? ` · 계획 ${planText(e)}` : ' · 계획 없음'}</span></label>)}
+    </div>
+    <div className="rfid-cmp-actrow"><button type="button" className="rfid-cmp-primary" disabled={busy || !chosen} onClick={() => chosen && onConfirm(chosen, sent.filter(e => e !== chosen))}>이 전송으로 확정</button></div>
   </div>;
 }

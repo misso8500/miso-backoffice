@@ -4,7 +4,7 @@ import type { ReviewCase } from '../../shared/calendar-exceptions.mjs';
 // 청구 규칙 달(2026-12~)의 RFID 확인 화면 규칙. 예전 달은 이 파일을 쓰지 않는다.
 // 방문 분류(처리 영역·색·스티커)는 청구 밑작업과 같이 쓰려고 shared/claim-colors.mjs에 있다.
 import { claimBox } from '../../shared/claim-colors.mjs';
-export { DIRECT_FLAG, isDirect, claimBox, claimColor, fixSticker, reasonLabel, claimLabel, type ClaimBox, type ClaimColor } from '../../shared/claim-colors.mjs';
+export { DIRECT_FLAG, isDirect, isExcluded, claimBox, claimColor, fixSticker, reasonLabel, claimLabel, type ClaimBox, type ClaimColor } from '../../shared/claim-colors.mjs';
 
 /** 숫자 줄 칸: 정상 전송·전송수정은 전부, 사유 필요(사유 없는 전송수정 포함)·미전송은 아직 남은 것만 센다. */
 export type ClaimFilter = 'ok' | 'auto' | 'reason' | 'miss';
