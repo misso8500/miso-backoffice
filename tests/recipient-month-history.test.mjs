@@ -22,7 +22,7 @@ test('one recipient history gathers service, matching, rounding, RFID and copay 
   db.prepare("INSERT INTO recipient_service_workers(month,recipient_id,payload,updated_by,updated_at) VALUES(?,?,?,'u',?)").run('2026-09', 'r1', JSON.stringify([{ workerId: 'w1', serviceType: '방문요양' }]), now);
   db.prepare('INSERT INTO recipient_service_rounding(month,recipient_id,payload,version) VALUES(?,?,?,1)').run('2026-09', 'r1', JSON.stringify({ status: 'coordinating', date: '2026-09-15', plannedDate: '2026-09-15' }));
   db.prepare("INSERT INTO work_rfid_months(month,recipient_id,payload,version,updated_by,updated_at) VALUES(?,?,?,1,'u',?)").run('2026-09', 'r1', JSON.stringify({ settings: { totalDays: null, totalHours: null, pattern: 'custom', dates: ['2026-09-01', '2026-09-02', '2026-09-03'], notes: '' }, records: { '2026-09-01': { checked: true }, '2026-09-02': { checked: false } } }), now);
-  db.prepare("INSERT INTO copay_months(month,version,payload,updated_by,updated_at) VALUES(?,1,?,'u',?)").run('2026-09', JSON.stringify({ rows: [{ recipientId: 'r1', copay: 75000, extra: 5000, payment: { date: '2026-09-20', amount: 80000 } }, { recipientId: 'r2', copay: 1 }] }), now);
+  db.prepare("INSERT INTO copay_months(month,version,payload,updated_by,updated_at) VALUES(?,1,?,'u',?)").run('2026-09', JSON.stringify({ rows: [{ recipientId: 'r1', copay: 75000, extra: 5000, payment: { date: '2026-09-20', amount: 80000 } }, { recipientId: 'r1', copay: 3000, payment: { date: '2026-09-22', amount: 2000 } }, { recipientId: 'r2', copay: 1 }] }), now);
 
   const history = await store.recipientMonthHistory('r1', '2026-09', 3);
   assert.deepEqual(history.months.map(row => row.month), ['2026-09', '2026-08', '2026-07']);
@@ -32,7 +32,7 @@ test('one recipient history gathers service, matching, rounding, RFID and copay 
   assert.equal(september.rounding.status, 'coordinating');
   assert.equal(september.rounding.plannedDate, '2026-09-15');
   assert.deepEqual(september.rfid, { scheduled: 3, checked: 1 });
-  assert.deepEqual(september.copay, { due: 80000, paid: 80000, paidDate: '2026-09-20' });
+  assert.deepEqual(september.copay, { due: 83000, paid: 82000, paidDate: '2026-09-22' });
   assert.deepEqual(august, { month: '2026-08', selected: false, workers: [], rounding: null, rfid: null, copay: null }, 'other people’s data never shows up');
 
   await assert.rejects(store.recipientMonthHistory('missing', '2026-09', 3), error => error.status === 404);

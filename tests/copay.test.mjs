@@ -44,13 +44,24 @@ test('preview is readonly; import, atomic ledger save, conflicts, reviews and re
     d=await store.saveCopay('2026-09',{version:4,changes:[{...change,payment:null}]},current);assert.equal(d.rows[0].payment,null);assert.equal(d.rows[0].familyCare,true);
   }finally{db.close();}
 });
-test('invalid files, unacknowledged commits and duplicate recipient links are rejected',async()=>{
+test('invalid files and unacknowledged commits are rejected; multiple links are accepted',async()=>{
   const {db,store,current}=setup();try{
     await assert.rejects(parseCopayWorkbook(Buffer.from('invalid'),'bad.xlsx'),e=>e.status===400);
     const upload={file:(await fixture()).toString('base64'),filename:'test.xlsx'};
     await assert.rejects(store.importCopay({...upload,apply:true,version:0},current),e=>e.status===400);
-    await assert.rejects(store.importCopay({...upload,links:{1:'r1',2:'r1'},apply:true,acknowledged:true,version:0},current),e=>e.status===400);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM copay_months').get().n,0);
+    const body={...upload,links:{1:'r1',2:'r1'},apply:true,acknowledged:true,version:0};
+    const saved=await store.importCopay(body,current);
+    assert.deepEqual(saved.rows.map(r=>r.recipientId),['r1','r1']);
+    assert.deepEqual((await store.payrollCopays('2026-09')).rows,[{recipientId:'r1',copay:151920}]);
+    const change={id:1,payment:{date:'2026-09-30',amount:75960,payer:'보호자',bank:true,item:''},familyCare:true,deductionNote:'공제'};
+    await store.saveCopay('2026-09',{version:1,changes:[change]},current);
+    assert.deepEqual((await store.importCopay(upload,current)).rows.map(r=>r.recipientId),['r1','r1']);
+    const again=await store.importCopay({...body,version:2},current);
+    assert.deepEqual(again.rows.map(r=>[r.payment?.amount,r.familyCare]),[[75960,true],[undefined,false]]);
+    const book=new ExcelJS.Workbook();await book.xlsx.load(Buffer.from(upload.file,'base64'));book.creator='다시 저장';
+    const resaved=await store.importCopay({...body,file:Buffer.from(await book.xlsx.writeBuffer()).toString('base64'),version:3},current);
+    assert.deepEqual(resaved.rows.map(r=>r.payment?.amount),[75960,undefined]);
   }finally{db.close();}
 });
 
@@ -72,7 +83,7 @@ for(const mode of ['sqlite','postgres-adapter'])test(`${mode}: copay identity li
     assert.equal((await store.copayMonth('2026-09')).rows[0].recipientLink.identityLabel,'');
     const change={id:2,payment:{date:'2026-09-30',amount:75960,payer:'보호자',bank:true,item:''},familyCare:false,deductionNote:''};
     data=await store.saveCopay('2026-09',{version:1,changes:[change]},current);
-    await assert.rejects(store.saveCopay('2026-09',{version:2,link:{id:2,recipientId:'r1'}},current),{status:400});
+
     db.prepare('INSERT INTO recipients(id,name,long_term_care_number,operational_name) VALUES(?,?,?,?)').run('new','외부 수급자','LTC-NEW','');
     assert.equal((await store.copayMonth('2026-09')).rows[1].recipientLink.status,'unlinked');
     await assert.rejects(store.saveCopay('2026-09',{version:1,link:{id:2,recipientId:'new'}},current),{status:409});
@@ -113,4 +124,32 @@ test('carryover compares with the previous calendar month and never returns paym
     assert.doesNotMatch(JSON.stringify(d),/payment|payer|보호자/);
     await assert.rejects(store.copayCarryover('2027-13'),e=>e.status===400);
   }finally{db.close();}
+});
+
+test('동명이인 직접 선택과 등급 변경 행의 수납 보존, 순서 변경, 누락 보호',async t=>{
+  const {db,store,current}=setup();t.after(()=>db.close());
+  db.exec("UPDATE recipients SET birth_date='1940-01-01'; INSERT INTO recipients(id,name,long_term_care_number,birth_date) VALUES('r2','연결 수급자','L0000000022','1950-03-01')");
+  const upload=async grades=>{
+    const w=new ExcelJS.Workbook(),s=w.addWorksheet('청구');
+    s.addRow(['2026년 09월 급여사용액 및 본인부담금 종합 현황']);
+    s.addRow(['','수급자','등급','본인부담율','월한도액','사용액','본인부담금','초과/비급여','합계']);
+    grades.forEach((grade,i)=>s.addRow([i+1,'연결 수급자',grade,'15.0%',1409700,500000,75000,'',75000]));
+    return {filename:'test.xlsx',file:Buffer.from(await w.xlsx.writeBuffer()).toString('base64')};
+  };
+  const input=await upload(['4','3']);
+  const preview=await store.importCopay(input,current);
+  assert.equal(preview.unmatched,2);
+  assert.deepEqual(preview.recipients.map(p=>p.birthYear),['1940','1950']);
+  assert.equal(preview.recipients[1].careSuffix,'0022');
+  const opts={apply:true,acknowledged:true,links:{1:'r1',2:null}};
+  await store.importCopay({...input,...opts,version:0},current);
+  const saved=await store.saveCopay('2026-09',{version:1,link:{id:2,recipientId:'r1'}},current);
+  assert.deepEqual(saved.rows.map(r=>r.recipientId),['r1','r1']);
+  const payment={amount:75000,date:'2026-09-30',payer:'보호자',item:'',bank:true};
+  await store.saveCopay('2026-09',{version:2,changes:[{id:1,payment,familyCare:false,deductionNote:''}]},current);
+  opts.links[2]='r1';
+  const reversed=await store.importCopay({...await upload(['3','4']),...opts,version:3},current);
+  assert.deepEqual(reversed.rows.map(r=>r.payment),[null,payment]);
+  await assert.rejects(store.importCopay({...await upload(['3']),...opts,version:4},current),{status:409});
+  assert.equal((await store.copayMonth('2026-09')).version,4);
 });

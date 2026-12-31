@@ -21,3 +21,23 @@
   }
   .ledger-input-table input:not([type=checkbox]) { font-size:var(--text-body,1rem); }
 }
+#copay-preview [data-group]:not(:empty) { display:block; margin-top:4px; font-weight:600; color:var(--brand); }
+#copay-preview select[data-link] { max-width:100%; min-width:220px; }
+#import-dialog:has(#import-ack) { width:min(900px,calc(100vw - 24px)); padding:16px; }
+#import-dialog:has(#import-ack) > p:first-of-type,
+#import-dialog:has(#import-ack) .file-drop p,
+#import-dialog:has(#import-ack) .dialog-actions { display:none; }
+#import-dialog:has(#import-ack) .file-drop { margin:8px 0; padding:6px; }
+#copay-preview > p { font-size:13px; line-height:1.4; margin:6px 0; }
+#copay-preview .table-wrap { overflow:auto; }
+#copay-preview td { padding:6px 8px; }
+#copay-preview .copay-confirm { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; }
+#copay-preview .copay-confirm label { display:flex; gap:6px; font-size:13px; }
+@media(max-width:600px) {
+  #copay-preview table, #copay-preview tbody { display:block; min-width:0; }
+  #copay-preview thead { display:none; }
+  #copay-preview tr { display:grid; grid-template-columns:auto 1fr auto; border-bottom:1px solid var(--line); }
+  #copay-preview td { display:block; white-space:normal; text-align:left; }
+  #copay-preview td:last-child { grid-column:1/-1; }
+  #copay-preview select[data-link] { width:100%; min-width:0; }
+}

@@ -138,7 +138,7 @@ for(const mode of ['sqlite','postgres-adapter']){
 
   test(`${mode}: copay of the same service month is deducted for family rows`,async()=>{
     const {db,store,current}=setup(mode);try{
-      db.prepare('INSERT INTO copay_months VALUES(?,?,?,?,?)').run('2026-11',1,JSON.stringify({rows:[{recipientId:'r2',copay:158650},{recipientId:null,copay:9999}]}),'a','2026-12-01T00:00:00.000Z');
+      db.prepare('INSERT INTO copay_months VALUES(?,?,?,?,?)').run('2026-11',1,JSON.stringify({rows:[{recipientId:'r2',copay:100000},{recipientId:'r2',copay:58650},{recipientId:null,copay:9999}]}),'a','2026-12-01T00:00:00.000Z');
       db.prepare('INSERT INTO copay_months VALUES(?,?,?,?,?)').run('2026-10',1,JSON.stringify({rows:[{recipientId:'r2',copay:111110}]}),'a','2026-11-01T00:00:00.000Z');
       await profile(store,current,'가명A|1970-01-01',defaultWorkerProfile());
       let d=await store.savePayrollMonth('2026-11',{version:0,rows:[row({recipientId:'r2',care:'가족요양'})],overrides:{}},current);
