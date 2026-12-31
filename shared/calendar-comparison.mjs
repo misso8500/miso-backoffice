@@ -4,8 +4,10 @@ export const pendingFlags = ['예정', '진행 중', '자료 범위 미확인', 
 // Schedule-change verdicts that are not errors.
 // '중복 전송'은 같은 요원이 같은 방문을 한 번 더 찍은 것이라 안내만 한다.
 export const okFlags = ['정상', '취소됨', '요원 다름', '중복 전송'];
-// 2026-12 청구분부터 쓰는 판정(종료미전송 구분·210분·1일 2회·실시간에만 있는 전송·중복 전송).
-export const CLAIM_FLAGS = { endMissing: '종료미전송', endBlank: '종료 입력 필요', long: '210분 이상', twice: '1일 2회', outside: '계획 외 전송', dup: '중복 전송' };
+// 2026-12 청구분부터 쓰는 판정(종료미전송 구분·210분·1일 2회·실시간에만 있는 전송·중복 전송·계획보다 30분 이상 긴 서비스).
+export const CLAIM_FLAGS = { endMissing: '종료미전송', endBlank: '종료 입력 필요', long: '210분 이상', twice: '1일 2회', outside: '계획 외 전송', dup: '중복 전송', over: '서비스 시간 초과' };
+// 계획 60분에 89분까지는 같은 구간이고, 90분부터 서비스 시간 초과다.
+const OVER_MINUTES = 30;
 export const claimRulesFor = (month) => String(month ?? '') >= '2026-12';
 // '수정 전송'은 롱텀에서 이미 고친 건이라 그것만으로는 열린 건이 아니다.
 export const correctedFlag = '수정 전송';
@@ -174,8 +176,11 @@ export function compareCalendar(people, rows, now, through, options = {}) {
         for (const item of counted)
             count.set(key(item), (count.get(key(item)) ?? 0) + 1);
         for (const item of counted) {
-            if (totalMinutes(item.actual) >= 210)
+            const total = totalMinutes(item.actual);
+            if (total >= 210)
                 addFlag(item, CLAIM_FLAGS.long);
+            if (item.plan && total !== null && total - (end(item.plan) - start(item.plan)) / 60 >= OVER_MINUTES)
+                addFlag(item, CLAIM_FLAGS.over);
             if (count.get(key(item)) >= 2)
                 addFlag(item, CLAIM_FLAGS.twice);
         }

@@ -38,8 +38,8 @@ export async function parseRfid(buffer:ArrayBuffer, plans=false){
   const columns=new Map<string,number>()
   sheet?.getRow(2).eachCell((cell,i)=>{
     if(cell.value==null)return
-    const label=cell.text.replace(/\s/g,'')
-    const group=sheet.getRow(1).getCell(i).text.replace(/\s/g,'')
+    const label=cell.master.text.replace(/\s/g,'')
+    const group=sheet.getRow(1).getCell(i).master.text.replace(/\s/g,'')
     columns.set(['시작','종료'].includes(label)?group+label:label,i)
   })
   const required=['수급자성명(서명)','인정관리번호','급여계약통보시작','급여계약통보종료']

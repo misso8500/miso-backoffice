@@ -43,7 +43,7 @@ export function claimTally(cases: ReviewCase[]) {
 /** 첫 사유 플래그 이름(칩 글자). */
 export function reasonLabel(entry: ReviewCase) {
   const flags = entry.item.flags;
-  return [CLAIM_FLAGS.endMissing, CLAIM_FLAGS.long, CLAIM_FLAGS.twice, CLAIM_FLAGS.outside].find(f => flags.includes(f)) ?? '사유 필요';
+  return [CLAIM_FLAGS.endMissing, CLAIM_FLAGS.long, CLAIM_FLAGS.over, CLAIM_FLAGS.twice, CLAIM_FLAGS.outside].find(f => flags.includes(f)) ?? '사유 필요';
 }
 
 // "2026-12-05 10:00" → "12/05".
