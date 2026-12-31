@@ -117,6 +117,13 @@ export const screenGuides: Record<ViewId, ScreenGuideText> = {
     ],
     notHere: '요양보호사 일지는 스마트 장기요양 앱에서 씁니다.',
   },
+  signLedger: {
+    steps: [
+      '[새 확인대장]을 누르고 제목과 확인 내용을 씁니다.',
+      '[이 달의 수급자 불러오기]로 이름을 채우거나 직접 씁니다. 비워 두면 종이에 손으로 씁니다.',
+      '[새로 저장]한 뒤 [인쇄]하거나 [한글 파일 받기]로 받아 서명을 받습니다.',
+    ],
+  },
   staffCounseling: {
     steps: [
       '[새 상담일지]를 누르고 직원을 고릅니다.',

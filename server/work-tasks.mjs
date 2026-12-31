@@ -113,6 +113,17 @@ export async function handleWorkTasks(request, response, sendJson, store, user, 
       else throw workError(405, '지원하지 않는 이관 요청입니다.');
       return true;
     }
+    const ledgerPath=/^\/api\/work\/sign-ledgers(?:\/([^/]+))?$/.exec(path);
+    if(ledgerPath){
+      const id=ledgerPath[1]?decodeURIComponent(ledgerPath[1]):'';
+      if(!id&&request.method==='GET')sendJson(response,200,await store.signLedgerList());
+      else if(!id&&request.method==='POST')sendJson(response,200,await store.saveSignLedger(null,await readWorkBody(request,200000),current));
+      else if(id&&request.method==='GET')sendJson(response,200,await store.signLedgerDetail(id));
+      else if(id&&request.method==='PUT')sendJson(response,200,await store.saveSignLedger(id,await readWorkBody(request,200000),current));
+      else if(id&&request.method==='DELETE')sendJson(response,200,await store.deleteSignLedger(id,await readWorkBody(request),current));
+      else throw workError(405,'지원하지 않는 확인대장 요청입니다.');
+      return true;
+    }
     const counselingPath=/^\/api\/work\/staff-counseling(?:\/([^/]+)(\/archive)?)?$/.exec(path);
     if(counselingPath){
       const [,id,archive]=counselingPath;

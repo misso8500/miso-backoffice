@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>확인대장 · 시안</title>
+<style>
+  :root { --ink:#1f2328; --muted:#57606a; --line:#e5e7eb; --surface:#fff; --canvas:#f7f7f9; --brand:#6f5a9f; --brand-soft:#f2eefa;
+    --p-accent:#6F5A9F; --p-soft:#F3EDF9; --p-text:#45394E; --p-line:#D8C8E8; --p-muted:#78717F;
+    font-family:"Pretendard","Apple SD Gothic Neo",system-ui,sans-serif; color:var(--ink); background:var(--canvas); }
+  body { margin:0; padding:20px; }
+  .wrap { max-width:1280px; margin:0 auto; display:grid; gap:16px; }
+  h1.page { font-size:20px; margin:0; }
+  .muted { color:var(--muted); font-size:13px; }
+  .shell { display:grid; grid-template-columns:240px minmax(0,1fr) 520px; gap:14px; align-items:start; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:10px; }
+  /* 목록 */
+  .list { padding:10px; display:grid; gap:6px; }
+  .list button { font:inherit; text-align:left; border:1px solid var(--line); background:var(--surface); border-radius:8px; padding:8px 10px; display:grid; gap:2px; cursor:pointer; }
+  .list button[aria-current] { border-color:var(--brand); background:var(--brand-soft); }
+  .list b { font-size:14px; }
+  .list small { color:var(--muted); font-size:12px; }
+  .new { background:var(--brand)!important; color:#fff; border-color:var(--brand)!important; font-weight:600; text-align:center!important; }
+  /* 편집 */
+  .edit { padding:14px; display:grid; gap:12px; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  label.f { display:grid; gap:4px; font-size:13px; color:var(--muted); }
+  input, textarea, select { font:inherit; color:var(--ink); border:1px solid #d0d4da; border-radius:6px; padding:7px 9px; background:#fff; }
+  textarea { min-height:64px; resize:vertical; }
+  table.rows { width:100%; border-collapse:collapse; font-size:13px; }
+  table.rows th { text-align:left; color:var(--muted); font-weight:600; padding:6px 4px; border-bottom:1px solid var(--line); }
+  table.rows td { padding:4px; border-bottom:1px solid var(--line); }
+  table.rows input, table.rows select { width:100%; box-sizing:border-box; padding:5px 6px; }
+  .acts { display:flex; flex-wrap:wrap; gap:8px; }
+  .btn { font:inherit; font-weight:600; border:1px solid #d0d4da; background:#fff; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  .btn.primary { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .sign-blank { color:var(--muted); font-size:12px; }
+  .saved { font-size:12px; color:#1a7f37; }
+  /* 종이(A4 세로) */
+  .paper { background:#fff; border:1px solid var(--line); border-radius:4px; aspect-ratio:210/297; padding:26px 28px; box-shadow:0 2px 10px rgba(0,0,0,.06); color:#111; font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif; font-size:9.5px; line-height:1.45; display:flex; flex-direction:column; }
+  .letterhead { text-align:center; padding-bottom:4px; border-bottom:3px double var(--p-accent); }
+  .letterhead strong { display:block; font-size:14px; letter-spacing:.3em; color:var(--p-text); }
+  .letterhead span { font-size:8px; color:var(--p-muted); }
+  .paper h2 { margin:10px 0 8px; text-align:center; font-size:16px; letter-spacing:.08em; color:var(--p-text); }
+  .basis { width:100%; border-collapse:collapse; margin-bottom:7px; }
+  .basis th, .basis td { border:1px solid var(--p-line); padding:3px 6px; text-align:left; font-size:9px; }
+  .basis th { width:16%; background:var(--p-soft); color:var(--p-text); font-weight:700; }
+  .status { width:100%; border-collapse:collapse; table-layout:fixed; }
+  .status th, .status td { border:1px solid #6b6274; padding:2px; text-align:center; vertical-align:middle; font-size:9px; word-break:keep-all; height:23px; }
+  .status thead th { background:var(--p-soft); color:var(--p-text); font-weight:700; border-bottom:2px solid var(--p-accent); height:auto; padding:4px 2px; }
+  .status td.name { font-weight:700; }
+  .status td.sign { background:repeating-linear-gradient(0deg,transparent 0 21px,transparent 21px); }
+  .closing { margin:12px 0 0; text-align:center; font-size:10.5px; }
+  .issued { margin:6px 0 0; text-align:center; font-size:10.5px; letter-spacing:.05em; }
+  .sender { margin:10px 0 0; text-align:center; font-size:13px; font-weight:700; letter-spacing:.25em; color:var(--p-text); }
+  .seal { display:inline-block; width:30px; height:30px; margin-left:8px; border:1.5px solid var(--p-accent); border-radius:50%; color:var(--p-accent); font-size:8px; letter-spacing:0; line-height:27px; vertical-align:middle; font-weight:400; }
+  .footer { margin-top:auto; padding-top:3px; border-top:1px solid var(--p-line); font-size:7.5px; color:var(--p-muted); display:flex; justify-content:space-between; }
+  .q { padding:14px 18px; border-left:4px solid var(--brand); }
+  .q ol { margin:6px 0 0; padding-left:20px; line-height:1.75; font-size:14px; }
+  @media (max-width:1100px) { .shell { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 class="page">확인대장</h1>
+    <p class="muted">수급자·보호자에게 서명 받는 센터 공용 대장입니다. 대장을 하나씩 만들어 저장하고, 인쇄하거나 한글 파일로 받습니다. 왼쪽 목록 · 가운데 입력 · 오른쪽 종이 미리보기(A4 세로). 그림이라 눌러도 동작하지 않습니다.</p>
+  </header>
+
+  <div class="shell">
+    <nav class="card list" aria-label="저장한 확인대장">
+      <button class="new" type="button">+ 새 확인대장</button>
+      <button type="button" aria-current="true"><b>2027년 급여제공계획 설명 확인</b><small>12/31 저장 · 8줄 · 서명 칸 18</small></button>
+      <button type="button"><b>12월 복지용구 안내문 수령</b><small>12/20 저장 · 12줄</small></button>
+      <button type="button"><b>개인정보 처리방침 변경 안내</b><small>12/02 저장 · 24줄</small></button>
+      <a class="btn" style="text-align:center;text-decoration:none;color:var(--ink)" href="#">빈 서식 받기 (한글)</a>
+    </nav>
+
+    <section class="card edit" aria-label="확인대장 입력">
+      <label class="f">제목<input value="2027년 급여제공계획 설명 확인"></label>
+      <label class="f">확인 내용 (종이 위쪽 표와 맺음말에 들어갑니다)<textarea>2027년 장기요양급여 제공계획(방문요양 시간·요일·담당 요양보호사)을 설명 듣고 내용을 확인하였습니다.</textarea></label>
+      <div class="row2">
+        <label class="f">확인 기간<input value="2027. 1. 2. ~ 2027. 1. 15."></label>
+        <label class="f">담당자<input value="사회복지사 가상담당"></label>
+      </div>
+      <div class="acts">
+        <button class="btn" type="button">이 달의 수급자 불러오기</button>
+        <button class="btn" type="button">줄 추가</button>
+        <span class="muted" style="align-self:center">이름은 직접 써도 됩니다. 비워 두면 종이에서 손으로 씁니다.</span>
+      </div>
+      <table class="rows">
+        <thead><tr><th style="width:6%">연번</th><th style="width:16%">일자</th><th>항목</th><th style="width:16%">수급자</th><th style="width:16%">확인자</th><th style="width:13%">관계</th><th style="width:9%">서명</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td><input value="1/2"></td><td><input value="급여제공계획 설명"></td><td><input value="가상하나"></td><td><input value="가상하나"></td><td><select><option>본인</option></select></td><td class="sign-blank">종이에</td></tr>
+          <tr><td>2</td><td><input value="1/3"></td><td><input value="급여제공계획 설명"></td><td><input value="가상둘"></td><td><input value="가상둘 보호자"></td><td><select><option>보호자</option></select></td><td class="sign-blank">종이에</td></tr>
+          <tr><td>3</td><td><input placeholder="월/일"></td><td><input value="급여제공계획 설명"></td><td><input value="가상셋"></td><td><input placeholder="확인자"></td><td><select><option>—</option></select></td><td class="sign-blank">종이에</td></tr>
+          <tr><td>4</td><td><input placeholder="월/일"></td><td><input value="급여제공계획 설명"></td><td><input value="가상넷"></td><td><input placeholder="확인자"></td><td><select><option>—</option></select></td><td class="sign-blank">종이에</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">항목 칸은 새 줄을 만들 때 제목이 기본으로 들어갑니다. 줄마다 다르게 고칠 수 있습니다.</p>
+      <div class="acts">
+        <button class="btn primary" type="button">저장</button>
+        <button class="btn" type="button">인쇄</button>
+        <button class="btn" type="button">한글 파일 받기</button>
+        <span class="saved" style="align-self:center">12/31 14:20 저장됨</span>
+      </div>
+    </section>
+
+    <article class="paper" aria-label="종이 미리보기">
+      <header class="letterhead"><strong>미소 노인재가복지센터</strong><span>센터 주소</span></header>
+      <h2>2027년 급여제공계획 설명 확인</h2>
+      <table class="basis"><tbody>
+        <tr><th>확인 내용</th><td colspan="3">2027년 장기요양급여 제공계획(방문요양 시간·요일·담당 요양보호사)을 설명 듣고 내용을 확인하였습니다.</td></tr>
+        <tr><th>확인 기간</th><td>2027. 1. 2. ~ 2027. 1. 15.</td><th>담당자</th><td>사회복지사 가상담당</td></tr>
+      </tbody></table>
+      <table class="status">
+        <colgroup><col style="width:6%"><col style="width:10%"><col style="width:22%"><col style="width:13%"><col style="width:13%"><col style="width:9%"><col style="width:27%"></colgroup>
+        <thead><tr><th>연번</th><th>일자</th><th>항목</th><th>수급자</th><th>확인자</th><th>관계</th><th>서명</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>1. 2.</td><td>급여제공계획 설명</td><td class="name">가상하나</td><td>가상하나</td><td>본인</td><td></td></tr>
+          <tr><td>2</td><td>1. 3.</td><td>급여제공계획 설명</td><td class="name">가상둘</td><td>가상둘 보호자</td><td>보호자</td><td></td></tr>
+          <tr><td>3</td><td></td><td>급여제공계획 설명</td><td class="name">가상셋</td><td></td><td></td><td></td></tr>
+          <tr><td>4</td><td></td><td>급여제공계획 설명</td><td class="name">가상넷</td><td></td><td></td><td></td></tr>
+          <tr><td>5</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>6</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>7</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>8</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>9</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>10</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>11</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>12</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>13</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>14</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>15</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>16</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>17</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>18</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <p class="closing">위 내용을 확인하였습니다.</p>
+      <p class="issued">2027년 1월 15일</p>
+      <p class="sender">미소 노인재가복지센터장<span class="seal">(직인)</span></p>
+      <div class="footer"><span>미소 노인재가복지센터 · 확인대장</span><span>1 / 1쪽</span></div>
+    </article>
+  </div>
+
+  <section class="card q">
+    <h2 style="font-size:15px;margin:0">정해 주실 것</h2>
+    <ol>
+      <li><b>메뉴 위치</b>: “오늘” 아래 <b>확인대장</b>으로 둘까요, “서류철” 쪽이 좋을까요?</li>
+      <li><b>표 칸</b>: 연번 · 일자 · 항목 · 수급자 · 확인자 · 관계 · 서명으로 잡았습니다. 빼거나 더할 칸이 있나요? (예: 연락처, 생년월일)</li>
+      <li><b>한 쪽 줄 수</b>: 서명 칸 높이를 두고 한 쪽에 18줄입니다. 줄이 더 많으면 다음 쪽으로 이어집니다.</li>
+      <li><b>맺음말과 직인</b>: 수급자 현황처럼 “위 내용을 확인하였습니다 · 날짜 · 센터장 (직인)”을 넣었습니다. 내부 대장이라 직인 자리가 필요 없으면 뺍니다.</li>
+      <li><b>한글 파일</b>: 입력한 내용이 채워진 한글 파일(.hwpx)과, 손으로 쓰는 빈 서식 둘 다 받을 수 있게 합니다.</li>
+    </ol>
+  </section>
+</div>
+</body>
+</html>

@@ -1,8 +1,8 @@
-export type ViewId = 'work'|'memoSort'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery'|'careSettings'|'payrollReconcile'|'claimPrep'|'rfidLegacy';
+export type ViewId = 'work'|'memoSort'|'inbox'|'recipientServices'|'staffServiceConnections'|'visits'|'rfid'|'copay'|'recipients'|'quickRegister'|'prospects'|'periodicChecks'|'recipientStatus'|'staffDirectory'|'employmentContracts'|'records'|'staffCounseling'|'training'|'staffYearRoster'|'payroll'|'institution'|'evaluation'|'operationsDashboard'|'documentRegister'|'userManual'|'developmentTickets'|'userChecklist'|'designGallery'|'careSettings'|'payrollReconcile'|'claimPrep'|'rfidLegacy'|'signLedger';
 export type NavGroup = { id: 'work'|'month'|'recipient'|'staff'|'docs'|'dev'; title: string; tabLabel: string; icon: 'House'|'CalendarDays'|'UserRound'|'Users'|'FolderOpen'|'Code'; views: ViewId[] };
 
 export const navGroups: NavGroup[] = [
-  { id: 'work', title: '오늘', tabLabel: '오늘', icon: 'House', views: ['work', 'memoSort', 'inbox'] },
+  { id: 'work', title: '오늘', tabLabel: '오늘', icon: 'House', views: ['work', 'memoSort', 'inbox', 'signLedger'] },
   { id: 'month', title: '이번 달 마감', tabLabel: '마감', icon: 'CalendarDays', views: ['recipientServices', 'staffServiceConnections', 'rfid', 'copay', 'payroll', 'claimPrep'] },
   { id: 'recipient', title: '방문·상담', tabLabel: '방문·상담', icon: 'UserRound', views: ['visits', 'prospects', 'periodicChecks', 'staffCounseling'] },
   { id: 'staff', title: '사람', tabLabel: '사람', icon: 'Users', views: ['recipients', 'quickRegister', 'recipientStatus', 'staffDirectory', 'employmentContracts', 'staffYearRoster'] },
@@ -14,6 +14,7 @@ export const viewTitles: Record<ViewId, string> = {
   work: '센터 업무',
   memoSort: '포스트잇 정리',
   inbox: '고시 확인',
+  signLedger: '확인대장',
   recipientServices: '서비스 관리',
   staffServiceConnections: '서비스 매칭',
   visits: '라운딩',
