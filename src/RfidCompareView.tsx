@@ -263,6 +263,14 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
       setEvents(await requestJson<ReviewEvent[]>(`/api/work/calendar-reviews/direct/cancel?month=${month}`, { method: 'POST', body: JSON.stringify({ id: entry.history[0].id, previous: entry.history.at(-1)!.seq }) }));
     });
   }
+  // 방문에 남긴 사유(·청구 입력)를 취소한다. 처음 기록하기 전 상태로 돌아가고, 취소 기록은 이력에 남는다.
+  function cancelReview(entry: ReviewCase) {
+    const last = entry.history.at(-1);
+    if (!last || !window.confirm(`남긴 사유${last.claim ? '와 청구 입력' : ''}을 취소할까요? 취소한 기록도 남습니다.`)) return;
+    void run(async () => {
+      setEvents(await requestJson<ReviewEvent[]>(`/api/work/calendar-reviews/cancel?month=${month}`, { method: 'POST', body: JSON.stringify({ id: entry.history[0].id, previous: last.seq }) }));
+    });
+  }
   const diff = useMemo(() => batch && file && compareTransfers(batch.rows, file.rows), [batch, file]);
   function saveTransfers() {
     if (!batch || !file) return;
@@ -313,7 +321,7 @@ export default function RfidCompareView({ onBusy }: { onBusy: (busy: boolean) =>
     const o = current?.cases.find(c => c.item.date === entry.item.date && !c.item.plan && c.item.actual?.end && c.item.flags.includes(CLAIM_FLAGS.outside))?.item.actual;
     return o ? { start: hm(o.start), end: hm(o.end) } : undefined;
   };
-  const renderActions = (entry: ReviewCase, lead = true): ReactNode => <RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onDirty={draftFor(caseKey(entry))}
+  const renderActions = (entry: ReviewCase, lead = true): ReactNode => <RfidDayActions key={caseKey(entry)} entry={entry} disabled={busy} onManual={e => setManual(e.item)} onSave={d => record(entry, d)} onCancel={() => cancelReview(entry)} onDirty={draftFor(caseKey(entry))}
     claimRules={claimRules} workers={staffList} outside={claimRules ? outsideFor(entry) : undefined} sameDayLead={lead} onDirect={claimRules ? init => setDirectInit(init) : undefined}/>;
   const selectDate = (date: string) => {
     if (!leaveDraft()) return;
