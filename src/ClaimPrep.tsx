@@ -227,7 +227,8 @@ function DayPanel({ r, date, busy, claimRules, onClose, saveNote, saveReview, na
           : d.mark === 'reason' ? <StatusChip tone="warn" label={`사유 있음 · ${d.flags.join(' · ')}`} />
           : <StatusChip tone="done" label={d.flags.length ? d.flags.join(' · ') : '정상'} />}</p>
         {d.reason && <p className="claim-saved">사유: {d.reason}</p>}
-        {claimRules && d.review && (d.review.open || d.mark === 'reason') && (d.flags.includes('전송기록 없음') || d.flags.includes(CLAIM_FLAGS.twice))
+        {claimRules && d.noteOnly ? <p className="claim-muted">전송한 방문의 참고 사유는 RFID 확인에서 남기고 고칩니다. <button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인</button></p>
+          : claimRules && d.review && (d.review.open || d.mark === 'reason') && (d.flags.includes('전송기록 없음') || d.flags.includes(CLAIM_FLAGS.twice))
           ? <p className="claim-muted">{d.flags.includes('전송기록 없음') ? '미전송 방문은 청구 시간과 함께 RFID 확인에서 남깁니다.' : '1일 2회는 RFID 확인에서 그날 방문에 한 번에 남깁니다.'} <button type="button" className="secondary-button" onClick={() => navigate('rfid')}>RFID 확인에서 기입</button></p>
           : d.review && (d.review.open || d.mark === 'reason') && <>
           <ReasonForm options={RFID_REASONS} reason="" note="" busy={busy} withDone onSave={(reason, note, done) => saveReview(d, reason, note, done)} />

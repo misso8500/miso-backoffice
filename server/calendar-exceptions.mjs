@@ -9,7 +9,7 @@ import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
 import {snapshotReader} from './read-snapshot.mjs';
 import {CLAIM_FLAGS,claimRulesFor,compareCalendar} from '../shared/calendar-comparison.mjs';
-import {evidence,legacyReasons,reasonFlags,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
+import {evidence,legacyReasons,noteReasons,reasonFlags,reasons,reviewCases} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
 import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs';
@@ -281,7 +281,10 @@ export function createCalendarReviewStore(transaction) {
           (c.history.at(-1)?.seq??0)===previous);
         if(matches.length!==1)throw conflict();
         const [entry]=matches;
-        if(!entry.open&&entry.status!=='예외 처리 완료')throw workError(400,'점검이 필요한 항목만 기록할 수 있습니다.');
+        // 2026-12~: 정상으로 끝난 전송 방문에도 참고 사유를 덧붙일 수 있다(청구 밑작업 사유 기록에 남는다).
+        const noteOnly=claimRules&&!orphan&&!entry.open&&!!entry.item.actual&&['정상','재점검 정상'].includes(entry.status);
+        if(!entry.open&&entry.status!=='예외 처리 완료'&&!noteOnly)throw workError(400,'점검이 필요한 항목만 기록할 수 있습니다.');
+        if(noteOnly&&(claim!==undefined||sameDay||!done||!noteReasons.includes(reason)))throw workError(400,'전송한 방문에는 동행·일정 변경 같은 참고 사유만 남길 수 있습니다.');
         if(claim!==undefined&&(orphan||!entry.item.flags.includes('전송기록 없음')))throw workError(400,'청구 입력은 미전송 방문에만 남길 수 있습니다.');
         const saved=claim===undefined?undefined:await claimOf(q,claim);
         let targets=[entry];

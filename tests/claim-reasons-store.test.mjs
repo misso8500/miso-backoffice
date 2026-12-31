@@ -154,3 +154,27 @@ test('직접 입력의 없는 날짜는 400이다',async t=>{
   const body={number,date:'2026-12-32',claim,reason:'수기 제공기록',note:'',requestId:'00000000-0000-4000-8000-000000000002'};
   await assert.rejects(store.saveDirectEntry(month,body,current),{status:400,message:'조회 월 안의 날짜를 확인해 주세요.'});
 });
+
+test('정상 전송 방문에도 참고 사유를 남기고 청구 밑작업 사유 기록에 나온다',async t=>{
+  const {store,current}=await setup(t,{plans:[['2026-12-04','09:00','10:00']],rows:[['2026-12-04','09:00','10:00']]});
+  const people=(await store.rfidMonth(month)).rows;
+  const report=compareCalendar(people,(await store.transferMonth(month)).rows,'2026-12-30T12:00','2026-12-29T23:59',{claimRules:true});
+  const ok=report.find(r=>r.date==='2026-12-04');
+  assert.deepEqual(ok.flags,['정상']);
+  // 급여 근거를 바꾸는 사유와 청구 입력은 받지 않는다.
+  await assert.rejects(store.saveCalendarReview(month,{...base(ok),reason:'서비스 취소'},current),{status:400});
+  await assert.rejects(store.saveCalendarReview(month,{...base(ok),reason:'병원 동행',done:false},current),{status:400});
+  const events=await store.saveCalendarReview(month,{...base(ok),reason:'병원 동행',note:'내과'},current);
+  const cases=reviewCases(report,events,{claimRules:true});
+  const entry=cases.find(c=>c.item.date==='2026-12-04');
+  assert.deepEqual([entry.status,entry.open],['재점검 정상',false]);
+  // 고쳐 남길 수 있다.
+  await store.saveCalendarReview(month,{...base(ok),previous:events.at(-1).seq,reason:'외출 동행'},current);
+  const {records}=await store.payrollAudit(month,null,true);
+  assert.deepEqual(records.filter(r=>r.date==='2026-12-04').map(r=>[r.minutes,r.flag]),[[60,'']]);
+  const r=(await store.claimPrep(month)).recipients[0];
+  assert.deepEqual(r.reasonLog.filter(x=>x.date==='2026-12-04').map(x=>[x.flags,x.reason,x.actor]),[[['정상 전송'],'외출 동행','복지사']]);
+  assert.equal(r.missingReasons,r.reasonLog.filter(x=>!x.reason).length);
+  const day=r.days.find(d=>d.date==='2026-12-04');
+  assert.deepEqual([day.mark,day.reason,day.noteOnly],['reason','외출 동행',true]);
+});

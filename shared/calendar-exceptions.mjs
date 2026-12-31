@@ -3,6 +3,8 @@ import {needsReview,okFlags,pendingFlags,correctedFlag} from './calendar-compari
 export const reasons=['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','태그 미전송','수기 제공기록','전산 정정','입원·일시중지','서비스 취소','기타'];
 // 예전에만 쓰던 사유. 남은 기록을 읽고 다시 저장할 수 있게 검사에서 받아 준다(지금은 모두 새 목록에 있다).
 export const legacyReasons=[];
+// 정상 전송·전송수정·중복 전송 방문에 덧붙이는 사유(2026-12~). 급여 근거를 바꾸는 사유(취소·입원·미전송·수기)는 받지 않는다.
+export const noteReasons=['병원 동행','외출 동행','장보기 동행','일정 변경','대체 근무','전산 정정','기타'];
 // 사유가 필요한 플래그: 전송수정·안내용·대기 플래그는 뺀다.
 export const reasonFlags=item=>item.flags.filter(flag=>!okFlags.includes(flag)&&flag!==correctedFlag&&!pendingFlags.includes(flag));
 const DIRECT='직접 입력';

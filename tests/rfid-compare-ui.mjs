@@ -640,10 +640,15 @@ try{
     assert.equal(missPut.reason,'태그 미전송');assert.equal(missPut.note,'카드 두고 옴');assert.equal(missPut.done,true);assert.equal(missPut.sameDay,undefined);
     await side.getByText('태그미전송 · 09:00–12:00 · 가상요원',{exact:false}).waitFor();
     assert.equal(await value('미전송'),'0');
-    // 전송수정만: 자동 포함, 버튼 없음
+    // 전송수정만: 자동 포함, 할 일은 없고 참고 사유만 [사유 달기]로 덧붙일 수 있다.
     await cell('04').click();
     await side.getByText('자동 포함 · 12/05 수정',{exact:true}).waitFor();
-    assert.equal(await side.locator('.rfid-cmp-visit button').count(),0);
+    assert.deepEqual(await side.locator('.rfid-cmp-visit button').allTextContents(),['사유 달기']);
+    await side.getByRole('button',{name:'사유 달기'}).click();
+    const noteOptions=await side.getByLabel('사유',{exact:true}).locator('option').allTextContents();
+    assert.ok(noteOptions.includes('병원 동행')&&!noteOptions.includes('서비스 취소')&&!noteOptions.includes('태그 미전송'),noteOptions.join(','));
+    await side.getByRole('button',{name:'취소'}).click();
+    assert.deepEqual(await side.locator('.rfid-cmp-visit button').allTextContents(),['사유 달기']);
     // 210분 이상 + 전송수정: 사유·메모 → 사유 남기기
     await cell('09').click();
     await side.getByText('전송수정(12/10 수정)은 자동 포함됩니다.',{exact:true}).waitFor();
