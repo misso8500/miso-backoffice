@@ -480,7 +480,7 @@ try{
       {...sent(L1,'가상하나','09','08:55','12:40'),minutes:225,kind:'전송수정',correctedAt:`${M}-10 09:00`},
       sent(L1,'가상하나','11','09:00','12:00'),{...sent(L1,'가상하나','12','09:00','11:00'),minutes:120},{...sent(L1,'가상하나','12','14:00','15:30'),minutes:90},
       // 15일: 1일 2회 두 방문 중 첫 방문은 요양보호사도 달라(그 밖의 차이) 입력 칸을 둘째 방문에 둔다.
-      {...sent(L1,'가상하나','15','09:00','11:00'),minutes:120,worker:'박가상'},{...sent(L1,'가상하나','15','14:00','15:30'),minutes:90},
+      {...sent(L1,'가상하나','15','09:00','10:59'),minutes:119,kind:'자동전송',worker:'박가상'},{...sent(L1,'가상하나','15','14:00','15:30'),minutes:90},
       {...sent(L1,'가상하나','16','09:01',null),kind:'종료미전송'},{...sent(L1,'가상하나','21','13:10','15:05'),outside:true,active:false},
       sent('L2222222222','가상둘','05','09:00','12:00')];
     let version=3;
@@ -539,7 +539,7 @@ try{
           const cases=reviewCases(report,events,{claimRules:true});
           const target=cases.find(c=>evidence(c.item)===body.signature);
           const targets=body.sameDay?[target,...cases.filter(c=>c!==target&&c.open&&c.item.date===target.item.date&&c.item.flags.includes('1일 2회'))]:[target];
-          for(const t of targets){const seq=events.length+1;events.push({id:t.history[0]?.id??seq,seq,item:t.item,orphan:false,reason:body.reason,note:body.note,done:body.done,at,actor:'담당자',...(body.excluded?{excluded:true}:{}),...(body.claim?{claim:{...body.claim,worker:{id:body.claim.workerId,name:'가상요원'}}}:{})});}
+          for(const t of targets){const seq=events.length+1;events.push({id:t.history[0]?.id??seq,seq,item:t.item,orphan:false,reason:body.reason,note:body.note,done:body.done,at,actor:'담당자',...(body.fix?{fix:body.fix}:{}),...(body.excluded?{excluded:true}:{}),...(body.claim?{claim:{...body.claim,worker:{id:body.claim.workerId,name:'가상요원'}}}:{})});}
         }
         return route.fulfill({json:month===M?events:[]});
       }
@@ -717,6 +717,11 @@ try{
     await editVisit.getByRole('button',{name:'고친 시간과 사유 남기기'}).waitFor();
     await editVisit.getByRole('button',{name:'수기로 시간 고치기'}).click();
     assert.equal(await editVisit.getByLabel('고친 시작').count(),0);
+    await editVisit.getByText('계획 120분 → 실제 119분.',{exact:false}).waitFor();
+    await editVisit.getByRole('button',{name:'롱텀에서 수정함'}).click();
+    await editVisit.getByRole('button',{name:'고친 시간과 사유 남기기'}).click();
+    await editVisit.getByText('수정 기록 09:00–11:00',{exact:false}).waitFor();
+    assert.deepEqual(reviewPuts.at(-1).fix,{start:'09:00',end:'11:00'});
     // 종료미전송: 롱텀에서 종료 먼저
     await cell('16').click();
     await side.getByText('롱텀에서 종료 시각을 먼저 입력해 주세요.',{exact:false}).waitFor();

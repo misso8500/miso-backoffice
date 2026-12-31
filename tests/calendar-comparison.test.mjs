@@ -103,7 +103,7 @@ test('전송수정과 210분 이상은 함께 붙는다',()=>{
   const fixed={...row,kind:'전송수정',correctedAt:'2026-11-02 10:00',end:'2026-11-01 12:30:00',minutes:210};
   assert.deepEqual(claim([long],[fixed])[0].flags,['수정 전송','210분 이상']);
   assert.deepEqual(claim([long],[{...fixed,minutes:null}])[0].flags,['수정 전송','총시간 확인','210분 이상']);
-  assert.deepEqual(claim([long],[{...fixed,minutes:209}])[0].flags,['수정 전송']);
+  assert.deepEqual(claim([long],[{...fixed,minutes:209}])[0].flags,['수정 전송','시간 차이']);
   assert.deepEqual(claim([{...plan,end:'12:30'}],[{...row,end:'2026-11-01 12:30:00',minutes:210}])[0].flags,['210분 이상']);
 });
 test('계획보다 30분 이상 길게 서비스하면 서비스 시간 초과, 29분까지는 그대로',()=>{

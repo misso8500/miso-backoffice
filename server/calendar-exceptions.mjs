@@ -8,6 +8,7 @@ import {workError} from './work-tasks.mjs';
 import {createRfidStore} from './work-rfid.mjs';
 import {createTransferStore} from './rfid-import.mjs';
 import {snapshotReader} from './read-snapshot.mjs';
+import {isShort} from '../shared/claim-colors.mjs';
 import {CLAIM_FLAGS,claimRulesFor,compareCalendar} from '../shared/calendar-comparison.mjs';
 import {evidence,legacyReasons,noteReasons,reasonFlags,reasons,reviewCases,TAG_ERROR,validDay,EXCLUDE_REASON,UNUSED_REASON,isUnused} from '../shared/calendar-exceptions.mjs';
 import {claimPrepFrom} from './claim-prep.mjs';
@@ -293,6 +294,9 @@ export function createCalendarReviewStore(transaction) {
         if(excluded&&(!claimRules||orphan||!entry.item.actual||entry.status==='대기'))throw workError(400,'같은 날 전송만 하나로 확정할 수 있습니다.');
         if(!entry.open&&entry.status!=='예외 처리 완료'&&!noteOnly&&!excluded)throw workError(400,'점검이 필요한 항목만 기록할 수 있습니다.');
         if(noteOnly&&!excluded&&(claim!==undefined||sameDay||!done||!noteReasons.includes(reason)))throw workError(400,'전송한 방문에는 동행·일정 변경 같은 참고 사유만 남길 수 있습니다.');
+        if(claimRules && !orphan && done && reason==='전산 정정' && !fix && entry.item.actual?.end &&
+          entry.item.flags.includes('시간 차이') && isShort(entry.item))
+          throw workError(400,'미만전송을 전산 정정할 때는 고친 시작·종료 시각을 함께 입력해 주세요.');
         if(fix!==undefined&&(!claimRules||orphan||!entry.item.actual))throw workError(400,'수기 수정은 전송이 있는 방문에만 남길 수 있습니다.');
         if(claim!==undefined&&(orphan||!(entry.item.flags.includes('전송기록 없음')||entry.item.flags.includes(CLAIM_FLAGS.outside))))throw workError(400,'청구 입력은 미전송 방문에만 남길 수 있습니다.');
         const saved=claim===undefined?undefined:await claimOf(q,claim);
