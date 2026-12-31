@@ -126,7 +126,14 @@ test('claimPrep adds the longterm boxes and saves 처리 checks only for items s
   assert.deepEqual(lt.insurance.join.map(p=>p.name),['가상신규']);
   assert.deepEqual(lt.insurance.leave.map(p=>p.name),['가상요원']);
   assert.match(lt.insurance.leave[0].reason,/02\/15 근로계약 종료/);
-  assert.equal(lt.over60.list[0].hours,65);
+  assert.equal(lt.over60.status,'none'); // 급여대장 65시간은 달력에 넣지 않는다.
+  const visits=Array.from({length:20},(_,i)=>({date:'2000-02-'+String(i+1).padStart(2,'0'),start:'09:00',end:'12:00',worker:'가상요원',kind:'방문'}));
+  db.prepare("INSERT INTO recipient_service_calendars(month,recipient_id,version,payload,updated_by,updated_at) VALUES('2000-02','a',1,?,'t','now')").run(JSON.stringify(visits));
+  const hours=(await store.claimPrep('2000-02')).longterm.over60;
+  assert.equal(hours.status,'calendar');
+  assert.equal(hours.list[0].hours,60);
+  const checked=await store.saveClaimCheck('2000-02',{key:'over60',done:true,doneOn:'2000-03-02'},current);
+  assert.equal(checked.longterm.checks.over60.doneOn,'2000-03-02');
   assert.equal(lt.laborCost.month,'2000-01');
   assert.deepEqual(lt.laborCost.groups.요양보호사,{count:1,gross:1000,employer:29});
   assert.deepEqual(lt.attendance.people,[]);

@@ -1,3 +1,4 @@
+import { formatHours } from '../../shared/claim-longterm.mjs';
 import { escapeHtml as esc, monthLabel, type BundleSection } from './print-bundle.ts';
 import { MANAGER_RESULT_LABEL, type JudgedManagerVisit, type ManagerCounts, type ManagerMissing } from '../../shared/manager-rfid.mjs';
 import type { Longterm } from '../../shared/claim-longterm.mjs';
@@ -194,14 +195,14 @@ export function longtermSection(lt: Longterm, month: string): BundleSection {
   const insRows = [...ins.join.map(p => ['가입 필요', p, 'insurance|join|' + p.key] as const), ...ins.leave.map(p => ['해지 확인', p, 'insurance|leave|' + p.key] as const)]
     .map(([kind, p, key]) => `<tr><td>${kind}</td><td>${esc(p.name)}</td><td>${esc(p.reason ?? '')}</td><td>${esc(doneText(checks[key]))}</td></tr>`).join('')
     + (ins.keep.length ? `<tr><td>유지</td><td colspan="2">${ins.keep.length}명</td><td>${esc(doneText(checks['insurance|keep']))}</td></tr>` : '');
-  const o60 = over60.list.map(p => `<tr><td>${esc(p.name)}</td><td>${p.hours}</td><td>${p.visit} / ${p.family}</td></tr>`).join('');
+  const o60 = over60.list.map(p => `<tr><td>${esc(p.name)}</td><td>${formatHours(p.hours)}</td><td>${formatHours(p.visit)} / ${formatHours(p.family)}</td></tr>`).join('');
   const groups = (['센터장', '사회복지사', '요양보호사', '사무원'] as const).filter(g => g !== '사무원' || c.groups.사무원.count)
     .map(g => `<tr><td>${g}</td><td>${c.groups[g].count}</td><td>${c.groups[g].gross.toLocaleString('ko-KR')}</td><td>${c.groups[g].employer.toLocaleString('ko-KR')}</td></tr>`).join('');
   const table = (head: string[], body: string) => body ? `<table class="cp-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : '<p class="cp-none">해당 없음</p>';
   const html = `<article class="cp-page"><header class="cp-head"><h2>롱텀 청구 전 입력</h2><span>${monthLabel(month)}</span></header>`
     + `<h3 class="cp-sub">출근부 · 상근 ${a.counts.total}명 · 확정 ${a.counts.confirmed} · 롱텀 제출 ${a.counts.submitted}</h3>` + table(['직원', '근무일', '연차', '총시간', '상태'], att)
     + `<h3 class="cp-sub">배상책임보험 · 방문요양 ${ins.counts.previous}명 → ${ins.counts.current}명</h3>` + table(['구분', '요양보호사', '근거', '롱텀 처리'], insRows)
-    + `<h3 class="cp-sub">60시간 이상 · ${mname(month)}${over60.status === 'draft' ? ' (초안 시간)' : ''} · ${esc(doneText(checks.over60))}</h3>` + (over60.status === 'none' ? '<p class="cp-none">근무시간 없음</p>' : table(['요양보호사', '시간', '방문 / 가족'], o60))
+    + `<h3 class="cp-sub">60시간 이상 · ${mname(month)} 급여일정 달력 기준 · ${esc(doneText(checks.over60))}</h3>` + (over60.status === 'none' ? '<p class="cp-none">근무시간 없음</p>' : table(['요양보호사', '시간', '방문 / 가족'], o60))
     + `<h3 class="cp-sub">인건비 비율 · ${mname(c.month)} 급여대장 · ${esc(doneText(checks.laborCost))}</h3>`
     + (c.status === 'ready' ? table(['직위', '인원', '급여총액', '기관 사회보험부담금'], groups) + (c.unset.length ? `<p class="cp-none">직위 미설정: ${esc(c.unset.join(', '))}</p>` : '') : `<p class="cp-none">${c.status === 'none' ? '급여대장 없음' : '급여대장 확정 전'}</p>`)
     + '</article>';

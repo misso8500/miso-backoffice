@@ -14,7 +14,7 @@ import {evidence,legacyReasons,noteReasons,reasonFlags,reasons,reviewCases,TAG_E
 import {claimPrepFrom} from './claim-prep.mjs';
 import {monthChanges,withChanges} from './schedule-changes.mjs';
 import {normalizeManagerVisits,MANAGER_REASONS} from '../shared/manager-rfid.mjs';
-import {claimLongtermIn} from './claim-longterm.mjs';
+import {claimLongtermIn,readChecks} from './claim-longterm.mjs';
 import {loadServiceWorkers} from './recipient-service-months.mjs';
 import {workRequestId} from './work-journal.mjs';
 import {recipientNotDeleted} from './recipient-deletions.mjs';
@@ -102,8 +102,10 @@ async function claimPrepIn(q,month) {
   const {report,batch,people,changes}=await comparison(q,month,latest);
   const manager=await latestManagerVisits(q,month);
   const notes=await claimNotes(q,month);
-  const longterm=await claimLongtermIn(q,month);
-  return {...claimPrepFrom(month,people,reviewCases(report,await readEvents(q,month),{claimRules:claimRulesFor(month)}),batch,{changes,manager,notes}),longterm};
+  const cases=reviewCases(report,await readEvents(q,month),{claimRules:claimRulesFor(month)});
+  const unused=new Set(cases.filter(isUnused).map(entry=>entry.item.plan));
+  const longterm=await claimLongtermIn(q,month,people,unused);
+  return {...claimPrepFrom(month,people,cases,batch,{changes,manager,notes}),longterm};
 }
 
 export function createCalendarReviewStore(transaction) {
@@ -156,12 +158,14 @@ export function createCalendarReviewStore(transaction) {
         (done&&(typeof doneOn!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(doneOn)||new Date(doneOn+'T00:00:00Z').toISOString().slice(0,10)!==doneOn)))
         throw workError(400,'처리 날짜와 메모를 확인해 주세요.');
       return transaction(async q=>{
-        if(!checkKeys(await claimLongtermIn(q,month)).has(key))throw workError(409,'항목이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.');
+        const prep=await claimPrepIn(q,month);
+        if(!checkKeys(prep.longterm).has(key))throw workError(409,'항목이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.');
         if(!done)await q('DELETE FROM work_claim_prep_checks WHERE month=$1 AND item_key=$2',[month,key]);
         else await q(`INSERT INTO work_claim_prep_checks(month,item_key,done_on,note,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6)
           ON CONFLICT(month,item_key) DO UPDATE SET done_on=excluded.done_on,note=excluded.note,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
           [month,key,doneOn,note.trim(),current.me.id,new Date().toISOString()]);
-        return claimPrepIn(q,month);
+        prep.longterm.checks=await readChecks(q,month);
+        return prep;
       });
     },
     managerRounding(month) {

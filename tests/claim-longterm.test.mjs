@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attendanceBoard, insuranceChanges, over60, laborCost, checkKeys, previousMonth } from '../shared/claim-longterm.mjs';
+import { attendanceBoard, insuranceChanges, calendarHours, formatHours, laborCost, checkKeys, previousMonth } from '../shared/claim-longterm.mjs';
 
 const row = (date, kind, hours = 8, leaveDays = 1) => ({ date, kind, hours, leaveDays });
 
@@ -45,13 +45,17 @@ test('insuranceChanges compares 방문요양 workers month to month by person', 
   assert.ok(result.join[0].key.includes('가상신규'));
 });
 
-test('over60 adds 방문 and 가족 rows per worker and skips monthly staff', () => {
-  const r = (workerKey, care, hours, fixed = false) => ({ workerKey, workerName: workerKey, care, hours, fixed });
-  const result = over60([r('가상A', '방문', 40), r('가상A', '가족', 30), r('가상B', '방문', 58), r('가상C', '방문', 20), r('가상장', '상근직', null, true)], 'draft');
-  assert.equal(result.status, 'draft');
-  assert.deepEqual(result.list, [{ workerKey: '가상A', name: '가상A', hours: 70, visit: 40, family: 30, monthsOver60: null, longevity: null }]);
-  assert.deepEqual(result.near.map(p => p.name), ['가상B']);
-  assert.equal(over60([], 'draft').status, 'none');
+test('급여일정 방문·가족을 분 단위로 합산하고 취소·미사용·관리자 전용은 제외한다', () => {
+  const visit=(worker,end='12:00',kind='방문')=>({worker,start:'09:00',end,kind});
+  const unused=visit('가상A');
+  const people=[{id:'a',name:'가',schedule:[...Array.from({length:19},()=>visit('가상A,관리자')),
+    {...visit('가상A'),cancelled:true},unused,visit(',관리자'),visit('가상B','11:59')]},
+    {id:'b',name:'나',schedule:[visit('가상A','12:00','가족'),...Array.from({length:19},()=>visit('가상B'))]}];
+  const result=calendarHours(people,[],new Set([unused]));
+  assert.deepEqual(result.list.map(p=>[p.name,p.hours,p.visit,p.family]),[['가상A',60,57,3]]);
+  assert.deepEqual(result.list[0].details.map(d=>[d.name,d.care,d.count,d.minutes]),[['가','방문',19,3420],['나','가족',1,180]]);
+  assert.equal(formatHours(result.near[0].hours),'59시간 59분');
+  assert.equal(calendarHours([],[]).status,'none');
 });
 
 test('laborCost groups the paid month by position and adds the employer share', () => {
@@ -79,4 +83,12 @@ test('checkKeys lists only items that exist now', () => {
   assert.equal(unset.has('laborCost'), false);
   const none = checkKeys({ insurance: { join: [], leave: [], keep: [] }, over60: { status: 'none' }, laborCost: { status: 'pending' } });
   assert.deepEqual([...none], []);
+});
+
+test('달력 동명이인은 수급자별 배정과 대체 요원 ID로 구분하고 모호한 방문은 표시한다',()=>{
+  const visit={worker:'요원',kind:'방문',start:'09:00',end:'10:00'};
+  const people=[{id:'a',name:'가',schedule:[visit]},{id:'b',name:'나',schedule:[visit,{...visit,workerId:'one'}]},{id:'c',name:'다',schedule:[visit]}];
+  const result=calendarHours(people,[{recipientId:'a',name:'요원',workerId:'one'},{recipientId:'b',name:'요원',workerId:'two'}]);
+  assert.deepEqual(result.below.map(p=>[p.workerKey,p.hours]),[['id:one',2],['id:two',1]]);
+  assert.equal(result.ambiguous,1);
 });

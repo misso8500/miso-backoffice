@@ -1,5 +1,5 @@
 // 롱텀 청구 전 입력 네 칸을 DB에서 읽어 계산한다. 계산 규칙은 shared/claim-longterm.mjs.
-import { attendanceBoard, insuranceChanges, over60, laborCost, previousMonth } from '../shared/claim-longterm.mjs';
+import { attendanceBoard, insuranceChanges, calendarHours, laborCost, previousMonth } from '../shared/claim-longterm.mjs';
 import { employmentEvents } from '../shared/employment-events.mjs';
 
 const parse = text => { try { return JSON.parse(text); } catch { return null; } };
@@ -24,7 +24,7 @@ async function matchedWorkers(q, month) {
   const selected = new Set(parse(roster?.recipient_ids) ?? []);
   const { rows } = await q(`SELECT w.recipient_id,w.payload,r.name FROM recipient_service_workers w LEFT JOIN recipients r ON r.id=w.recipient_id WHERE w.month=$1`, [month]);
   return rows.filter(r => selected.has(r.recipient_id)).flatMap(r => (parse(r.payload) ?? [])
-    .map(w => ({ name: w.workerName ?? '', birth: w.birthDate ?? '', serviceType: w.serviceType, recipient: r.name ?? '' })));
+    .map(w => ({ workerId: w.workerId, recipientId: r.recipient_id, name: w.workerName ?? '', birth: w.birthDate ?? '', serviceType: w.serviceType, recipient: r.name ?? '' })));
 }
 
 async function contractEnds(q) {
@@ -40,27 +40,25 @@ async function payrollMonth(q, month) {
   return { status: payload.status ?? 'draft', rows: payload.rows ?? [], snapshot: payload.snapshot ?? null };
 }
 
-async function readChecks(q, month) {
+export async function readChecks(q, month) {
   const { rows } = await q('SELECT item_key,done_on,note,updated_by,updated_at FROM work_claim_prep_checks WHERE month=$1', [month]);
   return Object.fromEntries(rows.map(r => [r.item_key, { doneOn: r.done_on, note: r.note, updatedBy: r.updated_by, updatedAt: r.updated_at }]));
 }
 
-export async function claimLongtermIn(q, month) {
+export async function claimLongtermIn(q, month, people, unused) {
   const prev = previousMonth(month);
   // 한 트랜잭션 연결에서 차례로 읽는다(pg는 한 연결의 동시 query를 막을 예정).
   const staff = await staffAttendance(q, month);
   const before = await matchedWorkers(q, prev), after = await matchedWorkers(q, month);
   const ends = await contractEnds(q);
-  const current = await payrollMonth(q, month), paid = await payrollMonth(q, prev);
+  const paid = await payrollMonth(q, prev);
   const profileRows = (await q('SELECT worker_key,payload FROM payroll_worker_profiles', [])).rows;
   const checks = await readChecks(q, month);
-  const hourRows = current?.rows?.length ? current.rows
-    : (current?.snapshot?.lines ?? []).map(l => ({ workerKey: l.workerKey, workerName: l.workerName, care: l.care, hours: l.hours, fixed: String(l.care ?? '').includes('상근') }));
   const profiles = new Map(profileRows.map(r => [r.worker_key, parse(r.payload) ?? {}]));
   return {
     attendance: attendanceBoard(month, staff),
     insurance: insuranceChanges(month, before, after, ends),
-    over60: over60(hourRows, current?.status ?? 'draft'),
+    over60: calendarHours(people, after, unused),
     laborCost: laborCost(prev, paid, profiles),
     checks,
   };
